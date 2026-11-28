@@ -94,3 +94,28 @@ On the real stack (local bare remotes, real signed ledger, fake GitHub only for 
 4. Prove fail-closed behavior on: a malformed finding, an ambiguous mapping, a provenance or head mismatch, and a stale or outdated thread.
 5. Prove that a subsequent fresh task's compiled DPM context contains A's and B's prevention knowledge **before** its model runs.
 6. Prove that reviewer unavailability is non-blocking, while a known valid unresolved finding still blocks readiness.
+
+## 6. Issue #575 preventive-obligation knowledge binding (PR #789)
+
+`docs/DEFECT_REGISTRY.json` is the canonical DPM/SPM knowledge surface. Its
+`families` array now owns the only authoritative mapping for the three Issue
+#575 preventive obligations:
+
+| Obligation | Canonical family | Mandatory executable evidence |
+|---|---|---|
+| `PO-575-A` | `DFF-087` surface-bound signed-evidence identity collision | `test_case_a_surface_bound_signature_identity_collision` |
+| `PO-575-B` | `DFF-088` discovery pagination budget catalogue retention | `test_case_b_pagination_budget_does_not_discard_acquired_catalogue` |
+| `PO-575-C` | `DFF-089` explicit candidate limit request budget | `test_case_c_explicit_limit_still_obeys_request_budget` |
+
+Each family's applicability declares the product paths that trigger it and its
+`regression_evidence` names the same selector as the obligation. DPM compiles
+these families directly; no synthetic family, prompt digest, selected-rules
+digest or manual prose can discharge them. `load_preventive_obligations()`
+fails closed when an obligation names an unknown family, repeats a family, names
+selectors absent from its family's regression evidence, or declares changed
+paths outside its family's applicability. `verify_claims()` refuses a review
+that names an applicable family without an executable selector in its evidence,
+and refuses to proceed at all if the obligation registry cannot be validated.
+No duplicate families were created for the already-recorded DFF-086 fixture
+class; DFF-087/088/089 are distinct canonical invariants for the three
+underlying preventive regressions.

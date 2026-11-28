@@ -498,7 +498,7 @@ def test_onchain_execution_budget_family_reaches_spm_context() -> None:
         budget_bytes=1_000_000,
     )
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
-    family = next((item for item in families if item.get("id") == "DFF-059"), None)
+    family = next((item for item in families if item.get("id") == "DFF-090"), None)
     assert family is not None
     invariant = str(family.get("invariant", ""))
     for token in ("REQUEST_LIMIT", "TIMEOUT_SECONDS", "retry_limit", "DEADLINE_SECONDS", "max_block_range"):
@@ -516,8 +516,8 @@ def test_onchain_range_and_provenance_families_reach_spm_context() -> None:
         budget_bytes=1_000_000,
     )
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
-    range_family = next((item for item in families if item.get("id") == "DFF-060"), None)
-    provenance_family = next((item for item in families if item.get("id") == "DFF-061"), None)
+    range_family = next((item for item in families if item.get("id") == "DFF-091"), None)
+    provenance_family = next((item for item in families if item.get("id") == "DFF-092"), None)
 
     assert range_family is not None
     assert provenance_family is not None
@@ -540,10 +540,10 @@ def test_issue_587_review_remediation_families_reach_spm_context() -> None:
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
     by_id = {str(item.get("id")): item for item in families}
 
-    for family_id in ("DFF-062", "DFF-063", "DFF-064", "DFF-065", "DFF-066", "DFF-067"):
+    for family_id in ("DFF-062", "DFF-093", "DFF-064", "DFF-065", "DFF-066", "DFF-067"):
         assert family_id in by_id
     assert "signature" in str(by_id["DFF-062"].get("invariant", "")).lower()
-    assert "finalized" in str(by_id["DFF-063"].get("invariant", "")).lower()
+    assert "finalized" in str(by_id["DFF-093"].get("invariant", "")).lower()
     assert "cursor" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "catalogue" in str(by_id["DFF-065"].get("invariant", "")).lower()
     assert "replay" in str(by_id["DFF-066"].get("invariant", "")).lower()
@@ -636,10 +636,10 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
         "DFF-077",
         "DFF-078",
         "DFF-079",
-        "DFF-080",
-        "DFF-081",
-        "DFF-082",
-        "DFF-083",
+        "DFF-094",
+        "DFF-095",
+        "DFF-096",
+        "DFF-097",
     )
 
     for family_id in expected:
@@ -652,10 +652,10 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
     assert "normalized" in str(by_id["DFF-077"].get("invariant", "")).lower()
     assert "signed metadata" in str(by_id["DFF-078"].get("invariant", "")).lower()
     assert "completed page" in str(by_id["DFF-079"].get("invariant", "")).lower()
-    assert "retry attempt" in str(by_id["DFF-080"].get("invariant", "")).lower()
-    assert "canonical chain" in str(by_id["DFF-081"].get("invariant", "")).lower()
-    assert "consideration" in str(by_id["DFF-082"].get("invariant", "")).lower()
-    assert "provider-wide quota" in str(by_id["DFF-083"].get("invariant", "")).lower()
+    assert "retry attempt" in str(by_id["DFF-094"].get("invariant", "")).lower()
+    assert "canonical chain" in str(by_id["DFF-095"].get("invariant", "")).lower()
+    assert "consideration" in str(by_id["DFF-096"].get("invariant", "")).lower()
+    assert "provider-wide quota" in str(by_id["DFF-097"].get("invariant", "")).lower()
     assert "market evidence provenance" in str(by_id["DFF-075"].get("invariant", "")).lower()
     assert "last-known provenance" in str(by_id["DFF-075"].get("invariant", "")).lower()
     assert "malformed json" in str(by_id["DFF-064"].get("invariant", "")).lower()
