@@ -19,9 +19,16 @@ class OnChainRepository:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def save_raw(self, rows: tuple[RawOnChainObservation, ...]) -> None:
+        # Unsigned measurements have no evidence_id, and one canonical EVM log
+        # may be observed from two registered surfaces. Storage identity must
+        # therefore include the observation kind and the acquiring surface so a
+        # later observation cannot silently overwrite an earlier provenance.
         self._upsert(
             "raw_observations.jsonl",
-            lambda row: f"{row['project']}:{row['chain_id']}:{row['evidence_id']}",
+            lambda row: (
+                f"{row['project']}:{row['chain_id']}:{row.get('evidence_id') or ''}"
+                f":{row.get('event_type') or ''}:{str(row.get('observed_address') or '').lower()}"
+            ),
             (_payload(row) for row in rows),
         )
 

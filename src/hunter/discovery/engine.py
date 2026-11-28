@@ -188,12 +188,18 @@ class CandidateDiscoveryEngine:
                 )
                 if result.error:
                     scan_message = f"{scan_message} error={result.error}"
-            elif isinstance(source, CoinGeckoDiscoveryProvider) and limit is None:
+            elif isinstance(source, CoinGeckoDiscoveryProvider):
+                # An explicit limit selects how many candidates are requested,
+                # but it must never bypass the shared per-cycle request budget
+                # and pacing applied to paginated CoinGecko discovery. Fetch a
+                # whole budgeted page, then restore the caller's exact cap.
                 raw_candidates, next_cursor = source.discover_batch(
                     limit=budget,
                     cursor=self.repository.discovery_page_cursor(provider),
                     budget=scan_budget,
                 )
+                if limit is not None:
+                    raw_candidates = raw_candidates[: max(0, limit)]
             elif isinstance(source, DexScreenerDiscoveryProvider):
                 raw_candidates = source.discover(limit=budget, budget=scan_budget)
             else:

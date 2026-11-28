@@ -21,6 +21,7 @@ from hunter.onchain.engine import (
     evm_log_evidence_id,
     normalize_flows,
     snapshot_from_flows,
+    surface_bound_evidence_id,
 )
 from hunter.onchain.evidence import (
     CORROBORATION_POLICY,
@@ -558,6 +559,155 @@ def test_tracked_transfer_acquisition_retains_real_log_and_deduplicates(tmp_path
     assert snapshot.status == "partial"
     assert "aggregate_economic_flow" in snapshot.unavailable_fields
     assert any(row["category"] == "external_inflow" for row in repo.flows())
+
+
+def test_two_surfaces_of_one_transfer_keep_distinct_signed_evidence(tmp_path, monkeypatch) -> None:
+    key, _key_path, trust_path, trust = signing_material(tmp_path)
+    monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
+
+    class SharedTransferTransport(StaticTransport):
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if method == "eth_getTransactionReceipt":
+                logs = self.rpc("eth_getLogs", ())
+                assert isinstance(logs, list)
+                return {**logs[0], "status": "0x1", "logs": logs}
+            if method == "eth_getLogs":
+                return [
+                    {
+                        "address": PROJECT_TOKEN,
+                        "topics": [
+                            TRANSFER_TOPIC,
+                            "0x" + COUNTERPARTY[2:].zfill(64),
+                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
+                        ],
+                        "data": "0x" + format(2500000, "064x"),
+                        "transactionHash": "0x" + "ab" * 32,
+                        "logIndex": "0x7",
+                        "blockNumber": "0x384",
+                        "blockHash": "0x" + "ef" * 32,
+                    }
+                ]
+            return super().rpc(method, params)
+
+    first_surface = replace(surface(), evidence_id="surface-a")
+    second_surface = replace(surface(address=COUNTERPARTY), evidence_id="surface-b")
+    cfg = replace(
+        config(first_surface, second_surface),
+        tracked_assets=(AssetConfig(1, "TEST", "stablecoin", 6, PROJECT_TOKEN),),
+    )
+    repo = OnChainRepository(tmp_path / "runtime")
+    engine = CapitalFlowEngine(
+        cfg,
+        repository=repo,
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+        adapters={
+            1: EVMJsonRpcAdapter(
+                replace(
+                    chain(),
+                    rpc_endpoints=("https://first.example", "https://second.example", "https://third.example"),
+                ),
+                transport_factory=lambda _: SharedTransferTransport(),
+            )
+        },
+    )
+
+    snapshots = engine.sync()
+
+    transfers = [row for row in repo.raw() if row["event_type"] == "erc20_transfer"]
+    signatures = repo.evidence_signatures()
+    assert len(snapshots) == 2
+    assert len(transfers) == 2
+    assert len(signatures) == 2
+    assert {row["observed_address"].lower() for row in transfers} == {SURFACE_ADDRESS, COUNTERPARTY}
+    assert len({row["evidence_id"] for row in transfers}) == 2
+    assert len({row["evidence_id"] for row in signatures}) == 2
+    assert {row["surface_evidence_id"] for row in signatures} == {"surface-a", "surface-b"}
+    assert not any(row["category"] in {"external_inflow", "external_outflow"} for row in repo.flows())
+    accepted = verified_capital_flow_rows("aave", repo.raw(), config=cfg, repository=repo, trust=trust, as_of=NOW)
+    assert len(accepted) == 1, "one transfer must not be double-counted across surface observations"
+    assert {row.evidence_id for row in accepted} <= {row["evidence_id"] for row in transfers}
+
+
+def test_native_balance_measurements_keep_distinct_identity_across_surfaces_and_blocks(tmp_path) -> None:
+    """Unsigned balance measurements still need a stable, unique acquisition identity."""
+
+    class BlockTransport(StaticTransport):
+        def __init__(self, finalized: int) -> None:
+            super().__init__()
+            self.finalized = finalized
+
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if method == "eth_getBlockByNumber" and params and params[0] == "finalized":
+                return {
+                    "number": hex(self.finalized),
+                    "hash": "0x" + "ef" * 32,
+                    "timestamp": hex(int(NOW.timestamp())),
+                }
+            if method == "eth_getBlockByNumber" and params:
+                number = int(str(params[0]), 16)
+                return {
+                    "number": hex(number),
+                    "hash": "0x" + "ef" * 32,
+                    "timestamp": hex(int(NOW.timestamp())),
+                }
+            return super().rpc(method, params)
+
+    first_surface = replace(surface(), evidence_id="surface-a")
+    second_surface = replace(surface(address=COUNTERPARTY), evidence_id="surface-b")
+    cfg = config(first_surface, second_surface)
+    repo = OnChainRepository(tmp_path / "runtime")
+
+    for finalized in (990, 991):
+        transport = BlockTransport(finalized)
+        CapitalFlowEngine(
+            cfg,
+            repository=repo,
+            adapters={1: EVMJsonRpcAdapter(replace(chain(), max_block_range=100, retry_limit=0), transport=transport)},
+        ).sync()
+
+    native = [row for row in repo.raw() if row["event_type"] == "native_balance"]
+    flows = tuple(repo.flows())
+    assert len(native) == 4, "two surfaces over two finalized blocks must retain four measurements"
+    assert len({row["evidence_id"] for row in native}) == 4
+    assert len({tuple(row["raw_evidence_ids"]) for row in flows}) == 4
+    assert all(row["raw_evidence_ids"] for row in flows)
+
+
+def test_legacy_canonical_evidence_is_superseded_by_surface_bound_observation(tmp_path, monkeypatch) -> None:
+    """An upgraded runtime must not count one transfer twice across both ID formats."""
+    key, _key_path, trust_path, trust = signing_material(tmp_path)
+    monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
+    canonical, canonical_signature, cfg, repo, trust, _, _ = signed_transfer(tmp_path, key=key)
+
+    bound_surface = replace(surface(address=COUNTERPARTY), evidence_id="surface-b")
+    bound_id = surface_bound_evidence_id(canonical.evidence_id, bound_surface)
+    bound = replace(
+        canonical,
+        evidence_id=bound_id,
+        observed_address=bound_surface.address.lower(),
+        counterparty_address=SURFACE_ADDRESS,
+        direction="out",
+        log_topics=(
+            TRANSFER_TOPIC,
+            "0x" + COUNTERPARTY[2:].zfill(64),
+            "0x" + SURFACE_ADDRESS[2:].zfill(64),
+        ),
+    )
+    bound = replace(bound, receipt_log_digest=receipt_log_digest(bound))
+    bound_signature = sign_observation(bound, bound_surface, key, verification_timestamp=NOW)
+    upgraded_cfg = replace(cfg, surfaces=(surface(), bound_surface))
+    repo.save_raw((bound,))
+    repo.save_evidence_signatures((bound_signature,))
+
+    accepted = verified_capital_flow_rows(
+        "aave", (canonical, bound), config=upgraded_cfg, repository=repo, trust=trust, as_of=NOW
+    )
+
+    assert len(accepted) == 1
+    assert accepted[0].evidence_id == bound_id
+    assert len(repo.raw()) >= 2
+    assert len(repo.evidence_signatures()) >= 2
 
 
 def test_engine_records_distinct_acquisition_and_verification_timestamps(tmp_path, monkeypatch) -> None:

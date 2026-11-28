@@ -232,6 +232,10 @@ class CapitalFlowEngine:
                 acquisition_timestamp=native_acquired_at,
                 finality_status="finalized",
                 source_reference=surface.source_url,
+                # A native balance is an unsigned point-in-time measurement, but
+                # it still needs a stable acquisition identity so sibling
+                # surfaces and later finalized blocks cannot overwrite each
+                # other's provenance.
                 evidence_id=identity(
                     "onchain-native-balance",
                     {"chain_id": surface.chain_id, "address": surface.address, "block": end_block},
@@ -294,7 +298,9 @@ class CapitalFlowEngine:
                             int(sender, 16)
                             int(recipient, 16)
                             amount = int(data, 16)
-                            evidence_id = evm_log_evidence_id(surface.chain_id, tx, index)
+                            evidence_id = surface_bound_evidence_id(
+                                evm_log_evidence_id(surface.chain_id, tx, index), surface
+                            )
                             if evidence_id in seen:
                                 continue
                             block = adapter.block(number)
@@ -840,6 +846,25 @@ def evm_log_evidence_id(chain_id: int, transaction_hash: str, log_index: int) ->
             "chain_id": chain_id,
             "transaction_hash": transaction_hash.lower(),
             "log_index": log_index,
+        },
+    )
+
+
+def surface_bound_evidence_id(log_evidence_id: str, surface: OnChainSurface) -> str:
+    """Bind one shared EVM log to the surface that actually acquired it.
+
+    A transfer between two configured surfaces of the same project produces the
+    same transaction/log pair for both acquisition passes. Their signed payloads
+    legitimately differ (surface, direction, counterparty), so they must carry
+    distinct storage and signature identities instead of overwriting one another
+    or raising a false signature conflict.
+    """
+    return identity(
+        "onchain-surface-bound-evidence",
+        {
+            "log_evidence_id": log_evidence_id,
+            "surface_evidence_id": surface.evidence_id,
+            "surface_address": surface.address.lower(),
         },
     )
 

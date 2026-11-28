@@ -2866,3 +2866,57 @@ def test_global_network_coverage_uses_persisted_catalogue_not_current_page(tmp_p
     assert coverage["catalogued_networks"] == 3
     assert coverage["scanned_networks"] == 1
     assert coverage["coverage"] == 0.333333
+
+
+def test_geckoterminal_budget_exhaustion_persists_every_fetched_catalogue_network(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cleared pagination cursor must not discard already-fetched catalogue observations."""
+    api = _FakeGeckoApi(
+        {1: [{"id": "eth"}], 2: [{"id": "solana"}]},
+        {
+            ("eth", 1): _gecko_pool_payload("eth", "0xpool1", "0xtoken1"),
+            ("solana", 1): _gecko_pool_payload("solana", "pool1", "TokenA"),
+        },
+    )
+    monkeypatch.setattr(
+        GeckoTerminalDiscoveryProvider,
+        "_get",
+        lambda source, path, params, meter=None: api(source, path, params, meter),
+    )
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    config = DiscoveryConfig(
+        providers={"geckoterminal": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=3)}
+    )
+    for _ in range(4):
+        engine = CandidateDiscoveryEngine(
+            repository, config, providers={"geckoterminal": GeckoTerminalDiscoveryProvider()}
+        )
+        assert engine.sync_provider("geckoterminal").status in {"succeeded", "partial"}
+
+    assert {row["network_id"] for row in repository.network_observations()} >= {"eth", "solana"}
+
+
+def test_coingecko_explicit_limit_obeys_shared_request_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An explicit candidate limit still spends only the configured request allowance."""
+    pages: list[int] = []
+
+    def fetch(_self: object, _path: str, params: dict[str, object], meter: object = None) -> object:
+        if meter is not None:
+            meter.consume(time.sleep)  # type: ignore[attr-defined]
+        page = int(str(params["page"]))
+        pages.append(page)
+        return [{"id": f"asset-{page}-{index}", "name": f"Asset {page}-{index}"} for index in range(250)]
+
+    monkeypatch.setattr(CoinGeckoDiscoveryProvider, "_get", fetch)
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    config = DiscoveryConfig(providers={"coingecko": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=1)})
+    engine = CandidateDiscoveryEngine(
+        repository, config, providers={"coingecko": CoinGeckoDiscoveryProvider(per_page=250)}
+    )
+
+    run = engine.sync_provider("coingecko", limit=5)
+
+    assert pages == [1], f"request allowance=1 but pages fetched={pages}"
+    assert run.candidates_seen == 5, "the caller's explicit limit must cap persisted candidates"
+    assert len(repository.list_candidates(limit=100)) == 5

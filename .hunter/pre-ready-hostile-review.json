@@ -3,25 +3,25 @@
     "acceptance_criteria": [
       {
         "criterion": "P0 operational market ingestion and discovery uses real sources with verified freshness, coverage, deduplication and evidence provenance; no fabricated or stale signals.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Live PR/issue/branch lineage and clean worktree verified before mutation.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed. Signed surface observations of one transfer carry distinct surface-bound evidence identities and both provenance records persist; unsigned native-balance measurements also retain a unique surface/block identity, and verified consumers select one row per canonical EVM log so one transfer is never double-counted across formats or surfaces.",
         "id": "AC-587-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "P0 bounded, resumable and read-only global discovery runs on free capacity with truthful DexScreener batching and without a parallel daemon.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Merged signed history preserved by a two-parent integration; no rebase or force push.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed. Every fetched GeckoTerminal catalogue network is accumulated independently of the cleared active cursor and persisted through budget exhaustion and resumed scans; CoinGecko explicit limits obey the shared per-cycle request budget and pacing and still cap persisted candidates exactly.",
         "id": "AC-587-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "P1 hidden-opportunity and capital-flow candidates are evidence-bound, with explicit inaccessible or unknown scope and real invalidation conditions.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Preventive obligations and exact A/B/C selectors are loaded from the merged registry and will be executed RED before implementation.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed. Surface-bound transfer rows remain evidence-bound to the exact transaction/log and configured surface; counterparty-in-surface flows stay internal_transfer and are excluded from gross external flow, while canonical legacy evidence is superseded but not erased.",
         "id": "AC-587-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "Governed review and publication remain exact-head-bound, fully evidenced and non-merging until explicit owner approval.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Surface-bound, pagination-persistence and explicit-limit budget invariants are scoped to the three named findings.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed. Publication remains a signed writer commit through the repository pre-push boundary on the exact candidate head; PR #788 remains Draft and no merge or deploy is authorized.",
         "id": "AC-587-04",
         "verdict": "satisfied"
       }
@@ -48,12 +48,12 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
+        "evidence": "Raw storage identity includes event type and acquiring surface; native balances retain a stable surface/chain/block identity so two surfaces over two finalized blocks keep four distinct rows and flows. Signed signature resolution still fails closed on a genuine conflict. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
+        "evidence": "Observation validation accepts both the canonical EVM log ID and the new surface-bound ID, each of which binds project, chain, surface, transaction and log; forged or mismatched IDs still fail. Verified consumers deterministically select one surface-bound row per canonical log while both signed records remain stored. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-003",
         "outcome": "clear"
       },
@@ -63,7 +63,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
+        "evidence": "Two acquired surface observations are persisted atomically as two distinct evidence records; no provenance row is overwritten by the sibling surface. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-005",
         "outcome": "clear"
       },
@@ -233,17 +233,17 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision on the integrated baseline: RED with ValueError conflicting capital-flow evidence signature (/tmp/hunter587-preventive-red.log).",
+        "evidence": "Canonical selector test_case_a_surface_bound_signature_identity_collision was RED with ValueError('conflicting capital-flow evidence signature') and is GREEN with transfer-scoped identity assertions. New regression tests/test_onchain_capital_flow_acquisition.py::test_two_surfaces_of_one_transfer_keep_distinct_signed_evidence was RED for the same conflict and is GREEN with two signed IDs, two surfaces and one verified transfer. test_legacy_canonical_evidence_is_superseded_by_surface_bound_observation and test_native_balance_measurements_keep_distinct_identity_across_surfaces_and_blocks were RED for review findings and are GREEN. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue on the integrated baseline; the repository-owned corrected overlay passes, while the product catalogue accumulator defect is probed separately before remediation.",
+        "evidence": "Canonical selector test_case_b_pagination_budget_does_not_discard_acquired_catalogue passes. New regression tests/test_global_discovery_candidate_registry.py::test_geckoterminal_budget_exhaustion_persists_every_fetched_catalogue_network was RED with no persisted network observations and is GREEN with both eth and solana persisted. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget on the integrated baseline: RED with pages [1, 2, 3] under allowance 1 (/tmp/hunter587-preventive-red.log).",
+        "evidence": "Canonical selector test_case_c_explicit_limit_still_obeys_request_budget was RED with pages [1,2,3] under allowance 1 and is GREEN. New regression tests/test_global_discovery_candidate_registry.py::test_coingecko_explicit_limit_obeys_shared_request_budget was RED for the same overrun and is GREEN with only page 1 fetched and exactly five persisted candidates. Fresh Writer judgement for Issue #587 / PR #788 A/B/C remediation at exact staged candidate 443c3076996a659efa06a7b26f5503cb1a6c35eb against base abf4ed7b51808942af3457ff2c55db8665f811e0. Pre-mutation live state: PR #788 open Draft at 332638330f8b0a97dc40245e7e315239cd655168, origin/main abf4ed7b51808942af3457ff2c55db8665f811e0, branch issue-587-market-evidence, clean worktree. Canonical preventive selectors were RED before remediation (/tmp/hunter587-preventive-red.log) and GREEN after (/tmp/hunter587-preventive-green2.log). New product regressions were RED before remediation (/tmp/hunter587-new-a-red.log, /tmp/hunter587-new-regressions-red.log) and GREEN after (/tmp/hunter587-new-regressions-green.log, /tmp/hunter587-postformat-green.log). A bounded independent review then found three concrete sibling-path defects; their regressions were RED (/tmp/hunter587-review-red.log) and GREEN after remediation (/tmp/hunter587-review-green.log). 207 focused tests pass (/tmp/hunter587-focused-review-green2.log); architecture, artifact, defect-prevention, Ruff, Black and Mypy gates pass. Bounded independent review: Round 1 found three concrete blocking defects; round 2 verified the remediation clean: native-balance identity is unique per surface/block, canonical rows are superseded but retained, exact CoinGecko caps hold, and the canonical A selector remains strong. This is a writer request only: no reviewer authority, hosted readiness verdict, Ready action, merge or deployment is claimed.",
         "family": "DFF-089",
         "outcome": "clear"
       },
@@ -316,7 +316,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "925f486f464dff3fde6e89028591129a527a5c11",
+        "blob_sha": "0c1e5bd1424e1a8186ed3bd3415ca895342725d1",
         "path": "src/hunter/onchain/evidence.py",
         "previous_path": "",
         "status": "added"
@@ -400,7 +400,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "296ff1ffdbf4095b62e13cdfdc15c60f9b605221",
+        "blob_sha": "e7d0347a8220ceee9369797c21b3debdb21efceb",
         "path": "src/hunter/discovery/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -418,7 +418,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "c8d5205c01d631d1db384bcac01dcd3e8fb93097",
+        "blob_sha": "5b87c32d877a9b8b720876b1dc4105d5818a366f",
         "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
@@ -460,7 +460,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "e2d0cd6ca1f39c96d817ce0a50e0d6f230e36367",
+        "blob_sha": "7bf91583eb3a5f8294b5978e344b8bb2f3dec2b4",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -472,7 +472,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "38c42c5cad5d0241b226e9ea4cb4471a6cb33e55",
+        "blob_sha": "9eae8ea8a421b54c5d47973cc65e424df098f484",
         "path": "src/hunter/onchain/repository.py",
         "previous_path": "",
         "status": "modified"
@@ -496,7 +496,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "e8ca8d1d4edefd2000e876cd72df2d69257d9fde",
+        "blob_sha": "8b7a9f06d18928106c498a0e3ee694af01430670",
         "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
@@ -508,7 +508,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "786af01ce9acdd69e3a2f68bfb51df5d64fad95f",
+        "blob_sha": "aca715586811d1ebc591332a9bd7fe08bb063551",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
@@ -526,7 +526,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "39f1e1e8e8df5a5a6e8264fce23f0270a3d6b87f",
+        "blob_sha": "b80e25c19d981c9636669ef63d2c2c85b873637a",
         "path": "tests/test_onchain_capital_flow_acquisition.py",
         "previous_path": "",
         "status": "modified"
@@ -538,11 +538,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "1d30b89a5208fb94769b45a0d1c4518e6103129f1821b36519d3dad5bda09644"
+    "review_target_digest": "7008bbd7b5bb29a6a7989b51b4d13b420437a74c2b4d5d6d95359b1243605c91"
   },
-  "review_id": "9cc47d847b87833b614f1d99a0070b776dc7e75d3d4ad9be392219eeda6ad8e7",
+  "review_id": "ff388b999e020333a39c3bf0d63013666418227df4d55d576e18d0f969d53982",
   "review_request": {
-    "claims_id": "9cc47d847b87833b614f1d99a0070b776dc7e75d3d4ad9be392219eeda6ad8e7",
+    "claims_id": "ff388b999e020333a39c3bf0d63013666418227df4d55d576e18d0f969d53982",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

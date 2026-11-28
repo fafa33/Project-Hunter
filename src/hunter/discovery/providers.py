@@ -302,6 +302,13 @@ class GeckoTerminalDiscoveryProvider:
         timestamp = observed_at or datetime.now(UTC).isoformat()
         rows: list[DiscoveredCandidate] = []
         pool_observations: list[dict[str, Any]] = []
+        # The active pagination cursor (scan["network_ids"]) is deliberately
+        # cleared between catalogue pages. Accumulate every fetched catalogue
+        # entry separately so a budget exhaustion between pages cannot discard
+        # networks this call already observed.
+        acquired_network_ids = [
+            str(value) for value in scan.get("acquired_network_ids", ()) if isinstance(value, str) and value
+        ]
         seen_contracts = {
             (str(key[0]), str(key[1]))
             for key in scan["seen_contracts"]
@@ -348,6 +355,9 @@ class GeckoTerminalDiscoveryProvider:
                         for item in networks
                         if isinstance(item, dict) and str(item.get("id") or "").strip()
                     ]
+                    for network_id in scan["network_ids"]:
+                        if network_id and network_id not in acquired_network_ids:
+                            acquired_network_ids.append(network_id)
                     rotation = int(scan["rotation_seed"]) % len(scan["network_ids"]) if scan["network_ids"] else 0
                     if rotation:
                         scan["network_ids"] = scan["network_ids"][rotation:] + scan["network_ids"][:rotation]
@@ -404,13 +414,14 @@ class GeckoTerminalDiscoveryProvider:
         scan["seen_contracts"] = [list(key) for key in sorted(seen_contracts)[: max(0, self.seen_contract_limit)]]
         scan["inaccessible_scope"] = list(scan["inaccessible_scope"])[-200:]
         scan["observed_pools"] = int(scan["observed_pools"]) + len(pool_observations)
+        scan["acquired_network_ids"] = acquired_network_ids[-5000:]
         scan["updated_at"] = timestamp
         return ProviderScanResult(
             candidates=tuple(rows),
             state=scan,
             status=status,
             requests=meter.count,
-            network_ids=tuple(str(value) for value in scan["network_ids"]),
+            network_ids=tuple(acquired_network_ids),
             pool_observations=tuple(pool_observations),
             observed_at=timestamp,
             error=error,
@@ -424,6 +435,7 @@ class GeckoTerminalDiscoveryProvider:
         scan.setdefault("catalogue_fetched", False)
         scan.setdefault("started", False)
         scan.setdefault("network_ids", [])
+        scan.setdefault("acquired_network_ids", [])
         scan.setdefault("network_index", 0)
         scan.setdefault("pool_page", 1)
         scan.setdefault("seen_contracts", [])

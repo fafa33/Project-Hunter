@@ -409,8 +409,12 @@ def test_case_a_surface_bound_signature_identity_collision(tmp_path: Path, monke
         assert signatures, "PR #788 overlay did not persist signed evidence"
         identities = {str(item.get("surface_evidence_id")) for item in signatures}
         assert len(identities) == len(signatures), "distinct signed surface observations share one signature identity"
-    raw_ids = {str(item.get("evidence_id")) for item in fixture["repository"].raw() if item.get("evidence_id")}
-    assert len(raw_ids) == 2, f"two surfaces must keep two evidence identities, got {sorted(raw_ids)}"
+    raw_ids = {
+        str(item.get("evidence_id"))
+        for item in fixture["repository"].raw()
+        if item.get("event_type") == "erc20_transfer" and item.get("evidence_id")
+    }
+    assert len(raw_ids) == 2, f"two surfaces must keep two transfer evidence identities, got {sorted(raw_ids)}"
 
 
 # --- Canonical obligation execution and version overlays ---------------------------------------------------

@@ -335,6 +335,19 @@ def verified_swap_rows(
     )
 
 
+def _evm_log_identity(chain_id: int, transaction_hash: str, log_index: int) -> str:
+    return identity(
+        "onchain-evm-log",
+        {"chain_id": chain_id, "transaction_hash": transaction_hash.lower(), "log_index": log_index},
+    )
+
+
+def _canonical_transfer_key(row: RawOnChainObservation) -> tuple[int, str, int] | None:
+    if row.event_type != "erc20_transfer" or row.transaction_hash is None or row.log_index is None:
+        return None
+    return (row.chain_id, row.transaction_hash.lower(), row.log_index)
+
+
 def _verified_rows(
     project: str,
     rows: Iterable[RawOnChainObservation | Mapping[str, Any]],
@@ -392,8 +405,29 @@ def _verified_rows(
         accepted[candidate.evidence_id] = verified
     for evidence_id in rejected:
         accepted.pop(evidence_id, None)
+
+    # One EVM log is one economic transfer even when two configured surfaces
+    # observe it, or when a pre-surface-bound record survives an upgrade.
+    # Preserve every signed acquisition record in storage, but select a single
+    # evidence row per canonical transaction/log for downstream metrics. Prefer
+    # the unambiguous surface-bound format when both formats are available.
+    groups: dict[tuple[int, str, int], list[str]] = {}
+    for evidence_id, verified in accepted.items():
+        key = _canonical_transfer_key(verified)
+        if key is not None:
+            groups.setdefault(key, []).append(evidence_id)
+    selected = dict(accepted)
+    for (chain_id, transaction_hash, log_index), evidence_ids in groups.items():
+        if len(evidence_ids) < 2:
+            continue
+        canonical_id = _evm_log_identity(chain_id, transaction_hash, log_index)
+        surface_bound = [item for item in evidence_ids if item != canonical_id]
+        winner = min(surface_bound or evidence_ids)
+        for evidence_id in evidence_ids:
+            if evidence_id != winner:
+                selected.pop(evidence_id, None)
     return tuple(
-        sorted(accepted.values(), key=lambda item: (item.block_number, item.log_index or -1, item.evidence_id))
+        sorted(selected.values(), key=lambda item: (item.block_number, item.log_index or -1, item.evidence_id))
     )
 
 
@@ -515,13 +549,19 @@ def _validate_observation(
         raise CapitalFlowEvidenceError("evidence log index is malformed")
     if row.block_number <= 0:
         raise CapitalFlowEvidenceError("evidence block number is malformed")
-    if (
-        identity(
-            "onchain-evm-log",
-            {"chain_id": row.chain_id, "transaction_hash": row.transaction_hash.lower(), "log_index": row.log_index},
-        )
-        != row.evidence_id
-    ):
+    log_evidence_id = _evm_log_identity(row.chain_id, row.transaction_hash, row.log_index)
+    # Surface-bound observations of the same log are distinct evidence records:
+    # each surface signs its own direction/counterparty payload under its own
+    # identity. Both canonical forms must still bind the exact transaction/log.
+    surface_bound_id = identity(
+        "onchain-surface-bound-evidence",
+        {
+            "log_evidence_id": log_evidence_id,
+            "surface_evidence_id": surface.evidence_id,
+            "surface_address": surface.address.lower(),
+        },
+    )
+    if row.evidence_id not in (log_evidence_id, surface_bound_id):
         raise CapitalFlowEvidenceError("evidence id does not bind the transaction and log")
     if row.asset_contract is None or _ADDRESS.fullmatch(row.asset_contract.lower()) is None:
         raise CapitalFlowEvidenceError("evidence token contract is malformed")
