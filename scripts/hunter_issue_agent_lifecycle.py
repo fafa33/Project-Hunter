@@ -1478,6 +1478,17 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
             if not knowledge.verified_receipt_at_head(verified_view, finding_id, exact_head=proof.remediated_head_sha):
                 print(f"issue {issue}: {finding_id[:12]} receipt not verified; thread remains open")
                 return
+        if manual:
+            # ADR 0039 L7: provenance can become unavailable while the ledger is re-read.
+            # Re-verify the signed adoption digest BEFORE the single GitHub mutation so an
+            # indefinite observation can never authorize a reply or resolve a thread.
+            _head, adoption_view = knowledge.read(store, trust=configuration.trust, provenance=provenance)
+            digest = knowledge.verified_manual_adoption_at_head(
+                adoption_view, finding_id, exact_head=proof.remediated_head_sha
+            )
+            if digest is None or digest != proof.adoption_receipt_sha256:
+                print(f"issue {issue}: {finding_id[:12]} adoption proof not verified; thread remains open")
+                return
         comment_id = control.resolve_thread(
             github,
             configuration,
@@ -1580,6 +1591,13 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
                         f"issue {issue}: no-op ({finding_id[:12]} ledger moved during proof; the next pass re-decides)"
                     )
                     continue
+                except control.FactsUnavailable as error:
+                    governed_blocked.add(finding_id)
+                    print(
+                        f"issue {issue}: no-op ({finding_id[:12]} proof unavailable during application "
+                        f"({error}); the next pass re-decides)"
+                    )
+                    continue
 
     # A manually created PR has no Issue ledger, authorization or PUBLISHED
     # record. Evaluate its signed Knowledge Receipt and owner disposition once
@@ -1600,6 +1618,12 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
                 apply_proof(None, finding_id, proof, manual=True)
             except state.LedgerConflictError:
                 print(f"manual {finding_id[:12]}: no-op (the knowledge ledger moved; the next pass re-decides)")
+                continue
+            except control.FactsUnavailable as error:
+                print(
+                    f"manual {finding_id[:12]}: no-op (proof unavailable during application ({error}); "
+                    "the next pass re-decides)"
+                )
                 continue
 
     # Even an empty result is published: the trusted reconciler must be able to

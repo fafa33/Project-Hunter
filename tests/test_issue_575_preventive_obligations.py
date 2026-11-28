@@ -32,6 +32,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 import hunter_ci_impact as ci_impact  # noqa: E402
 import hunter_validation_receipt as receipts  # noqa: E402
+import hunter_workflow_state as ws  # noqa: E402
 
 PR788_FIXTURE_SOURCE = "332638330f8b0a97dc40245e7e315239cd655168"
 PR788_FIXTURE_ROOT = ROOT / "tests" / "fixtures" / "issue_575" / "pr788_product"
@@ -68,13 +69,15 @@ def _ensure_product_import_paths() -> None:
         # supplies executable code or redirects product imports outside the
         # candidate checkout: the variant patches canonical modules in place.
         name = "hunter575_pr788_overlay_variant"
-        spec = importlib.util.spec_from_file_location(name, PR788_VARIANT_PATH)
-        if spec is None or spec.loader is None:
-            raise AssertionError("PR #788 variant cannot be loaded")
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-        module.apply()
+        module = sys.modules.get(name)
+        if module is None:
+            spec = importlib.util.spec_from_file_location(name, PR788_VARIANT_PATH)
+            if spec is None or spec.loader is None:
+                raise AssertionError("PR #788 variant cannot be loaded")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            module.apply()
     for path in (ROOT / "src", ROOT / "tests"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
@@ -189,7 +192,8 @@ def _discovery_case_b_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     provider_kwargs: dict[str, Any] = {"enabled": True, "limit": 4}
     if _has_field(api.DiscoveryProviderConfig, "max_requests_per_cycle"):
-        provider_kwargs.update(max_requests_per_cycle=3, min_interval_seconds=0.0)
+        # Two catalogue pages plus one pool request per network is four calls.
+        provider_kwargs.update(max_requests_per_cycle=4, min_interval_seconds=0.0)
     config = api.DiscoveryConfig(providers={"geckoterminal": api.DiscoveryProviderConfig(**provider_kwargs)})
     repository = api.CandidateRegistryRepository(tmp_path / "candidates.sqlite")
 
@@ -566,10 +570,57 @@ def test_pr788_product_overlay_executes_all_three_selectors(tmp_path: Path) -> N
         check=False,
     )
     counts = ci_impact._junit_counts(report)
-    assert counts["tests"] == 3, completed.stdout + completed.stderr
-    assert counts["skipped"] == 0, completed.stdout + completed.stderr
-    assert len(counts["cases"]) == 3, counts
-    assert "ModuleNotFoundError" not in completed.stdout + completed.stderr
+    accepted, problem = ci_impact.junit_success(counts, selectors=selectors, returncode=completed.returncode)
+    assert accepted, f"{problem}\n{completed.stdout + completed.stderr}"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "returncode", "expected"),
+    [
+        ({}, 0, ""),
+        ({}, 1, "pytest returncode 1"),
+        ({"tests": 0}, 0, "no executed tests"),
+        ({"failures": 1}, 0, "failures=1"),
+        ({"errors": 1}, 0, "errors=1"),
+        ({"skipped": 1}, 0, "skipped=1"),
+        ({"cases": []}, 0, "JUnit case count"),
+        (
+            {
+                "cases": [
+                    "tests.test_issue_575_preventive_obligations::test_case_a_surface_bound_signature_identity_collision",
+                    "tests.test_issue_575_preventive_obligations::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+                    "tests.test_issue_575_preventive_obligations::test_case_c_explicit_limit_was_substituted",
+                ]
+            },
+            0,
+            "required selectors did not execute",
+        ),
+        ({"skipped": "1"}, 0, "malformed JUnit outcome counts"),
+    ],
+)
+def test_junit_acceptance_rejects_failed_or_substituted_evidence(
+    overrides: dict[str, Any], returncode: int, expected: str
+) -> None:
+    """Only a clean, complete, exact-selector JUnit record may be accepted."""
+    cases = [
+        "tests.test_issue_575_preventive_obligations::test_case_a_surface_bound_signature_identity_collision",
+        "tests.test_issue_575_preventive_obligations::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+        "tests.test_issue_575_preventive_obligations::test_case_c_explicit_limit_still_obeys_request_budget",
+    ]
+    counts: dict[str, Any] = {"tests": 3, "failures": 0, "errors": 0, "skipped": 0, "cases": cases}
+    counts.update(overrides)
+    accepted, problem = ci_impact.junit_success(
+        counts,
+        selectors=(
+            "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
+            "tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+            "tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
+        ),
+        returncode=returncode,
+    )
+    assert accepted is (expected == "")
+    if expected:
+        assert expected in problem
 
 
 def test_inherited_product_overlay_is_ignored_by_preventive_gate(
@@ -736,11 +787,21 @@ def _review_for_family_evidence(evidence: str) -> dict[str, Any]:
                 "evidence": evidence,
             },
         ),
-        defect_families=({"family": "DFF-062", "outcome": "clear", "evidence": evidence},),
+        defect_families=({"family": "DFF-087", "outcome": "clear", "evidence": evidence},),
         findings=(),
         adversarial_dimensions=tuple(review.REQUIRED_ADVERSARIAL_DIMENSIONS),
     )
     return review.document_for(claims)
+
+
+def _real_families() -> tuple[dict[str, Any], ...]:
+    families, error = review.load_families(ROOT / "docs" / "DEFECT_REGISTRY.json")
+    assert not error, error
+    return families
+
+
+def _canonical_family(family_id: str) -> tuple[dict[str, Any], ...]:
+    return tuple(item for item in _real_families() if item["id"] == family_id)
 
 
 def test_prompt_digest_or_selected_rules_digest_is_not_execution_evidence() -> None:
@@ -748,13 +809,13 @@ def test_prompt_digest_or_selected_rules_digest_is_not_execution_evidence() -> N
     for evidence in (
         "prompt_sha256=" + "0" * 64,
         "selected_prevention_rules_sha256=" + "1" * 64,
-        "manual OpenCode session swept DFF-062 and found it clear",
+        "manual OpenCode session swept DFF-087 and found it clear",
     ):
         verdict = review.verify_claims(
             _review_for_family_evidence(evidence),
             base_sha="b" * 40,
             changes=(ingress.ConnectorFileChange("modified", "src/hunter/onchain/evidence.py", "", "a" * 40),),
-            families=({"id": "DFF-062", "applicability": {"changed_paths": ["src/hunter/onchain/evidence.py"]}},),
+            families=_canonical_family("DFF-087"),
             require_authority=False,
         )
         assert verdict.ok is False, evidence
@@ -768,10 +829,56 @@ def test_committed_regression_selector_names_satisfies_the_evidence_shape() -> N
         _review_for_family_evidence("executed " + selector + " against exact HEAD"),
         base_sha="b" * 40,
         changes=changes,
-        families=({"id": "DFF-062", "applicability": {"changed_paths": ["src/hunter/onchain/evidence.py"]}},),
+        families=_canonical_family("DFF-087"),
         require_authority=False,
     )
     assert verdict.ok is True, verdict.reason
+
+
+def test_real_registry_preventive_selector_evidence_is_required() -> None:
+    """Every real PO-575 obligation maps to a committed family and its executable selector."""
+    obligations, error = ci_impact.load_obligations(ROOT)
+    assert not error, error
+    families = _real_families()
+    family_by_id = {str(item["id"]): item for item in families}
+    for obligation in obligations:
+        assert obligation["id"] in {"PO-575-A", "PO-575-B", "PO-575-C"}
+        family_ids = obligation["families"]
+        assert len(family_ids) == 1, obligation
+        family = family_by_id[family_ids[0]]
+        assert set(obligation["selectors"]) <= set(family["regression_evidence"])
+        scopes = (family["applicability"]["changed_paths"], obligation["changed_paths"])
+        assert any(ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0])
+        requirements, requirement_error = ws.preventive_selector_requirements(family_ids, ROOT)
+        assert not requirement_error, requirement_error
+        assert requirements[family_ids[0]] == tuple(obligation["selectors"])
+
+    required = review.applicable_family_ids(families, ("src/hunter/onchain/evidence.py",))
+    assert "DFF-087" in required
+    prose = review.verify_claims(
+        _review_for_family_evidence("manual OpenCode session swept DFF-087 and found it clear"),
+        base_sha="b" * 40,
+        changes=(ingress.ConnectorFileChange("modified", "src/hunter/onchain/evidence.py", "", "a" * 40),),
+        families=_canonical_family("DFF-087"),
+        require_authority=False,
+    )
+    assert prose.ok is False
+    assert "committed regression selector" in prose.reason
+
+
+def test_unknown_preventive_family_mapping_fails_closed(tmp_path: Path) -> None:
+    """An obligation naming a family outside the canonical registry is unusable."""
+    payload = json.loads((ROOT / "docs" / "DEFECT_REGISTRY.json").read_text(encoding="utf-8"))
+    payload["preventive_obligations"][0]["families"] = ["DFF-999"]
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text(json.dumps(payload), encoding="utf-8")
+    module = importlib.import_module("hunter_workflow_state")
+    obligations, error = module.load_preventive_obligations(tmp_path)
+    assert obligations == ()
+    assert "unknown family DFF-999" in error
+    requirements, requirement_error = module.preventive_selector_requirements(("DFF-999",), tmp_path)
+    assert requirements == {}
+    assert "unknown family DFF-999" in requirement_error
 
 
 def test_unscoped_manual_entry_without_registry_obligations_fails_closed(tmp_path: Path) -> None:

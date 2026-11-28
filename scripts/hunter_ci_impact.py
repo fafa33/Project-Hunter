@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +174,49 @@ def _junit_counts(report: Path) -> dict[str, Any]:
         raise RuntimeError(f"focused JUnit report unavailable: {exc}") from exc
 
 
+def _junit_case_identity(case: str) -> tuple[str, str] | None:
+    module, separator, name = case.rpartition("::")
+    return (module, name) if separator and module and name else None
+
+
+def _junit_selector_identity(selector: str) -> tuple[str, str] | None:
+    path, separator, name = selector.rpartition("::")
+    if not separator or not name:
+        return None
+    module = path[:-3] if path.endswith(".py") else path
+    module = module.replace("/", ".").removeprefix("./")
+    return (module, name) if module else None
+
+
+def junit_success(
+    counts: Mapping[str, Any],
+    *,
+    selectors: Sequence[str],
+    returncode: int,
+) -> tuple[bool, str]:
+    """The single canonical decision for whether JUnit evidence proves required selectors ran."""
+    if returncode != 0:
+        return False, f"pytest returncode {returncode}"
+    tests = counts.get("tests")
+    failures = counts.get("failures")
+    errors = counts.get("errors")
+    skipped = counts.get("skipped")
+    cases = counts.get("cases")
+    if not isinstance(tests, int) or tests <= 0:
+        return False, "no executed tests"
+    if not isinstance(cases, (list, tuple)) or len(cases) != tests:
+        return False, "JUnit case count does not match reported tests"
+    if any(not isinstance(value, int) or value < 0 for value in (failures, errors, skipped)):
+        return False, "malformed JUnit outcome counts"
+    if failures or errors or skipped:
+        return False, f"failures={failures} errors={errors} skipped={skipped}"
+    actual = {_junit_case_identity(str(case)) for case in cases}
+    required = {_junit_selector_identity(str(s)) for s in selectors if "::" in str(s)}
+    if not required or None in required or not required.issubset(actual):
+        return False, "required selectors did not execute"
+    return True, ""
+
+
 def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> dict[str, Any]:
     """Run one selector and prove its assertions actually executed."""
     with tempfile.TemporaryDirectory(prefix="hunter-obligation-") as directory:
@@ -192,14 +236,7 @@ def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> di
         except RuntimeError as exc:
             counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": []}
             error = str(exc)
-    executed = (
-        completed.returncode == 0
-        and counts["tests"] > 0
-        and len(counts["cases"]) == counts["tests"]
-        and counts["failures"] == 0
-        and counts["errors"] == 0
-        and counts["skipped"] == 0
-    )
+    executed, problem = junit_success(counts, selectors=(selector,), returncode=completed.returncode)
     result: dict[str, Any] = {
         "selector": selector,
         "exists": True,
@@ -209,6 +246,8 @@ def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> di
     }
     if error:
         result["error"] = error
+    elif problem:
+        result["error"] = f"JUnit evidence rejected: {problem}"
     return result
 
 

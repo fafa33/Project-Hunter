@@ -23,6 +23,7 @@ import hunter_validation_receipt as receipts
 import pytest
 import test_issue_575_preventive_obligations as preventive
 import test_issue_agent_issuer as tii
+import test_issue_agent_remediation_mutation as mutation
 import yaml
 
 from hunter.automation import issue_agent_control as control
@@ -236,3 +237,57 @@ printf '%s\\n' "${second}" | /usr/bin/jq -r "${filter}"
         )
         assert completed.returncode == 0, mode + ": " + completed.stderr
         assert completed.stdout.strip() == expected, f"{mode}: {completed.stdout!r}"
+
+
+ABC_MUTANTS: tuple[tuple[mutation.Mutant, str], ...] = (
+    (
+        mutation.Mutant(
+            "scripts/hunter_issue_agent_lifecycle.py",
+            "                except control.FactsUnavailable as error:\n"
+            "                    governed_blocked.add(finding_id)",
+            "                except control.ControlRefused:\n" "                    governed_blocked.add(finding_id)",
+            note="a governed proof outage aborts every later finding",
+        ),
+        "tests/test_issue_agent_manual_pr_resolution.py::" "test_governed_proof_unavailable_defers_only_that_finding",
+    ),
+    (
+        mutation.Mutant(
+            "scripts/hunter_ci_impact.py",
+            "    if returncode != 0:\n",
+            "    if False:\n",
+            note="a failed pytest process is accepted as proof",
+        ),
+        "tests/test_issue_575_preventive_obligations.py::"
+        "test_junit_acceptance_rejects_failed_or_substituted_evidence",
+    ),
+    (
+        mutation.Mutant(
+            "scripts/hunter_workflow_state.py",
+            "        unknown = [family_id for family_id in family_ids if family_id not in family_by_id]\n"
+            "        if unknown:",
+            "        unknown = [family_id for family_id in family_ids if family_id not in family_by_id]\n"
+            "        if False:",
+            note="an unknown preventive family mapping is silently admitted",
+        ),
+        "tests/test_issue_575_preventive_obligations.py::" "test_unknown_preventive_family_mapping_fails_closed",
+    ),
+)
+
+
+@pytest.mark.parametrize(("mutant", "selector"), ABC_MUTANTS, ids=[m.note for m, _ in ABC_MUTANTS])
+def test_abc_changed_decisions_are_observed_by_mutation(mutant: mutation.Mutant, selector: str) -> None:
+    """A weakened A/B/C decision must be killed by its executable regression."""
+
+    original = mutant.apply()
+    try:
+        completed = subprocess.run(
+            (sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", selector),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+    finally:
+        mutation.Mutant.restore(mutant.path, original)
+    assert completed.returncode != 0, f"{mutant.note} was not observed: {completed.stdout}"

@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import hunter_connector_write_ingress as ingress
-from hunter_workflow_state import path_matches_scope_entry, required_preventive_selectors
+from hunter_workflow_state import path_matches_scope_entry, preventive_selector_requirements
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW_RELATIVE_PATH = ".hunter/pre-ready-hostile-review.json"
@@ -1583,7 +1583,9 @@ def verify_claims(
     # actually run against this candidate; otherwise claiming `clear` is an
     # assertion, not proof. Local execution is bound in the existing pre-push
     # boundary and hosted exact-HEAD Pytest remains the authoritative lane.
-    preventive_requirements = required_preventive_selectors(tuple(sorted(required)))
+    preventive_requirements, obligation_error = preventive_selector_requirements(tuple(sorted(required)))
+    if obligation_error:
+        return ReviewVerdict("incomplete", f"preventive obligation registry is unusable: {obligation_error}")
     for item in claims["defect_families"]:
         family = str(item.get("family"))
         selectors = preventive_requirements.get(family)

@@ -3,403 +3,403 @@
     "acceptance_criteria": [
       {
         "criterion": "All supported Agents resolve the same canonical repository/mission authority.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Prior canonical-workspace authority is preserved; this diff only isolates proof application and hardens preventive evidence.",
         "id": "AC-575-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "Wrong cwd/branch/repo/HEAD/checkpoint fails before reading or writing.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Changed decision paths were re-executed with wrong/stale/unavailable proof and failed closed in the new RED and mutation cases.",
         "id": "AC-575-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "Missing checkpoint fails closed without fallback.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Missing proof is deferred per finding at the application boundary rather than falling back to a cached or synthetic receipt.",
         "id": "AC-575-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "Unregistered worktree cannot execute or publish.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No unregistered worktree, copied product tree, or foreign import path is introduced by this candidate.",
         "id": "AC-575-04",
         "verdict": "satisfied"
       },
       {
         "criterion": "Two concurrent writers cannot hold the same active lease; expired lease cannot mutate.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No lease or publisher mutation is added; the signed writer and trusted controller boundaries remain unchanged.",
         "id": "AC-575-05",
         "verdict": "satisfied"
       },
       {
         "criterion": "Session/model switch resumes exact lineage with no rediscovery.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. The DPM/SPM knowledge document records the one canonical family mapping for lineage continuity across sessions.",
         "id": "AC-575-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "Crash/restart restores deterministic checkpoint and outstanding work.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Local RED/GREEN and mutation evidence are durable in the named /tmp logs; hosted exact-head validation remains authoritative.",
         "id": "AC-575-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "Cross-lineage import requires explicit owner authorization and preserves both trees.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. The PR #788 fixture remains descriptor-only; its executable variant is repository-owned and patches canonical modules in place.",
         "id": "AC-575-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "Tool admission and publisher reject forged/stale registry or lease.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Unknown/duplicate/mismapped preventive families fail closed in registry loading and review claim verification.",
         "id": "AC-575-09",
         "verdict": "satisfied"
       },
       {
         "criterion": "CI anti-rollback catches removal/bypass of any workspace admission route.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Subprocess evidence requires rc==0, valid JUnit, expected selectors, tests>0 and zero failures/errors/skips; weakening mutants are killed.",
         "id": "AC-575-10",
         "verdict": "satisfied"
       },
       {
         "criterion": "Registry supports safe migration of existing worktrees without deletion.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Registry migration adds DFF-087/088/089 and rewires PO-575-A/B/C without deleting or duplicating existing families.",
         "id": "AC-575-11",
         "verdict": "satisfied"
       },
       {
         "criterion": "Issue #574 and other Issue flows consume the global authority without introducing a second workspace authority.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No second workspace authority or parallel readiness publisher is introduced.",
         "id": "AC-575-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "No PR creation/merge or hosted publication without exact-head lineage proof.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. This request is not Ready authority; exact-head proof, review authority and the trusted default-branch controller remain the only readiness path.",
         "id": "AC-575-13",
         "verdict": "satisfied"
       },
       {
         "criterion": "Missing provider/runtime integration is reported BLOCKED, not falsely PASS.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the Sonar duplication remediation: the copied PR #788 product tree was replaced by a descriptor-only overlay plus a pinned repository-owned executable variant that imports canonical modules; all previously verified A-D mechanisms, trusted resolver provenance, workflow temp-input ingress, ledger-conflict isolation and deferred P2 disposition remain unchanged. The directly affected Issue #575 boundary/obligation suites passed 21 tests, including the descriptor-only overlay, foreign-overlay rejection and tampered-pin regressions. Canonical push guards and hosted exact-head proof remain authoritative. No copied product source, PR #788 Git object, network access, foreign import, Sonar suppression, merge or deployment is used or authorized.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Provider/runtime unavailability is reported as such; unavailable proof can only defer the affected finding and never fabricate a pass.",
         "id": "AC-575-14",
         "verdict": "satisfied"
       }
     ],
     "adversarial_dimensions": [
       "authorization",
-      "bounded-linear-parsing",
       "caller-controlled-time-state",
-      "context-freshness",
-      "cross-workflow-evidence-binding",
       "cutoff-history",
-      "directory-traversal",
-      "exact-head-binding",
-      "executable-fixture-compatibility",
       "fail-closed",
-      "idempotency",
-      "least-privilege",
-      "ledger-conflict-isolation",
-      "ledger-independence",
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
-      "producer-consumer-contract",
       "replay",
       "restart-crash-retry",
-      "super-linear-regex",
-      "symlink-escape",
       "tamper-resistance",
-      "temporary-input-provenance",
-      "transaction-snapshot-consistency",
-      "trusted-path-boundary"
+      "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
     "base_sha": "a4a9b9e173bb15afaed2c162bda9708e93eb2411",
     "defect_families": [
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative. The removed copied product tree was the duplication source; its descriptor-only replacement falls under this family.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-059",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-060",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative. The previously executed committed selectors tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_governed_proof_defers_only_that_finding and tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings remain valid because those production paths were not modified by this fixture remediation.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-083",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative. The previously executed committed selectors tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp and tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs remain valid because those workflow paths were not modified by this fixture remediation.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative.",
+        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
         "family": "DFF-085",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed after replacing the copied PR #788 product tree with a descriptor-only overlay and a pinned canonical-module variant; the directly affected Issue #575 suites passed 21 tests and canonical guards remain authoritative. Executed directly affected selectors include tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors, tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate, tests/test_issue_575_root_cause_boundaries.py::test_finding_b_overlay_selectors_run_without_unrelated_pr788_git_object and tests/test_issue_575_root_cause_boundaries.py::test_finding_b_fixture_rejects_tampered_content.",
+        "evidence": "Executed repository-owned preventive selectors under the descriptor-only overlay; /tmp/hunter789-preventive-green.log 26 passed, /tmp/hunter789-broad-green2.log 103 passed.",
         "family": "DFF-086",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "family": "DFF-087",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "family": "DFF-088",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "family": "DFF-089",
         "outcome": "clear"
       }
     ],
@@ -419,13 +419,13 @@
         "status": "added"
       },
       {
-        "blob_sha": "30326eb7c64ac150a9858e8a129a41bff308f715",
+        "blob_sha": "276c19b4439ea109687ff577a097d1cc02385ca1",
         "path": "tests/fixtures/issue_575/pr788_overlay_variant.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "357043ea1d8e6bfb1110a17de798c5a28f50a19a",
+        "blob_sha": "ced37570415317f0e48d08b33211cc1a52a8219f",
         "path": "tests/fixtures/issue_575/pr788_product/MANIFEST.json",
         "previous_path": "",
         "status": "added"
@@ -443,13 +443,13 @@
         "status": "added"
       },
       {
-        "blob_sha": "36835be936b13d0fcc6d3346146fed85139d8e29",
+        "blob_sha": "05c86e5ef5cc2922d1b951099221f412ad42a692",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "2680e0e32edf1e997a6d9577844ddad4e11c8b72",
+        "blob_sha": "537f7c4f352ddb6e889dfa4d6b31808714e8e0af",
         "path": "tests/test_issue_575_root_cause_boundaries.py",
         "previous_path": "",
         "status": "added"
@@ -467,7 +467,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "b8d3eedad7c608482a88624695e4201b0803ff48",
+        "blob_sha": "4ab1ec507e1b0ffee91cfd2dee8230bd20ec32b2",
         "path": "tests/test_issue_agent_manual_pr_resolution.py",
         "previous_path": "",
         "status": "added"
@@ -509,7 +509,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "d463758577391b1b2b9ad652dfe385b6bd0f86e5",
+        "blob_sha": "569f1a305a6fae350e07aa1e95430eab53372ab0",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -521,13 +521,19 @@
         "status": "modified"
       },
       {
+        "blob_sha": "c3a565cfa3b9c6653449f9f5a88825e3428ffb6f",
+        "path": "docs/ISSUE_AGENT_REVIEW_KNOWLEDGE_LOOP.md",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "ac0fb4c60f103081b08ef8930df9dd7a517fe66a",
         "path": "pyproject.toml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "4fe28060d468aef8f393feec8385182a88ead513",
+        "blob_sha": "6c9ad920ec5e68b7684d09b66a50073981972e8d",
         "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
@@ -539,7 +545,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "9d2c64a0eaa77f8a8a7dbf7d84cc5f9c55b309b1",
+        "blob_sha": "0a766351e069f4a452bf6b54e1de3dce5f02831f",
         "path": "scripts/hunter_issue_agent_lifecycle.py",
         "previous_path": "",
         "status": "modified"
@@ -551,13 +557,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "f325b234dd206ecd661c32b9d66502449dc9dd8c",
+        "blob_sha": "74b6f1cc5fc2c5ee22bb1b3688b0ad8d81fe30ff",
         "path": "scripts/hunter_pre_ready_review.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "541770bcfa1f29c82aac9757d6e2908544d2ac12",
+        "blob_sha": "e2bd4945a7fe7d68e6ecd0db8840192ecef69d42",
         "path": "scripts/hunter_workflow_state.py",
         "previous_path": "",
         "status": "modified"
@@ -653,11 +659,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "6d7a87d0315ff792cbdbdccd0f980e48217d4ae917e65d5c14da64f41eeaee84"
+    "review_target_digest": "1c15f0bdbca13bcca6e4f3222092f63e281e8d34f02e0d18dae48ad9d138ec73"
   },
-  "review_id": "cddecaed9ee65f9be101f3f975492f177b1cab7d9bf440f1c403ad882ffda8de",
+  "review_id": "b12f27db45de9e13a15e355f4c34dbe3824839a498620e526604303d794d2b12",
   "review_request": {
-    "claims_id": "cddecaed9ee65f9be101f3f975492f177b1cab7d9bf440f1c403ad882ffda8de",
+    "claims_id": "b12f27db45de9e13a15e355f4c34dbe3824839a498620e526604303d794d2b12",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

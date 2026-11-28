@@ -496,6 +496,8 @@ def _resolve_harness(
     governed_findings: set[str],
     manual_findings: set[str],
     conflict_appends: set[int] | None = None,
+    unavailable_reads: set[int] | None = None,
+    numbers: dict[str, int] | None = None,
 ) -> tuple[list[str], list[tuple[str, list[Any]]], dict[str, int]]:
     findings = {
         identity: SimpleNamespace(
@@ -511,8 +513,10 @@ def _resolve_harness(
     view = SimpleNamespace(findings=findings)
     outputs: list[str] = []
     appends: list[tuple[str, list[Any]]] = []
-    calls = {"governed": 0, "manual": 0, "ledger": 0, "resolve": 0, "append": 0}
+    calls = {"governed": 0, "manual": 0, "ledger": 0, "resolve": 0, "append": 0, "read": 0}
     conflicts = set() if conflict_appends is None else conflict_appends
+    unavailable = set() if unavailable_reads is None else unavailable_reads
+    pr_numbers = {} if numbers is None else numbers
 
     monkeypatch.setenv("GITHUB_RUN_ID", "300")
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
@@ -541,11 +545,13 @@ def _resolve_harness(
 
     def governed(_github: Any, _configuration: Any, _known: Any, _ledger: Any, finding_id: str) -> Any:
         calls["governed"] += 1
-        return _proof(finding_id, 788) if finding_id in governed_findings else None
+        return _proof(finding_id, pr_numbers.get(finding_id, 788)) if finding_id in governed_findings else None
 
     def manual(_github: Any, _configuration: Any, _known: Any, finding_id: str) -> Any:
         calls["manual"] += 1
-        return _proof(finding_id, 789, manual=True) if finding_id in manual_findings else None
+        return (
+            _proof(finding_id, pr_numbers.get(finding_id, 789), manual=True) if finding_id in manual_findings else None
+        )
 
     monkeypatch.setattr(control, "exact_head_proof", governed)
     monkeypatch.setattr(control, "manual_adoption_proof", manual)
@@ -566,9 +572,23 @@ def _resolve_harness(
         "resolution_writes",
         lambda _view, finding_id, **_k: [SimpleNamespace(kind="thread_resolved", finding_id=finding_id)],
     )
-    monkeypatch.setattr(knowledge, "read", lambda *_a, **_k: ("head", view))
+
+    def read(_store: Any, *_args: Any, **_kwargs: Any) -> tuple[str, Any]:
+        index = calls["read"]
+        calls["read"] += 1
+        if index in unavailable:
+            raise control.FactsUnavailable("Actions provenance is unavailable")
+        return "head", view
+
+    calls["read"] = 0
+    monkeypatch.setattr(knowledge, "read", read)
     monkeypatch.setattr(knowledge, "proven_receipt_writes", lambda *_a, **_k: [])
     monkeypatch.setattr(knowledge, "verified_receipt_at_head", lambda *_a, **_k: True)
+    monkeypatch.setattr(
+        knowledge,
+        "verified_manual_adoption_at_head",
+        lambda _view, finding_id, **_k: "2" * 64 if finding_id in manual_findings else None,
+    )
 
     def append(_store: Any, writes: list[Any], **_kwargs: Any) -> tuple[str, Any, int]:
         index = calls["append"]
@@ -682,3 +702,53 @@ def test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings
     conflicts.clear()
     assert lifecycle.cmd_resolve(ct.CONFIG, argparse.Namespace(issue=None)) == 0
     assert conflicted in [item.finding_id for _head, writes in appends for item in writes]
+
+
+def test_governed_proof_unavailable_defers_only_that_finding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unavailable governed proof must not suppress independent manual adoption or artifact publication."""
+
+    affected = "a" * 64
+    unaffected = "c" * 64
+    manual = "b" * 64
+    outputs, appends, calls = _resolve_harness(
+        monkeypatch,
+        active_issues=[575],
+        ledger_failures=set(),
+        governed_findings={affected, unaffected},
+        manual_findings={manual},
+        unavailable_reads={0},
+        numbers={affected: 787, unaffected: 788, manual: 789},
+    )
+    assert lifecycle.cmd_resolve(ct.CONFIG, argparse.Namespace(issue=None)) == 0
+    assert calls["governed"] == 3  # every known finding is offered governed proof first
+    assert calls["manual"] == 1
+    assert calls["resolve"] == 2  # the unavailable finding never reaches a GitHub mutation
+    resolved_ids = [item.finding_id for _head, writes in appends for item in writes]
+    assert affected not in resolved_ids
+    assert unaffected in resolved_ids
+    assert manual in resolved_ids
+    assert "resolved_pr_numbers=787\n" not in outputs
+    assert "resolved_pr_numbers=788\n789\n" in outputs
+
+
+def test_manual_proof_unavailable_defers_only_that_finding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unavailable manual proof must be deferred before mutation while other manual findings continue."""
+
+    affected = "a" * 64
+    unaffected = "b" * 64
+    outputs, appends, calls = _resolve_harness(
+        monkeypatch,
+        active_issues=[],
+        ledger_failures=set(),
+        governed_findings=set(),
+        manual_findings={affected, unaffected},
+        unavailable_reads={0},
+        numbers={affected: 787, unaffected: 789},
+    )
+    assert lifecycle.cmd_resolve(ct.CONFIG, argparse.Namespace(issue=None)) == 0
+    assert calls["manual"] == 2
+    assert calls["resolve"] == 1  # the affected proof is checked before any reply or resolve
+    resolved_ids = [item.finding_id for _head, writes in appends for item in writes]
+    assert resolved_ids == [unaffected]
+    assert "resolved_pr_numbers=787\n" not in outputs
+    assert "resolved_pr_numbers=789\n" in outputs

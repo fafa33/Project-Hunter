@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,13 +46,13 @@ class _RequestMeter:
         self.count = 0
         self._last: float | None = None
 
-    def consume(self) -> None:
+    def consume(self, sleeper: Callable[[float], None] = time.sleep) -> None:
         if self.count >= max(1, self.budget.max_requests):
             raise RuntimeError("variant request budget exhausted")
         if self.budget.min_interval_seconds > 0 and self._last is not None:
             remaining = self.budget.min_interval_seconds - (time.monotonic() - self._last)
             if remaining > 0:
-                time.sleep(remaining)
+                sleeper(remaining)
         self._last = time.monotonic()
         self.count += 1
 
@@ -65,7 +66,18 @@ def _dataclass_subclass(base: type, name: str, **fields: Any) -> type:
     for key, value in fields.items():
         annotations[key] = type(value)
         namespace[key] = dc_field(default=value)
-    return make_dataclass(name, [], bases=(base,), namespace={"__annotations__": annotations, **namespace})
+    # make_dataclass requires field names as well as their annotations; an empty
+    # field list silently discards the annotations stored in namespace and makes
+    # every override look like an unannotated dataclass field. Frozen bases also
+    # require a frozen subclass, or dataclass inheritance itself fails.
+    params = getattr(base, "__dataclass_params__", None)
+    return make_dataclass(
+        name,
+        list(fields),
+        bases=(base,),
+        namespace={"__annotations__": annotations, **namespace},
+        frozen=bool(getattr(params, "frozen", False)),
+    )
 
 
 def _read_jsonl(path: Path) -> tuple[dict[str, Any], ...]:
@@ -224,13 +236,15 @@ def _apply_discovery() -> None:
             raw_candidates = result.candidates
             return _finish_provider_sync(self, provider, raw_candidates)
         if isinstance(source, provider_module.CoinGeckoDiscoveryProvider):
-            source._variant_budget = budget
+            # The product provider is a frozen dataclass, so normal instance
+            # assignment cannot carry the per-sync budget into its discover hook.
+            object.__setattr__(source, "_variant_budget", budget)
             allowance = max(1, max_requests) * max(1, getattr(source, "per_page", 250))
             effective = min(limit or allowance, allowance)
             try:
                 return _ORIGINALS["sync_provider"](self, provider, limit=effective)
             finally:
-                delattr(source, "_variant_budget")
+                object.__delattr__(source, "_variant_budget")
         return _ORIGINALS["sync_provider"](self, provider, limit=limit)
 
     def _finish_provider_sync(self: Any, provider: str, raw_candidates: tuple[Any, ...]) -> DiscoveryRun:

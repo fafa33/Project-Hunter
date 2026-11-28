@@ -94,6 +94,17 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
         return (), f"{REGISTRY_RELATIVE_PATH} is unreadable ({type(exc).__name__}: {exc})"
     if not isinstance(registry, dict):
         return (), f"{REGISTRY_RELATIVE_PATH} must be an object"
+    families = registry.get("families")
+    if not isinstance(families, list):
+        return (), f"{REGISTRY_RELATIVE_PATH} families must be a list"
+    family_by_id: dict[str, dict[str, Any]] = {}
+    for family in families:
+        if not isinstance(family, dict):
+            return (), "each registry family must be an object"
+        family_id = family.get("id")
+        if not isinstance(family_id, str) or not family_id.strip() or family_id in family_by_id:
+            return (), "each registry family needs a unique non-empty id"
+        family_by_id[family_id] = family
     entries = registry.get("preventive_obligations")
     if not isinstance(entries, list):
         return (), f"{REGISTRY_RELATIVE_PATH} preventive_obligations must be a list"
@@ -121,6 +132,26 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
             return (), f"preventive obligation {ident} has an unsafe selector"
         if any(".." in Path(item).parts or item.startswith("/") for item in changed):
             return (), f"preventive obligation {ident} has an unsafe changed path"
+        if len(set(family_ids)) != len(family_ids):
+            return (), f"preventive obligation {ident} repeats a family"
+        unknown = [family_id for family_id in family_ids if family_id not in family_by_id]
+        if unknown:
+            return (), f"preventive obligation {ident} names unknown family {unknown[0]}"
+        evidence: set[str] = set()
+        scopes: list[str] = []
+        for family_id in family_ids:
+            family = family_by_id[family_id]
+            regression = family.get("regression_evidence", [])
+            if isinstance(regression, list):
+                evidence.update(item for item in regression if isinstance(item, str))
+            applicability = family.get("applicability", {})
+            family_scopes = applicability.get("changed_paths", []) if isinstance(applicability, dict) else []
+            if isinstance(family_scopes, list):
+                scopes.extend(item for item in family_scopes if isinstance(item, str))
+        if not set(selectors) <= evidence:
+            return (), f"preventive obligation {ident} selectors are not committed family regression evidence"
+        if not any(path_matches_scope_entry(path, entry) for path in changed for entry in scopes):
+            return (), f"preventive obligation {ident} changed paths do not match its families' applicability"
         obligations.append(
             {
                 "id": ident,
@@ -133,17 +164,25 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
     return tuple(obligations), ""
 
 
-def required_preventive_selectors(family_ids: tuple[str, ...], root: Path | None = None) -> dict[str, tuple[str, ...]]:
-    """Return registry-committed selectors required by each named family."""
+def preventive_selector_requirements(
+    family_ids: tuple[str, ...], root: Path | None = None
+) -> tuple[dict[str, tuple[str, ...]], str]:
+    """Return registry-committed selectors required by each named family, or fail closed."""
     obligations, error = load_preventive_obligations(root)
     if error:
-        return {}
+        return {}, error
     required: dict[str, set[str]] = {}
     for obligation in obligations:
         families = set(obligation["families"])
         for family_id in set(family_ids) & families:
             required.setdefault(family_id, set()).update(obligation["selectors"])
-    return {family_id: tuple(sorted(selectors)) for family_id, selectors in required.items()}
+    return {family_id: tuple(sorted(selectors)) for family_id, selectors in required.items()}, ""
+
+
+def required_preventive_selectors(family_ids: tuple[str, ...], root: Path | None = None) -> dict[str, tuple[str, ...]]:
+    """Compatibility wrapper; callers that must fail closed use `preventive_selector_requirements`."""
+    requirements, _error = preventive_selector_requirements(family_ids, root)
+    return requirements
 
 
 class WorkflowState(IntEnum):

@@ -3361,6 +3361,87 @@
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays."
       ]
+    },
+    {
+      "id": "DFF-087",
+      "title": "surface-bound-signed-evidence-identity-collision",
+      "invariant": "Two distinct signed surface observations of one onchain transfer must keep distinct evidence identities; a surface-bound signature may not overwrite or collapse the identity of another surface's signed observation.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/onchain/engine.py",
+          "src/hunter/onchain/evidence.py",
+          "src/hunter/onchain/repository.py",
+          "tests/test_onchain_capital_flow_acquisition.py",
+          "tests/test_issue_575_preventive_obligations.py"
+        ],
+        "rationale": "Onchain acquisition and evidence persistence decide how signed observations from different surfaces are identified; a collision there silently loses one surface's proof."
+      },
+      "prevention": {
+        "mechanism": "The committed PO-575-A selector drives both product and isolated PR #788 overlay APIs and asserts that two signed surface observations produce two distinct evidence identities.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
+      },
+      "regression_evidence": [
+        "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #575 / PR #789 canonical obligation mapping remediation, 2026-11-28: PO-575-A declared family IDs that were absent from the canonical registry, so applicable-family derivation never required its executable selector."
+      ]
+    },
+    {
+      "id": "DFF-088",
+      "title": "discovery-pagination-budget-discards-acquired-catalogue",
+      "invariant": "Every successfully fetched discovery catalogue observation must survive page and request-budget transitions; a budget check may not discard candidates or network observations already acquired before the budget is exhausted.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/engine.py",
+          "src/hunter/discovery/providers.py",
+          "tests/test_discovery_engine.py",
+          "tests/test_discovery_providers.py",
+          "tests/test_issue_575_preventive_obligations.py"
+        ],
+        "rationale": "Discovery pagination and budget accounting decide which acquired network evidence is persisted; discarding it leaves a partial catalogue that looks complete."
+      },
+      "prevention": {
+        "mechanism": "The committed PO-575-B selector runs repeated sync cycles against product and isolated PR #788 overlay APIs and asserts acquired candidates and observations remain persisted.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
+      },
+      "regression_evidence": [
+        "tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #575 / PR #789 canonical obligation mapping remediation, 2026-11-28: PO-575-B declared family IDs that were absent from the canonical registry, so applicable-family derivation never required its executable selector."
+      ]
+    },
+    {
+      "id": "DFF-089",
+      "title": "explicit-candidate-limit-bypasses-request-budget",
+      "invariant": "An explicit candidate limit may not bypass a configured per-cycle request allowance; provider fetch counts must remain bounded by the effective request budget even when the caller asks for more candidates.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/engine.py",
+          "src/hunter/discovery/providers.py",
+          "tests/test_discovery_engine.py",
+          "tests/test_discovery_providers.py",
+          "tests/test_issue_575_preventive_obligations.py"
+        ],
+        "rationale": "Discovery provider limits and request budgets are enforced at the same call boundary; a caller-chosen limit that overrides the budget defeats rate and cost controls."
+      },
+      "prevention": {
+        "mechanism": "The committed PO-575-C selector runs an explicit-limit sync against product and isolated PR #788 overlay APIs and asserts the recorded fetch pages obey the configured request allowance.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
+      },
+      "regression_evidence": [
+        "tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #575 / PR #789 canonical obligation mapping remediation, 2026-11-28: PO-575-C declared family IDs that were absent from the canonical registry, so applicable-family derivation never required its executable selector."
+      ]
     }
   ],
   "preventive_obligations": [
@@ -3371,9 +3452,7 @@
         "4713782946"
       ],
       "families": [
-        "DFF-062",
-        "DFF-078",
-        "PRH-142"
+        "DFF-087"
       ],
       "changed_paths": [
         "src/hunter/onchain/engine.py",
@@ -3392,8 +3471,7 @@
         "4713782951"
       ],
       "families": [
-        "DFF-065",
-        "PRH-146"
+        "DFF-088"
       ],
       "changed_paths": [
         "src/hunter/discovery/engine.py",
@@ -3412,9 +3490,7 @@
         "4713782958"
       ],
       "families": [
-        "DFF-064",
-        "DFF-079",
-        "PRH-145"
+        "DFF-089"
       ],
       "changed_paths": [
         "src/hunter/discovery/engine.py",
