@@ -9,6 +9,7 @@ the same mechanism reported in review.
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import shutil
 import subprocess
@@ -124,12 +125,14 @@ def test_finding_b_overlay_selectors_run_without_unrelated_pr788_git_object(tmp_
 
 
 def test_finding_b_fixture_rejects_tampered_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A modified manifest-tracked module must not silently become an overlay."""
+    """A stale or modified variant pin must not silently become an overlay."""
 
     fixture = tmp_path / "tampered-fixture"
     shutil.copytree(preventive.PR788_FIXTURE_ROOT, fixture)
-    provider = fixture / "src" / "hunter" / "discovery" / "providers.py"
-    provider.write_text(provider.read_text(encoding="utf-8") + "\n# tampered\n", encoding="utf-8")
+    descriptor_path = fixture / "MANIFEST.json"
+    descriptor = json.loads(descriptor_path.read_text(encoding="utf-8"))
+    descriptor["variant_sha256"] = "0" * 64
+    descriptor_path.write_text(json.dumps(descriptor, sort_keys=True) + "\n", encoding="utf-8")
     monkeypatch.setattr(preventive, "PR788_FIXTURE_ROOT", fixture)
     with pytest.raises(AssertionError, match="content mismatch"):
         preventive._materialize_pr788_fixture(tmp_path / "overlay")

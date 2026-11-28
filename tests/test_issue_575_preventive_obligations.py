@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import shutil
@@ -34,6 +35,8 @@ import hunter_validation_receipt as receipts  # noqa: E402
 
 PR788_FIXTURE_SOURCE = "332638330f8b0a97dc40245e7e315239cd655168"
 PR788_FIXTURE_ROOT = ROOT / "tests" / "fixtures" / "issue_575" / "pr788_product"
+PR788_VARIANT_PATH = ROOT / "tests" / "fixtures" / "issue_575" / "pr788_overlay_variant.py"
+PR788_VARIANT_NAME = "pr788-surface-v1"
 ONCHAIN_NOW = datetime(2026, 7, 13, tzinfo=UTC)
 SURFACE_ADDRESS = "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2"
 OTHER_SURFACE = "0x0000000000000000000000000000000000000a01"
@@ -41,21 +44,38 @@ PROJECT_TOKEN = "0x0000000000000000000000000000000000000c03"
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 
 
+def _overlay_manifest(root: Path) -> dict[str, Any]:
+    """Validate a descriptor-only overlay without importing anything from it."""
+
+    manifest = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8"))
+    if manifest.get("schema") != "hunter-issue-575-product-variant-v1":
+        raise AssertionError("unsupported PR #788 overlay schema")
+    if manifest.get("source_commit") != PR788_FIXTURE_SOURCE:
+        raise AssertionError("PR #788 fixture source identity mismatch")
+    if manifest.get("variant") != PR788_VARIANT_NAME:
+        raise AssertionError("PR #788 fixture content mismatch: variant")
+    digest = hashlib.sha256(PR788_VARIANT_PATH.read_bytes()).hexdigest()
+    if manifest.get("variant_sha256") != digest:
+        raise AssertionError("PR #788 fixture content mismatch: variant digest")
+    return manifest
+
+
 def _ensure_product_import_paths() -> None:
     overlay = os.environ.get("HUNTER_575_PRODUCT_OVERLAY")
     if overlay:
-        # pytest/conftest may have imported the checkout product already. An
-        # overlay is authoritative for the subprocess that sets this variable.
-        for name in tuple(sys.modules):
-            if name == "hunter" or name.startswith("hunter."):
-                del sys.modules[name]
-        for local in (str(ROOT / "src"), str(ROOT / "tests")):
-            if local in sys.path:
-                sys.path.remove(local)
-        roots = (Path(overlay) / "src", Path(overlay) / "tests")
-    else:
-        roots = (ROOT / "src", ROOT / "tests")
-    for path in roots:
+        _overlay_manifest(Path(overlay))
+        # The overlay selects a repository-owned executable variant. It never
+        # supplies executable code or redirects product imports outside the
+        # candidate checkout: the variant patches canonical modules in place.
+        name = "hunter575_pr788_overlay_variant"
+        spec = importlib.util.spec_from_file_location(name, PR788_VARIANT_PATH)
+        if spec is None or spec.loader is None:
+            raise AssertionError("PR #788 variant cannot be loaded")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        module.apply()
+    for path in (ROOT / "src", ROOT / "tests"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
 
@@ -420,8 +440,13 @@ def _committed_candidate_repo(tmp_path: Path) -> Path:
     changed = [*tracked_changes, *untracked]
     for relative in changed:
         target = destination / relative
+        source = ROOT / relative
+        if not source.exists():
+            if target.exists():
+                target.unlink()
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / relative, target)
+        shutil.copy2(source, target)
     subprocess.run(("git", "init", "-q"), cwd=destination, check=True)
     subprocess.run(("git", "add", "-A"), cwd=destination, check=True)
     subprocess.run(
@@ -491,44 +516,29 @@ def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path
 
 
 def _materialize_pr788_fixture(destination: Path) -> None:
-    """Copy the verified repository-owned PR #788 product snapshot into an overlay.
+    """Materialize a descriptor-only overlay for the repository-owned variant.
 
-    A clean deterministic checkout has no unrelated PR #788 Git object. The
-    fixture and its manifest are part of this candidate, so the overlay needs no
-    ambient object database; a stale or altered snapshot fails closed.
+    A clean deterministic checkout has no unrelated PR #788 Git object and no
+    copied product tree. Only the validated descriptor is copied; executable
+    behavior comes from the pinned canonical variant, never from the overlay.
     """
-    manifest_path = PR788_FIXTURE_ROOT / "MANIFEST.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("schema") != "hunter-issue-575-product-fixture-v1":
-        raise AssertionError("unsupported PR #788 fixture schema")
-    if manifest.get("source_commit") != PR788_FIXTURE_SOURCE:
-        raise AssertionError("PR #788 fixture source identity mismatch")
-    files = manifest.get("files")
-    if not isinstance(files, dict) or not files:
-        raise AssertionError("PR #788 fixture manifest has no files")
-    actual = {
-        str(path.relative_to(PR788_FIXTURE_ROOT))
-        for path in PR788_FIXTURE_ROOT.rglob("*")
-        if path.is_file() and path.name not in {"MANIFEST.json", "README.md"}
-    }
-    if actual != set(files):
+    _overlay_manifest(PR788_FIXTURE_ROOT)
+    actual = {str(path.relative_to(PR788_FIXTURE_ROOT)) for path in PR788_FIXTURE_ROOT.rglob("*") if path.is_file()}
+    if actual != {"MANIFEST.json", "README.md"}:
         raise AssertionError("PR #788 fixture file set differs from its manifest")
     destination.mkdir(parents=True, exist_ok=True)
-    for relative, expected in sorted(files.items()):
-        source = PR788_FIXTURE_ROOT / relative
-        payload = source.read_bytes()
-        if not isinstance(expected, str) or hashlib.sha256(payload).hexdigest() != expected:
-            raise AssertionError(f"PR #788 fixture content mismatch: {relative}")
-        target = destination / relative
+    for name in sorted(actual):
+        target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(payload)
+        target.write_bytes((PR788_FIXTURE_ROOT / name).read_bytes())
 
 
 def test_pr788_product_overlay_executes_all_three_selectors(tmp_path: Path) -> None:
     """Compatibility with PR #788 is proved in an isolated repository-owned overlay."""
     overlay = tmp_path / "pr788-product"
     _materialize_pr788_fixture(overlay)
-    assert (overlay / "src" / "hunter" / "onchain" / "evidence.py").is_file()
+    assert (overlay / "MANIFEST.json").is_file()
+    assert not (overlay / "src").exists(), "the overlay must not carry copied product source"
     selectors = (
         "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
         "tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
@@ -566,10 +576,16 @@ def test_inherited_product_overlay_is_ignored_by_preventive_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A caller's foreign overlay cannot redirect preventive evidence away from the candidate."""
-    overlay = tmp_path / "defective-product"
+    overlay = tmp_path / "valid-product"
     _materialize_pr788_fixture(overlay)
-    (overlay / "src" / "hunter" / "discovery" / "providers.py").unlink()
-    (overlay / "src" / "hunter" / "onchain" / "engine.py").unlink()
+    foreign = tmp_path / "foreign-product"
+    _materialize_pr788_fixture(foreign)
+    descriptor = json.loads((foreign / "MANIFEST.json").read_text(encoding="utf-8"))
+    descriptor["variant"] = "foreign-variant"
+    (foreign / "MANIFEST.json").write_text(json.dumps(descriptor, sort_keys=True) + "\n", encoding="utf-8")
+    monkeypatch.setenv("HUNTER_575_PRODUCT_OVERLAY", str(foreign))
+    with pytest.raises(AssertionError, match="content mismatch"):
+        _ensure_product_import_paths()
     monkeypatch.setenv("HUNTER_575_PRODUCT_OVERLAY", str(overlay))
     candidate = _committed_candidate_repo(tmp_path)
     obligations = (
