@@ -61,6 +61,7 @@ class World:
         self.replies: list[tuple[str, dict[str, Any]]] = []
         self.resolved: list[str] = []
         self.graphql_fails = False
+        self.resolve_only_fails = False
         self.post_fails = False
         self.resolve_reports_resolved = True
 
@@ -108,10 +109,8 @@ class World:
         return control.Read("unknown")
 
     def graphql(self, query: str, variables: Mapping[str, Any]) -> control.Read:
-        if self.graphql_fails:
-            return control.Read("unknown")
         if "resolveReviewThread(input" in query:
-            if self.graphql_fails:
+            if self.graphql_fails or self.resolve_only_fails:
                 return control.Read("unknown")
             self.resolved.append(str(variables["threadId"]))
             return control.Read(
@@ -122,6 +121,8 @@ class World:
                     }
                 },
             )
+        if self.graphql_fails:
+            return control.Read("unknown")
         return control.Read(
             "ok", {"repository": {"pullRequest": {"headRefOid": self.head, "reviewThreads": {"nodes": self.threads}}}}
         )
@@ -358,6 +359,27 @@ def test_an_exactly_proven_head_resolves_the_exact_thread(world: World, store: s
     path, body = world.replies[0]
     assert path == f"/repos/{REPOSITORY}/pulls/600/comments/{COMMENT_ID}/replies"
     assert body["in_reply_to"] == COMMENT_ID and body["body"] == "evidence"
+
+
+def test_a_current_thread_reopened_after_governed_proof_blocks_mutation(
+    world: World, store: state.GitLedgerStore
+) -> None:
+    """A proof is not a mutable right when the second read shows the same claim still open."""
+
+    identity, view = proven_view(store)
+    proof = proof_for(world, view, identity)
+    assert proof is not None
+    repeat = dict(world.threads[0])
+    repeat["id"] = "repeat-thread-node"
+    repeat["isResolved"] = False
+    repeat["isOutdated"] = False
+    first = dict(repeat["comments"]["nodes"][0])
+    first["databaseId"] = 7778
+    repeat["comments"] = {"nodes": [first]}
+    world.threads.append(repeat)
+
+    assert control.resolve_thread(world, ct.CONFIG, proof, "evidence") is None
+    assert world.replies == [] and world.resolved == []
 
 
 @pytest.mark.parametrize(
@@ -646,6 +668,6 @@ def test_a_refused_resolve_is_not_a_resolution(world: World, store: state.GitLed
     identity, view = proven_view(store)
     proof = proof_for(world, view, identity)
     assert proof is not None
-    world.graphql_fails = True
+    world.resolve_only_fails = True
     assert control.resolve_thread(world, ct.CONFIG, proof, "evidence") is None
     assert world.replies and not world.resolved
