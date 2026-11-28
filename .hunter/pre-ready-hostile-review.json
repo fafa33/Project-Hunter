@@ -3,25 +3,25 @@
     "acceptance_criteria": [
       {
         "criterion": "P0 operational market ingestion and discovery uses real sources with verified freshness, coverage, deduplication and evidence provenance; no fabricated or stale signals.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.Live PR/issue/branch lineage and clean worktree verified before mutation.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Live PR/issue/branch lineage and clean worktree verified before mutation.",
         "id": "AC-587-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "P0 bounded, resumable and read-only global discovery runs on free capacity with truthful DexScreener batching and without a parallel daemon.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.Merged signed history preserved by a two-parent integration; no rebase or force push.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Merged signed history preserved by a two-parent integration; no rebase or force push.",
         "id": "AC-587-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "P1 hidden-opportunity and capital-flow candidates are evidence-bound, with explicit inaccessible or unknown scope and real invalidation conditions.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.Preventive obligations and exact A/B/C selectors are loaded from the merged registry and will be executed RED before implementation.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Preventive obligations and exact A/B/C selectors are loaded from the merged registry and will be executed RED before implementation.",
         "id": "AC-587-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "Governed review and publication remain exact-head-bound, fully evidenced and non-merging until explicit owner approval.",
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.Surface-bound, pagination-persistence and explicit-limit budget invariants are scoped to the three named findings.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.Surface-bound, pagination-persistence and explicit-limit budget invariants are scoped to the three named findings.",
         "id": "AC-587-04",
         "verdict": "satisfied"
       }
@@ -40,375 +40,195 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "a4a9b9e173bb15afaed2c162bda9708e93eb2411",
+    "base_sha": "abf4ed7b51808942af3457ff2c55db8665f811e0",
     "defect_families": [
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-016",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-017",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-019",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-020",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-021",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-023",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-024",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-025",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-026",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-037",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-038",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-040",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-042",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-043",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-044",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-046",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-047",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-049",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-052",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-054",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-055",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-057",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-058",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-059",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-060",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-061",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-062",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-063",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-064",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-065",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-066",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-067",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-068",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-069",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-070",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-071",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-072",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-073",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-074",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-076",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-078",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-079",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-080",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-082",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-084",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
-        "family": "DFF-085",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-086",
         "outcome": "clear"
       },
@@ -428,42 +248,42 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-090",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-092",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-094",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-095",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-096",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 integration of merged #575 preventive enforcement at exact staged candidate 73892c4b8a79 against base a4a9b9e173bb. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed. No Ready or merge authority is claimed.",
+        "evidence": "Fresh Writer judgement for Issue #587 / PR #788 post-integration Ruff fix at exact staged candidate 531ba725a487 against base abf4ed7b5180. Live state verified: branch HEAD 33263833, origin/main abf4ed7b (#575 merge), PR #788 open Draft at expected head and dirty only because main advanced. Conflict resolution preserved all #587 product families by renumbering the eight collided IDs to DFF-090..097 while retaining main's canonical DFF-059/060/061/063/080..089 and preventive obligations PO-575-A/B/C. Focused ECA regression 33 passed; merged preventive selectors executed RED for A and C at /tmp/hunter587-preventive-red.log; the canonical Ruff I001 import-order defect in tests/test_issue_575_preventive_obligations.py was fixed and the focused file re-executed. No Ready or merge authority is claimed.",
         "family": "DFF-097",
         "outcome": "clear"
       }
@@ -474,18 +294,6 @@
       {
         "blob_sha": "e8e8965fb007886039ac85ff6ae61feff62f5cfa",
         "path": "configs/discovery_capacity.yaml",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "d2364867356b67bd6700a452ad78175c77c9c375",
-        "path": "scripts/hunter_preventive_obligations.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "19c9534f28c1ff78fb1aca8ae39f6fcc65f5dbfe",
-        "path": "scripts/hunter_resolution_reconcile_ingress.py",
         "previous_path": "",
         "status": "added"
       },
@@ -520,74 +328,8 @@
         "status": "added"
       },
       {
-        "blob_sha": "276c19b4439ea109687ff577a097d1cc02385ca1",
-        "path": "tests/fixtures/issue_575/pr788_overlay_variant.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "ced37570415317f0e48d08b33211cc1a52a8219f",
-        "path": "tests/fixtures/issue_575/pr788_product/MANIFEST.json",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "800fe479bfbe2a6fcaa3c1567a6df46f2da1ea8e",
-        "path": "tests/fixtures/issue_575/pr788_product/README.md",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
         "blob_sha": "b14817f37e6307514dde6dce90be5bfe2ecb16b9",
         "path": "tests/test_discovery_identity_handoff.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "844f46b7f8cfb1124ae61d5f745604b1e5aeb23f",
-        "path": "tests/test_issue575_eca_execution_binding.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "05c86e5ef5cc2922d1b951099221f412ad42a692",
-        "path": "tests/test_issue_575_preventive_obligations.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "537f7c4f352ddb6e889dfa4d6b31808714e8e0af",
-        "path": "tests/test_issue_575_root_cause_boundaries.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "3636e98b4ca5150c164de5f736b2feb75d8dc1c0",
-        "path": "tests/test_issue_575_workflow_temp_input_contract.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "d74704c98fee6bfce9cf15acb3e5c8a0ec8c6905",
-        "path": "tests/test_issue_agent_issuer_context_freshness.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "4ab1ec507e1b0ffee91cfd2dee8230bd20ec32b2",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "56ae76a3b48d73494dd90d8002ca07bbd71a711e",
-        "path": "tests/test_issue_agent_owner_tag_parser.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "535ef3a079c9f03c007b2df07a4c9bc032e31bf8",
-        "path": "tests/test_issue_agent_resolution_reconcile.py",
         "previous_path": "",
         "status": "added"
       },
@@ -598,18 +340,6 @@
         "status": "added"
       },
       {
-        "blob_sha": "dd7dd7295fb63a497b15d40efc93e18d3280f2e6",
-        "path": ".github/workflows/hunter-governance-reconcile.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "aa542fadb7adb8cf595c96eac3c82c96b4a2348e",
-        "path": ".github/workflows/hunter-issue-agent-reconcile.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
         "blob_sha": "02410793bb1257bbf3ce195380c3fa6b7b7bf124",
         "path": "configs/automation.yaml",
         "previous_path": "",
@@ -618,18 +348,6 @@
       {
         "blob_sha": "13aa1ba9e72b13ac1045ec378179fece4b6aafd9",
         "path": "configs/onchain.yaml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a027ad119d052428ac18cad791ff1f0cfd6bc770",
-        "path": "docs/ADR/0039-review-knowledge-remediation-loop.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "446118ae2b080ce1f9a2f6dd32b9ca3d42226806",
-        "path": "docs/CODE_WRITE_POLICY.json",
         "previous_path": "",
         "status": "modified"
       },
@@ -646,86 +364,8 @@
         "status": "modified"
       },
       {
-        "blob_sha": "2e9401d69268e35981aed482bfd9fd401ca09c20",
-        "path": "docs/HUNTER_MERGE_READINESS_CONTROLLER.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "c3a565cfa3b9c6653449f9f5a88825e3428ffb6f",
-        "path": "docs/ISSUE_AGENT_REVIEW_KNOWLEDGE_LOOP.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
         "blob_sha": "1250a54d6588885526f3242719182db1e1a60c53",
         "path": "docs/ONCHAIN_CAPITAL_FLOW.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ac0fb4c60f103081b08ef8930df9dd7a517fe66a",
-        "path": "pyproject.toml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6c9ad920ec5e68b7684d09b66a50073981972e8d",
-        "path": "scripts/hunter_ci_impact.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0cebbd0178ec1ba83b74617bbb62e79f46cb006f",
-        "path": "scripts/hunter_issue_agent_issuer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0a766351e069f4a452bf6b54e1de3dce5f02831f",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "91360e8bb3d14140b1f7341cbf3e552cc22777ed",
-        "path": "scripts/hunter_pre_push.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "74b6f1cc5fc2c5ee22bb1b3688b0ad8d81fe30ff",
-        "path": "scripts/hunter_pre_ready_review.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e2bd4945a7fe7d68e6ecd0db8840192ecef69d42",
-        "path": "scripts/hunter_workflow_state.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "af978d50ff7e6ab07d649144718b3b566f95dd37",
-        "path": "src/hunter/automation/issue_agent_control.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ba1b05e28120c229d4d1e1043d3a0bfbc8966b4a",
-        "path": "src/hunter/automation/issue_agent_execution.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4fb486a2bf34029885b53765ee2d5631dbdbda6b",
-        "path": "src/hunter/automation/issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e2d7b375c6a38a1b862ace7588356d5f0a8dd8d7",
-        "path": "src/hunter/automation/issue_agent_remediation.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -868,32 +508,8 @@
         "status": "modified"
       },
       {
-        "blob_sha": "3e0c88178db3036d5b1dcf97c24596da20c389fc",
-        "path": "tests/test_hunter_pre_push.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a902b5efde7384fb0afcfa3923dca159e5c422b3",
-        "path": "tests/test_hunter_review_orchestrator.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "f7259ce836d826a67ef6e12449f539181fc817b1",
-        "path": "tests/test_issue_412_prevention_gate.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "2d055251815d0f8752da51db7457462200c0d988",
-        "path": "tests/test_issue_agent_candidate_topology.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4d08087e16bfa4eb0092c8b6ce6ddd90b26030c2",
-        "path": "tests/test_issue_agent_fallback_executor.py",
+        "blob_sha": "786af01ce9acdd69e3a2f68bfb51df5d64fad95f",
+        "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -904,44 +520,8 @@
         "status": "modified"
       },
       {
-        "blob_sha": "03b4495397593c3d98c2b40e7b3305937bc5e4c1",
-        "path": "tests/test_issue_agent_issuer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6dc803f38b905ad1dc00014b4e1c380ae51b701b",
-        "path": "tests/test_issue_agent_provisioner.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "61af28474e924a5c595d8707da2d0390e8cabbcc",
-        "path": "tests/test_issue_agent_remediation_mutation.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "2acdb64f30fe798f0891bc658cc8dad0d7388549",
-        "path": "tests/test_issue_agent_remediation_resolution.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6efe469e57f0ed9d43590f3a4b16098878346602",
-        "path": "tests/test_issue_agent_workflows.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
         "blob_sha": "b75007c0f9f78c9e49d4ff48b7308d049c9c6b91",
         "path": "tests/test_market_validation_input_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ad6bb8946aeec94b96e52a492607dac68c18bd8b",
-        "path": "tests/test_merge_readiness_refresh_contract.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -958,11 +538,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "19e9bd961efb2851e2cdba1284b3d9043af7edc4025be1b515f0761f793b1427"
+    "review_target_digest": "1d30b89a5208fb94769b45a0d1c4518e6103129f1821b36519d3dad5bda09644"
   },
-  "review_id": "2d742d6b38a7b7257b7da1f4a78332ae0f45f10521f38b077b3a82bd5bcf1a11",
+  "review_id": "9cc47d847b87833b614f1d99a0070b776dc7e75d3d4ad9be392219eeda6ad8e7",
   "review_request": {
-    "claims_id": "2d742d6b38a7b7257b7da1f4a78332ae0f45f10521f38b077b3a82bd5bcf1a11",
+    "claims_id": "9cc47d847b87833b614f1d99a0070b776dc7e75d3d4ad9be392219eeda6ad8e7",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
