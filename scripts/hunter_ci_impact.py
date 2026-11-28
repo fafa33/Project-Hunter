@@ -36,6 +36,20 @@ from hunter_workflow_state import (
 ROOT = Path(__file__).resolve().parents[1]
 _REVIEW_REQUEST_PATH = ".hunter/pre-ready-hostile-review.json"
 
+#: Ambient inputs that must never cross into a preventive selector subprocess.
+#: An inherited overlay silently changes which product code the selector imports
+#: while the receipt remains bound to the candidate tree identity.
+PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = ("PYTEST_ADDOPTS", "HUNTER_575_PRODUCT_OVERLAY")
+
+
+def preventive_environment() -> dict[str, str]:
+    """A pytest environment derived from the trusted runner, not the caller."""
+
+    env = dict(os.environ)
+    for name in PREVENTIVE_ENV_DENYLIST:
+        env.pop(name, None)
+    return env
+
 
 def classify_review_metadata_only(changed: list[str]) -> bool:
     """Conservative metadata-only signal; never an authorization to skip proof.
@@ -240,8 +254,7 @@ def execute_obligations(
             ),
             2,
         )
-    env = dict(os.environ)
-    env.pop("PYTEST_ADDOPTS", None)
+    env = preventive_environment()
     test_inputs = tuple(_execute_selector(workspace, selector, env) for selector in selectors)
     blocked = [item for item in test_inputs if item["outcome"] != "executed"]
     error = ""
@@ -352,8 +365,7 @@ def main() -> int:
     if tests:
         print("[Hunter CI Impact] selected: " + " ".join(tests), flush=True)
         if args.run_focused and not full:
-            env = dict(os.environ)
-            env.pop("PYTEST_ADDOPTS", None)
+            env = preventive_environment()
             completed = subprocess.run([sys.executable, "-m", "pytest", "-q", *tests], cwd=ROOT, env=env, check=False)
             return completed.returncode
     if args.preventive_obligations:

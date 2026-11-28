@@ -36,10 +36,12 @@ def _trusted_workflow_root(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Pa
 
 
 WORKFLOW_NAME = "Hunter / Issue Agent Reconcile"
+WORKFLOW_PATH = ".github/workflows/hunter-issue-agent-reconcile.yml"
 RESOLVER_JOB = "resolve-finding"
 RESOLVE_OUTPUT = "resolved_pr_numbers"
 REPOSITORY = "fafa33/Project-Hunter"
 REPOSITORY_ID = 123456789
+DEFAULT_BRANCH = "main"
 RUN_ID = 45999110514
 ATTEMPT = 1
 HEAD = "a" * 40
@@ -65,11 +67,18 @@ def _event(
 ) -> dict[str, Any]:
     return {
         "name": name,
-        "repository": {"id": REPOSITORY_ID, "full_name": REPOSITORY},
+        "repository": {
+            "id": REPOSITORY_ID,
+            "full_name": REPOSITORY,
+            "default_branch": DEFAULT_BRANCH,
+        },
         "workflow_run": {
             "id": run_id,
             "run_attempt": attempt,
             "name": WORKFLOW_NAME,
+            "path": WORKFLOW_PATH,
+            "event": "schedule",
+            "head_branch": DEFAULT_BRANCH,
             "conclusion": conclusion,
             "head_sha": head_sha,
             "status": "completed",
@@ -122,7 +131,7 @@ def _jobs(
                 "runner_group_id": 1,
                 "runner_group_name": "Default",
                 "workflow_name": workflow_name,
-                "head_branch": "main",
+                "head_branch": DEFAULT_BRANCH,
             }
         ],
     }
@@ -166,7 +175,7 @@ def _artifacts(
             "id": run_id,
             "repository_id": repository_id,
             "head_repository_id": repository_id,
-            "head_branch": "main",
+            "head_branch": DEFAULT_BRANCH,
             "head_sha": head_sha,
         },
     }
@@ -283,6 +292,54 @@ def test_failed_or_incomplete_resolution_never_creates_false_readiness() -> None
     jobs["total_count"] = 0
     assert _select(_event(), jobs, artifacts, evidence, archive=payload) == ()
     assert _select(_event(name="push"), _jobs(), artifacts, evidence, archive=payload) == ()
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("event", "push"),
+        ("path", ".github/workflows/attacker-resolver.yml"),
+        ("head_branch", "candidate-branch"),
+    ],
+)
+def test_nontrusted_workflow_run_provenance_fails_closed(field: str, value: str) -> None:
+    """A candidate branch cannot satisfy resolver authority by reusing names and digest."""
+
+    event = _event()
+    event["workflow_run"][field] = value
+    evidence = _evidence(pr_numbers=[789])
+    payload, digest = _archive(evidence)
+    assert _select(event, _jobs(), _artifacts(digest=digest), evidence, archive=payload) == ()
+
+
+def test_repository_default_branch_mismatch_fails_closed() -> None:
+    """The event cannot name a different trusted default branch."""
+
+    event = _event()
+    event["repository"]["default_branch"] = "release"
+    evidence = _evidence(pr_numbers=[789])
+    payload, digest = _archive(evidence)
+    assert _select(event, _jobs(), _artifacts(digest=digest), evidence, archive=payload) == ()
+
+
+def test_resolver_job_from_another_branch_fails_closed() -> None:
+    """A job cannot claim resolver identity from an untrusted branch."""
+
+    jobs = _jobs()
+    jobs["jobs"][0]["head_branch"] = "candidate-branch"
+    evidence = _evidence(pr_numbers=[789])
+    payload, digest = _archive(evidence)
+    assert _select(_event(), jobs, _artifacts(digest=digest), evidence, archive=payload) == ()
+
+
+def test_resolver_artifact_from_another_branch_fails_closed() -> None:
+    """A digest-bound artifact still cannot come from an untrusted branch."""
+
+    evidence = _evidence(pr_numbers=[789])
+    payload, digest = _archive(evidence)
+    artifacts = _artifacts(digest=digest)
+    artifacts["artifacts"][0]["workflow_run"]["head_branch"] = "candidate-branch"
+    assert _select(_event(), _jobs(), artifacts, evidence, archive=payload) == ()
 
 
 @pytest.mark.parametrize(

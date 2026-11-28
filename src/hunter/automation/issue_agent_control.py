@@ -1539,6 +1539,24 @@ class ResolutionProof:
     existing_reply_id: int | None = None
 
 
+def _current_thread_conflict(threads: Sequence[ReviewThread], comment_id: int, fingerprint: str | None) -> bool:
+    """One shared decision: is this claim still open in a current thread?
+
+    Both proof construction and the later mutation must make the same check on
+    their own read. Reusing this decision prevents a proof minted against an
+    earlier snapshot from authorizing a resolve after an equivalent thread was
+    added or reopened; an outdated or already-resolved thread carries no
+    recurrence.
+    """
+
+    return any(
+        not thread.outdated
+        and not thread.resolved
+        and (thread.comment_id == comment_id or (fingerprint is not None and thread.fingerprint == fingerprint))
+        for thread in threads
+    )
+
+
 def exact_head_proof(
     github: GitHub,
     configuration: Configuration,
@@ -1566,11 +1584,7 @@ def exact_head_proof(
         return None
     head, threads = review_threads(github, configuration, item.pull_request_number)
     comment_id = int(item.ingested["provenance"]["comment_id"])
-    current = [thread for thread in threads if not thread.outdated]
-    if any(
-        not thread.resolved and (thread.comment_id == comment_id or thread.fingerprint == item.ingested["fingerprint"])
-        for thread in current
-    ):
+    if _current_thread_conflict(threads, comment_id, str(item.ingested["fingerprint"])):
         return None  # the same claim is still open at this head: nothing resolves and readiness stays blocked
     published = [
         authorization
@@ -1686,11 +1700,7 @@ def manual_adoption_proof(
     if live_head != head:
         return None
     comment_id = int(item.ingested["provenance"]["comment_id"])
-    current = [thread for thread in threads if not thread.outdated]
-    if any(
-        not thread.resolved and (thread.comment_id == comment_id or thread.fingerprint == item.ingested["fingerprint"])
-        for thread in current
-    ):
+    if _current_thread_conflict(threads, comment_id, str(item.ingested["fingerprint"])):
         return None  # the claim is still open at this head: no adoption, readiness stays blocked
     matched = [thread for thread in threads if thread.comment_id == comment_id]
     if len(matched) != 1:
@@ -1730,34 +1740,33 @@ def manual_adoption_proof(
 def resolve_thread(github: GitHub, configuration: Configuration, proof: ResolutionProof, body: str) -> int | None:
     """Post the one evidence reply (unless a valid one already exists) and resolve exactly that thread.
 
-    Nothing else is ever written. For a manually adopted PR the current head and the exact thread are re-read
-    immediately before any mutation, so a head move, a moved thread or an indefinite read after proof is a safe
-    no-op, and an already-posted owner reply is reused instead of posting a duplicate. The governed Issue Agent
-    path keeps its established order (reply, then resolve) because its exact-head proof was just derived from a
-    live read. In both paths a reply that landed but whose resolve was refused is not a resolution: the next pass
-    re-observes the thread rather than reporting success.
+    Nothing else is ever written. Every mode re-reads the exact head and the review threads immediately before
+    any write, then applies the same current-fingerprint decision proof construction used. A head move, a newly
+    added or reopened equivalent current thread, a moved thread or an indefinite read is therefore a safe no-op,
+    and an already-posted owner reply is reused instead of posting a duplicate. A reply that landed but whose
+    resolve was refused is not a resolution: the next pass re-observes the thread rather than reporting success.
     """
 
     try:
+        head, threads = review_threads(github, configuration, proof.pull_request_number)
+        if head != proof.remediated_head_sha:
+            return None
+        if _current_thread_conflict(threads, proof.thread.comment_id, proof.thread.fingerprint):
+            return None  # the claim is still open at this head: proof cannot authorize a mutation
+        matched = [
+            thread
+            for thread in threads
+            if thread.comment_id == proof.thread.comment_id and thread.node_id == proof.thread.node_id
+        ]
+        if len(matched) != 1:
+            return None
+        thread = matched[0]
         reply_id = proof.existing_reply_id
         if reply_id is not None:
-            # Manual-PR adoption: re-verify the exact head and thread before reusing the owner's reply.
-            head, threads = review_threads(github, configuration, proof.pull_request_number)
-            if head != proof.remediated_head_sha:
-                return None
-            matched = [
-                thread
-                for thread in threads
-                if thread.comment_id == proof.thread.comment_id and thread.node_id == proof.thread.node_id
-            ]
-            if len(matched) != 1:
-                return None
-            if matched[0].resolved:
+            if thread.resolved:
                 return reply_id  # already resolved: a retry only records the same evidence, never mutates again
-            thread = matched[0]
         else:
             # Governed proof: no second reply exists; reply on the proven thread, then resolve it.
-            thread = proof.thread
             posted = definitive(
                 github.reply(
                     THREAD_REPLY_PATH.format(

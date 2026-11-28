@@ -340,6 +340,28 @@ def test_a_head_that_moves_after_proof_is_never_mutated(
     assert world.replies == [] and world.resolved == [] and world.mutations == 0
 
 
+def test_a_current_thread_reopened_after_manual_proof_blocks_mutation(
+    store: state.GitLedgerStore,
+) -> None:
+    """Fresh equivalent-current-thread evidence wins over a proof minted one read earlier."""
+
+    identity, view = manual_view(store)
+    world = manual_world()
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    repeat = dict(world.threads[0])
+    repeat["id"] = "repeat-thread-node"
+    repeat["isResolved"] = False
+    repeat["isOutdated"] = False
+    first = dict(repeat["comments"]["nodes"][0])
+    first["databaseId"] = 7778
+    repeat["comments"] = {"nodes": [first]}
+    world.threads.append(repeat)
+
+    assert control.resolve_thread(world, ct.CONFIG, proof, "unused") is None
+    assert world.replies == [] and world.resolved == [] and world.mutations == 0
+
+
 # --- RED-to-GREEN: missing, stale, ambiguous and unauthorized evidence fails closed ------------------------
 
 
@@ -380,6 +402,21 @@ def test_unauthorized_or_mismatched_owner_replies_are_never_adopted(
     world = manual_world()
     world.comments = comments
     assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
+
+
+def test_a_full_owner_reply_page_is_indefinite_and_fails_closed(
+    store: state.GitLedgerStore,
+) -> None:
+    """The simplified single-page contract refuses to infer absence from a full page."""
+
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [
+        owner_reply(comment_id=8000 + index, body="unrelated review note")
+        for index in range(control.COMMENTS_PAGE_SIZE)
+    ]
+    with pytest.raises(control.FactsUnavailable):
+        control.manual_adoption_proof(world, ct.CONFIG, view, identity)
 
 
 def test_a_current_thread_repeating_the_claim_blocks_adoption(

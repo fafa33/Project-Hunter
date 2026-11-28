@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 RESOLVER_WORKFLOW = "Hunter / Issue Agent Reconcile"
+RESOLVER_WORKFLOW_PATH = ".github/workflows/hunter-issue-agent-reconcile.yml"
+RESOLVER_EVENTS = frozenset({"schedule", "workflow_dispatch"})
 RESOLVER_JOB = "resolve-finding"
 RESOLVE_OUTPUT = "resolved_pr_numbers"
 EVIDENCE_SCHEMA = "hunter-resolution-reconcile-evidence-v1"
@@ -111,6 +113,17 @@ def select_resolved_pull_requests(
         return ()
     if event_repository.get("full_name") != repository or not _positive_int(event_repository.get("id")):
         return ()
+    default_branch = event_repository.get("default_branch")
+    if not isinstance(default_branch, str) or not default_branch:
+        return ()
+    # A digest authenticates artifact bytes, not the execution that produced
+    # them. A candidate branch can replay the workflow and job names, so the
+    # source workflow path, trigger and default-branch lineage are part of the
+    # resolver identity.
+    if run.get("event") not in RESOLVER_EVENTS or run.get("path") != RESOLVER_WORKFLOW_PATH:
+        return ()
+    if run.get("head_branch") != default_branch:
+        return ()
     if run.get("name") != RESOLVER_WORKFLOW or run.get("conclusion") != "success":
         return ()
     if not _positive_int(run.get("id")) or not _positive_int(run.get("run_attempt")):
@@ -138,6 +151,7 @@ def select_resolved_pull_requests(
         or job.get("run_id") != run_id
         or job.get("run_attempt") != attempt
         or job.get("head_sha") != head
+        or job.get("head_branch") != default_branch
         or job.get("workflow_name") != RESOLVER_WORKFLOW
     ):
         return ()
@@ -168,6 +182,7 @@ def select_resolved_pull_requests(
         artifact_run.get("id") != run_id
         or artifact_run.get("repository_id") != repository_id
         or artifact_run.get("head_repository_id") != repository_id
+        or artifact_run.get("head_branch") != default_branch
         or artifact_run.get("head_sha") != head
     ):
         return ()

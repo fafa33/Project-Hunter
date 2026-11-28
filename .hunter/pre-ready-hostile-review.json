@@ -3,397 +3,403 @@
     "acceptance_criteria": [
       {
         "criterion": "All supported Agents resolve the same canonical repository/mission authority.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "Wrong cwd/branch/repo/HEAD/checkpoint fails before reading or writing.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "Missing checkpoint fails closed without fallback.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "Unregistered worktree cannot execute or publish.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-04",
         "verdict": "satisfied"
       },
       {
         "criterion": "Two concurrent writers cannot hold the same active lease; expired lease cannot mutate.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-05",
         "verdict": "satisfied"
       },
       {
         "criterion": "Session/model switch resumes exact lineage with no rediscovery.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "Crash/restart restores deterministic checkpoint and outstanding work.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "Cross-lineage import requires explicit owner authorization and preserves both trees.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "Tool admission and publisher reject forged/stale registry or lease.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-09",
         "verdict": "satisfied"
       },
       {
         "criterion": "CI anti-rollback catches removal/bypass of any workspace admission route.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-10",
         "verdict": "satisfied"
       },
       {
         "criterion": "Registry supports safe migration of existing worktrees without deletion.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-11",
         "verdict": "satisfied"
       },
       {
         "criterion": "Issue #574 and other Issue flows consume the global authority without introducing a second workspace authority.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "No PR creation/merge or hosted publication without exact-head lineage proof.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-13",
         "verdict": "satisfied"
       },
       {
         "criterion": "Missing provider/runtime integration is reported BLOCKED, not falsely PASS.",
-        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 after the three new Codex findings: all seven earlier Codex/Sonar remediations remain intact; resolution ingress inputs are explicitly minted under a validated RUNNER_TEMP and the real producer/consumer shell path is regression-tested with TMPDIR unset; mandatory discovery/onchain preventive selectors execute adaptive fixtures on the current product and an isolated exact PR #788 overlay with no skips and reject defective overlays; governed and manual apply_proof calls are inside narrow per-finding LedgerConflictError boundaries that defer only the conflicting finding and continue unrelated work. RED was demonstrated before implementation. Focused affected suites passed 99 tests, and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green in the repository push toolchain. Hosted exact-head proof remains the sole production authority; no merge or deployment is authorized.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "id": "AC-575-14",
         "verdict": "satisfied"
       }
     ],
     "adversarial_dimensions": [
       "authorization",
-      "bounded-linear-parsing",
       "caller-controlled-time-state",
-      "context-freshness",
-      "cross-workflow-evidence-binding",
+      "clean-checkout",
+      "conflicting-evidence",
       "cutoff-history",
-      "directory-traversal",
-      "exact-head-binding",
-      "executable-fixture-compatibility",
+      "exact-head-proof",
       "fail-closed",
-      "idempotency",
-      "least-privilege",
-      "ledger-conflict-isolation",
-      "ledger-independence",
+      "github-api-response-semantics",
+      "import-isolation",
+      "knowledge-receipts",
+      "ledger-concurrency",
       "malformed-unknown-authority",
       "monotonicity",
+      "pagination-refusal",
+      "partial-failure",
       "persistence-restrictions",
-      "producer-consumer-contract",
+      "preventive-obligations",
       "replay",
+      "resolver-provenance",
       "restart-crash-retry",
-      "super-linear-regex",
-      "symlink-escape",
+      "signed-receipt-binding",
+      "stale-head",
       "tamper-resistance",
-      "temporary-input-provenance",
+      "thread-recurrence",
       "transaction-snapshot-consistency",
-      "trusted-path-boundary"
+      "trusted-execution",
+      "workflow-producer-consumer"
     ],
     "base_ref": "main",
     "base_sha": "a4a9b9e173bb15afaed2c162bda9708e93eb2411",
     "defect_families": [
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
+        "family": "DFF-017",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-059",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-060",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: an injected LedgerConflictError during apply_proof is contained per finding; unrelated governed and manual findings still execute, no false receipt/resolution or duplicate mutation occurs, and the next trusted pass recovers. Executed committed selectors: tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_governed_proof_defers_only_that_finding tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-083",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: the real workflow shell step creates all three ingress inputs under validated RUNNER_TEMP with TMPDIR unset, valid evidence reaches reconciliation, empty/invalid evidence does not wake it and missing RUNNER_TEMP, traversal and symlink escapes fail closed. Executed committed selectors: tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: applicable changed paths were re-reviewed against RED-first regressions; the focused affected suites passed 99 tests and the canonical deterministic guards are green; hosted exact-head proof remains authoritative.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-085",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh exact staged-content judgement: mandatory discovery and onchain selectors execute with positive counts and zero skips on the current product and an isolated exact PR #788 overlay, while defective overlays are blocked. Executed committed selectors: tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors.",
+        "evidence": "Fresh exact staged-content Writer Finalizer judgement for Issue #575 / PR #789 reduced candidate: all four original A-D corrections, trusted resolver provenance, mandatory DPM/SPM preventive obligations, exact-head validation and Knowledge Receipts are retained; the accidentally weakened eligible_remediation head check is restored and the post-proof mutation path re-reads head/threads and applies the shared current-fingerprint decision before any write. RED evidence was captured before the fix (/tmp/hunter789-final-red.log); 100 focused tests and the moved-head eligibility regression passed (/tmp/hunter789-final-green3.log, /tmp/hunter789-final-eligibility.log), and Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy are green. The bounded local review found only the missing review request, which this judgement regenerates. Hosted exact-head validation remains the sole authoritative full check; no merge or deployment is authorized.",
         "family": "DFF-086",
         "outcome": "clear"
       }
@@ -408,8 +414,470 @@
         "status": "added"
       },
       {
-        "blob_sha": "4893492a2cb6045f5d87b41ef742840022d8d15e",
+        "blob_sha": "19c9534f28c1ff78fb1aca8ae39f6fcc65f5dbfe",
         "path": "scripts/hunter_resolution_reconcile_ingress.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "c56562b038bb0b5aad09fa703a6b4e969441e705",
+        "path": "tests/fixtures/issue_575/pr788_product/MANIFEST.json",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "691848176dc01f6cf1cb17e2b0187b61f571184a",
+        "path": "tests/fixtures/issue_575/pr788_product/README.md",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "e75ae4be1771f33b03acb14ec2b404f5235c846c",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/__init__.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "e05050c2f15f6f1a4409f2fbb4cf7148025ae016",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/acquisition/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "9361816e447de83443a2151ae59ece25e2bbd31e",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/acquisition/project_identifiers.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2fd7bd9904b593bc372455c665db94f4a64fdd62",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/automation/issue_agent_fallback_policy.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "50b7fd2f473cea5ba56915e457089e484235d012",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/automation/issue_agent_state.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "c164beeeba5d2032c99c0f5b6f324c9e14495f0c",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/backtest/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "a8782d533a7a29edd31430c4e80f88194c3d82b2",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/canonical_history.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "f0a2c5321cbc8d1558388a14c7f752f5b68eec4a",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/capacity.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "0a9f3563e7fe90b3b025c0fd9f8724c617cc2280",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "296ff1ffdbf4095b62e13cdfdc15c60f9b605221",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/engine.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2af8faba359dbb092bf06f2a87d51f81183347f2",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/identity.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "8a965ce66d1026bbfc314682d5030dccd6a99d09",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "c8d5205c01d631d1db384bcac01dcd3e8fb93097",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/providers.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "589b3381d11e34240f6383a80d5cec15eedb873c",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/discovery/repository.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "bded27828efeb7b0b375536c661598eb2fd88ce5",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/__init__.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "68094fb52b31474c42728b2f22900997c0b6bb22",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/canonicalization.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "f2f53ec7aa7812665279dc1cdf49caf9b4ebef6d",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/clock.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "17b14efe50e61a19b607e624295bdc6bbb760387",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "ae05b2fd89397f6148b48e513f1ec0adb7605a2f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/hashing.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "8a5a70077bf082f7b71ccf60baf8edbcda336f58",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/identity.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "b102b46fb52404b5880588e637542a8e0c0c3f6b",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/execution/run.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2cb6a696b1f9b60e4f0dbab9fd7b96307c8a7d00",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/confidence.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "dc57dcdc4bc3ace760f48a2b53fcd2a359e2e4f2",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/engines/contracts.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "818ee136d330a9b34bd9c5598a6ebf02ae925b57",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/engines/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "0ee35ec81e216ca219552c3f873d68cd8f346319",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/engines/runner.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "050e352157916ad47c3680121629904a8740767f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/evidence.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "09aacab822644cbc1ea1b3d4f3f2172f23f68277",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "b3c243221da9406cf1f5597a32c343ef037da975",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/fusion/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "0bcb49da147fcf57c2181c06131991578287d610",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/fusion/contracts.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "c9326438e6f3b5227bef532d7db081e2df105de9",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/fusion/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "8b0b25dfa6aebf0ff286e1ac218002b3ff48319e",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/insight.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "a9a9b07cae799b77399f17c3de5504d908f46944",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/intelligence.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "7405bf30b19692718a7dca24f9057dd8b3c33c39",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/metadata.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "c88d9888cbd82bcb8d3012dda9a4f66420f357b0",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/observation.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "1e7237121b6efdf03a0ffb363a5ca3c9c3988ee8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/signal.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "b3ba91ab74cfef7f9eb6fabc4b0d33d07f546db8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/intelligence/validator.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "289372a814c8058f19a2766250695e6b7dec4eab",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/__init__.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "cf4c63c1a099135a303ae79797f2ce9ff20b2de5",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "3a6fb83964b2ca7309bea0154b943c56a2abc6b7",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/contracts.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "d995a80fbfac004e60bca7ee1cce0c191b09868d",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/evidence.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "731e2c265433a4b93431b6c30d42154be851bf4f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/membership_history.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "7e45eb2d89cfa755dfe006323aad4a2ce2f606fe",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "3a4973a4f41fce4589c40f9db9ae730d57ff23e8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/renderer.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2679c32e165a6fd792f508ef3a57109c41334a8a",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/runner.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "59c0aac38d31234e7e05eb11c914e5377a166b50",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/trusted_membership.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "293876b1fe2f778f5f803f61d4d6a436722e3f13",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/market_validation/universe_membership.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "3b6c56915515505fcc329092d43da329a1ec9c92",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/adapters.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "6f34117f08fb7064684551e07f5be54e12904ec8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2825a1e30703b643bb2beaf8358c06612a024ba9",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/dex.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "e2d0cd6ca1f39c96d817ce0a50e0d6f230e36367",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/engine.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "925f486f464dff3fde6e89028591129a527a5c11",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/evidence.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "347090029e0eff95f4a9d918a40eae2ea0e246ef",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "f932e5cd03af3789eac48362f03ee50a2666ece8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/registry.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "38c42c5cad5d0241b226e9ea4cb4471a6cb33e55",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/onchain/repository.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "502cd26a92f663b475d5502fad1d2eae0dc29911",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/opportunity/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "b585ff5e4256a032f06ef91c627820fd93fbcd3f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/opportunity/contracts.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2910b2ca4d9ca516e5695fa0cb26d382bd76f4da",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/opportunity/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "e52a5fcc651ffd7380ff57d1ccc5fd342fe68c8f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/persistence/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "5f8ece1cab5e22957fdfa1d4690d3156b0e14cc8",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/persistence/identity.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "709e4c4d430e4889f781336e7a439ef5dae7e422",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/persistence/records.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "f823abc99d3288b2357a89603bae594208b6302e",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/persistence/versioning.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "f39908ae3ea597de4a77f7f900df8aa2eaa6e441",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/pipeline.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "abd5cd99d69bb7fb1ecf89bc8b80f5edcd3b0649",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/contracts.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "7d225f162d852f9877075662d0a8557145fff26e",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/discovery.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "1eb543ecf58d47ec48ac6e4cdb24795c63a85091",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/exceptions.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "16e63989bb22dd564fbe351f2de62e53e8c10084",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/lifecycle.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "2320186ccdc2188fafe16bcc7a7898050feae58c",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/loader.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "7b87d87dba9683552ec3e416914417d553f6f444",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/manager.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "1fcee308313fb669c872a5c76d578a7785e6a95f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/registry.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "78b41440e7c8fa6c965ee60d09a06eaea77465e4",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/plugins/validator.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "ca632360c02fac107a83530bae7f3dd0ebfceafa",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/weights/__init__.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "38201cc19ac86d7d0bde96a788d8d83f34e21b5f",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/weights/configuration.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "5f24ba5068bbd6a9e5ded7e94a7d31d8fcbf5e93",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/weights/engine.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "da20f7d2f2fa500bf5482b2b840e23f2d1d6ac59",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/weights/models.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "1481336c1c994b7edea44ae0b0bc9e8619c7e3c1",
+        "path": "tests/fixtures/issue_575/pr788_product/src/hunter/weights/renderer.py",
         "previous_path": "",
         "status": "added"
       },
@@ -420,8 +888,14 @@
         "status": "added"
       },
       {
-        "blob_sha": "e4d3130ba105ccb5945dd04a3c293d8a1d51e815",
+        "blob_sha": "6a2cc4b9d9c2aa1a8d0bcbec084de4a097c45105",
         "path": "tests/test_issue_575_preventive_obligations.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "d2fb657c8c1e6747493b659fc47128186eef359a",
+        "path": "tests/test_issue_575_root_cause_boundaries.py",
         "previous_path": "",
         "status": "added"
       },
@@ -438,7 +912,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "f71a39cd9ec5a40fce1ff8b8d06ab0daa496da14",
+        "blob_sha": "b8d3eedad7c608482a88624695e4201b0803ff48",
         "path": "tests/test_issue_agent_manual_pr_resolution.py",
         "previous_path": "",
         "status": "added"
@@ -450,13 +924,13 @@
         "status": "added"
       },
       {
-        "blob_sha": "2dc52fb41f9416c6cb80299833c97fb0b1a09f4e",
+        "blob_sha": "535ef3a079c9f03c007b2df07a4c9bc032e31bf8",
         "path": "tests/test_issue_agent_resolution_reconcile.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "0cbd6c33576f6fa4a07fcb42e049a71acc49a46f",
+        "blob_sha": "dd7dd7295fb63a497b15d40efc93e18d3280f2e6",
         "path": ".github/workflows/hunter-governance-reconcile.yml",
         "previous_path": "",
         "status": "modified"
@@ -480,7 +954,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "774841b20ad2ad5b44b736f005a2908d73aef781",
+        "blob_sha": "d463758577391b1b2b9ad652dfe385b6bd0f86e5",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -492,13 +966,19 @@
         "status": "modified"
       },
       {
-        "blob_sha": "5ab16c9ea56b6d812a8390fab95a2885f23dc9c1",
+        "blob_sha": "ac0fb4c60f103081b08ef8930df9dd7a517fe66a",
+        "path": "pyproject.toml",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "4fe28060d468aef8f393feec8385182a88ead513",
         "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "61c2a7ade521d5a92f093343f8e17d009f289f78",
+        "blob_sha": "0cebbd0178ec1ba83b74617bbb62e79f46cb006f",
         "path": "scripts/hunter_issue_agent_issuer.py",
         "previous_path": "",
         "status": "modified"
@@ -528,7 +1008,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "10d5cc6b65d8f66964eab2d66e3307a3678a0589",
+        "blob_sha": "af978d50ff7e6ab07d649144718b3b566f95dd37",
         "path": "src/hunter/automation/issue_agent_control.py",
         "previous_path": "",
         "status": "modified"
@@ -600,6 +1080,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "2acdb64f30fe798f0891bc658cc8dad0d7388549",
+        "path": "tests/test_issue_agent_remediation_resolution.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "6efe469e57f0ed9d43590f3a4b16098878346602",
         "path": "tests/test_issue_agent_workflows.py",
         "previous_path": "",
@@ -612,11 +1098,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "f01a78583a2b944e19cdc1a34f70fcecf6f0d6ecdead210c237dd2a90d11a050"
+    "review_target_digest": "64ac3528bc54273d491bb335dff8f64f44a6d65bf2ae238afcd1261bc4efb614"
   },
-  "review_id": "8e87639cdedf8dbc452b5595eeb379581bd7e463c7386e9157027caaac54d54d",
+  "review_id": "7ee104a1ec42f17eac8b5b2edf83bc03e86d44a5b2a1bf01c5c66f8a79b05cf4",
   "review_request": {
-    "claims_id": "8e87639cdedf8dbc452b5595eeb379581bd7e463c7386e9157027caaac54d54d",
+    "claims_id": "7ee104a1ec42f17eac8b5b2edf83bc03e86d44a5b2a1bf01c5c66f8a79b05cf4",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

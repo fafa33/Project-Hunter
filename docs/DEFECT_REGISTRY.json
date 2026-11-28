@@ -3240,7 +3240,7 @@
         "rationale": "The resolver call site and its proof/write helpers are one authority boundary: nesting a ledger-independent proof in a ledger-dependent loop makes the proof unreachable or duplicated, while placing the append outside the per-finding conflict boundary lets one writer race abort every later finding."
       },
       "prevention": {
-        "mechanism": "cmd_resolve runs a governed pass over verified Issue ledgers and a separate manual pass over sorted knowledge findings, skipping findings already handled or blocked by an indefinite governed proof. Both governed and manual `apply_proof` calls now sit inside a narrow per-finding `state.LedgerConflictError` boundary; the helper still preserves the exact-head proof, signed receipt, CAS/atomic ownership checks and idempotency. A conflict marks only that finding blocked and continues, never retries the same mutation in the same pass and never publishes a PR identity, receipt or false resolution. Only a newly durable resolution publishes a PR identity. Owner `[test:...]` evidence is extracted by bounded linear `owner_test_selectors`; an unbounded regex is never used on owner-controlled reply bodies.",
+        "mechanism": "cmd_resolve runs a governed pass over verified Issue ledgers and a separate manual pass over sorted knowledge findings, skipping findings already handled or blocked by an indefinite governed proof. Both governed and manual `apply_proof` calls now sit inside a narrow per-finding `state.LedgerConflictError` boundary; the helper still preserves the exact-head proof, signed receipt, CAS/atomic ownership checks and idempotency. A conflict marks only that finding blocked and continues, never retries the same mutation in the same pass and never publishes a PR identity, receipt or false resolution. Only a newly durable resolution publishes a PR identity. `_current_thread_conflict` is the single current-fingerprint decision shared by exact-head proof, manual adoption and the mutation itself; `resolve_thread` re-reads the PR head and threads immediately before any write, so a newly added or reopened equivalent current thread, a stale head or a moved thread is a safe no-op. Owner `[test:...]` evidence is extracted by bounded linear `owner_test_selectors`; an unbounded regex is never used on owner-controlled reply bodies, and a full owner-reply page is indefinite rather than evidence of absence.",
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::cmd_resolve"
       },
@@ -3251,6 +3251,9 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_head_that_moves_after_proof_is_never_mutated",
         "tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_governed_proof_defers_only_that_finding",
         "tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation",
+        "tests/test_issue_agent_remediation_resolution.py::test_a_current_thread_reopened_after_governed_proof_blocks_mutation",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_is_indefinite_and_fails_closed",
         "tests/test_issue_agent_owner_tag_parser.py::test_valid_owner_test_tags_preserve_the_selector_contract",
         "tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored",
         "tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear"
@@ -3259,7 +3262,8 @@
       "sources": [
         "Issue #575 / PR #789 review thread PRRT_kwDOTRDHr8682GTd, 2026-11-27: manual adoption was nested inside the active Issue-ledger loop, so a scheduled run with no ledgers never evaluated the signed receipt. The fix keeps governed proof ledger-bound and evaluates manual evidence independently and once.",
         "SonarCloud issue AaIcXQzl9baHMF1NKqJi, 2026-11-28: owner-reply authority was guarded, but its selector regex used two greedy classes around `::` and could backtrack super-linearly on adversarial input.",
-        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyj comment 4724595061, 2026-11-28: the prior DPM separated governed and manual passes but caught `LedgerConflictError` only around exact-head proof construction. An injected conflict from `apply_proof()` escaped to `knowledge.append()`, aborted the loop and stalled unaffected findings; the append is now inside the same narrow per-finding boundary on both paths."
+        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyj comment 4724595061, 2026-11-28: the prior DPM separated governed and manual passes but caught `LedgerConflictError` only around exact-head proof construction. An injected conflict from `apply_proof()` escaped to `knowledge.append()`, aborted the loop and stalled unaffected findings; the append is now inside the same narrow per-finding boundary on both paths.",
+        "Issue #575 / PR #789 bounded local review round 2, 2026-11-28: `resolve_thread` checked only the original thread identity on its second read, so a newly added or reopened current thread repeating the same finding could be observed while the mutation still resolved the old thread and recorded a false resolution. The shared `_current_thread_conflict` decision is now applied to freshly fetched threads before either governed or manual mutation; RED regressions were captured before the fix."
       ]
     },
     {
@@ -3338,7 +3342,7 @@
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
       "prevention": {
-        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and the isolated PR #788 product overlay, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. An executable regression runs all three selectors against an isolated `git archive` overlay of the exact PR #788 head, and a paired defective-overlay fixture proves missing product modules are blocked, not silently accepted.",
+        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and an isolated deterministic PR #788 product fixture, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. A verified repository-owned manifest replaces dependence on an ambient PR #788 Git object. The preventive boundary scrubs inherited pytest and product-overlay environment so foreign code cannot redirect evidence away from the candidate tree identity, and a paired regression proves the scrubbed gate still executes the candidate's own selectors.",
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
       },
@@ -3349,7 +3353,7 @@
         "tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
         "tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
         "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
-        "tests/test_issue_575_preventive_obligations.py::test_defective_product_overlays_are_blocked",
+        "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record",
         "tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record"
       ],

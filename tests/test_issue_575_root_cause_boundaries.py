@@ -1,0 +1,235 @@
+"""Issue #575 root-cause regressions for PR #789 findings A–D.
+
+Each test executes the affected boundary rather than asserting source text. The
+fixtures deliberately remove ambient authority (unrelated Git objects, foreign
+product imports, disposable checkout configuration) so a recurrence fails with
+the same mechanism reported in review.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, cast
+
+import hunter_ci_impact as ci_impact
+import hunter_issue_agent_issuer as issuer
+import hunter_validation_receipt as receipts
+import pytest
+import test_issue_575_preventive_obligations as preventive
+import test_issue_agent_issuer as tii
+import yaml
+
+from hunter.automation import issue_agent_control as control
+from hunter.automation import issue_agent_state as state
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+PR788_UNRELATED_OBJECT = "332638330f8b0a97dc40245e7e315239cd655168"
+WORKFLOW = ROOT / ".github" / "workflows" / "hunter-governance-reconcile.yml"
+WORKFLOW_STEP = "Refresh lightweight governance status"
+
+
+def _application_checkout(tmp_path: Path) -> Path:
+    checkout = tmp_path / "trusted-application-checkout"
+    (checkout / "config").mkdir(parents=True)
+    (checkout / "docs").mkdir()
+    shutil.copy2(ROOT / "config" / "issue_agent_trust_roots.json", checkout / "config" / "issue_agent_trust_roots.json")
+    shutil.copy2(ROOT / "docs" / "DEFECT_REGISTRY.json", checkout / "docs" / "DEFECT_REGISTRY.json")
+    return checkout
+
+
+def test_finding_a_issuer_authority_survives_empty_disposable_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The trust root and registry live in the application checkout, not the workspace."""
+    application = _application_checkout(tmp_path)
+    workspace = tmp_path / "disposable-workspace"
+    workspace.mkdir()
+    base_root = tmp_path / "deployment"
+    base_root.mkdir()
+    base = tii.Deployment(base_root).configuration
+    configuration = dataclasses.replace(base, repository_checkout=workspace)
+
+    monkeypatch.setattr(issuer, "application_checkout", lambda: application, raising=False)
+    monkeypatch.setattr(control, "GitHubRest", lambda *_args: object())
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(state, "GitLedgerStore", lambda *_args, **_kwargs: object())
+
+    binding = issuer.production_lineage_binding(configuration, environ={"GITHUB_TOKEN": "trusted-test-token"})
+
+    assert list(workspace.iterdir()) == []
+    assert binding.resolve_context is not None
+    registry_path = cast(Any, binding.engineering_context_authority)._registry_path
+    assert Path(registry_path) == application / "docs" / "DEFECT_REGISTRY.json"
+
+
+def test_finding_a_workspace_authority_cannot_substitute_for_application_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A disposable workspace carrying config files is still not the trust root."""
+
+    application = tmp_path / "unprovisioned-application"
+    application.mkdir()
+    workspace = _application_checkout(tmp_path)
+    base_root = tmp_path / "deployment"
+    base_root.mkdir()
+    configuration = dataclasses.replace(tii.Deployment(base_root).configuration, repository_checkout=workspace)
+
+    monkeypatch.setattr(issuer, "application_checkout", lambda: application, raising=False)
+    monkeypatch.setattr(control, "GitHubRest", lambda *_args: object())
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(state, "GitLedgerStore", lambda *_args, **_kwargs: object())
+
+    with pytest.raises(control.ControlRefused, match="MISSING_CONFIGURATION"):
+        issuer.production_lineage_binding(configuration, environ={"GITHUB_TOKEN": "trusted-test-token"})
+
+
+def test_finding_b_overlay_selectors_run_without_unrelated_pr788_git_object(tmp_path: Path) -> None:
+    """A clean candidate checkout has no PR #788 object and must still run all selectors."""
+    candidate = preventive._committed_candidate_repo(tmp_path)
+    missing = subprocess.run(
+        ("git", "cat-file", "-e", PR788_UNRELATED_OBJECT),
+        cwd=candidate,
+        capture_output=True,
+        check=False,
+    )
+    assert missing.returncode != 0, "clean archive unexpectedly retained the unrelated PR object"
+
+    env = dict(os.environ)
+    env.pop("PYTEST_ADDOPTS", None)
+    selectors = (
+        "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
+        "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
+    )
+    completed = subprocess.run(
+        (sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", *selectors),
+        cwd=candidate,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "not a tree object" not in completed.stdout + completed.stderr
+    assert "ModuleNotFoundError" not in completed.stdout + completed.stderr
+
+
+def test_finding_b_fixture_rejects_tampered_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A modified manifest-tracked module must not silently become an overlay."""
+
+    fixture = tmp_path / "tampered-fixture"
+    shutil.copytree(preventive.PR788_FIXTURE_ROOT, fixture)
+    provider = fixture / "src" / "hunter" / "discovery" / "providers.py"
+    provider.write_text(provider.read_text(encoding="utf-8") + "\n# tampered\n", encoding="utf-8")
+    monkeypatch.setattr(preventive, "PR788_FIXTURE_ROOT", fixture)
+    with pytest.raises(AssertionError, match="content mismatch"):
+        preventive._materialize_pr788_fixture(tmp_path / "overlay")
+
+
+def _commit(candidate: Path, message: str) -> None:
+    subprocess.run(("git", "add", "-A"), cwd=candidate, check=True)
+    subprocess.run(
+        ("git", "-c", "user.email=test@example.invalid", "-c", "user.name=test", "commit", "-qm", message),
+        cwd=candidate,
+        check=True,
+    )
+
+
+def test_finding_c_preventive_gate_ignores_inherited_product_overlay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A foreign overlay must not satisfy an obligation for a defective candidate."""
+    candidate = preventive._committed_candidate_repo(tmp_path)
+    provider = candidate / "src" / "hunter" / "discovery" / "providers.py"
+    provider.write_text("raise RuntimeError('candidate provider must be imported')\n", encoding="utf-8")
+    _commit(candidate, "defective candidate provider")
+
+    monkeypatch.setenv("HUNTER_575_PRODUCT_OVERLAY", str(ROOT))
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-p definitely_missing_override_plugin")
+    obligation = {
+        "id": "PO-575-C-isolation",
+        "changed_paths": (),
+        "selectors": [
+            "tests/test_issue_575_preventive_obligations.py::"
+            "test_case_b_pagination_budget_does_not_discard_acquired_catalogue"
+        ],
+    }
+    record, code = ci_impact.execute_obligations(candidate, (obligation,), cwd=candidate)
+
+    assert code == 2, record
+    assert record["outcome"] == "blocked", record
+    assert record["content_identity"] == receipts.commit_tree_identity(candidate, "HEAD")
+    assert record["evidence_digest"] == ci_impact.evidence_digest(
+        {key: value for key, value in record.items() if key != "evidence_digest"}
+    )
+
+
+def _workflow_step_source() -> str:
+    document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = next(item for item in document["jobs"]["reconcile"]["steps"] if item.get("name") == WORKFLOW_STEP)
+    return str(step["run"])
+
+
+def _marker_count_statement(source: str) -> str:
+    """Extract the workflow's complete count assignment, including its failure branch."""
+
+    start = source.index('marker_count="$(')
+    end = source.index('|| marker_count=""', start) + len('|| marker_count=""')
+    return source[start:end]
+
+
+def test_finding_d_paginated_status_marker_counts_are_aggregated(tmp_path: Path) -> None:
+    """Each API page is its own JSON value; the workflow must consume one scalar."""
+    statement = _marker_count_statement(_workflow_step_source())
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_gh = bin_dir / "gh"
+    fake_gh.write_text(
+        """#!/bin/sh
+filter=""
+previous=""
+for argument in "$@"; do
+  if [ "${previous}" = "--jq" ]; then filter="${argument}"; fi
+  previous="${argument}"
+done
+case "${GH_FAKE_MODE}" in
+  no_marker) first='[]'; second='[]' ;;
+  marker) first='[{"context":"hunter-resolution-reconcile/1/1"}]'; second='[{"context":"hunter-resolution-reconcile/1/1"}]' ;;
+  partial) first='[{"context":"hunter-resolution-reconcile/1/1"}]'; second='[]' ;;
+  failure) exit 1 ;;
+  *) exit 64 ;;
+esac
+printf '%s\\n' "${first}" | /usr/bin/jq -r "${filter}"
+printf '%s\\n' "${second}" | /usr/bin/jq -r "${filter}"
+""",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+
+    for mode, expected in (("no_marker", "0"), ("marker", "2"), ("partial", "1"), ("failure", "")):
+        env = dict(os.environ)
+        env["PATH"] = f"{bin_dir}:{env['PATH']}"
+        env["GH_FAKE_MODE"] = mode
+        env["GITHUB_REPOSITORY"] = "fafa33/Project-Hunter"
+        env["invocation_head"] = "a" * 40
+        env["resolution_marker"] = "hunter-resolution-reconcile/1/1"
+        script = "set -euo pipefail\n" + statement + "\n" + "printf '%s\\n' \"$marker_count\""
+        completed = subprocess.run(
+            ("bash", "-c", script),
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert completed.returncode == 0, mode + ": " + completed.stderr
+        assert completed.stdout.strip() == expected, f"{mode}: {completed.stdout!r}"

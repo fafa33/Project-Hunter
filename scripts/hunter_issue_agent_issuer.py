@@ -211,6 +211,19 @@ def _github_auth_header(environ: Mapping[str, str]) -> str:
     return "AUTHORIZATION: basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
 
 
+def application_checkout() -> Path:
+    """Trusted deployed application checkout, distinct from the execution workspace.
+
+    ``configuration.repository_checkout`` is a disposable per-authorization workspace
+    that the fallback runtime deletes and recreates. Trust roots and the engineering
+    registry are properties of the deployed application tree, so resolving them from
+    the workspace makes production binding depend on a directory the workspace owner
+    is allowed to destroy.
+    """
+
+    return Path(__file__).resolve().parents[1]
+
+
 def production_lineage_binding(
     configuration: IssuerConfiguration,
     *,
@@ -227,7 +240,8 @@ def production_lineage_binding(
     token = source.get("GITHUB_TOKEN", "").strip()
     if not token:
         raise IssueAgentConfigurationError("GITHUB_TOKEN is required to read signed execution lineage")
-    trusted = control.load_configuration(configuration.repository_checkout)
+    application = application_checkout()
+    trusted = control.load_configuration(application)
     github = control.GitHubRest(configuration.repository, token)
     provenance = control.run_provenance(github, trusted)
     control.require_anchor(github, trusted, knowledge.KNOWLEDGE_LEDGER_REF)
@@ -250,7 +264,7 @@ def production_lineage_binding(
         _head, knowledge_view = knowledge.read(store, trust=trusted.trust, provenance=provenance)
         overlay = tuple(knowledge.overlay_families(knowledge_view))
         return EngineeringContextAuthority(
-            registry_path=configuration.repository_checkout / "docs" / "DEFECT_REGISTRY.json",
+            registry_path=application / "docs" / "DEFECT_REGISTRY.json",
             knowledge_overlay=overlay,
         )
 
@@ -274,7 +288,7 @@ def production_lineage_binding(
     return LineageBinding(
         knowledge_overlay=(),
         engineering_context_authority=EngineeringContextAuthority(
-            registry_path=configuration.repository_checkout / "docs" / "DEFECT_REGISTRY.json",
+            registry_path=application / "docs" / "DEFECT_REGISTRY.json",
             knowledge_overlay=(),
         ),
         verify_dispatch=bind_dispatch_to_lineage(evidence),

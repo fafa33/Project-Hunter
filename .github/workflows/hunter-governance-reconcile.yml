@@ -268,10 +268,15 @@ jobs:
               # One source run/attempt may reconcile a given exact head only once.
               # The global concurrency group serializes this check with marker
               # publication, so a duplicate event sees the existing marker.
+              # gh --paginate applies --jq per page, so each page emits its own
+              # scalar. Aggregate those scalars into one count before comparing
+              # with zero; otherwise two no-match pages produce "0\n0" and the
+              # first legitimate resolution wake-up is treated as a duplicate.
               marker_count="$(
                 gh api "repos/${GITHUB_REPOSITORY}/commits/${invocation_head}/statuses" \
                   --paginate \
-                  --jq "[.[] | select(.context == \"${resolution_marker}\")] | length"
+                  --jq "[.[] | select(.context == \"${resolution_marker}\")] | length" \
+                  | jq -s 'add // 0'
               )" || marker_count=""
               if [[ -z "${marker_count}" ]]; then
                 echo "::error::Cannot read resolution reconcile marker for PR #${pr_number}; continuing."

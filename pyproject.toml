@@ -57,6 +57,9 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+# Deterministic fixtures preserve their exact upstream bytes; they are test
+# data, not candidate source under the repository's lint/type gates.
+extend-exclude = ["tests/fixtures/issue_575/pr788_product"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -80,12 +83,14 @@ extend-exclude = '''
   | ^/?tests/test_source_handling_production_runtime\.py$
   | ^/?tests/test_dashboard_api\.py$
   | ^/?tests/test_operational_status\.py$
+  | ^/?tests/fixtures/issue_575/pr788_product/
 )
 '''
 
 [tool.mypy]
 python_version = "3.11"
 files = ["src", "tests", "scripts"]
+exclude = "^tests/fixtures/issue_575/pr788_product/"
 warn_unused_configs = true
 disable_error_code = [
   "arg-type",

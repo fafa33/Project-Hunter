@@ -8,6 +8,7 @@ when present, never treated as a reason to skip a mandatory selector.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import os
@@ -29,8 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 import hunter_ci_impact as ci_impact  # noqa: E402
+import hunter_validation_receipt as receipts  # noqa: E402
 
-PR788_HEAD = "332638330f8b0a97dc40245e7e315239cd655168"
+PR788_FIXTURE_SOURCE = "332638330f8b0a97dc40245e7e315239cd655168"
+PR788_FIXTURE_ROOT = ROOT / "tests" / "fixtures" / "issue_575" / "pr788_product"
 ONCHAIN_NOW = datetime(2026, 7, 13, tzinfo=UTC)
 SURFACE_ADDRESS = "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2"
 OTHER_SURFACE = "0x0000000000000000000000000000000000000a01"
@@ -487,16 +490,44 @@ def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path
     assert record["test_inputs"][0]["errors"] == 0
 
 
-def _extract_committed_overlay(commit: str, destination: Path) -> None:
+def _materialize_pr788_fixture(destination: Path) -> None:
+    """Copy the verified repository-owned PR #788 product snapshot into an overlay.
+
+    A clean deterministic checkout has no unrelated PR #788 Git object. The
+    fixture and its manifest are part of this candidate, so the overlay needs no
+    ambient object database; a stale or altered snapshot fails closed.
+    """
+    manifest_path = PR788_FIXTURE_ROOT / "MANIFEST.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema") != "hunter-issue-575-product-fixture-v1":
+        raise AssertionError("unsupported PR #788 fixture schema")
+    if manifest.get("source_commit") != PR788_FIXTURE_SOURCE:
+        raise AssertionError("PR #788 fixture source identity mismatch")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        raise AssertionError("PR #788 fixture manifest has no files")
+    actual = {
+        str(path.relative_to(PR788_FIXTURE_ROOT))
+        for path in PR788_FIXTURE_ROOT.rglob("*")
+        if path.is_file() and path.name not in {"MANIFEST.json", "README.md"}
+    }
+    if actual != set(files):
+        raise AssertionError("PR #788 fixture file set differs from its manifest")
     destination.mkdir(parents=True, exist_ok=True)
-    archive = subprocess.run(("git", "archive", commit), cwd=ROOT, capture_output=True, check=True).stdout
-    subprocess.run(("tar", "-x", "-C", str(destination)), input=archive, check=True)
+    for relative, expected in sorted(files.items()):
+        source = PR788_FIXTURE_ROOT / relative
+        payload = source.read_bytes()
+        if not isinstance(expected, str) or hashlib.sha256(payload).hexdigest() != expected:
+            raise AssertionError(f"PR #788 fixture content mismatch: {relative}")
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
 
 
 def test_pr788_product_overlay_executes_all_three_selectors(tmp_path: Path) -> None:
-    """Compatibility with PR #788 is proved in an isolated read-only source overlay."""
+    """Compatibility with PR #788 is proved in an isolated repository-owned overlay."""
     overlay = tmp_path / "pr788-product"
-    _extract_committed_overlay(PR788_HEAD, overlay)
+    _materialize_pr788_fixture(overlay)
     assert (overlay / "src" / "hunter" / "onchain" / "evidence.py").is_file()
     selectors = (
         "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
@@ -531,10 +562,12 @@ def test_pr788_product_overlay_executes_all_three_selectors(tmp_path: Path) -> N
     assert "ModuleNotFoundError" not in completed.stdout + completed.stderr
 
 
-def test_defective_product_overlays_are_blocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An overlay missing the real product surfaces cannot masquerade as executed proof."""
+def test_inherited_product_overlay_is_ignored_by_preventive_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A caller's foreign overlay cannot redirect preventive evidence away from the candidate."""
     overlay = tmp_path / "defective-product"
-    _extract_committed_overlay(PR788_HEAD, overlay)
+    _materialize_pr788_fixture(overlay)
     (overlay / "src" / "hunter" / "discovery" / "providers.py").unlink()
     (overlay / "src" / "hunter" / "onchain" / "engine.py").unlink()
     monkeypatch.setenv("HUNTER_575_PRODUCT_OVERLAY", str(overlay))
@@ -549,9 +582,11 @@ def test_defective_product_overlays_are_blocked(tmp_path: Path, monkeypatch: pyt
         },
     )
     record, code = ci_impact.execute_obligations(candidate, obligations, cwd=candidate)
-    assert code == 2
-    assert record["outcome"] == "blocked"
-    assert record.get("error"), record
+    assert code == 0, record
+    assert record["outcome"] == "passed", record
+    assert record["test_inputs"][0]["tests"] > 0, record
+    assert record["test_inputs"][0]["skipped"] == 0, record
+    assert record["content_identity"] == receipts.commit_tree_identity(candidate, "HEAD")
 
 
 def test_preventive_obligations_cover_all_three_known_cases() -> None:
