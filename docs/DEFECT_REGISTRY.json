@@ -4543,7 +4543,7 @@
       "prevention": {
         "mechanism": "Persist an exact provider-specific remainder in the existing checkpoint row, consume it ahead of subsequent API pages and verify small and non-page-aligned explicit limits across engine restarts.",
         "boundary": "hosted-gate",
-        "guard_reference": "tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart"
+        "guard_reference": "src/hunter/discovery/engine.py::CandidateDiscoveryEngine::sync_provider"
       },
       "regression_evidence": [
         "tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
@@ -4571,7 +4571,7 @@
       "prevention": {
         "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives.",
         "boundary": "hosted-gate",
-        "guard_reference": "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock"
+        "guard_reference": "src/hunter/onchain/engine.py::_preserved_signed_row"
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
