@@ -3523,7 +3523,7 @@
     {
       "id": "DFF-064",
       "title": "bounded-discovery-must-advance-and-share-its-request-budget",
-      "invariant": "Bounded discovery enrichment must persist a mode-specific cursor across restarts, preserve case-sensitive contract identifiers verbatim, rotate through identifiers including empty-result cohorts, advance only after processed assets are persisted, meter every helper request against the same ScanBudget used by primary discovery, and schedule chain batches in the caller's rotated order so a constrained allowance still advances across every represented chain. Budget exhaustion, provider unavailable errors, malformed JSON, unexpected batch payload shapes and duplicate capacity reservations on a later batch must preserve completed rows and processed assets in a partial result so they are persisted before the failed batch is retried; a failed dedup reservation must not block that immediate retry.",
+      "invariant": "Bounded discovery enrichment must persist a mode-specific cursor across restarts, preserve case-sensitive contract identifiers verbatim, rotate through identifiers including empty-result cohorts, advance only after processed assets are persisted, meter every helper request against the same ScanBudget used by primary discovery, and schedule chain batches in the caller's rotated order so a constrained allowance still advances across every represented chain. Budget exhaustion, provider unavailable errors, malformed JSON, unexpected batch payload shapes and duplicate capacity reservations on a later batch must preserve completed rows and processed assets in a partial result so they are persisted before the failed batch is retried; a failed dedup reservation must not block that immediate retry. Contiguous same-chain assets in the rotated cursor order must remain distinct segments, so assets after a wrap are not merged into an earlier chain's batch and starved behind completed batches.",
       "applicability": {
         "changed_paths": [
           "src/hunter/discovery/engine.py",
@@ -3534,7 +3534,7 @@
         "rationale": "These paths schedule enrichment, issue DexScreener/CoinGecko/GeckoTerminal requests, and persist discovery checkpoints. Restarting from the same identifiers defeats bounded backfill, and helper requests outside the budget defeat the request cap."
       },
       "prevention": {
-        "mechanism": "Persist the last processed identifier with wrap-around, preserve non-EVM identifier case, advance only after processed assets are persisted, pass the constructed ScanBudget through every helper, iterate chain groups in the rotated input order instead of sorting them so budget truncation advances the cursor across chains, validate response shape before completing a capacity reservation, convert malformed batch JSON and unexpected HTTP-200 payload shapes into provider failures, catch budget exhaustion, provider unavailability and duplicate capacity reservations without discarding accumulated rows, let failed dedup reservations retry immediately, and regress cursor rotation, case fidelity, persistence ordering, shared request count, sibling-failure durability, payload-shape durability and retryability.",
+        "mechanism": "Persist the last processed identifier with wrap-around, preserve non-EVM identifier case, advance only after processed assets are persisted, pass the constructed ScanBudget through every helper, iterate chain groups in the rotated input order instead of sorting them so budget truncation advances the cursor across chains, validate response shape before completing a capacity reservation, convert malformed batch JSON and unexpected HTTP-200 payload shapes into provider failures, catch budget exhaustion, provider unavailability and duplicate capacity reservations without discarding accumulated rows, let failed dedup reservations retry immediately, and regress cursor rotation, case fidelity, persistence ordering, shared request count, sibling-failure durability, payload-shape durability and retryability. Segment consecutive assets by chain in caller order rather than regrouping by chain identity, and regress cursor-wrap segments.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/engine.py::CandidateDiscoveryEngine::enrich_dex_contracts"
       },
@@ -3550,7 +3550,8 @@
         "tests/test_global_discovery_candidate_registry.py::test_failed_dedup_reservation_does_not_block_immediate_retry",
         "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_retries_failed_dedup_batch_in_incremental_mode",
         "tests/test_global_discovery_candidate_registry.py::test_dexscreener_sync_provider_shares_one_scan_budget_across_helpers",
-        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
+        "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3558,7 +3559,8 @@
         "PR #788 Codex review thread PRRT_kwDOTRDHr868g_Lv comment 4712110962 at exact head 386b0319f597cf8068c569ec24859705231258eb: sorting regrouped chain batches undid cursor rotation, starving cross-chain progress under a one-request allowance.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnX comment PRRC_kwDOTRDHr88AAAABGO06hw at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: only scan-budget exhaustion was caught inside the batch loop, so provider unavailability and duplicate capacity errors discarded completed rows and cursor progress.",
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: malformed JSON on a later batch escaped the loop, and a failed dedup reservation blocked immediate retry inside the 300-second window; both reproduced RED before the family-level guard.",
-        "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: an HTTP-200 JSON error object was accepted as an empty successful batch, advanced the cursor and blocked retry inside the dedupe window; reproduced RED before the payload-shape guard."
+        "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: an HTTP-200 JSON error object was accepted as an empty successful batch, advanced the cursor and blocked retry inside the dedupe window; reproduced RED before the payload-shape guard.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrS comment 4731252282 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: same-chain assets separated by a rotated cursor wrap were regrouped into one chain batch, delaying the intervening chain until after all merged batches."
       ]
     },
     {
@@ -4563,7 +4565,7 @@
     {
       "id": "DFF-099",
       "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence",
-      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover.",
+      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row.",
       "applicability": {
         "changed_paths": [
           "src/hunter/onchain/engine.py",
@@ -4575,17 +4577,20 @@
         "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover."
       },
       "prevention": {
-        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives.",
+        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/engine.py::_preserved_signed_row"
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
-        "tests/test_onchain_capital_flow_acquisition.py::test_signed_transfer_reacquisition_preserves_original_endpoint_provenance"
+        "tests/test_onchain_capital_flow_acquisition.py::test_signed_transfer_reacquisition_preserves_original_endpoint_provenance",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_capture_actual_evidence_endpoints_after_code_failover",
+        "tests/test_onchain_swap_wallet_evidence.py::test_verified_swap_rows_rejects_insufficient_independent_corroboration_after_code_failover"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression."
+        "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: wallet-code failover changed adapter.endpoint_identity after log and receipt acquisition, mislabelling provenance and admitting the failed primary endpoint as corroboration."
       ]
     }
   ],

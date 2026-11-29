@@ -111,6 +111,38 @@
       "permanent_disposition_evidence": "Root cause: identity_evidence_fingerprint excluded only VOLATILE_IDENTITY_METADATA_KEYS, so refreshable market_cap/liquidity/volume/price measurements and their historical disagreements changed the fingerprint and invalidated an accepted identity and queue eligibility outside the identity-resolution batch. RED regression confirmed before remediation. Canonical IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS now covers all refreshable market measurements at merge, normalization and fingerprint boundaries; exact legacy-fingerprint recomputation remains accepted for persisted state without weakening genuine identifier, provider-disagreement or ticker-collision invalidation.",
       "guard_reference": "src/hunter/discovery/identity.py::identity_evidence_fingerprint",
       "test_reference": "tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility"
+    },
+    {
+      "id": "RFD-788-4731252282",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869NxrS comment 4731252282 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-064",
+      "mapped_defect_class": "bounded-discovery-must-advance-and-share-its-request-budget",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Root cause: enrich_contracts grouped assets by chain identity, merging same-chain assets separated by a rotated cursor wrap into one chain batch and delaying the intervening chain behind the merged batches. The enrichment now builds contiguous same-chain segments in caller order, preserves global dedup, and both cursor-rotation and cursor-wrap regressions are committed.",
+      "guard_reference": "src/hunter/discovery/providers.py::DexScreenerDiscoveryProvider::enrich_contracts",
+      "test_reference": "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap"
+    },
+    {
+      "id": "RFD-788-4731252285",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-099",
+      "mapped_defect_class": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Root cause: _collect_swap_observations read adapter.endpoint_identity after wallet-code failover and used that single current endpoint for log/receipt provenance and both corroboration exclusions. Endpoint identities are now captured immediately after each RPC, log/receipt/code endpoints are excluded from corroboration, corroborator order is preserved, and rows require two independent corroborators.",
+      "guard_reference": "src/hunter/onchain/engine.py::CapitalFlowEngine::_collect_swap_observations",
+      "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_capture_actual_evidence_endpoints_after_code_failover"
     }
   ]
 }

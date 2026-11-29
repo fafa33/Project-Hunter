@@ -467,6 +467,7 @@ class CapitalFlowEngine:
             return (), (), ("unsupported_dex_schema",)
         try:
             logs = adapter.logs(address=pool_row.address, from_block=start_block, to_block=end_block, topics=(topic,))
+            log_endpoint = adapter.endpoint_identity
         except RpcAttemptBudgetExhausted:
             return (), (), ("swap_rpc_budget_exhausted",)
         except EVMProviderUnavailable:
@@ -511,16 +512,18 @@ class CapitalFlowEngine:
                 if evidence_id in seen:
                     continue
                 receipt = adapter.transaction_receipt(tx)
+                receipt_endpoint = adapter.endpoint_identity
                 if not receipt_matches_log(receipt, {**log, "topics": topics_raw, "data": data}):
                     continue
                 receipt_from = str(receipt.get("from", "")).lower()
                 if _ADDRESS_PATTERN.fullmatch(receipt_from) is None:
                     continue
                 wallet_code = adapter.code(receipt_from, number)
+                code_endpoint = adapter.endpoint_identity
                 corroborations = adapter.corroborating_receipts(
-                    tx, exclude=(adapter.endpoint_identity, adapter.endpoint_identity)
+                    tx, exclude=(log_endpoint, receipt_endpoint, code_endpoint)
                 )
-                if not corroborations or not all(
+                if len(corroborations) < 2 or not all(
                     receipt_matches_log(other, {**log, "topics": topics_raw, "data": data})
                     for _, other in corroborations
                 ):
@@ -542,7 +545,7 @@ class CapitalFlowEngine:
                     project=pool_row.project,
                     chain_id=pool_row.chain_id,
                     provider=adapter.provider,
-                    endpoint_identity=adapter.endpoint_identity,
+                    endpoint_identity=log_endpoint,
                     block_number=number,
                     block_hash=block_hash_value,
                     block_timestamp=block_timestamp,
@@ -565,9 +568,9 @@ class CapitalFlowEngine:
                     normalized_amount=target_amount,
                     direction="unknown",
                     event_type="dex_swap",
-                    log_endpoint=adapter.endpoint_identity,
-                    receipt_endpoint=adapter.endpoint_identity,
-                    corroborating_endpoints=tuple(sorted(name for name, _ in corroborations)),
+                    log_endpoint=log_endpoint,
+                    receipt_endpoint=receipt_endpoint,
+                    corroborating_endpoints=tuple(name for name, _ in corroborations),
                     receipt_validation_policy=CORROBORATION_POLICY,
                     receipt_verified_at=acquired_at,
                     log_address=pool_row.address,

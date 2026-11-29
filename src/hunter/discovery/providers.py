@@ -815,7 +815,7 @@ class DexScreenerDiscoveryProvider:
     ) -> DexEnrichmentResult:
         """Enrich already-discovered contracts with DexScreener's 30-address token endpoint."""
         meter = _RequestMeter(budget) if budget else None
-        groups: dict[str, tuple[str, list[str]]] = {}
+        groups: list[tuple[str, str, list[str]]] = []
         originals: dict[tuple[str, str], tuple[str, str]] = {}
         seen: set[tuple[str, str]] = set()
         batch_limit = max(1, min(30, max_batch_size))
@@ -828,11 +828,11 @@ class DexScreenerDiscoveryProvider:
             seen.add((chain_id, normalized))
             original_value = normalized if registry_chain.lower() != "solana" else address.strip()
             originals[(chain_id, normalized)] = (platform.strip().lower(), original_value)
-            if chain_id not in groups:
-                groups[chain_id] = (registry_chain, [])
-            groups[chain_id][1].append(normalized)
+            if not groups or groups[-1][0] != chain_id:
+                groups.append((chain_id, registry_chain, []))
+            groups[-1][2].append(normalized)
 
-        asset_count = sum(len(addresses) for _chain, addresses in groups.values())
+        asset_count = sum(len(addresses) for _chain, _registry_chain, addresses in groups)
         observed_at = datetime.now(UTC).isoformat()
         rows: list[DiscoveredCandidate] = []
         processed_assets: list[tuple[str, str]] = []
@@ -840,8 +840,7 @@ class DexScreenerDiscoveryProvider:
         batches = 0
         truncated = False
         failure: str | None = None
-        for chain_id in groups:
-            registry_chain, addresses = groups[chain_id]
+        for chain_id, registry_chain, addresses in groups:
             for start in range(0, len(addresses), batch_limit):
                 chunk = addresses[start : start + batch_limit]
                 path = f"/tokens/v1/{urllib.parse.quote(chain_id, safe='')}/" + ",".join(

@@ -130,7 +130,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability retained; Codex thread PRRT_kwDOTRDHr869NxrS / comment 4731252282 reproduced RED by the committed targeted regression and remains unresolved in live GitHub.",
+        "evidence": "Applicability recomputed from the current staged diff; contiguous same-chain segment batching remediated PRRT_kwDOTRDHr869NxrS and the cursor-wrap regression is committed.",
         "family": "DFF-064",
         "outcome": "clear"
       },
@@ -275,7 +275,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability retained; Codex thread PRRT_kwDOTRDHr869NxrV / comment 4731252285 reproduced RED by the committed targeted regressions and remains unresolved in live GitHub.",
+        "evidence": "Applicability recomputed from the current staged diff; per-RPC endpoint provenance, primary-endpoint exclusion, two-corroborator enforcement and order preservation remediated PRRT_kwDOTRDHr869NxrV, with both regressions committed.",
         "family": "DFF-099",
         "outcome": "clear"
       }
@@ -283,12 +283,6 @@
     "findings": [],
     "issue": "587",
     "review_target": [
-      {
-        "blob_sha": "97b315c1847bccdaebce5128865bf20da85fbce7",
-        "path": ".hunter-preflight-mode",
-        "previous_path": "",
-        "status": "added"
-      },
       {
         "blob_sha": "e8e8965fb007886039ac85ff6ae61feff62f5cfa",
         "path": "configs/discovery_capacity.yaml",
@@ -350,7 +344,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "7894d63d6b3311b90394ef99e3e70360c4b28637",
+        "blob_sha": "ca1aab466fda6ce493a05c882a1cafc7901c785c",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -368,7 +362,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "742de87ee2a71cd54e18861c44dc9e22400260e1",
+        "blob_sha": "b2a5cbe5bb442592a5aeb35fbae6938bb9d74eb8",
         "path": "docs/REVIEWER_FINDING_DISPOSITIONS.json",
         "previous_path": "",
         "status": "modified"
@@ -422,7 +416,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "5b87c32d877a9b8b720876b1dc4105d5818a366f",
+        "blob_sha": "921d8bc47872142c739d528c0c6b7d0e87dbba29",
         "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
@@ -464,7 +458,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "6a0600e1a8fee65f785f6efaaf40b72905b389b8",
+        "blob_sha": "fc15ac8a3644adba7c5f10ad3ba173ac34f4561d",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -542,11 +536,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "da8651ffcf4133b5064c8b53215a7c6de05735456c4ddb9305dc52910b8eaf48"
+    "review_target_digest": "0ef7eb3dc39f9e07da37bdb622c27cfe434667d7f1274d7d545888479d3171cc"
   },
-  "review_id": "097f4d64dbac96e9c3e662d8795cc088f47c925da4ae1d490d33bcc44706e14f",
+  "review_id": "2c105a863afefe07ad7eca4377e952c9a9519c1cd1a775a46417032408b2d0fb",
   "review_request": {
-    "claims_id": "097f4d64dbac96e9c3e662d8795cc088f47c925da4ae1d490d33bcc44706e14f",
+    "claims_id": "2c105a863afefe07ad7eca4377e952c9a9519c1cd1a775a46417032408b2d0fb",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
