@@ -49,31 +49,49 @@ VOLATILE_IDENTITY_METADATA_KEYS = frozenset(
     }
 )
 
-
-def normalize_identity_disagreements(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Exclude historical observation-only disagreements, preserving genuine conflicts."""
-    normalized = dict(metadata)
-    conflicts = normalized.get("provider_disagreements")
-    if isinstance(conflicts, dict):
-        normalized["provider_disagreements"] = {
-            key: value for key, value in conflicts.items() if key not in VOLATILE_IDENTITY_METADATA_KEYS
-        }
-    return normalized
-
-
-REFRESHABLE_DISCOVERY_METADATA_KEYS = VOLATILE_IDENTITY_METADATA_KEYS | frozenset(
+#: Market measurements whose missing value on a fresh provider observation is an
+#: authoritative statement that the measurement is unavailable for the newly
+#: selected evidence. They must not inherit a value observed under different
+#: provenance, and they are never identity evidence.
+MARKET_MEASUREMENT_METADATA_KEYS = frozenset(
     {
         "liquidity_usd",
         "volume_usd",
         "volume_24h_usd",
         "market_cap",
+        "market_cap_rank",
         "fdv",
         "price_usd",
         "reserve_usd",
         "tvl_usd",
-        "market_evidence_status",
     }
 )
+
+REFRESHABLE_DISCOVERY_METADATA_KEYS = (
+    VOLATILE_IDENTITY_METADATA_KEYS | MARKET_MEASUREMENT_METADATA_KEYS | frozenset({"market_evidence_status"})
+)
+
+#: The single canonical classification used by identity fingerprints and by
+#: disagreement normalization. It extends the older volatile set with every
+#: refreshable market measurement, rather than creating a second mechanism.
+IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS = REFRESHABLE_DISCOVERY_METADATA_KEYS
+
+
+def has_fresh_market_observation(metadata: dict[str, Any]) -> bool:
+    """True only when a provider supplied a fresh observed market record."""
+    provider = str(metadata.get("market_evidence_provider") or "").strip()
+    return bool(provider) and metadata.get("market_evidence_status") == "observed"
+
+
+def normalize_identity_disagreements(metadata: dict[str, Any]) -> dict[str, Any]:
+    """Exclude historical observation/market-refresh disagreements, preserving genuine conflicts."""
+    normalized = dict(metadata)
+    conflicts = normalized.get("provider_disagreements")
+    if isinstance(conflicts, dict):
+        normalized["provider_disagreements"] = {
+            key: value for key, value in conflicts.items() if key not in IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS
+        }
+    return normalized
 
 
 @dataclass(frozen=True)

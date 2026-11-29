@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from hunter.discovery.models import (
+    IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS,
     IDENTITY_POLICY_VERSION,
     VOLATILE_IDENTITY_METADATA_KEYS,
     CandidateIdentity,
@@ -18,12 +19,16 @@ from hunter.execution.identity import identity
 TRUSTED_PROVIDER_NAMESPACES = {"coingecko", "defillama", "hunter_project", "github_repository"}
 
 
-def identity_evidence_fingerprint(candidate: CandidateRecord, *, related_candidate_ids: tuple[str, ...] = ()) -> str:
-    """Stable digest of the persisted evidence that may change an identity outcome."""
+def _evidence_fingerprint(
+    candidate: CandidateRecord,
+    *,
+    related_candidate_ids: tuple[str, ...],
+    excluded_metadata_keys: frozenset[str],
+) -> str:
     metadata = {
         str(key): value
         for key, value in sorted(normalize_identity_disagreements(candidate.metadata).items())
-        if str(key) not in VOLATILE_IDENTITY_METADATA_KEYS
+        if str(key) not in excluded_metadata_keys
     }
     payload = {
         "candidate": candidate.candidate_id,
@@ -54,6 +59,35 @@ def identity_evidence_fingerprint(candidate: CandidateRecord, *, related_candida
     return identity("candidate-identity-evidence", payload)
 
 
+def identity_evidence_fingerprint(candidate: CandidateRecord, *, related_candidate_ids: tuple[str, ...] = ()) -> str:
+    """Stable digest of evidence that may change an identity outcome.
+
+    Refreshable market measurements are deliberately excluded: a fresh quote-side
+    or provider refresh does not change the token's identity.
+    """
+    return _evidence_fingerprint(
+        candidate,
+        related_candidate_ids=related_candidate_ids,
+        excluded_metadata_keys=IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS,
+    )
+
+
+def legacy_identity_evidence_fingerprint(
+    candidate: CandidateRecord, *, related_candidate_ids: tuple[str, ...] = ()
+) -> str:
+    """The pre-remediation fingerprint, accepted only for persisted-state compatibility.
+
+    It still includes every genuine identity field; accepting an equal recomputation
+    is therefore no weaker than the historical acceptance rule. New results always
+    persist ``identity_evidence_fingerprint`` instead.
+    """
+    return _evidence_fingerprint(
+        candidate,
+        related_candidate_ids=related_candidate_ids,
+        excluded_metadata_keys=VOLATILE_IDENTITY_METADATA_KEYS,
+    )
+
+
 def identity_is_accepted(
     result: CandidateIdentity | None,
     *,
@@ -71,7 +105,14 @@ def identity_is_accepted(
         related = related_candidate_ids
         if related is None:
             related = result.related_candidate_ids
-        if result.evidence_fingerprint != identity_evidence_fingerprint(candidate, related_candidate_ids=related):
+        fingerprint = result.evidence_fingerprint
+        if fingerprint not in {
+            identity_evidence_fingerprint(candidate, related_candidate_ids=related),
+            # A fingerprint persisted before market measurements were excluded
+            # remains acceptable for the unchanged evidence it was computed from;
+            # genuine identity changes invalidate both digests.
+            legacy_identity_evidence_fingerprint(candidate, related_candidate_ids=related),
+        }:
             return False
     return True
 

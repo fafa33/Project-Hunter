@@ -3865,20 +3865,21 @@
     {
       "id": "DFF-075",
       "title": "volatile-discovery-metadata-refresh-must-not-conflict",
-      "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; stale pair provenance is cleared only by a fresh provider observation, last-known provenance survives unavailable or unrelated observations, and genuine identity disagreements still fail closed.",
+      "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; an explicitly unavailable measurement on a fresh observed provider record is removed rather than relabelled, stale pair provenance is cleared only by a fresh provider observation, last-known provenance and measurements survive unavailable or unrelated observations, refreshable market measurements and their historical disagreements are excluded from identity evidence, persisted legacy fingerprints stay compatible until evidence actually changes, and genuine identity disagreements still fail closed.",
       "applicability": {
         "changed_paths": [
           "src/hunter/discovery/identity.py",
           "src/hunter/discovery/models.py",
           "src/hunter/discovery/providers.py",
           "src/hunter/discovery/repository.py",
+          "tests/test_discovery_identity_handoff.py",
           "tests/test_global_discovery_candidate_registry.py",
           "tests/test_engineering_context_authority.py"
         ],
         "rationale": "These paths merge repeated provider syncs into candidate registry identity evidence. Treating refreshable market observations as disagreements blocks handoff after normal acquisition updates."
       },
       "prevention": {
-        "mechanism": "Define shared volatile and refreshable metadata keys, overwrite those keys during merge, exclude only volatile keys from fingerprints, and preserve provider disagreement recording for all other metadata. Treat discovery mode as volatile observation provenance, not identity evidence. Treat selected market evidence provider, pair address and side as refreshable market provenance, clear stale pair provenance only when a fresh provider observation is present, preserve last-known provenance on unavailable or unrelated observations, normalize historical pair-selection disagreements while preserving genuine identity conflicts. Normalize historical volatile provider disagreements at merge, identity conflict evaluation and fingerprint boundaries; preserve genuine disagreements.",
+        "mechanism": "Define one canonical classification: volatile observation keys, refreshable market measurements, and their union as identity-evidence exclusions. Overwrite refreshable keys during merge; on a fresh observed provider record, remove market measurements whose refreshed value is explicitly None and clear missing pair provenance, while preserving last-known provenance and measurements on unavailable or unrelated observations. Derive identity fingerprints and disagreement normalization from the same exclusion set so market-only refreshes and historical market disagreements cannot invalidate identity, while identifiers, genuine provider disagreements and ticker collisions still do. Accept a persisted legacy fingerprint only when its exact recomputation matches the current candidate, and persist the canonical fingerprint for all new results.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata"
       },
@@ -3887,6 +3888,9 @@
         "tests/test_global_discovery_candidate_registry.py::test_market_pair_selection_refreshes_without_identity_conflict",
         "tests/test_global_discovery_candidate_registry.py::test_market_evidence_provider_refreshes_without_identity_conflict",
         "tests/test_global_discovery_candidate_registry.py::test_market_provenance_survives_unavailable_and_unrelated_observations",
+        "tests/test_global_discovery_candidate_registry.py::test_fresh_quote_side_observation_clears_stale_base_market_measurements",
+        "tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility",
+        "tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted",
         "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
         "tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence"
       ],
@@ -3896,7 +3900,9 @@
         "PR #788 Codex review thread PRRT_kwDOTRDHr868ZcTb at 01d78d3ee8ec9c4c85527c56a5119bea418ce35e; reproduced RED then verified GREEN locally. Historical false conflicts reproduced RED in Gateway job job_01M8CCZH5P008KPYJ2D7VRHK4H; extended regression verifies historical normalization, fingerprint stability and mixed genuine conflicts; 99 focused tests passed locally on 2026-11-26. Published exact-head verification pending.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnS comment PRRC_kwDOTRDHr88AAAABGO06fQ at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: selected market pair address and side changed without token identity change and were treated as permanent provider disagreements.",
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: a sibling `market_evidence_provider` key still caused permanent conflict and fingerprint churn, and stale pair provenance survived a provider fallback; reproduced RED before the family-level guard.",
-        "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: clearing every absent provenance key also erased last-known pair/provider data on a transient unavailable status or unrelated provider sync; reproduced RED before the fresh-provider-only guard."
+        "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: clearing every absent provenance key also erased last-known pair/provider data on a transient unavailable status or unrelated provider sync; reproduced RED before the fresh-provider-only guard.",
+        "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcR comment 4731000086: the existing guard covered pair provenance but not authoritative null market measurements; a fresh base-to-quote observation skipped None market_cap/fdv/price_usd and relabelled stale base-side values under quote-side provenance. Classified as a DFF-075 prevention gap, not a new defect family; strengthened at merge with a canonical fresh-observation predicate and measurement key set, reproduced RED before remediation.",
+        "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcS comment 4731000087: the existing guard excluded volatile provenance but still fingerprinted refreshable market measurements, so a market-only refresh invalidated an accepted identity and queue eligibility outside the identity-resolution batch. Classified as the same DFF-075 prevention gap; strengthened at the canonical metadata-exclusion and fingerprint boundary with legacy persisted-fingerprint compatibility, reproduced RED before remediation."
       ]
     },
     {

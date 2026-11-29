@@ -619,6 +619,7 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
             "src/hunter/onchain/adapters.py",
             "src/hunter/onchain/engine.py",
             "src/hunter/onchain/wallet_performance.py",
+            "tests/test_discovery_identity_handoff.py",
             "tests/test_engineering_context_authority.py",
             "tests/test_global_discovery_candidate_registry.py",
             "tests/test_onchain_swap_wallet_evidence.py",
@@ -658,6 +659,9 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
     assert "provider-wide quota" in str(by_id["DFF-097"].get("invariant", "")).lower()
     assert "market evidence provenance" in str(by_id["DFF-075"].get("invariant", "")).lower()
     assert "last-known provenance" in str(by_id["DFF-075"].get("invariant", "")).lower()
+    assert "explicitly unavailable" in str(by_id["DFF-075"].get("invariant", "")).lower()
+    assert "excluded from identity evidence" in str(by_id["DFF-075"].get("invariant", "")).lower()
+    assert "legacy fingerprints" in str(by_id["DFF-075"].get("invariant", "")).lower()
     assert "malformed json" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "unexpected batch payload" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "every retry attempt" in str(by_id["DFF-073"].get("invariant", "")).lower()

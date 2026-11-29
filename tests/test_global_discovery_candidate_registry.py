@@ -3025,3 +3025,141 @@ def test_coingecko_malformed_persisted_page_suffix_fails_closed(
     with pytest.raises(ValueError, match="malformed discovery page overflow"):
         engine.sync_provider("coingecko", limit=5)
     assert repository.stats().total_candidates == 0
+
+
+def test_fresh_quote_side_observation_clears_stale_base_market_measurements(tmp_path: Path) -> None:
+    """A fresh base-to-quote observation must not relabel base-only metrics as current evidence.
+
+    PR #788 Codex thread PRRT_kwDOTRDHr869NMcR / comment 4731000086.
+    """
+
+    from hunter.discovery.engine import _has_market_or_protocol_measure
+    from hunter.discovery.repository import _merge_metadata
+
+    observed_at = datetime(2026, 11, 29, tzinfo=UTC)
+    base_metadata = {
+        "provider_disagreements": {},
+        "market_evidence_provider": "dexscreener",
+        "market_evidence_status": "observed",
+        "market_evidence_observed_at": "2026-11-29T00:00:00+00:00",
+        "market_pair_address": "0x" + "1" * 40,
+        "market_pair_side": "base",
+        "market_cap": 9_000_000.0,
+        "fdv": 12_000_000.0,
+        "price_usd": 3.5,
+        "liquidity_usd": 100_000.0,
+        "volume_usd": 20_000.0,
+        "contract_address": "0x" + "a" * 40,
+        "verified_official_links": ["https://example.test"],
+    }
+    quote_observation = {
+        "market_evidence_provider": "dexscreener",
+        "market_evidence_status": "observed",
+        "market_evidence_observed_at": "2026-11-29T01:00:00+00:00",
+        "market_pair_address": "0x" + "2" * 40,
+        "market_pair_side": "quote",
+        "liquidity_usd": 150_000.0,
+        "volume_usd": 30_000.0,
+        "market_cap": None,
+        "fdv": None,
+        "price_usd": None,
+    }
+
+    merged = _merge_metadata(base_metadata, quote_observation)
+
+    for key in ("market_cap", "fdv", "price_usd"):
+        assert key not in merged, f"stale {key} survived a fresh quote-side observation"
+    assert merged["liquidity_usd"] == 150_000.0
+    assert merged["volume_usd"] == 30_000.0
+    assert merged["market_pair_address"] == quote_observation["market_pair_address"]
+    assert merged["market_pair_side"] == "quote"
+    assert merged["market_evidence_observed_at"] == quote_observation["market_evidence_observed_at"]
+    assert merged["contract_address"] == base_metadata["contract_address"]
+    assert merged["verified_official_links"] == base_metadata["verified_official_links"]
+    assert merged.get("provider_disagreements", {}) == {}
+
+    # A partial metadata write with nulls but no fresh provider observation is not
+    # an authoritative market refresh, so last-known measurements survive.
+    partial = _merge_metadata(base_metadata, {"market_cap": None, "fdv": None, "price_usd": None})
+    assert partial["market_cap"] == 9_000_000.0
+    assert partial["fdv"] == 12_000_000.0
+    assert partial["price_usd"] == 3.5
+
+    # An unavailable/budget-exhausted refresh also carries no new market observation.
+    unavailable = _merge_metadata(
+        base_metadata,
+        {"market_evidence_status": "request_budget_exhausted", "market_cap": None, "fdv": None, "price_usd": None},
+    )
+    assert unavailable["market_cap"] == 9_000_000.0
+    assert unavailable["market_evidence_provider"] == "dexscreener"
+    assert unavailable["market_pair_side"] == "base"
+
+    # Quote-to-base must restore base-only measurements on the next fresh observation.
+    base_again = {
+        "market_evidence_provider": "dexscreener",
+        "market_evidence_status": "observed",
+        "market_evidence_observed_at": "2026-11-29T02:00:00+00:00",
+        "market_pair_address": "0x" + "3" * 40,
+        "market_pair_side": "base",
+        "liquidity_usd": 175_000.0,
+        "volume_usd": 35_000.0,
+        "market_cap": 8_000_000.0,
+        "fdv": 11_000_000.0,
+        "price_usd": 2.75,
+    }
+    restored = _merge_metadata(merged, base_again)
+    assert restored["market_cap"] == 8_000_000.0
+    assert restored["fdv"] == 11_000_000.0
+    assert restored["price_usd"] == 2.75
+    assert restored["market_pair_side"] == "base"
+
+    # Persistence and reload through the real registry path must preserve the merge.
+    repository = CandidateRegistryRepository(tmp_path / "market-refresh.sqlite")
+
+    def record(metadata: dict[str, Any]) -> CandidateRecord:
+        return CandidateRecord(
+            candidate_id="candidate:market-refresh",
+            slug="market-refresh",
+            name="Market Refresh",
+            symbol="MRF",
+            sector="dex_market",
+            primary_chain="eth",
+            candidate_type="token",
+            lifecycle_status="analyzable",
+            discovery_source="dexscreener",
+            first_seen_at=observed_at,
+            last_seen_at=observed_at,
+            confidence=1.0,
+            metadata=metadata,
+        )
+
+    repository.upsert_candidate(record(base_metadata))
+    repository.upsert_candidate(record(quote_observation))
+    reloaded = repository.get("candidate:market-refresh")
+    assert reloaded is not None
+    for key in ("market_cap", "fdv", "price_usd"):
+        assert key not in reloaded.metadata
+    assert reloaded.metadata["liquidity_usd"] == 150_000.0
+    assert reloaded.metadata["volume_usd"] == 30_000.0
+    assert reloaded.metadata["market_pair_side"] == "quote"
+
+    # Downstream screening sees valid quote-side liquidity/volume, but a quote
+    # observation that also declares those measurements unavailable must not
+    # inherit stale base-side measurements as current evidence.
+    config = DiscoveryConfig(providers={})
+    engine = CandidateDiscoveryEngine(repository, config, providers={})
+    screening = engine._screen_candidate(reloaded, screened_at=observed_at)
+    assert "market_or_protocol_measurement" not in screening.missing_evidence
+
+    quote_unavailable = {
+        **quote_observation,
+        "market_evidence_observed_at": "2026-11-29T03:00:00+00:00",
+        "liquidity_usd": None,
+        "volume_usd": None,
+    }
+    no_current_measure = replace(reloaded, metadata=_merge_metadata(reloaded.metadata, quote_unavailable))
+    assert not _has_market_or_protocol_measure(no_current_measure)
+    assert (
+        "market_or_protocol_measurement"
+        in engine._screen_candidate(no_current_measure, screened_at=observed_at).missing_evidence
+    )

@@ -79,6 +79,38 @@
       "permanent_disposition_evidence": "Confirmed on the reviewed head: hunter_pr_preflight._reuse_blocker() called receipts.reuse_blocker(root) without a head, reuse_blocker defaulted head_sha to None, and verify() skipped the head comparison entirely -- so a receipt recorded for commit A could be reused on a different commit B carrying the same tree, definition and toolchain. The push boundary passed the head and the local reuse path did not, and nothing detected the divergence. Repaired by removing the default: verify() now requires head_sha, so no caller can drop the binding by omitting a keyword, and reuse_blocker resolves the head from the repository when a caller has not already established one. The regression drives the production caller with two real commits that resolve to the same tree, and was confirmed to fail against the pre-fix code and pass against the repair.",
       "guard_reference": "scripts/hunter_validation_receipt.py::verify",
       "test_reference": "tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree"
+    },
+    {
+      "id": "RFD-788-4731000086",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869NMcR comment 4731000086 at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-075",
+      "mapped_defect_class": "volatile-discovery-metadata-refresh-must-not-conflict",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Root cause: _merge_metadata skipped null market measurements before the refreshable-key branch, so a fresh observed quote-side record retained base-side market_cap, fdv and price_usd under new pair provenance. RED regression confirmed before remediation. The merge now treats an explicitly null canonical market measurement on a fresh observed provider record as authoritative unavailability for that evidence, removes only those keys, and preserves last-known values on unavailable or unrelated updates; quote-side liquidity and volume and unrelated identity metadata are unchanged.",
+      "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata",
+      "test_reference": "tests/test_global_discovery_candidate_registry.py::test_fresh_quote_side_observation_clears_stale_base_market_measurements"
+    },
+    {
+      "id": "RFD-788-4731000087",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869NMcS comment 4731000087 at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-075",
+      "mapped_defect_class": "volatile-discovery-metadata-refresh-must-not-conflict",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Root cause: identity_evidence_fingerprint excluded only VOLATILE_IDENTITY_METADATA_KEYS, so refreshable market_cap/liquidity/volume/price measurements and their historical disagreements changed the fingerprint and invalidated an accepted identity and queue eligibility outside the identity-resolution batch. RED regression confirmed before remediation. Canonical IDENTITY_EVIDENCE_EXCLUDED_METADATA_KEYS now covers all refreshable market measurements at merge, normalization and fingerprint boundaries; exact legacy-fingerprint recomputation remains accepted for persisted state without weakening genuine identifier, provider-disagreement or ticker-collision invalidation.",
+      "guard_reference": "src/hunter/discovery/identity.py::identity_evidence_fingerprint",
+      "test_reference": "tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility"
     }
   ]
 }

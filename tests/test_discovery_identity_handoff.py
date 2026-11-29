@@ -8,6 +8,7 @@ ungated deep-analysis eligibility, and repeated screening during queue refresh.
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,9 +26,10 @@ from hunter.discovery import (
     CandidateScreeningResult,
     CandidateSource,
 )
+from hunter.discovery import identity as identity_module
 from hunter.discovery.automation import require_discovery_automation
 from hunter.discovery.configuration import DiscoveryConfig
-from hunter.discovery.identity import identity_is_accepted
+from hunter.discovery.identity import _identity_conflicts, identity_evidence_fingerprint, identity_is_accepted
 from hunter.discovery.models import (
     IDENTITY_POLICY_VERSION,
     QUEUE_STATUS_ELIGIBLE,
@@ -640,3 +642,134 @@ def test_X_reconcile_and_handoff_fetch_queued_ids_without_capped_registry_absenc
     manifest = engine.handoff_manifest(limit=10)
     assert manifest["shortlist_size"] == 2
     assert {item["candidate_id"] for item in manifest["shortlist"]} == {first, second}  # type: ignore[index]
+
+
+def test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility(tmp_path) -> None:
+    """Market measurements are refreshable evidence, not identity evidence.
+
+    PR #788 Codex thread PRRT_kwDOTRDHr869NMcS / comment 4731000087.
+    """
+
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    candidate_id = "candidate:market-refresh-identity"
+    identifiers, sources = _contract_candidate(candidate_id, "market-refresh", "source-market-refresh")
+    metadata = {
+        "provider_disagreements": {},
+        "market_evidence_provider": "dexscreener",
+        "market_evidence_status": "observed",
+        "market_evidence_observed_at": "2026-11-29T00:00:00+00:00",
+        "market_pair_address": "0x" + "1" * 40,
+        "market_pair_side": "base",
+        "market_cap": 1_000_000.0,
+        "fdv": 2_000_000.0,
+        "price_usd": 1.25,
+        "liquidity_usd": 50_000.0,
+        "volume_usd": 5_000.0,
+        "contract_address": "0x" + "a" * 40,
+    }
+    _add(
+        repository,
+        candidate_id=candidate_id,
+        slug="market-refresh",
+        identifiers=identifiers,
+        sources=sources,
+        metadata=metadata,
+    )
+    engine = _engine(repository)
+    identity_engine = CandidateIdentityResolutionEngine(repository)
+    identity_engine.resolve_batch(limit=10)
+    prior = repository.identity_result_for(candidate_id)
+    initial = repository.get(candidate_id)
+    assert prior is not None and initial is not None
+    assert identity_is_accepted(prior, candidate=initial)
+    engine.refresh_queue(limit=10)
+    assert all(entry.eligible_for_deep_analysis for entry in repository.all_queue_entries())
+
+    refreshed_metadata = {
+        **metadata,
+        "market_evidence_observed_at": "2026-11-29T01:00:00+00:00",
+        "market_pair_address": "0x" + "2" * 40,
+        "market_pair_side": "quote",
+        "market_cap": 3_000_000.0,
+        "fdv": 4_000_000.0,
+        "price_usd": 2.5,
+        "liquidity_usd": 80_000.0,
+        "volume_usd": 9_000.0,
+    }
+    _add(
+        repository,
+        candidate_id=candidate_id,
+        slug="market-refresh",
+        identifiers=identifiers,
+        sources=sources,
+        metadata=refreshed_metadata,
+    )
+    refreshed_candidate = repository.get(candidate_id)
+    assert refreshed_candidate is not None
+
+    # No identity re-resolution is required for a market-only refresh.
+    assert identity_evidence_fingerprint(initial) == identity_evidence_fingerprint(refreshed_candidate)
+    assert identity_is_accepted(prior, candidate=refreshed_candidate)
+    assert engine.handoff_manifest()["shortlist_size"] == 1
+    assert engine.reconcile_eligibility() == 0
+    assert all(entry.eligible_for_deep_analysis for entry in repository.all_queue_entries())
+
+    # Historical disagreements about refreshable measurements are normalized;
+    # genuine identity disagreements still fail closed.
+    market_only_disagreement = replace(
+        refreshed_candidate,
+        metadata={
+            **refreshed_metadata,
+            "provider_disagreements": {"market_cap": ("1000000", "3000000"), "price_usd": ("1.25", "2.5")},
+        },
+    )
+    assert _identity_conflicts(market_only_disagreement, ()) == ()
+    assert identity_evidence_fingerprint(market_only_disagreement) == identity_evidence_fingerprint(refreshed_candidate)
+    genuine_disagreement = replace(
+        market_only_disagreement,
+        metadata={
+            **market_only_disagreement.metadata,
+            "provider_disagreements": {
+                **market_only_disagreement.metadata["provider_disagreements"],
+                "contract_address": ("0xaaa", "0xbbb"),
+            },
+        },
+    )
+    assert _identity_conflicts(genuine_disagreement, ()) == ("provider_metadata_disagreement",)
+    assert not identity_is_accepted(prior, candidate=genuine_disagreement)
+
+    # A genuine identifier change must still invalidate the prior accepted identity.
+    changed_identifiers, changed_sources = _contract_candidate(candidate_id, "market-refresh", "source-market-changed")
+    _add(
+        repository,
+        candidate_id=candidate_id,
+        slug="market-refresh",
+        identifiers=changed_identifiers,
+        sources=changed_sources,
+        metadata=refreshed_metadata,
+    )
+    changed_candidate = repository.get(candidate_id)
+    assert changed_candidate is not None
+    assert identity_evidence_fingerprint(changed_candidate) != identity_evidence_fingerprint(refreshed_candidate)
+    assert not identity_is_accepted(prior, candidate=changed_candidate)
+    assert engine.handoff_manifest()["shortlist_size"] == 0
+
+
+def test_legacy_persisted_identity_fingerprint_remains_accepted(tmp_path) -> None:
+    """Pre-remediation persisted fingerprints remain valid until evidence actually changes."""
+
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    candidate_id = "candidate:legacy-fingerprint"
+    identifiers, sources = _contract_candidate(candidate_id, "legacy", "source-legacy")
+    _add(repository, candidate_id=candidate_id, slug="legacy", identifiers=identifiers, sources=sources)
+    CandidateIdentityResolutionEngine(repository).resolve_batch(limit=10)
+    prior = repository.identity_result_for(candidate_id)
+    candidate = repository.get(candidate_id)
+    assert prior is not None and candidate is not None
+
+    legacy_fingerprint = getattr(identity_module, "legacy_identity_evidence_fingerprint", identity_evidence_fingerprint)
+    repository.save_identity_results(
+        (replace(prior, evidence_fingerprint=legacy_fingerprint(candidate, related_candidate_ids=())),)
+    )
+
+    assert identity_is_accepted(repository.identity_result_for(candidate_id), candidate=candidate)

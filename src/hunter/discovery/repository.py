@@ -10,6 +10,7 @@ from typing import Any
 
 from hunter.discovery.canonical_history import CanonicalEntityRecord, digest_payload, replay_canonical_entities
 from hunter.discovery.models import (
+    MARKET_MEASUREMENT_METADATA_KEYS,
     MARKET_SELECTION_METADATA_KEYS,
     QUEUE_STATUS_ELIGIBLE,
     QUEUE_STATUS_NOT_QUEUED,
@@ -27,6 +28,7 @@ from hunter.discovery.models import (
     CandidateSource,
     DiscoveryConflict,
     DiscoveryRun,
+    has_fresh_market_observation,
     normalize_identity_disagreements,
 )
 from hunter.execution.identity import identity
@@ -1665,9 +1667,15 @@ def _with_candidate_id(candidate: CandidateRecord, candidate_id: str) -> Candida
 def _merge_metadata(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
     merged = normalize_identity_disagreements(previous)
     refreshed = normalize_identity_disagreements(current)
-    if "market_evidence_provider" in refreshed:
+    if has_fresh_market_observation(refreshed):
         for key in MARKET_SELECTION_METADATA_KEYS:
             if key not in refreshed:
+                merged.pop(key, None)
+        # A null measurement in a fresh observation is authoritative: the
+        # measurement is unavailable for the newly selected evidence. Remove
+        # last-known values instead of relabelling them with new provenance.
+        for key in MARKET_MEASUREMENT_METADATA_KEYS:
+            if key in refreshed and refreshed[key] is None:
                 merged.pop(key, None)
     for key, value in refreshed.items():
         if value in (None, "", (), []):
