@@ -1727,12 +1727,27 @@ def test_capacity_inventory_separates_documented_limits_from_observations() -> N
     )
 
 
-def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("elapsed_ms", [0, 35, 250])
+def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path, monkeypatch, elapsed_ms: int) -> None:
     repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
     inventory = load_capacity_inventory("configs/discovery_capacity.yaml")
-    ledger = CapacityLedger(repository, inventory)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    ledger = CapacityLedger(repository, inventory, clock=lambda: now)
+    original_cooldown = ledger.cooldown
+
+    def cooldown(*args: Any, **kwargs: Any) -> None:
+        nonlocal now
+        original_cooldown(*args, **kwargs)
+        now += timedelta(milliseconds=elapsed_ms)
+
+    monkeypatch.setattr(ledger, "cooldown", cooldown)
     sleeps: list[float] = []
     calls: list[str] = []
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        sleeps.append(seconds)
+        now += timedelta(seconds=seconds)
 
     def opener(request: urllib.request.Request, timeout: int) -> _JsonResponse:
         calls.append(request.full_url)
@@ -1753,7 +1768,7 @@ def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path
         timeout_seconds=1,
         max_attempts=2,
         backoff_seconds=0,
-        sleeper=sleeps.append,
+        sleeper=sleep,
         ledger=ledger,
         endpoint="coins_markets",
         max_retry_after_seconds=1.0,
@@ -1762,7 +1777,7 @@ def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path
     assert payload == {"ok": True}
     assert len(calls) == 2
     assert len(sleeps) == 1
-    assert sleeps[0] == pytest.approx(1.0, abs=0.01)
+    assert sleeps[0] == pytest.approx(1.0 - elapsed_ms / 1000, abs=1e-9)
     summary = {row["endpoint"]: row for row in ledger.summary()["endpoints"]}["coins_markets"]
     assert summary["provider"] == "coingecko"
     assert summary["attempts"] == 2
