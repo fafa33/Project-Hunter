@@ -501,6 +501,25 @@ class CapitalFlowEngine:
                     or topics_raw[0] != topic
                 ):
                     continue
+                evidence_id = evm_log_evidence_id(pool_row.chain_id, tx, index)
+                if evidence_id in seen:
+                    continue
+                storage_key = f"{pool_row.project}:{pool_row.chain_id}:{evidence_id}"
+                if self._completed_swap_is_persisted(
+                    existing_rows.get(storage_key),
+                    existing_signatures.get(storage_key),
+                    pool_row,
+                    evidence_id=evidence_id,
+                    topic=topic,
+                    topics=topics_raw,
+                    data=data,
+                    number=number,
+                    index=index,
+                    tx=tx,
+                    block_hash=block_hash_value,
+                ):
+                    seen.add(evidence_id)
+                    continue
                 block = adapter.block(number)
                 if (
                     str(block.get("hash", "")).lower() != block_hash_value
@@ -508,9 +527,6 @@ class CapitalFlowEngine:
                 ):
                     continue
                 block_timestamp = datetime.fromtimestamp(int(str(block["timestamp"]), 16), tz=UTC)
-                evidence_id = evm_log_evidence_id(pool_row.chain_id, tx, index)
-                if evidence_id in seen:
-                    continue
                 receipt = adapter.transaction_receipt(tx)
                 receipt_endpoint = adapter.endpoint_identity
                 if not receipt_matches_log(receipt, {**log, "topics": topics_raw, "data": data}):
@@ -530,7 +546,10 @@ class CapitalFlowEngine:
                     unavailable.add("swap_corroboration_unavailable")
                     continue
                 excluded = {pool_row.address, *pool_row.routers}
-                ambiguous = _receipt_swap_count(receipt) > 1
+                ambiguous = any(
+                    _receipt_swap_count(candidate) > 1
+                    for candidate in (receipt, *(other for _, other in corroborations))
+                )
                 attributable = (
                     wallet_code == "0x"
                     and receipt_from not in excluded
@@ -634,6 +653,57 @@ class CapitalFlowEngine:
                 unavailable.add("swap_evidence_signing_failed")
                 continue
         return tuple(observations), tuple(signatures), tuple(sorted(unavailable))
+
+    def _completed_swap_is_persisted(
+        self,
+        existing: Mapping[str, object] | None,
+        signature: Mapping[str, object] | None,
+        pool_row: DexPoolConfig,
+        *,
+        evidence_id: str,
+        topic: str,
+        topics: tuple[str, ...],
+        data: str,
+        number: int,
+        index: int,
+        tx: str,
+        block_hash: str,
+    ) -> bool:
+        """Skip only an exact signed completed log, so bounded retries reach later events."""
+        if existing is None or signature is None:
+            return False
+        try:
+            expected_digest = receipt_log_digest(
+                {
+                    "log_address": pool_row.address,
+                    "log_topics": list(topics),
+                    "log_data": data,
+                    "transaction_hash": tx,
+                    "log_index": index,
+                    "block_number": number,
+                    "block_hash": block_hash,
+                }
+            )
+            identity_matches = (
+                str(existing.get("event_type", "")).lower() == "dex_swap"
+                and str(existing.get("finality_status", "")).lower() == "finalized"
+                and str(existing.get("observed_address", "")).lower() == pool_row.address
+                and str(existing.get("swap_pool_id", "")) == pool_row.pool_id
+                and str(existing.get("swap_version", "")).lower() == pool_row.version.lower()
+                and str(existing.get("swap_event_topic", "")).lower() == topic
+                and str(existing.get("transaction_hash", "")).lower() == tx
+                and int(existing.get("block_number", -1)) == number
+                and str(existing.get("block_hash", "")).lower() == block_hash
+                and int(existing.get("log_index", -1)) == index
+                and tuple(str(item).lower() for item in (existing.get("log_topics") or ())) == topics
+                and str(existing.get("log_data", "")).lower() == data
+                and str(existing.get("receipt_log_digest", "")) == expected_digest
+            )
+        except (CapitalFlowEvidenceError, KeyError, TypeError, ValueError, OverflowError):
+            return False
+        return identity_matches and str(signature.get("signature_id", "")) == (
+            f"{pool_row.project}:{pool_row.chain_id}:{evidence_id}"
+        )
 
     def _block_window(self, chain_id: int, window: str) -> int:
         chain = next((item for item in self.config.chains if item.chain_id == chain_id), None)

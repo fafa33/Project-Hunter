@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Governing Issue #587 defines no acceptance-criteria section",
-        "evidence": "Live public GitHub REST read of issue #587 was parsed with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. This marker is regenerated for the exact staged SonarCloud-duplication remediation tree; the satisfied verdict applies only to the marker and is not a claim of Issue completion.",
+        "evidence": "Live public GitHub REST read of issue #587 parsed the body with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. Writer re-judgement for the exact staged bounded-remediation tree: the satisfied verdict applies only to this marker and is not an Issue-completion claim.",
         "id": "AC-NO-CRITERIA-587",
         "verdict": "satisfied"
       }
@@ -130,7 +130,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; contiguous same-chain segment batching remediated PRRT_kwDOTRDHr869NxrS and the cursor-wrap regression is committed.",
+        "evidence": "Applicability recomputed from the current staged diff; contiguous same-chain discovery segment batching and cursor-wrap regression remain committed, and the bounded onchain retry path now skips exact persisted signed swap logs so constrained allowances advance to later events.",
         "family": "DFF-064",
         "outcome": "clear"
       },
@@ -175,7 +175,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, and never advances the checkpoint past exhausted work.",
         "family": "DFF-073",
         "outcome": "clear"
       },
@@ -190,7 +190,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Applicability recomputed from the current staged diff; multi-hop ambiguity now inspects the primary receipt and every independent corroborating receipt before signed swap attribution, so extra swap legs fail closed.",
         "family": "DFF-076",
         "outcome": "clear"
       },
@@ -275,7 +275,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; per-RPC endpoint provenance, primary-endpoint exclusion, two-corroborator enforcement and order preservation remediated PRRT_kwDOTRDHr869NxrV, with both regressions committed.",
+        "evidence": "Applicability recomputed from the current staged diff; endpoint provenance and two-corroborator policy remain enforced, and already-signed reacquired swap logs are skipped only when immutable log identity and block hash match exactly.",
         "family": "DFF-099",
         "outcome": "clear"
       }
@@ -326,7 +326,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "6720b8471c4a3a26613e583a4fcbe0418376c168",
+        "blob_sha": "0cd5f64241d488d1a80f3fe185d2f122ded9eb2a",
         "path": "tests/test_onchain_swap_wallet_evidence.py",
         "previous_path": "",
         "status": "added"
@@ -458,7 +458,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "fc15ac8a3644adba7c5f10ad3ba173ac34f4561d",
+        "blob_sha": "e216a1cbb01ddd676397bbb499f2312c74334fd0",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -536,11 +536,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "08533fd460cbc3469f5e59268402a45c382c095b61fb8660d201dc090b169792"
+    "review_target_digest": "77326176633385f60bd31f351f94da82c085f0ea0831cd2f3d3a9aa1775deefc"
   },
-  "review_id": "a7968b2c50e40a7b67f9ba0415f8b0bf3d936a50a2571077a40e58444748ad2a",
+  "review_id": "5a22c90798ef5ac2c04459a4a41fa4aabfa98141db03cdc49018857b07dd1fa7",
   "review_request": {
-    "claims_id": "a7968b2c50e40a7b67f9ba0415f8b0bf3d936a50a2571077a40e58444748ad2a",
+    "claims_id": "5a22c90798ef5ac2c04459a4a41fa4aabfa98141db03cdc49018857b07dd1fa7",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

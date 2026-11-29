@@ -1179,6 +1179,118 @@ def test_sync_persists_verified_swap_evidence_on_existing_engine_seam(tmp_path: 
     assert any(row.get("signature_id") == signature_id(swaps[0]) for row in repository.evidence_signatures())
 
 
+def test_bounded_swap_scan_resumes_past_persisted_events_and_survives_restart(tmp_path: Path) -> None:
+    key = Ed25519PrivateKey.generate()
+    resolved_pool = pool()
+    bounded_chain = chain(
+        swap_rpc_budget=12,
+        rpc_endpoints=("https://first.test", "https://second.test", "https://third.test"),
+    )
+    buy = v3_log(side="buy", pool_row=resolved_pool)
+    buy["transactionHash"] = "0x" + "ab" * 32
+    sell = v3_log(side="sell", pool_row=resolved_pool)
+    sell["transactionHash"] = "0x" + "cd" * 32
+    sell["logIndex"] = "0x8"
+    cfg = replace(
+        config(resolved_pool, chains=(bounded_chain,)),
+        tracked_assets=(),
+        surfaces=(resolved_pool.as_surface(),),
+    )
+    repository = OnChainRepository(tmp_path / "runtime")
+    _key, _trust_path, trust = signing_material(tmp_path / "trust", key)
+    engine = CapitalFlowEngine(
+        cfg,
+        repository=repository,
+        adapters={1: EVMJsonRpcAdapter(bounded_chain, transport=SwapTransport(logs=(buy, sell)))},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+
+    snapshots = tuple(engine.sync(end_block=936)[0] for _ in range(3))
+
+    swaps = verified_swap_rows(
+        "uniswap",
+        repository.raw(),
+        config=cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=1),
+    )
+    assert {row.transaction_hash for row in swaps} == {buy["transactionHash"], sell["transactionHash"]}
+    assert all(row.rpc_request_count <= bounded_chain.swap_rpc_budget for row in swaps)
+    assert all("swap_rpc_budget_exhausted" not in snapshot.unavailable_fields for snapshot in snapshots[1:])
+    assert repository.checkpoints()[-1]["block_number"] == 936
+    assert len(repository.evidence_signatures()) == 2
+
+    restarted = CapitalFlowEngine(
+        cfg,
+        repository=repository,
+        adapters={1: EVMJsonRpcAdapter(bounded_chain, transport=SwapTransport(logs=(buy, sell)))},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW + timedelta(minutes=2)),
+    )
+    restarted.sync(end_block=936)
+    swap_rows = tuple(row for row in repository.raw() if row.get("event_type") == "dex_swap")
+    assert len(swap_rows) == 2
+    assert len(repository.evidence_signatures()) == 2
+
+
+def test_corroborating_receipts_with_extra_swap_legs_fail_attribution(tmp_path: Path) -> None:
+    key = Ed25519PrivateKey.generate()
+    resolved_pool = pool()
+    corroboration_chain = chain(
+        swap_rpc_budget=30,
+        rpc_endpoints=("https://first.test", "https://second.test", "https://third.test"),
+    )
+    selected = v3_log(side="buy", pool_row=resolved_pool)
+    extra_leg = v3_log(side="sell", pool_row=resolved_pool)
+    extra_leg["transactionHash"] = selected["transactionHash"]
+    extra_leg["logIndex"] = "0x8"
+
+    def transport_factory(endpoint: str) -> SwapTransport:
+        receipt_logs = (selected,) if "first.test" in endpoint else (selected, extra_leg)
+        return SwapTransport(logs=(selected,), receipt_logs=receipt_logs)
+
+    adapter = EVMJsonRpcAdapter(corroboration_chain, transport_factory=transport_factory)
+    repository = OnChainRepository(tmp_path / "runtime")
+    _key, _trust_path, trust = signing_material(tmp_path / "trust", key)
+    engine = CapitalFlowEngine(
+        config(resolved_pool, chains=(corroboration_chain,)),
+        repository=repository,
+        adapters={1: adapter},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+
+    rows, signatures, unavailable = engine._swap_observations(
+        resolved_pool, adapter, start_block=900, end_block=936, block_hash=BLOCK_HASH, end_timestamp=NOW
+    )
+
+    assert not unavailable
+    assert len(rows) == 1
+    assert rows[0].swap_status == "AMBIGUOUS"
+    assert rows[0].attribution_status == "UNAVAILABLE"
+    assert rows[0].attributed_wallet is None
+    repository.save_raw(rows)
+    repository.save_evidence_signatures(signatures)
+    cfg = config(resolved_pool, chains=(corroboration_chain,))
+    verified = verified_swap_rows(
+        "uniswap",
+        rows,
+        config=cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=1),
+    )
+    assert len(verified) == 1
+    assert verified[0].attributed_wallet is None
+    source = _swap_wallet_context(
+        "uniswap", rows, as_of=NOW + timedelta(minutes=1), config=cfg, repository=repository, trust=trust
+    )
+    assert source is not None
+    assert source.status == "UNAVAILABLE"
+
+
 def signed_observation(log_index: int, side: str, amount: str, wallet: str) -> RawOnChainObservation:
     raw = int(Decimal(amount) * 10**6)
     return RawOnChainObservation(
