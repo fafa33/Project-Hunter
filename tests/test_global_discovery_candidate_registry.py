@@ -2748,6 +2748,76 @@ def test_dex_enrichment_preserves_rotated_chain_order_under_one_request_budget(t
     ]
 
 
+def test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap(tmp_path, monkeypatch) -> None:
+    path = str(tmp_path / "candidates.sqlite")
+    repository = CandidateRegistryRepository(path)
+    base_addresses = tuple(f"0x{index:040x}" for index in range(1, 61))
+    eth_address = f"0x{61:040x}"
+    candidates = tuple(
+        DiscoveredCandidate(
+            provider="geckoterminal",
+            provider_id=f"base_{address}",
+            slug=f"base-{address}",
+            name=f"Base contract {index}",
+            symbol="BASE",
+            primary_chain="base",
+            candidate_type="token",
+            metadata={"chain": "base", "contract_address": address},
+        )
+        for index, address in enumerate(base_addresses, 1)
+    ) + (
+        DiscoveredCandidate(
+            provider="geckoterminal",
+            provider_id=f"eth_{eth_address}",
+            slug="eth-contract",
+            name="Ethereum contract",
+            symbol="ETH",
+            primary_chain="eth",
+            candidate_type="token",
+            metadata={"chain": "eth", "contract_address": eth_address},
+        ),
+    )
+    config = DiscoveryConfig(
+        registry_path=path,
+        seed_market_validation_universe=False,
+        providers={
+            "dexscreener": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=1, min_interval_seconds=0.0)
+        },
+    )
+    engine = CandidateDiscoveryEngine(
+        repository,
+        config,
+        providers={
+            "geckoterminal": StaticDiscoveryProvider("geckoterminal", candidates),
+            "dexscreener": DexScreenerDiscoveryProvider(backoff_seconds=0),
+        },
+    )
+    engine.sync(provider="geckoterminal", limit=61)
+    repository.save_identifier_cursor("dexscreener-enrichment-backfill", "contract:base", base_addresses[15])
+
+    requested_paths: list[str] = []
+
+    def opener(request: urllib.request.Request, timeout: int) -> _JsonResponse:
+        requested_paths.append(urllib.parse.urlparse(request.full_url).path)
+        return _JsonResponse([])
+
+    monkeypatch.setattr(urllib.request, "urlopen", opener)
+
+    cursors: list[tuple[str, str] | None] = []
+    for _ in range(4):
+        run = engine.enrich_dex_contracts(mode="backfill")
+        assert run.status == "partial"
+        cursors.append(repository.identifier_cursor("dexscreener-enrichment-backfill"))
+
+    assert [path.split("/")[3] for path in requested_paths] == ["base", "base", "ethereum", "base"]
+    assert cursors == [
+        ("contract:base", base_addresses[45]),
+        ("contract:base", base_addresses[59]),
+        ("contract:eth", eth_address),
+        ("contract:base", base_addresses[29]),
+    ]
+
+
 def test_dex_enrichment_legacy_alias_cursor_resumes_at_canonical_identifier(tmp_path, monkeypatch) -> None:
     path = str(tmp_path / "candidates.sqlite")
     repository = CandidateRegistryRepository(path)

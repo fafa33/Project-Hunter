@@ -113,6 +113,19 @@ class SwapTransport:
         raise AssertionError(method)
 
 
+class FailoverSwapTransport(SwapTransport):
+    def __init__(self, endpoint: str, call_log: list[tuple[str, str]], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.endpoint = endpoint
+        self.call_log = call_log
+
+    def rpc(self, method: str, params: tuple[object, ...]) -> object:
+        self.call_log.append((self.endpoint, method))
+        if self.endpoint == "https://first.test" and method == "eth_getCode":
+            raise EVMProviderUnavailable("forced code failover")
+        return super().rpc(method, params)
+
+
 def chain(
     *,
     swap_rpc_budget: int = 12,
@@ -720,6 +733,71 @@ def test_swap_observations_use_each_logs_own_block_hash_and_timestamp(tmp_path: 
     assert rows[0].block_timestamp == datetime.fromtimestamp(first_at, tz=UTC)
     assert rows[1].block_hash == second_hash
     assert rows[1].block_timestamp == datetime.fromtimestamp(second_at, tz=UTC)
+
+
+def _collect_code_failover_swap(tmp_path: Path, endpoints: tuple[str, ...]):
+    resolved_pool = pool()
+    wide_chain = chain(swap_rpc_budget=20, retry_limit=0, rpc_endpoints=endpoints)
+    call_log: list[tuple[str, str]] = []
+    log = v3_log(side="buy", pool_row=resolved_pool)
+
+    def transport_factory(endpoint: str) -> FailoverSwapTransport:
+        return FailoverSwapTransport(endpoint, call_log, logs=(log,))
+
+    adapter = EVMJsonRpcAdapter(wide_chain, transport_factory=transport_factory)
+    key = Ed25519PrivateKey.generate()
+    _resolved_key, _trust_path, trust = signing_material(tmp_path / "trust", key=key)
+    repository = OnChainRepository(tmp_path / "runtime")
+    engine = CapitalFlowEngine(
+        config(resolved_pool, chains=(wide_chain,)),
+        repository=repository,
+        adapters={1: adapter},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+    rows, signatures, unavailable = engine._swap_observations(
+        resolved_pool, adapter, start_block=900, end_block=936, block_hash=BLOCK_HASH, end_timestamp=NOW
+    )
+    repository.save_raw(rows)
+    repository.save_evidence_signatures(signatures)
+    accepted = verified_swap_rows(
+        "uniswap",
+        rows,
+        config=config(resolved_pool, chains=(wide_chain,)),
+        repository=repository,
+        trust=trust,
+        as_of=NOW,
+    )
+    return rows, accepted, unavailable, call_log
+
+
+def test_swap_observations_capture_actual_evidence_endpoints_after_code_failover(tmp_path: Path) -> None:
+    rows, accepted, unavailable, _call_log = _collect_code_failover_swap(
+        tmp_path,
+        ("https://first.test", "https://second.test", "https://third.test", "https://fourth.test"),
+    )
+
+    assert unavailable == ()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.log_endpoint == "first.test"
+    assert row.receipt_endpoint == "first.test"
+    assert row.endpoint_identity == "first.test"
+    assert row.corroborating_endpoints == ("third.test", "fourth.test")
+    assert [item.evidence_id for item in accepted] == [row.evidence_id]
+
+
+def test_verified_swap_rows_rejects_insufficient_independent_corroboration_after_code_failover(
+    tmp_path: Path,
+) -> None:
+    rows, accepted, unavailable, _call_log = _collect_code_failover_swap(
+        tmp_path,
+        ("https://first.test", "https://second.test", "https://third.test"),
+    )
+
+    assert rows == ()
+    assert accepted == ()
+    assert "swap_corroboration_unavailable" in unavailable
 
 
 def test_swap_rpc_meter_charges_each_attempt_before_dispatch_including_failures() -> None:
