@@ -783,18 +783,23 @@ def _preserved_signed_row(row: RawOnChainObservation, existing: Mapping[str, obj
         return None
     current_value = dict(observation_comparison_value(row))
     previous_value = dict(observation_comparison_value(previous))
+    # Reacquisition may use another healthy RPC endpoint and different
+    # corroborators. None of that may mutate the first immutable signed proof.
+    # Every event/content field (including receipt digest, amount, block and
+    # observed surface) must still match before the old pair can be reused.
     for value in (current_value, previous_value):
-        value.pop("acquisition_timestamp", None)
-        value.pop("receipt_verified_at", None)
-        value.pop("rpc_request_count", None)
+        for acquisition_field in (
+            "acquisition_timestamp",
+            "receipt_verified_at",
+            "rpc_request_count",
+            "log_endpoint",
+            "receipt_endpoint",
+            "corroborating_endpoints",
+        ):
+            value.pop(acquisition_field, None)
     if current_value != previous_value:
         return None
-    return replace(
-        row,
-        acquisition_timestamp=previous.acquisition_timestamp,
-        receipt_verified_at=previous.receipt_verified_at,
-        rpc_request_count=previous.rpc_request_count,
-    )
+    return previous
 
 
 def _receipt_swap_count(receipt: Mapping[str, object]) -> int:

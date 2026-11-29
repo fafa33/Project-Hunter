@@ -4,6 +4,7 @@ import json
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -1063,12 +1064,22 @@ def test_capital_flow_evidence_preserves_high_precision_zero_decimal_amount(tmp_
     assert [item.evidence_id for item in accepted] == [row.evidence_id]
 
 
-def test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("failover", [False, True])
+def test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock(
+    tmp_path, monkeypatch, failover: bool
+) -> None:
     key, _key_path, trust_path, trust = signing_material(tmp_path)
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
+    first_endpoint_blocked = [False]
 
     class TransferTransport(StaticTransport):
+        def __init__(self, endpoint: str) -> None:
+            super().__init__()
+            self.endpoint = endpoint
+
         def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if first_endpoint_blocked[0] and self.endpoint == "https://first.example":
+                raise EVMProviderUnavailable("endpoint rate limited", failure_type="rate_limited")
             if method == "eth_getTransactionReceipt":
                 logs = self.rpc("eth_getLogs", ())
                 assert isinstance(logs, list)
@@ -1113,9 +1124,14 @@ def test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock(tmp_
             1: EVMJsonRpcAdapter(
                 replace(
                     chain(),
-                    rpc_endpoints=("https://first.example", "https://second.example", "https://third.example"),
+                    rpc_endpoints=(
+                        "https://first.example",
+                        "https://second.example",
+                        "https://third.example",
+                        "https://fourth.example",
+                    ),
                 ),
-                transport_factory=lambda _: TransferTransport(),
+                transport_factory=lambda endpoint: TransferTransport(endpoint),
             )
         },
     )
@@ -1123,7 +1139,10 @@ def test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock(tmp_
     first = engine.sync()
     first_raw = next(row for row in repo.raw() if row["event_type"] == "erc20_transfer")
     first_signature = repo.evidence_signatures()[0]
+    first_endpoint_blocked[0] = failover
     second = engine.sync()
+    if failover:
+        assert engine.adapters[1].endpoint_identity == "second.example"
 
     second_raw = next(row for row in repo.raw() if row["event_type"] == "erc20_transfer")
     assert len(repo.raw()) == 2
@@ -1284,3 +1303,25 @@ def test_repository_preserves_cross_project_evidence_id_collisions(tmp_path) -> 
 
     assert len(repo.raw()) == 2
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_signed_transfer_reacquisition_preserves_original_endpoint_provenance(tmp_path: Path) -> None:
+    """A healthy RPC failover cannot rewrite immutable evidence for an unchanged finalized log."""
+    row, signature, _config, repository, _trust, _key, _trust_path = signed_transfer(tmp_path)
+    changed_endpoint = replace(
+        row,
+        endpoint_identity="https://replacement-rpc.example",
+        log_endpoint="https://replacement-rpc.example",
+        receipt_endpoint="https://replacement-rpc.example",
+        corroborating_endpoints=("https://corroborator-a.example", "https://corroborator-b.example"),
+        acquisition_timestamp=row.acquisition_timestamp + timedelta(minutes=2),
+        receipt_verified_at=row.receipt_verified_at + timedelta(minutes=2) if row.receipt_verified_at else None,
+    )
+    preserved = _preserved_signed_row(changed_endpoint, repository.raw()[0])
+    assert preserved == row
+    assert preserved.endpoint_identity == row.endpoint_identity
+    assert preserved.log_endpoint == row.log_endpoint
+    assert preserved.corroborating_endpoints == row.corroborating_endpoints
+    assert repository.evidence_signatures() == (signature,)
+    assert _preserved_signed_row(replace(changed_endpoint, raw_amount="9999999"), repository.raw()[0]) is None
+    assert _preserved_signed_row(replace(changed_endpoint, block_hash="0x" + "01" * 32), repository.raw()[0]) is None

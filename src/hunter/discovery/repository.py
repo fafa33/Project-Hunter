@@ -766,10 +766,36 @@ class CandidateRegistryRepository:
             return changes
 
     def discovery_page_cursor(self, provider: str) -> int:
+        return self.discovery_page_state(provider)[0]
+
+    def discovery_page_state(self, provider: str) -> tuple[int, tuple[dict[str, Any], ...]]:
+        """Resume completed pages and any unconsumed suffix without refetching a paid API page."""
         with self._connect() as conn:
             row = conn.execute("SELECT cursor FROM checkpoints WHERE provider = ?", (provider,)).fetchone()
         value = str(row["cursor"]) if row else ""
-        return int(value[5:]) if value.startswith("page:") and value[5:].isdigit() else 0
+        if not value.startswith("page:"):
+            return 0, ()
+        page, separator, suffix = value[5:].partition("|")
+        if not page.isdigit():
+            raise ValueError("malformed discovery page cursor")
+        if not separator:
+            return int(page), ()  # Historical page-only checkpoints remain readable.
+        try:
+            pending = json.loads(suffix)
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise ValueError("malformed discovery page overflow") from exc
+        if not isinstance(pending, list) or any(not isinstance(item, dict) for item in pending):
+            raise ValueError("malformed discovery page overflow")
+        return int(page), tuple(pending)
+
+    def save_discovery_page_state(
+        self, provider: str, page: int, pending: tuple[dict[str, Any], ...], status: str
+    ) -> None:
+        """Persist an exact fetched-page suffix in the existing atomic checkpoint row."""
+        if page < 0:
+            raise ValueError("negative discovery page cursor")
+        suffix = "|" + json.dumps(pending, sort_keys=True, separators=(",", ":"), allow_nan=False) if pending else ""
+        self.save_checkpoint(provider, f"page:{page}{suffix}", status)
 
     def save_checkpoint(self, provider: str, cursor: str, status: str) -> None:
         with self._connect() as conn:

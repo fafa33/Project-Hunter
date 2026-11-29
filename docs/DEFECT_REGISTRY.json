@@ -4526,6 +4526,61 @@
       "sources": [
         "PR #788 Codex review thread PRRT_kwDOTRDHr868g_MD comment 4712110994 at exact head 386b0319f597cf8068c569ec24859705231258eb."
       ]
+    },
+    {
+      "id": "DFF-098",
+      "title": "coingecko-explicit-limit-discards-fetched-page-suffix",
+      "invariant": "A bounded discovery cycle must never advance its provider page cursor past fetched-but-unpersisted candidates. An explicit limit must cap the exposed and persisted candidate count while every unconsumed suffix is preserved durably for subsequent restart/resume, without extra API calls or a fabricated complete scan.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/engine.py",
+          "src/hunter/discovery/repository.py",
+          "src/hunter/discovery/providers.py",
+          "tests/test_global_discovery_candidate_registry.py"
+        ],
+        "rationale": "CoinGecko page acquisition and persistence control whether partially consumed API pages survive a request-budget boundary."
+      },
+      "prevention": {
+        "mechanism": "Persist an exact provider-specific remainder in the existing checkpoint row, consume it ahead of subsequent API pages and verify small and non-page-aligned explicit limits across engine restarts.",
+        "boundary": "hosted-gate",
+        "guard_reference": "tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart"
+      },
+      "regression_evidence": [
+        "tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
+        "tests/test_global_discovery_candidate_registry.py::test_coingecko_small_explicit_limit_drains_cached_page_without_refetch"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #587, PR #788 Codex inline finding 4729345859 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; RED-first reproduction and focused regression."
+      ]
+    },
+    {
+      "id": "DFF-099",
+      "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence",
+      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/onchain/engine.py",
+          "src/hunter/onchain/evidence.py",
+          "src/hunter/onchain/repository.py",
+          "tests/test_onchain_capital_flow_acquisition.py",
+          "tests/test_onchain_swap_wallet_evidence.py"
+        ],
+        "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover."
+      },
+      "prevention": {
+        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives.",
+        "boundary": "hosted-gate",
+        "guard_reference": "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock"
+      },
+      "regression_evidence": [
+        "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
+        "tests/test_onchain_capital_flow_acquisition.py::test_signed_transfer_reacquisition_preserves_original_endpoint_provenance"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression."
+      ]
     }
   ],
   "preventive_obligations": [

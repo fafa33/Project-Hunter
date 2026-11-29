@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -143,6 +143,7 @@ class CandidateDiscoveryEngine:
             self.repository.save_run(run)
             return run
         next_cursor: int | None = None
+        coin_overflow: tuple[DiscoveredCandidate, ...] = ()
         source = self.providers[provider]
         scan_status = "succeeded"
         scan_message = ""
@@ -189,17 +190,21 @@ class CandidateDiscoveryEngine:
                 if result.error:
                     scan_message = f"{scan_message} error={result.error}"
             elif isinstance(source, CoinGeckoDiscoveryProvider):
-                # An explicit limit selects how many candidates are requested,
-                # but it must never bypass the shared per-cycle request budget
-                # and pacing applied to paginated CoinGecko discovery. Fetch a
-                # whole budgeted page, then restore the caller's exact cap.
-                raw_candidates, next_cursor = source.discover_batch(
-                    limit=budget,
-                    cursor=self.repository.discovery_page_cursor(provider),
-                    budget=scan_budget,
-                )
-                if limit is not None:
-                    raw_candidates = raw_candidates[: max(0, limit)]
+                # Complete API pages are billed/fetched, but an explicit limit may
+                # consume only part of the final page. Retain its remaining rows
+                # in the durable checkpoint instead of permanently skipping them
+                # or repeatedly fetching that same page on the next sync.
+                page_cursor, cached_rows = self.repository.discovery_page_state(provider)
+                cached = tuple(DiscoveredCandidate(**item) for item in cached_rows)
+                acquired: tuple[DiscoveredCandidate, ...] = ()
+                next_cursor = page_cursor
+                if len(cached) < budget:
+                    acquired, next_cursor = source.discover_batch(
+                        limit=budget - len(cached), cursor=page_cursor, budget=scan_budget
+                    )
+                complete = cached + acquired
+                raw_candidates = complete[:budget]
+                coin_overflow = complete[budget:]
             elif isinstance(source, DexScreenerDiscoveryProvider):
                 raw_candidates = source.discover(limit=budget, budget=scan_budget)
             else:
@@ -236,7 +241,12 @@ class CandidateDiscoveryEngine:
         )
         self.repository.save_run(run)
         if next_cursor is not None:
-            self.repository.save_checkpoint(provider, f"page:{next_cursor}", run.status)
+            if isinstance(source, CoinGeckoDiscoveryProvider):
+                self.repository.save_discovery_page_state(
+                    provider, next_cursor, tuple(asdict(candidate) for candidate in coin_overflow), run.status
+                )
+            else:
+                self.repository.save_checkpoint(provider, f"page:{next_cursor}", run.status)
         elif not isinstance(source, (CoinGeckoDiscoveryProvider, GeckoTerminalDiscoveryProvider)):
             self.repository.save_checkpoint(provider, str(len(candidates)), run.status)
         return run

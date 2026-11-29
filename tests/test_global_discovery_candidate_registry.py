@@ -2920,3 +2920,93 @@ def test_coingecko_explicit_limit_obeys_shared_request_budget(tmp_path: Path, mo
     assert pages == [1], f"request allowance=1 but pages fetched={pages}"
     assert run.candidates_seen == 5, "the caller's explicit limit must cap persisted candidates"
     assert len(repository.list_candidates(limit=100)) == 5
+
+
+def test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 300-row limit must not permanently discard rows 301-500 of a fetched 250-row page."""
+    pages: list[int] = []
+
+    def fetch(_self: object, _path: str, params: dict[str, object], meter: object = None) -> object:
+        if meter is not None:
+            meter.consume(lambda _: None)  # type: ignore[attr-defined]
+        page = int(str(params["page"]))
+        pages.append(page)
+        return [{"id": f"asset-{page}-{index}", "name": f"Asset {page}-{index}"} for index in range(250)]
+
+    monkeypatch.setattr(CoinGeckoDiscoveryProvider, "_get", fetch)
+    db = tmp_path / "candidate.sqlite"
+    config = DiscoveryConfig(providers={"coingecko": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=2)})
+    provider = CoinGeckoDiscoveryProvider(per_page=250)
+    repo = CandidateRegistryRepository(db)
+    first = CandidateDiscoveryEngine(repo, config, providers={"coingecko": provider}).sync_provider(
+        "coingecko", limit=300
+    )
+    assert first.candidates_seen == 300
+    assert repo.stats().total_candidates == 300
+    assert pages == [1, 2]
+    assert repo.discovery_page_cursor("coingecko") == 2
+
+    # A new process/engine must drain the persisted page suffix without another request for page 2.
+    resumed_repo = CandidateRegistryRepository(db)
+    second = CandidateDiscoveryEngine(resumed_repo, config, providers={"coingecko": provider}).sync_provider(
+        "coingecko", limit=300
+    )
+    assert second.candidates_seen == 300
+    assert pages == [1, 2, 3]
+    assert resumed_repo.stats().total_candidates == 600
+    assert resumed_repo.find_by_identifier("coingecko", "asset-2-249") is not None
+    assert resumed_repo.find_by_identifier("coingecko", "asset-3-99") is not None
+    third = CandidateDiscoveryEngine(resumed_repo, config, providers={"coingecko": provider}).sync_provider(
+        "coingecko", limit=300
+    )
+    assert third.candidates_seen == 300
+    assert pages == [1, 2, 3, 4]
+    assert resumed_repo.stats().total_candidates == 900
+
+
+def test_coingecko_small_explicit_limit_drains_cached_page_without_refetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pages: list[int] = []
+
+    def fetch(_self: object, _path: str, params: dict[str, object], meter: object = None) -> object:
+        if meter is not None:
+            meter.consume(lambda _: None)  # type: ignore[attr-defined]
+        pages.append(int(str(params["page"])))
+        return [{"id": f"asset-{index}", "name": f"Asset {index}"} for index in range(250)]
+
+    monkeypatch.setattr(CoinGeckoDiscoveryProvider, "_get", fetch)
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    config = DiscoveryConfig(providers={"coingecko": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=1)})
+    provider = CoinGeckoDiscoveryProvider(per_page=250)
+    for _ in range(3):
+        run = CandidateDiscoveryEngine(repository, config, providers={"coingecko": provider}).sync_provider(
+            "coingecko", limit=5
+        )
+        assert run.candidates_seen == 5
+    assert pages == [1]
+    assert repository.stats().total_candidates == 15
+    assert repository.find_by_identifier("coingecko", "asset-14") is not None
+
+
+def test_coingecko_malformed_persisted_page_suffix_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A damaged durable remainder cannot silently reset the cursor and lose catalogue evidence."""
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    repository.save_checkpoint("coingecko", "page:2|not-valid-json", "succeeded")
+
+    def unexpected_fetch(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("corrupt pending data must be refused before API calls")
+
+    monkeypatch.setattr(CoinGeckoDiscoveryProvider, "_get", unexpected_fetch)
+    engine = CandidateDiscoveryEngine(
+        repository,
+        DiscoveryConfig(providers={"coingecko": DiscoveryProviderConfig(enabled=True)}),
+        providers={"coingecko": CoinGeckoDiscoveryProvider()},
+    )
+    with pytest.raises(ValueError, match="malformed discovery page overflow"):
+        engine.sync_provider("coingecko", limit=5)
+    assert repository.stats().total_candidates == 0
