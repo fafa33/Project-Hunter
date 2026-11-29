@@ -31,6 +31,7 @@ from hunter.onchain.evidence import (
     signature_id,
 )
 from hunter.onchain.models import (
+    AssetConfig,
     CapitalFlowRecord,
     CapitalFlowSnapshot,
     DexPoolConfig,
@@ -303,6 +304,27 @@ class CapitalFlowEngine:
                             )
                             if evidence_id in seen:
                                 continue
+                            storage_key = f"{surface.project}:{surface.chain_id}:{evidence_id}"
+                            persisted = self._completed_transfer_is_persisted(
+                                existing_rows.get(storage_key),
+                                existing_signatures.get(storage_key),
+                                surface,
+                                asset,
+                                evidence_id=evidence_id,
+                                topics=topics_raw,
+                                data=data,
+                                number=number,
+                                index=index,
+                                tx=tx,
+                                block_hash=block_hash_value,
+                                sender=sender,
+                                recipient=recipient,
+                                amount=amount,
+                            )
+                            if persisted is not None:
+                                rows.append(as_observation(persisted))
+                                seen.add(evidence_id)
+                                continue
                             block = adapter.block(number)
                             if str(block.get("hash", "")).lower() != block_hash_value:
                                 continue
@@ -539,12 +561,13 @@ class CapitalFlowEngine:
                 corroborations = adapter.corroborating_receipts(
                     tx, exclude=(log_endpoint, receipt_endpoint, code_endpoint)
                 )
+                corroboration_log = {**log, "topics": topics_raw, "data": data}
                 if len(corroborations) < 2 or not all(
-                    receipt_matches_log(other, {**log, "topics": topics_raw, "data": data})
-                    for _, other in corroborations
+                    receipt_matches_log(other, corroboration_log) for _, other in corroborations
                 ):
                     unavailable.add("swap_corroboration_unavailable")
                     continue
+                sender_agrees = all(_receipt_sender_agrees(other, receipt) for _, other in corroborations)
                 excluded = {pool_row.address, *pool_row.routers}
                 ambiguous = any(
                     _receipt_swap_count(candidate) > 1
@@ -555,6 +578,7 @@ class CapitalFlowEngine:
                     and receipt_from not in excluded
                     and str(receipt.get("status", "")).lower() == "0x1"
                     and str(decoded.recipient).lower() == receipt_from
+                    and sender_agrees
                     and not ambiguous
                 )
                 target_amount = decoded.amount_out if decoded.trade_direction == "buy" else decoded.amount_in
@@ -613,7 +637,11 @@ class CapitalFlowEngine:
                         else (
                             "multi_hop_ambiguous_swap"
                             if ambiguous
-                            else "wallet_ownership_or_contract_attribution_unavailable"
+                            else (
+                                "contradictory_receipt_sender"
+                                if not sender_agrees
+                                else "wallet_ownership_or_contract_attribution_unavailable"
+                            )
                         )
                     ),
                     receipt_from=receipt_from,
@@ -704,6 +732,67 @@ class CapitalFlowEngine:
         return identity_matches and str(signature.get("signature_id", "")) == (
             f"{pool_row.project}:{pool_row.chain_id}:{evidence_id}"
         )
+
+    def _completed_transfer_is_persisted(
+        self,
+        existing: Mapping[str, object] | None,
+        signature: Mapping[str, object] | None,
+        surface: OnChainSurface,
+        asset: AssetConfig,
+        *,
+        evidence_id: str,
+        topics: list[str],
+        data: str,
+        number: int,
+        index: int,
+        tx: str,
+        block_hash: str,
+        sender: str,
+        recipient: str,
+        amount: int,
+    ) -> Mapping[str, object] | None:
+        """Return only an exact signed completed transfer, so bounded retries reach later logs."""
+        if existing is None or signature is None:
+            return None
+        contract = str(asset.contract_address or "").lower()
+        try:
+            expected_digest = receipt_log_digest(
+                {
+                    "asset_contract": contract,
+                    "log_topics": topics,
+                    "log_data": data,
+                    "transaction_hash": tx,
+                    "log_index": index,
+                    "block_number": number,
+                    "block_hash": block_hash,
+                }
+            )
+            incoming = recipient == surface.address.lower()
+            identity_matches = (
+                str(existing.get("event_type", "")).lower() == "erc20_transfer"
+                and str(existing.get("finality_status", "")).lower() == "finalized"
+                and str(existing.get("observed_address", "")).lower() == surface.address
+                and str(existing.get("asset_contract", "")).lower() == contract
+                and str(existing.get("asset_symbol", "")).lower() == asset.symbol.lower()
+                and int(str(existing.get("decimals", -1))) == asset.decimals
+                and str(existing.get("transaction_hash", "")).lower() == tx
+                and int(str(existing.get("block_number", -1))) == number
+                and str(existing.get("block_hash", "")).lower() == block_hash
+                and int(str(existing.get("log_index", -1))) == index
+                and tuple(str(item).lower() for item in (existing.get("log_topics") or ())) == tuple(topics)
+                and str(existing.get("log_data", "")).lower() == data
+                and str(existing.get("raw_amount", "")) == str(amount)
+                and str(existing.get("direction", "")).lower() == ("in" if incoming else "out")
+                and str(existing.get("counterparty_address", "")).lower() == (sender if incoming else recipient)
+                and str(existing.get("receipt_log_digest", "")) == expected_digest
+            )
+        except (CapitalFlowEvidenceError, KeyError, TypeError, ValueError, OverflowError):
+            return None
+        if not identity_matches or str(signature.get("signature_id", "")) != (
+            f"{surface.project}:{surface.chain_id}:{evidence_id}"
+        ):
+            return None
+        return existing
 
     def _block_window(self, chain_id: int, window: str) -> int:
         chain = next((item for item in self.config.chains if item.chain_id == chain_id), None)
@@ -873,6 +962,16 @@ def _preserved_signed_row(row: RawOnChainObservation, existing: Mapping[str, obj
     if current_value != previous_value:
         return None
     return previous
+
+
+def _receipt_sender_agrees(candidate: Mapping[str, object], primary: Mapping[str, object]) -> bool:
+    """Every receipt field that drives wallet attribution must agree across independent endpoints."""
+    sender = str(candidate.get("from", "")).lower()
+    return (
+        _ADDRESS_PATTERN.fullmatch(sender) is not None
+        and sender == str(primary.get("from", "")).lower()
+        and str(candidate.get("status", "")).lower() == str(primary.get("status", "")).lower()
+    )
 
 
 def _receipt_swap_count(receipt: Mapping[str, object]) -> int:

@@ -143,6 +143,38 @@
       "permanent_disposition_evidence": "Root cause: _collect_swap_observations read adapter.endpoint_identity after wallet-code failover and used that single current endpoint for log/receipt provenance and both corroboration exclusions. Endpoint identities are now captured immediately after each RPC, log/receipt/code endpoints are excluded from corroboration, corroborator order is preserved, and rows require two independent corroborators.",
       "guard_reference": "src/hunter/onchain/engine.py::CapitalFlowEngine::_collect_swap_observations",
       "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_capture_actual_evidence_endpoints_after_code_failover"
+    },
+    {
+      "id": "RFD-788-4733019767",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869R5vw / comment 4733019767 at 3c0b17a87f26e076661ddfd6a690d148021164e8"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-073",
+      "mapped_defect_class": "rpc-attempt-budget-must-count-every-dispatch",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Prevention gap: the earlier sibling inspection matched DFF-064 by analogy, but DFF-064 applicability is discovery-only; DFF-073 reached onchain SPM scope yet its selectors covered budget charging and checkpoint preservation, not progression past already signed transfer logs. PO-575-A/B/C bind surface identity and discovery budgets only, so neither local pre-push nor hosted selectors required transfer resumption. Compiled DPM context for the changed paths contains DFF-073/DFF-076/DFF-099 with selected_prevention_rules_sha256=58945f697d2a9785cfeeaf9dd785b6621f7467cc4981187377c0d10489163db9; DFF-073 now pins the exact-signed-log skip invariant and its transport-backed repeated-sync/restart selector.",
+      "guard_reference": "src/hunter/onchain/engine.py::CapitalFlowEngine::_completed_transfer_is_persisted",
+      "test_reference": "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart"
+    },
+    {
+      "id": "RFD-788-4733019770",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869R5vy / comment 4733019770 at 3c0b17a87f26e076661ddfd6a690d148021164e8"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-076",
+      "mapped_defect_class": "complete-receipt-and-recipient-ownership-gate-attribution",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Prevention gap: DFF-076 reached onchain scope, but its only executable selector inspected extra swap legs in the primary receipt; receipt_matches_log never compared corroborating senders, and PO-575-A/B/C do not bind receipt independence. Compiled DPM context for the changed paths contains DFF-073/DFF-076/DFF-099 with selected_prevention_rules_sha256=58945f697d2a9785cfeeaf9dd785b6621f7467cc4981187377c0d10489163db9; DFF-076 and DFF-099 now pin sender/status agreement across the primary and both independent corroborators with a transport-backed fail-closed selector.",
+      "guard_reference": "src/hunter/onchain/engine.py::_receipt_sender_agrees",
+      "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution"
     }
   ]
 }

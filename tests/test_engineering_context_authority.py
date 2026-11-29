@@ -641,15 +641,20 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
         "DFF-095",
         "DFF-096",
         "DFF-097",
+        "DFF-099",
     )
 
     for family_id in expected:
         assert family_id in by_id
     assert "own block" in str(by_id["DFF-072"].get("invariant", "")).lower()
     assert "rpc attempt" in str(by_id["DFF-073"].get("invariant", "")).lower()
+    assert "bounded acquisition path" in str(by_id["DFF-073"].get("invariant", "")).lower()
+    assert "progress past exact previously signed completed logs" in str(by_id["DFF-073"].get("invariant", "")).lower()
     assert "target asset" in str(by_id["DFF-074"].get("invariant", "")).lower()
     assert "refresh" in str(by_id["DFF-075"].get("invariant", "")).lower()
     assert "complete receipt" in str(by_id["DFF-076"].get("invariant", "")).lower()
+    assert "agree across the primary receipt" in str(by_id["DFF-076"].get("invariant", "")).lower()
+    assert "contradictory senders fail closed" in str(by_id["DFF-076"].get("invariant", "")).lower()
     assert "normalized" in str(by_id["DFF-077"].get("invariant", "")).lower()
     assert "signed metadata" in str(by_id["DFF-078"].get("invariant", "")).lower()
     assert "completed page" in str(by_id["DFF-079"].get("invariant", "")).lower()

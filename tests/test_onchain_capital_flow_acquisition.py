@@ -1229,6 +1229,101 @@ def test_repository_preserves_cross_project_evidence_id_collisions(tmp_path) -> 
     assert not list(tmp_path.glob(".*.tmp"))
 
 
+def test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart(tmp_path) -> None:
+    """A bounded transfer window must advance over exact signed logs on repeated syncs and restart."""
+    endpoints = ("https://first.example", "https://second.example", "https://third.example")
+    bounded_chain = replace(
+        chain(retry_limit=0),
+        rpc_endpoint=endpoints[0],
+        rpc_endpoints=endpoints,
+        acquisition_rpc_budget=20,
+    )
+    token = PROJECT_TOKEN
+    logs = tuple(
+        {
+            "address": token,
+            "topics": [
+                TRANSFER_TOPIC,
+                "0x" + COUNTERPARTY[2:].zfill(64),
+                "0x" + SURFACE_ADDRESS[2:].zfill(64),
+            ],
+            "data": "0x" + format(2_500_000 + position, "064x"),
+            "transactionHash": "0x" + f"{position:02x}" * 32,
+            "logIndex": hex(7 + position),
+            "blockNumber": "0x384",
+            "blockHash": "0x" + "ef" * 32,
+        }
+        for position in (1, 2, 3)
+    )
+
+    class BoundedTransferTransport(StaticTransport):
+        def __init__(self, endpoint: str = "") -> None:
+            super().__init__()
+            self.endpoint = endpoint
+
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if method == "eth_getLogs":
+                return list(logs)
+            if method == "eth_getTransactionReceipt":
+                tx = str(params[0]).lower() if params else ""
+                matching = tuple(item for item in logs if str(item["transactionHash"]).lower() == tx)
+                return {**matching[0], "status": "0x1", "logs": list(matching)} if matching else {}
+            return super().rpc(method, params)
+
+    (tmp_path / "trust").mkdir()
+    key, _key_path, _trust_path, trust = signing_material(tmp_path / "trust")
+    cfg = replace(
+        config(surface(), chains=(bounded_chain,)),
+        tracked_assets=(AssetConfig(1, "USDC", "erc20", 6, token),),
+    )
+    repository = OnChainRepository(tmp_path / "runtime")
+    engine = CapitalFlowEngine(
+        cfg,
+        repository=repository,
+        adapters={
+            1: EVMJsonRpcAdapter(bounded_chain, transport_factory=lambda endpoint: BoundedTransferTransport(endpoint))
+        },
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+
+    snapshots = tuple(engine.sync(end_block=936)[0] for _ in range(3))
+    transfers = tuple(row for row in repository.raw() if row.get("event_type") == "erc20_transfer")
+    expected_ids = {
+        surface_bound_evidence_id(
+            evm_log_evidence_id(1, str(item["transactionHash"]), int(str(item["logIndex"]), 16)), surface()
+        )
+        for item in logs
+    }
+    assert {str(row["evidence_id"]) for row in transfers} == expected_ids
+    assert {"rpc_budget_exhausted"}.isdisjoint(snapshots[2].unavailable_fields)
+    assert repository.checkpoints()[-1]["block_number"] == 936
+    assert len(repository.evidence_signatures()) == 3
+
+    verified = verified_capital_flow_rows(
+        "aave",
+        repository.raw(),
+        config=cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=1),
+    )
+    assert len(verified) == 3
+
+    restarted = CapitalFlowEngine(
+        cfg,
+        repository=repository,
+        adapters={
+            1: EVMJsonRpcAdapter(bounded_chain, transport_factory=lambda endpoint: BoundedTransferTransport(endpoint))
+        },
+        evidence_signing_key=key,
+        clock=FixedClock(NOW + timedelta(minutes=2)),
+    )
+    restarted.sync(end_block=936)
+    assert len(tuple(row for row in repository.raw() if row.get("event_type") == "erc20_transfer")) == 3
+    assert len(repository.evidence_signatures()) == 3
+
+
 def test_signed_transfer_reacquisition_preserves_original_endpoint_provenance(tmp_path: Path) -> None:
     """A healthy RPC failover cannot rewrite immutable evidence for an unchanged finalized log."""
     row, signature, _config, repository, _trust, _key, _trust_path = signed_transfer(tmp_path)

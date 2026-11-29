@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Governing Issue #587 defines no acceptance-criteria section",
-        "evidence": "Live public GitHub REST read of issue #587 parsed the body with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. Writer re-judgement for the exact staged type-safety correction on top of the bounded-remediation tree: the satisfied verdict applies only to this marker and is not an Issue-completion claim.",
+        "evidence": "Live public GitHub REST read of issue #587 parsed the body with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. Fresh authorized-writer judgement for the exact staged remediation of repeated bounded-transfer and contradictory-corroboration findings; the satisfied verdict applies only to this marker and is not an Issue-completion claim.",
         "id": "AC-NO-CRITERIA-587",
         "verdict": "satisfied"
       }
@@ -25,259 +25,259 @@
     "base_sha": "abf4ed7b51808942af3457ff2c55db8665f811e0",
     "defect_families": [
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-062",
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; contiguous same-chain discovery segment batching and cursor-wrap regression remain committed, and the bounded onchain retry path now skips exact persisted signed swap logs so constrained allowances advance to later events.",
+        "evidence": "Fresh writer judgement: DFF-064 applicability remains discovery-only. The repeated bounded-transfer defect is governed in onchain scope by DFF-073; no discovery cursor or retry-window behavior was weakened. Applicability recomputed from the current staged diff; contiguous same-chain discovery segment batching and cursor-wrap regression remain committed, and the bounded onchain retry path now skips exact persisted signed swap logs so constrained allowances advance to later events.",
         "family": "DFF-064",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-065",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-066",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-067",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-068",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-069",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-070",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-071",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-072",
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, never advances the checkpoint past exhausted work, and compares persisted block/log identity through type-safe coercion under the canonical Mypy gate.",
+        "evidence": "Fresh writer judgement of RED/GREEN evidence: three exact signed transfer logs, three endpoints, and acquisition_rpc_budget=20 fail before the fix with only transfer 1 persisted and an empty checkpoint, then pass after the fix with all three transfers, no budget exhaustion on the third sync, checkpoint 936, three signatures, three verified rows, and no duplicates after a fresh engine restart. The transfer loop now skips only immutable signed completed evidence before spending further RPC work. Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, never advances the checkpoint past exhausted work, and compares persisted block/log identity through type-safe coercion under the canonical Mypy gate.",
         "family": "DFF-073",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-074",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; multi-hop ambiguity now inspects the primary receipt and every independent corroborating receipt before signed swap attribution, so extra swap legs fail closed.",
+        "evidence": "Fresh writer judgement of RED/GREEN evidence: a primary receipt sender A with two independent corroborators reporting sender B previously produced a signed AVAILABLE row attributed to A; after the fix the row is UNAVAILABLE with reason contradictory_receipt_sender, attributed_wallet is None, and verified_swap_rows and _swap_wallet_context preserve that fail-closed result. Sender and status must now agree across all receipts under the existing two-corroborator policy. Applicability recomputed from the current staged diff; multi-hop ambiguity now inspects the primary receipt and every independent corroborating receipt before signed swap attribution, so extra swap legs fail closed.",
         "family": "DFF-076",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-078",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-079",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.; governance-bound exact-head regression selector(s): tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-090",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-092",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-094",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-095",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-096",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-097",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
+        "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
         "family": "DFF-098",
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; endpoint provenance and two-corroborator policy remain enforced, and already-signed reacquired swap logs are skipped only when immutable log identity and block hash match exactly.",
+        "evidence": "Fresh writer judgement: immutable signed evidence, endpoint provenance, primary-endpoint exclusions, and two independent corroborators remain enforced; corroborators must additionally agree on sender and status before AVAILABLE wallet attribution is signed. Applicability recomputed from the current staged diff; endpoint provenance and two-corroborator policy remain enforced, and already-signed reacquired swap logs are skipped only when immutable log identity and block hash match exactly.",
         "family": "DFF-099",
-        "outcome": "clear"
+        "outcome": "repaired"
       }
     ],
     "findings": [],
@@ -326,7 +326,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "0cd5f64241d488d1a80f3fe185d2f122ded9eb2a",
+        "blob_sha": "e024e288b638f2a3a88ec79c8081bad9efdda383",
         "path": "tests/test_onchain_swap_wallet_evidence.py",
         "previous_path": "",
         "status": "added"
@@ -344,7 +344,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "ca1aab466fda6ce493a05c882a1cafc7901c785c",
+        "blob_sha": "3ff41822e9e4da1ba97c071f58b100eff922f76c",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -362,7 +362,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "b2a5cbe5bb442592a5aeb35fbae6938bb9d74eb8",
+        "blob_sha": "9367e5a9d1038eba1ffd99a1f52b8135b8b80953",
         "path": "docs/REVIEWER_FINDING_DISPOSITIONS.json",
         "previous_path": "",
         "status": "modified"
@@ -458,7 +458,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "44087f4e1ac4f9073aca020fd55a5490075857f4",
+        "blob_sha": "9d81f337d51e2f9a7e18cbab8a5d4701750ce90e",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -488,7 +488,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "b062d0340f23ddf476bd3e9f91ef6699ca39b8ba",
+        "blob_sha": "3b9a718e00bc8822e646364edbd31c7d579be3bc",
         "path": "tests/test_engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
@@ -524,7 +524,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "3fb9e383720fef7e531ab13729ba4d05509ecc64",
+        "blob_sha": "28cf7970877f0d1f7e1d61a06ab54901ddcac467",
         "path": "tests/test_onchain_capital_flow_acquisition.py",
         "previous_path": "",
         "status": "modified"
@@ -536,11 +536,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "144deccef4425a25afc4900d7fecc697dd646e8c485030346aa4b30896776605"
+    "review_target_digest": "67cb3f3ef5b55205febf138029007ff682183696ff23201924d8304015ead4ff"
   },
-  "review_id": "9a697fa4c11cad3aaf98b15300bdba3b3317b87b85ee80b8abbe63f30586f61f",
+  "review_id": "e37bfe7bb19090b6901d24405c83aca60f144b1c6577d76c28359af10b9b3835",
   "review_request": {
-    "claims_id": "9a697fa4c11cad3aaf98b15300bdba3b3317b87b85ee80b8abbe63f30586f61f",
+    "claims_id": "e37bfe7bb19090b6901d24405c83aca60f144b1c6577d76c28359af10b9b3835",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

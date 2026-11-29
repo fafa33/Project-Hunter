@@ -1337,3 +1337,77 @@ def signed_observation(log_index: int, side: str, amount: str, wallet: str) -> R
         swap_status="AVAILABLE",
         rpc_request_count=7,
     )
+
+
+def test_contradictory_corroborating_receipt_senders_fail_attribution(tmp_path: Path) -> None:
+    """A wallet may not be attributed when independent receipt senders disagree."""
+    key = Ed25519PrivateKey.generate()
+    resolved_pool = pool()
+    sender_chain = chain(
+        swap_rpc_budget=30,
+        rpc_endpoints=("https://first.test", "https://second.test", "https://third.test"),
+    )
+    selected = v3_log(side="buy", pool_row=resolved_pool)
+    senders = {
+        "first.test": WALLET,
+        "second.test": SECOND_WALLET,
+        "third.test": SECOND_WALLET,
+    }
+
+    class ContradictorySenderTransport(SwapTransport):
+        def __init__(self, endpoint: str) -> None:
+            super().__init__(logs=(selected,))
+            self.endpoint = endpoint
+
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            result = super().rpc(method, params)
+            if method == "eth_getTransactionReceipt" and isinstance(result, dict):
+                return {**result, "from": senders[self.endpoint]}
+            return result
+
+    adapter = EVMJsonRpcAdapter(
+        sender_chain,
+        transport_factory=lambda endpoint: ContradictorySenderTransport(endpoint.removeprefix("https://")),
+    )
+    repository = OnChainRepository(tmp_path / "runtime")
+    key, _trust_path, trust = signing_material(tmp_path / "trust", key)
+    cfg = config(resolved_pool, chains=(sender_chain,))
+    engine = CapitalFlowEngine(
+        cfg,
+        repository=repository,
+        adapters={1: adapter},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+
+    rows, signatures, unavailable = engine._swap_observations(
+        resolved_pool, adapter, start_block=900, end_block=936, block_hash=BLOCK_HASH, end_timestamp=NOW
+    )
+
+    assert not unavailable
+    assert len(rows) == 1
+    assert len(signatures) == 1
+    assert rows[0].receipt_from == WALLET
+    assert rows[0].corroborating_endpoints == ("second.test", "third.test")
+    assert rows[0].attribution_status == "UNAVAILABLE"
+    assert rows[0].attributed_wallet is None
+    assert rows[0].attribution_reason == "contradictory_receipt_sender"
+    assert rows[0].swap_status == "AVAILABLE"
+
+    repository.save_raw(rows)
+    repository.save_evidence_signatures(signatures)
+    verified = verified_swap_rows(
+        "uniswap",
+        rows,
+        config=cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=1),
+    )
+    assert len(verified) == 1
+    assert verified[0].attributed_wallet is None
+    source = _swap_wallet_context(
+        "uniswap", rows, as_of=NOW + timedelta(minutes=1), config=cfg, repository=repository, trust=trust
+    )
+    assert source is not None
+    assert source.status == "UNAVAILABLE"
