@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Governing Issue #587 defines no acceptance-criteria section",
-        "evidence": "Live public GitHub REST read of issue #587 parsed the body with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. Writer re-judgement for the exact staged bounded-remediation tree: the satisfied verdict applies only to this marker and is not an Issue-completion claim.",
+        "evidence": "Live public GitHub REST read of issue #587 parsed the body with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. Writer re-judgement for the exact staged type-safety correction on top of the bounded-remediation tree: the satisfied verdict applies only to this marker and is not an Issue-completion claim.",
         "id": "AC-NO-CRITERIA-587",
         "verdict": "satisfied"
       }
@@ -175,7 +175,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, and never advances the checkpoint past exhausted work.",
+        "evidence": "Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, never advances the checkpoint past exhausted work, and compares persisted block/log identity through type-safe coercion under the canonical Mypy gate.",
         "family": "DFF-073",
         "outcome": "clear"
       },
@@ -458,7 +458,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "e216a1cbb01ddd676397bbb499f2312c74334fd0",
+        "blob_sha": "44087f4e1ac4f9073aca020fd55a5490075857f4",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -536,11 +536,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "77326176633385f60bd31f351f94da82c085f0ea0831cd2f3d3a9aa1775deefc"
+    "review_target_digest": "144deccef4425a25afc4900d7fecc697dd646e8c485030346aa4b30896776605"
   },
-  "review_id": "5a22c90798ef5ac2c04459a4a41fa4aabfa98141db03cdc49018857b07dd1fa7",
+  "review_id": "9a697fa4c11cad3aaf98b15300bdba3b3317b87b85ee80b8abbe63f30586f61f",
   "review_request": {
-    "claims_id": "5a22c90798ef5ac2c04459a4a41fa4aabfa98141db03cdc49018857b07dd1fa7",
+    "claims_id": "9a697fa4c11cad3aaf98b15300bdba3b3317b87b85ee80b8abbe63f30586f61f",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

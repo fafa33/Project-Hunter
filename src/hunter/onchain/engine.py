@@ -692,9 +692,9 @@ class CapitalFlowEngine:
                 and str(existing.get("swap_version", "")).lower() == pool_row.version.lower()
                 and str(existing.get("swap_event_topic", "")).lower() == topic
                 and str(existing.get("transaction_hash", "")).lower() == tx
-                and int(existing.get("block_number", -1)) == number
+                and int(str(existing.get("block_number", -1))) == number
                 and str(existing.get("block_hash", "")).lower() == block_hash
-                and int(existing.get("log_index", -1)) == index
+                and int(str(existing.get("log_index", -1))) == index
                 and tuple(str(item).lower() for item in (existing.get("log_topics") or ())) == topics
                 and str(existing.get("log_data", "")).lower() == data
                 and str(existing.get("receipt_log_digest", "")) == expected_digest
