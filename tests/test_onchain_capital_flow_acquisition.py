@@ -74,6 +74,48 @@ class StaticTransport:
         raise AssertionError(method)
 
 
+def transfer_log_transport_class(
+    *,
+    raw_amount: int = 2_500_000,
+    first_endpoint_blocked: list[bool] | None = None,
+) -> type[StaticTransport]:
+    """Build a deterministic ERC-20 transfer transport for acquisition regressions."""
+
+    blocked = first_endpoint_blocked
+
+    class TransferTransport(StaticTransport):
+        def __init__(self, endpoint: str = "") -> None:
+            super().__init__()
+            self.endpoint = endpoint
+
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if blocked and blocked[0] and self.endpoint == "https://first.example":
+                raise EVMProviderUnavailable("endpoint rate limited", failure_type="rate_limited")
+            if method == "eth_getTransactionReceipt":
+                logs = self.rpc("eth_getLogs", ())
+                assert isinstance(logs, list)
+                return {**logs[0], "status": "0x1", "logs": logs}
+            if method == "eth_getLogs":
+                return [
+                    {
+                        "address": PROJECT_TOKEN,
+                        "topics": [
+                            TRANSFER_TOPIC,
+                            "0x" + COUNTERPARTY[2:].zfill(64),
+                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
+                        ],
+                        "data": "0x" + format(raw_amount, "064x"),
+                        "transactionHash": "0x" + "ab" * 32,
+                        "logIndex": "0x7",
+                        "blockNumber": "0x384",
+                        "blockHash": "0x" + "ef" * 32,
+                    }
+                ]
+            return super().rpc(method, params)
+
+    return TransferTransport
+
+
 class SequenceClock:
     def __init__(self, *values: datetime) -> None:
         self._values = iter(values)
@@ -499,30 +541,7 @@ def test_onchain_automation_install_is_idempotent_and_runtime_only(tmp_path) -> 
 def test_tracked_transfer_acquisition_retains_real_log_and_deduplicates(tmp_path, monkeypatch) -> None:
     key, _key_path, trust_path, trust = signing_material(tmp_path)
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
-
-    class TransferTransport(StaticTransport):
-        def rpc(self, method: str, params: tuple[object, ...]) -> object:
-            if method == "eth_getTransactionReceipt":
-                logs = self.rpc("eth_getLogs", ())
-                assert isinstance(logs, list)
-                return {**logs[0], "status": "0x1", "logs": logs}
-            if method == "eth_getLogs":
-                return [
-                    {
-                        "address": PROJECT_TOKEN,
-                        "topics": [
-                            TRANSFER_TOPIC,
-                            "0x" + COUNTERPARTY[2:].zfill(64),
-                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
-                        ],
-                        "data": "0x" + format(2500000, "064x"),
-                        "transactionHash": "0x" + "ab" * 32,
-                        "logIndex": "0x7",
-                        "blockNumber": "0x384",
-                        "blockHash": "0x" + "ef" * 32,
-                    }
-                ]
-            return super().rpc(method, params)
+    TransferTransport = transfer_log_transport_class()
 
     cfg = replace(config(), tracked_assets=(AssetConfig(1, "TEST", "stablecoin", 6, PROJECT_TOKEN),))
     repo = OnChainRepository(tmp_path / "runtime")
@@ -566,29 +585,7 @@ def test_two_surfaces_of_one_transfer_keep_distinct_signed_evidence(tmp_path, mo
     key, _key_path, trust_path, trust = signing_material(tmp_path)
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
 
-    class SharedTransferTransport(StaticTransport):
-        def rpc(self, method: str, params: tuple[object, ...]) -> object:
-            if method == "eth_getTransactionReceipt":
-                logs = self.rpc("eth_getLogs", ())
-                assert isinstance(logs, list)
-                return {**logs[0], "status": "0x1", "logs": logs}
-            if method == "eth_getLogs":
-                return [
-                    {
-                        "address": PROJECT_TOKEN,
-                        "topics": [
-                            TRANSFER_TOPIC,
-                            "0x" + COUNTERPARTY[2:].zfill(64),
-                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
-                        ],
-                        "data": "0x" + format(2500000, "064x"),
-                        "transactionHash": "0x" + "ab" * 32,
-                        "logIndex": "0x7",
-                        "blockNumber": "0x384",
-                        "blockHash": "0x" + "ef" * 32,
-                    }
-                ]
-            return super().rpc(method, params)
+    TransferTransport = transfer_log_transport_class()
 
     first_surface = replace(surface(), evidence_id="surface-a")
     second_surface = replace(surface(address=COUNTERPARTY), evidence_id="surface-b")
@@ -608,7 +605,7 @@ def test_two_surfaces_of_one_transfer_keep_distinct_signed_evidence(tmp_path, mo
                     chain(),
                     rpc_endpoints=("https://first.example", "https://second.example", "https://third.example"),
                 ),
-                transport_factory=lambda _: SharedTransferTransport(),
+                transport_factory=lambda _: TransferTransport(),
             )
         },
     )
@@ -714,30 +711,7 @@ def test_legacy_canonical_evidence_is_superseded_by_surface_bound_observation(tm
 def test_engine_records_distinct_acquisition_and_verification_timestamps(tmp_path, monkeypatch) -> None:
     key, _key_path, trust_path, trust = signing_material(tmp_path)
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
-
-    class TransferTransport(StaticTransport):
-        def rpc(self, method: str, params: tuple[object, ...]) -> object:
-            if method == "eth_getTransactionReceipt":
-                logs = self.rpc("eth_getLogs", ())
-                assert isinstance(logs, list)
-                return {**logs[0], "status": "0x1", "logs": logs}
-            if method == "eth_getLogs":
-                return [
-                    {
-                        "address": PROJECT_TOKEN,
-                        "topics": [
-                            TRANSFER_TOPIC,
-                            "0x" + COUNTERPARTY[2:].zfill(64),
-                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
-                        ],
-                        "data": "0x" + format(2500000, "064x"),
-                        "transactionHash": "0x" + "ab" * 32,
-                        "logIndex": "0x7",
-                        "blockNumber": "0x384",
-                        "blockHash": "0x" + "ef" * 32,
-                    }
-                ]
-            return super().rpc(method, params)
+    TransferTransport = transfer_log_transport_class()
 
     cfg = replace(config(), tracked_assets=(AssetConfig(1, "TEST", "stablecoin", 6, PROJECT_TOKEN),))
     repo = OnChainRepository(tmp_path / "runtime")
@@ -1072,35 +1046,7 @@ def test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock(
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
     first_endpoint_blocked = [False]
 
-    class TransferTransport(StaticTransport):
-        def __init__(self, endpoint: str) -> None:
-            super().__init__()
-            self.endpoint = endpoint
-
-        def rpc(self, method: str, params: tuple[object, ...]) -> object:
-            if first_endpoint_blocked[0] and self.endpoint == "https://first.example":
-                raise EVMProviderUnavailable("endpoint rate limited", failure_type="rate_limited")
-            if method == "eth_getTransactionReceipt":
-                logs = self.rpc("eth_getLogs", ())
-                assert isinstance(logs, list)
-                return {**logs[0], "status": "0x1", "logs": logs}
-            if method == "eth_getLogs":
-                return [
-                    {
-                        "address": PROJECT_TOKEN,
-                        "topics": [
-                            TRANSFER_TOPIC,
-                            "0x" + COUNTERPARTY[2:].zfill(64),
-                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
-                        ],
-                        "data": "0x" + format(2500000, "064x"),
-                        "transactionHash": "0x" + "ab" * 32,
-                        "logIndex": "0x7",
-                        "blockNumber": "0x384",
-                        "blockHash": "0x" + "ef" * 32,
-                    }
-                ]
-            return super().rpc(method, params)
+    TransferTransport = transfer_log_transport_class(first_endpoint_blocked=first_endpoint_blocked)
 
     later_acquired = ACQUIRED_AT + timedelta(minutes=10)
     later_verified = VERIFIED_AT + timedelta(minutes=10)
@@ -1233,29 +1179,7 @@ def test_engine_acquires_high_precision_zero_decimal_amount_without_rounding(tmp
     monkeypatch.setenv(TRUST_FILE_ENV, str(trust_path))
     raw_amount = "1234567890123456789012345678901234567890"
 
-    class TransferTransport(StaticTransport):
-        def rpc(self, method: str, params: tuple[object, ...]) -> object:
-            if method == "eth_getTransactionReceipt":
-                logs = self.rpc("eth_getLogs", ())
-                assert isinstance(logs, list)
-                return {**logs[0], "status": "0x1", "logs": logs}
-            if method == "eth_getLogs":
-                return [
-                    {
-                        "address": PROJECT_TOKEN,
-                        "topics": [
-                            TRANSFER_TOPIC,
-                            "0x" + COUNTERPARTY[2:].zfill(64),
-                            "0x" + SURFACE_ADDRESS[2:].zfill(64),
-                        ],
-                        "data": "0x" + format(int(raw_amount), "064x"),
-                        "transactionHash": "0x" + "ab" * 32,
-                        "logIndex": "0x7",
-                        "blockNumber": "0x384",
-                        "blockHash": "0x" + "ef" * 32,
-                    }
-                ]
-            return super().rpc(method, params)
+    TransferTransport = transfer_log_transport_class(raw_amount=int(raw_amount))
 
     cfg = replace(config(), tracked_assets=(AssetConfig(1, "TEST", "stablecoin", 0, PROJECT_TOKEN),))
     repo = OnChainRepository(tmp_path / "runtime")

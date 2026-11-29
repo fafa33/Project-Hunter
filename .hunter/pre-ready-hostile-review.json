@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Governing Issue #587 defines no acceptance-criteria section",
-        "evidence": "Live public GitHub REST read of issue #587 was parsed with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set; the satisfied verdict applies only to this explicit no-criteria marker and is not a claim of Issue completion.",
+        "evidence": "Live public GitHub REST read of issue #587 was parsed with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and produced an empty criteria set. This marker is regenerated for the exact staged SonarCloud-duplication remediation tree; the satisfied verdict applies only to the marker and is not a claim of Issue completion.",
         "id": "AC-NO-CRITERIA-587",
         "verdict": "satisfied"
       }
@@ -524,7 +524,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "d47b735376d892dd75a564b10f48db85456c2d95",
+        "blob_sha": "3fb9e383720fef7e531ab13729ba4d05509ecc64",
         "path": "tests/test_onchain_capital_flow_acquisition.py",
         "previous_path": "",
         "status": "modified"
@@ -536,11 +536,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "0ef7eb3dc39f9e07da37bdb622c27cfe434667d7f1274d7d545888479d3171cc"
+    "review_target_digest": "08533fd460cbc3469f5e59268402a45c382c095b61fb8660d201dc090b169792"
   },
-  "review_id": "2c105a863afefe07ad7eca4377e952c9a9519c1cd1a775a46417032408b2d0fb",
+  "review_id": "a7968b2c50e40a7b67f9ba0415f8b0bf3d936a50a2571077a40e58444748ad2a",
   "review_request": {
-    "claims_id": "2c105a863afefe07ad7eca4377e952c9a9519c1cd1a775a46417032408b2d0fb",
+    "claims_id": "a7968b2c50e40a7b67f9ba0415f8b0bf3d936a50a2571077a40e58444748ad2a",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
