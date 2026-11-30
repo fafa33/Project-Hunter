@@ -130,9 +130,9 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh writer judgement: DFF-064 applicability remains discovery-only. The repeated bounded-transfer defect is governed in onchain scope by DFF-073; no discovery cursor or retry-window behavior was weakened. Applicability recomputed from the current staged diff; contiguous same-chain discovery segment batching and cursor-wrap regression remain committed, and the bounded onchain retry path now skips exact persisted signed swap logs so constrained allowances advance to later events.",
+        "evidence": "Fresh writer judgement at the exact staged head: the GeckoTerminal per-network pool handler now records the failed network/page as a deferred inaccessible_scope entry with reason provider_unavailable, advances the network cursor and resets the pool page instead of breaking. RED/GREEN verified in isolation: the pre-fix break path requested only the failing endpoint and discovered zero candidates, while the fix discovers healthy-network candidates, persists the deferred record and preserves partial status. All prior DFF-064 invariants (cursor rotation, case fidelity, shared budget, contiguous chain segments, payload-shape durability) remain committed. Governance-bound exact-head regression selector(s): tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap.",
         "family": "DFF-064",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
         "evidence": "Fresh authorized-writer judgement of the exact staged candidate after remediation: applicability was recomputed from the governed base-to-staged change set and the current staged defect registry; the applicable invariant and its committed regression selectors were reviewed; no unresolved blocking finding remains. This request carries no reviewer authority.Exact staged tree re-derived from git index; applicability recomputed from docs/DEFECT_REGISTRY.json and the governed base-to-staged change set; no reviewer disposition is minted by this writer request.",
@@ -175,7 +175,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh writer judgement of RED/GREEN evidence: three exact signed transfer logs, three endpoints, and acquisition_rpc_budget=20 fail before the fix with only transfer 1 persisted and an empty checkpoint, then pass after the fix with all three transfers, no budget exhaustion on the third sync, checkpoint 936, three signatures, three verified rows, and no duplicates after a fresh engine restart. The transfer loop now skips only immutable signed completed evidence before spending further RPC work. Applicability recomputed from the current staged diff; bounded swap retry persists completed signed events before spending further RPC attempts, preserves per-swap rpc_request_count within the configured allowance, never advances the checkpoint past exhausted work, and compares persisted block/log identity through type-safe coercion under the canonical Mypy gate.",
+        "evidence": "Fresh writer judgement at the exact staged head: corroborating receipt collection is capped at the two required independent validators, so four healthy endpoints with swap_rpc_budget=12 no longer exhaust the shared allowance and discard a complete signed swap. Bounded transfer resumption, per-attempt charging, nested-budget inheritance, partial coverage and checkpoint safety remain enforced. RED/GREEN verified in isolation: uncapped pre-fix path yields zero rows with swap_rpc_budget_exhausted, capped path yields one row with two corroborators and three receipt calls within budget. Governance-bound exact-head regression selector(s): tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts; tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart.",
         "family": "DFF-073",
         "outcome": "repaired"
       },
@@ -190,7 +190,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh writer judgement of RED/GREEN evidence: a primary receipt sender A with two independent corroborators reporting sender B previously produced a signed AVAILABLE row attributed to A; after the fix the row is UNAVAILABLE with reason contradictory_receipt_sender, attributed_wallet is None, and verified_swap_rows and _swap_wallet_context preserve that fail-closed result. Sender and status must now agree across all receipts under the existing two-corroborator policy. Applicability recomputed from the current staged diff; multi-hop ambiguity now inspects the primary receipt and every independent corroborating receipt before signed swap attribution, so extra swap legs fail closed.",
+        "evidence": "Fresh writer judgement at the exact staged head: the sufficient-corroboration early stop does not weaken wallet attribution; the first two corroborating receipts must still agree with the primary receipt on sender and status, and contradictory senders fail closed with no attributed wallet. Full-receipt multi-hop ambiguity and recipient-owner equality remain enforced. Governance-bound exact-head regression selector(s): tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution.",
         "family": "DFF-076",
         "outcome": "repaired"
       },
@@ -275,7 +275,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh writer judgement: immutable signed evidence, endpoint provenance, primary-endpoint exclusions, and two independent corroborators remain enforced; corroborators must additionally agree on sender and status before AVAILABLE wallet attribution is signed. Applicability recomputed from the current staged diff; endpoint provenance and two-corroborator policy remain enforced, and already-signed reacquired swap logs are skipped only when immutable log identity and block hash match exactly.",
+        "evidence": "Fresh writer judgement at the exact staged head: immutable signed event identity, endpoint provenance, primary-endpoint exclusions and two independent corroborators remain enforced; capped corroboration keeps the original two-corroborator provenance order and sender/status agreement, and already-signed reacquired swap logs are skipped only when immutable log identity and block hash match. Governance-bound exact-head regression selector(s): tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts; tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution.",
         "family": "DFF-099",
         "outcome": "repaired"
       }
@@ -326,7 +326,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "e024e288b638f2a3a88ec79c8081bad9efdda383",
+        "blob_sha": "4ea6d10fabea77dda92347790ac92230016f3f39",
         "path": "tests/test_onchain_swap_wallet_evidence.py",
         "previous_path": "",
         "status": "added"
@@ -344,7 +344,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "3ff41822e9e4da1ba97c071f58b100eff922f76c",
+        "blob_sha": "988c062f0aa44569eaa67b85e4a047e0225b804e",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -356,13 +356,19 @@
         "status": "modified"
       },
       {
+        "blob_sha": "f752f8e6740cc0140a9512f71b38aab67f48261e",
+        "path": "docs/ISSUE_AGENT_REVIEW_KNOWLEDGE_LOOP.md",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "1250a54d6588885526f3242719182db1e1a60c53",
         "path": "docs/ONCHAIN_CAPITAL_FLOW.md",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "9367e5a9d1038eba1ffd99a1f52b8135b8b80953",
+        "blob_sha": "4d6133cab06ef7c8b04cc4ca352fd8bb3f9563d2",
         "path": "docs/REVIEWER_FINDING_DISPOSITIONS.json",
         "previous_path": "",
         "status": "modified"
@@ -416,7 +422,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "921d8bc47872142c739d528c0c6b7d0e87dbba29",
+        "blob_sha": "c2912246213906212cf874dd0122a2a0903920d1",
         "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
@@ -446,7 +452,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "3b6c56915515505fcc329092d43da329a1ec9c92",
+        "blob_sha": "87d6a205778df14892920a913b8d2da94b29d85e",
         "path": "src/hunter/onchain/adapters.py",
         "previous_path": "",
         "status": "modified"
@@ -458,7 +464,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "9d81f337d51e2f9a7e18cbab8a5d4701750ce90e",
+        "blob_sha": "0100a665cdb6d4e15062f737191965edfae6c874",
         "path": "src/hunter/onchain/engine.py",
         "previous_path": "",
         "status": "modified"
@@ -494,7 +500,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "5e3ff9f933d6b5a1f2faeb143d7c25a2da7bc0d7",
+        "blob_sha": "feb1785bdb4cb341734cbd7b9db883910b95419c",
         "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
@@ -506,7 +512,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "aca715586811d1ebc591332a9bd7fe08bb063551",
+        "blob_sha": "f9e9944930cbf6812ef5a7bc0b2b713890f4c80d",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
@@ -536,11 +542,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "67cb3f3ef5b55205febf138029007ff682183696ff23201924d8304015ead4ff"
+    "review_target_digest": "3aeab93fbe08dcf9a6a35b76f1129b2a30759603dd57d95ced6a43d5c25a61a6"
   },
-  "review_id": "e37bfe7bb19090b6901d24405c83aca60f144b1c6577d76c28359af10b9b3835",
+  "review_id": "a32f4a036d567918262a927a9260c9667824662709dcbf0d06a29464ec88f86e",
   "review_request": {
-    "claims_id": "e37bfe7bb19090b6901d24405c83aca60f144b1c6577d76c28359af10b9b3835",
+    "claims_id": "a32f4a036d567918262a927a9260c9667824662709dcbf0d06a29464ec88f86e",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

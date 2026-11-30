@@ -1617,6 +1617,54 @@ def test_geckoterminal_rate_budget_and_failure_recovery_keep_partial_state(monke
     assert recovered.state["pool_page"] == 1
 
 
+def test_geckoterminal_advances_past_unavailable_network_pool_endpoint(monkeypatch) -> None:
+    """One persistently failing network must not block the rest of the scan.
+
+    A network-specific pool error is recorded as a deferred inaccessible scope
+    and the network cursor advances, so healthy networks are discovered in the
+    same scan and later scans retry the failed network through normal rotation.
+    """
+    api = _FakeGeckoApi(
+        {1: [{"id": "unavailable-net"}, {"id": "healthy-net"}]},
+        {
+            ("healthy-net", page): _gecko_pool_payload("healthy-net", f"0xhealthy{page}", f"0xtoken{page}")
+            for page in (1, 2, 3)
+        },
+    )
+    requested: list[str] = []
+
+    def get_with_unavailable_network(source, path, params, meter=None):
+        if meter is not None:
+            meter.consume(time.sleep)
+        requested.append(path)
+        if path == "/networks/unavailable-net/pools":
+            raise ProviderUnavailableError("network-specific pool endpoint unavailable")
+        return api(source, path, params, meter)
+
+    monkeypatch.setattr(GeckoTerminalDiscoveryProvider, "_get", get_with_unavailable_network)
+    provider = GeckoTerminalDiscoveryProvider()
+    state: dict[str, Any] | None = None
+    candidates: list[DiscoveredCandidate] = []
+    statuses: list[str] = []
+    for _ in range(4):
+        result = provider.discover_scan(state=state, budget=ScanBudget(max_requests=12))
+        state = result.state
+        candidates.extend(result.candidates)
+        statuses.append(result.status)
+
+    assert "/networks/unavailable-net/pools" in requested
+    assert "/networks/healthy-net/pools" in requested
+    assert any(item.primary_chain == "healthy-net" for item in candidates)
+    assert all(item.primary_chain != "unavailable-net" for item in candidates)
+    assert statuses[0] == "partial"
+    assert any(
+        item.get("scope") == "network_pools"
+        and item.get("network_id") == "unavailable-net"
+        and item.get("reason") == "provider_unavailable"
+        for item in state["inaccessible_scope"]
+    )
+
+
 def test_geckoterminal_contract_dedup_across_pool_pages(monkeypatch) -> None:
     from hunter.discovery.providers import ScanBudget
 

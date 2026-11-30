@@ -175,6 +175,38 @@
       "permanent_disposition_evidence": "Prevention gap: DFF-076 reached onchain scope, but its only executable selector inspected extra swap legs in the primary receipt; receipt_matches_log never compared corroborating senders, and PO-575-A/B/C do not bind receipt independence. Compiled DPM context for the changed paths contains DFF-073/DFF-076/DFF-099 with selected_prevention_rules_sha256=58945f697d2a9785cfeeaf9dd785b6621f7467cc4981187377c0d10489163db9; DFF-076 and DFF-099 now pin sender/status agreement across the primary and both independent corroborators with a transport-backed fail-closed selector.",
       "guard_reference": "src/hunter/onchain/engine.py::_receipt_sender_agrees",
       "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution"
+    },
+    {
+      "id": "RFD-788-4733559561",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869TLTN / comment 4733559561 at bdf97df4e1b169a15edd9eeec894f5d1f7ace5f4"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-073",
+      "mapped_defect_class": "rpc-attempt-budget-must-count-every-dispatch",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Root cause: corroborating_receipts iterated every healthy endpoint after the two-corroborator policy was already satisfied. With four endpoints and swap_rpc_budget=12 the optional fourth request exhausted the shared allowance and discarded an otherwise complete signed swap. The swap path now caps corroboration at max_results=2 while preserving primary-endpoint exclusions, sender/status agreement and the fail-closed contradictory-sender rule. The new selector is RED against the uncapped pre-fix path (zero rows, swap_rpc_budget_exhausted) and GREEN on the fix (one row, exactly two corroborators, three receipt calls, <=12 total RPC attempts). PO-575-D now binds DFF-073/DFF-076/DFF-099 and pins the sufficient-corroboration early-stop invariant.",
+      "guard_reference": "src/hunter/onchain/adapters.py::EVMJsonRpcAdapter::corroborating_receipts",
+      "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts"
+    },
+    {
+      "id": "RFD-788-4733559563",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869TLTP / comment 4733559563 at bdf97df4e1b169a15edd9eeec894f5d1f7ace5f4"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-064",
+      "mapped_defect_class": "bounded-discovery-must-advance-and-share-its-request-budget",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Prevention gap: DFF-064 reached discovery SPM scope, but its selectors covered enriched-contract cursor rotation, shared budgets and payload-shape durability; none required the GeckoTerminal per-network pool handler to advance past a persistently unavailable endpoint. Four scans retried only the failing network and discovered zero candidates. The handler now records the failed network/page as a deferred inaccessible_scope entry with reason provider_unavailable, advances the network cursor and resets the pool page, so healthy networks progress in the same scan and the failed endpoint is retried by rotation. The new selector is RED on the pre-fix break path and GREEN on the fix (healthy-net candidates discovered, deferred record persisted, partial status preserved). PO-575-E binds DFF-064 to this selector.",
+      "guard_reference": "src/hunter/discovery/providers.py::GeckoTerminalDiscoveryProvider::discover_scan",
+      "test_reference": "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint"
     }
   ]
 }

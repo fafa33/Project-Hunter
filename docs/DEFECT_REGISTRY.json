@@ -3523,7 +3523,7 @@
     {
       "id": "DFF-064",
       "title": "bounded-discovery-must-advance-and-share-its-request-budget",
-      "invariant": "Bounded discovery enrichment must persist a mode-specific cursor across restarts, preserve case-sensitive contract identifiers verbatim, rotate through identifiers including empty-result cohorts, advance only after processed assets are persisted, meter every helper request against the same ScanBudget used by primary discovery, and schedule chain batches in the caller's rotated order so a constrained allowance still advances across every represented chain. Budget exhaustion, provider unavailable errors, malformed JSON, unexpected batch payload shapes and duplicate capacity reservations on a later batch must preserve completed rows and processed assets in a partial result so they are persisted before the failed batch is retried; a failed dedup reservation must not block that immediate retry. Contiguous same-chain assets in the rotated cursor order must remain distinct segments, so assets after a wrap are not merged into an earlier chain's batch and starved behind completed batches.",
+      "invariant": "Bounded discovery enrichment must persist a mode-specific cursor across restarts, preserve case-sensitive contract identifiers verbatim, rotate through identifiers including empty-result cohorts, advance only after processed assets are persisted, meter every helper request against the same ScanBudget used by primary discovery, and schedule chain batches in the caller's rotated order so a constrained allowance still advances across every represented chain. Budget exhaustion, provider unavailable errors, malformed JSON, unexpected batch payload shapes and duplicate capacity reservations on a later batch must preserve completed rows and processed assets in a partial result so they are persisted before the failed batch is retried; a failed dedup reservation must not block that immediate retry. Contiguous same-chain assets in the rotated cursor order must remain distinct segments, so assets after a wrap are not merged into an earlier chain's batch and starved behind completed batches. A persistently unavailable network pool endpoint must be recorded as a deferred inaccessible scope and the network cursor advanced, so remaining networks progress in the same scan and later scans retry the failed endpoint through normal rotation rather than starving every accessible network.",
       "applicability": {
         "changed_paths": [
           "src/hunter/discovery/engine.py",
@@ -3534,7 +3534,7 @@
         "rationale": "These paths schedule enrichment, issue DexScreener/CoinGecko/GeckoTerminal requests, and persist discovery checkpoints. Restarting from the same identifiers defeats bounded backfill, and helper requests outside the budget defeat the request cap."
       },
       "prevention": {
-        "mechanism": "Persist the last processed identifier with wrap-around, preserve non-EVM identifier case, advance only after processed assets are persisted, pass the constructed ScanBudget through every helper, iterate chain groups in the rotated input order instead of sorting them so budget truncation advances the cursor across chains, validate response shape before completing a capacity reservation, convert malformed batch JSON and unexpected HTTP-200 payload shapes into provider failures, catch budget exhaustion, provider unavailability and duplicate capacity reservations without discarding accumulated rows, let failed dedup reservations retry immediately, and regress cursor rotation, case fidelity, persistence ordering, shared request count, sibling-failure durability, payload-shape durability and retryability. Segment consecutive assets by chain in caller order rather than regrouping by chain identity, and regress cursor-wrap segments.",
+        "mechanism": "Persist the last processed identifier with wrap-around, preserve non-EVM identifier case, advance only after processed assets are persisted, pass the constructed ScanBudget through every helper, iterate chain groups in the rotated input order instead of sorting them so budget truncation advances the cursor across chains, validate response shape before completing a capacity reservation, convert malformed batch JSON and unexpected HTTP-200 payload shapes into provider failures, catch budget exhaustion, provider unavailability and duplicate capacity reservations without discarding accumulated rows, let failed dedup reservations retry immediately, and regress cursor rotation, case fidelity, persistence ordering, shared request count, sibling-failure durability, payload-shape durability and retryability. Segment consecutive assets by chain in caller order rather than regrouping by chain identity, and regress cursor-wrap segments. On a network-specific provider-unavailable error during per-network pool enumeration, record a deferred inaccessible_scope entry and advance the network cursor with the pool page reset instead of breaking, preserving the failure in the partial result while regressing a multi-network scan whose first endpoint persistently fails.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/engine.py::CandidateDiscoveryEngine::enrich_dex_contracts"
       },
@@ -3551,7 +3551,8 @@
         "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_retries_failed_dedup_batch_in_incremental_mode",
         "tests/test_global_discovery_candidate_registry.py::test_dexscreener_sync_provider_shares_one_scan_budget_across_helpers",
         "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap"
+        "tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap",
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3560,7 +3561,8 @@
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnX comment PRRC_kwDOTRDHr88AAAABGO06hw at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: only scan-budget exhaustion was caught inside the batch loop, so provider unavailability and duplicate capacity errors discarded completed rows and cursor progress.",
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: malformed JSON on a later batch escaped the loop, and a failed dedup reservation blocked immediate retry inside the 300-second window; both reproduced RED before the family-level guard.",
         "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: an HTTP-200 JSON error object was accepted as an empty successful batch, advanced the cursor and blocked retry inside the dedupe window; reproduced RED before the payload-shape guard.",
-        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrS comment 4731252282 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: same-chain assets separated by a rotated cursor wrap were regrouped into one chain batch, delaying the intervening chain until after all merged batches."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrS comment 4731252282 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: same-chain assets separated by a rotated cursor wrap were regrouped into one chain batch, delaying the intervening chain until after all merged batches.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTP comment 4733559563: a persistently unavailable network pool endpoint returned without advancing or deferring the cursor, so four scans requested only the failing endpoint and discovered zero candidates; a deferred inaccessible scope and network-cursor advance now let healthy networks progress while the failed endpoint is retried by rotation."
       ]
     },
     {
@@ -3804,7 +3806,7 @@
     {
       "id": "DFF-073",
       "title": "rpc-attempt-budget-must-count-every-dispatch",
-      "invariant": "Every RPC attempt must be charged to one bounded total acquisition allowance before each endpoint dispatch, including provider checks, finalized-block lookups, chainId, log, receipt, corroboration, every retry attempt and failed attempts, across both transfer and swap paths; nested swap budgets may not reset or exceed the total, exhaustion must preserve explicit partial coverage, each signed swap must record only its own RPC work, and checkpoints must not advance past unprocessed work. Every bounded acquisition path, including transfer and swap loops, must eventually progress past exact previously signed completed logs without weakening log identity, block-hash, receipt-digest, signature or checkpoint verification.",
+      "invariant": "Every RPC attempt must be charged to one bounded total acquisition allowance before each endpoint dispatch, including provider checks, finalized-block lookups, chainId, log, receipt, corroboration, every retry attempt and failed attempts, across both transfer and swap paths; nested swap budgets may not reset or exceed the total, exhaustion must preserve explicit partial coverage, each signed swap must record only its own RPC work, and checkpoints must not advance past unprocessed work. Every bounded acquisition path, including transfer and swap loops, must eventually progress past exact previously signed completed logs without weakening log identity, block-hash, receipt-digest, signature or checkpoint verification. Corroboration must stop once the required two independent corroborators are collected, so an optional additional healthy endpoint cannot exhaust the bounded allowance and discard otherwise complete signed swap evidence.",
       "applicability": {
         "changed_paths": [
           "configs/onchain.yaml",
@@ -3818,7 +3820,7 @@
         "rationale": "These paths configure and perform live network acquisition. Counting only successful swap evidence RPCs lets transfer, corroboration, retry and failure work exceed the configured budget and hide real costs."
       },
       "prevention": {
-        "mechanism": "Install one request meter around all live acquisition for a surface before provider checks and transfer work, let nested swap budgets inherit and charge the same total allowance, charge every endpoint attempt inside the retry loop including failures, return explicit partial coverage when exhausted, skip checkpoint advancement past unprocessed work, and record per-path and per-swap actual usage in signed evidence. Apply the proven swap-resumption rule to the transfer loop: before spending further RPC work, skip only an exact finalized signed transfer whose surface-bound evidence id, asset, amount, direction, counterparty, topics, data, transaction, block number/hash, log index, receipt-log digest and signature id all match; repeated and restarted syncs must then acquire later events within the same allowance. Recurrence record: the earlier sibling inspection matched DFF-064 by analogy, but DFF-064 applicability is discovery-only and no executable onchain transfer-resumption selector existed; PO-575-A/B/C bind surface identity and discovery budgets only, so neither local pre-push nor the hosted selector set could require this invariant in an onchain scope.",
+        "mechanism": "Install one request meter around all live acquisition for a surface before provider checks and transfer work, let nested swap budgets inherit and charge the same total allowance, charge every endpoint attempt inside the retry loop including failures, return explicit partial coverage when exhausted, skip checkpoint advancement past unprocessed work, and record per-path and per-swap actual usage in signed evidence. Apply the proven swap-resumption rule to the transfer loop: before spending further RPC work, skip only an exact finalized signed transfer whose surface-bound evidence id, asset, amount, direction, counterparty, topics, data, transaction, block number/hash, log index, receipt-log digest and signature id all match; repeated and restarted syncs must then acquire later events within the same allowance. Recurrence record: the earlier sibling inspection matched DFF-064 by analogy, but DFF-064 applicability is discovery-only and no executable onchain transfer-resumption selector existed; PO-575-A/B/C bind surface identity and discovery budgets only, so neither local pre-push nor the hosted selector set could require this invariant in an onchain scope. Cap corroborating receipt collection at the two required independent validators in the swap path so extra healthy endpoints cannot spend the bounded allowance, and regress a four-endpoint constrained swap whose corroboration stops after two receipts.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/adapters.py::EVMJsonRpcAdapter::request_budget"
       },
@@ -3830,13 +3832,15 @@
         "tests/test_onchain_swap_wallet_evidence.py::test_retry_attempts_are_charged_to_the_total_acquisition_budget",
         "tests/test_onchain_swap_wallet_evidence.py::test_each_swap_records_its_own_rpc_attempt_count",
         "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart"
+        "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart",
+        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQe comment PRRC_kwDOTRDHr8678AAAABF-oRu: every RPC attempt must consume budget, including failures.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnb comment PRRC_kwDOTRDHr88AAAABGO06jQ at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: 100 transfers and three endpoints produced 612 unmetered RPC attempts because the request meter was installed only around swap acquisition.",
-        "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: per-endpoint retries were charged once for three dispatches, and a single per-pool baseline signed the second swap with cumulative RPC cost; both reproduced RED before the family-level guard."
+        "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: per-endpoint retries were charged once for three dispatches, and a single per-pool baseline signed the second swap with cumulative RPC cost; both reproduced RED before the family-level guard.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTN comment 4733559561: with four healthy endpoints and swap_rpc_budget=12, uncapped corroboration exhausted the allowance and discarded an otherwise complete signed swap; stopping at the two required corroborators preserves it. The selector is RED on the uncapped pre-fix path and GREEN on the bounded path."
       ]
     },
     {
@@ -3932,7 +3936,8 @@
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQq comment PRRC_kwDOTRDHr8678AAAABF-oR8: full receipt and proven recipient ownership are required for wallet attribution."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQq comment PRRC_kwDOTRDHr8678AAAABF-oR8: full receipt and proven recipient ownership are required for wallet attribution.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTN comment 4733559561 recurrence guard: the corroboration early-stop must not weaken this invariant; the first two collected corroborators still must agree with the primary receipt on sender and status or the row stays UNAVAILABLE with reason contradictory_receipt_sender."
       ]
     },
     {
@@ -4653,6 +4658,50 @@
       ],
       "selectors": [
         "tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget"
+      ]
+    },
+    {
+      "id": "PO-575-D",
+      "finding_ids": [
+        "4733559561",
+        "PRRT_kwDOTRDHr869TLTN"
+      ],
+      "families": [
+        "DFF-073",
+        "DFF-076",
+        "DFF-099"
+      ],
+      "changed_paths": [
+        "src/hunter/onchain/engine.py",
+        "src/hunter/onchain/evidence.py",
+        "src/hunter/onchain/repository.py",
+        "src/hunter/onchain/adapters.py",
+        "tests/test_onchain_capital_flow_acquisition.py",
+        "tests/test_onchain_swap_wallet_evidence.py"
+      ],
+      "selectors": [
+        "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart",
+        "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts"
+      ]
+    },
+    {
+      "id": "PO-575-E",
+      "finding_ids": [
+        "4733559563",
+        "PRRT_kwDOTRDHr869TLTP"
+      ],
+      "families": [
+        "DFF-064"
+      ],
+      "changed_paths": [
+        "src/hunter/discovery/engine.py",
+        "src/hunter/discovery/providers.py",
+        "src/hunter/discovery/repository.py",
+        "tests/test_global_discovery_candidate_registry.py"
+      ],
+      "selectors": [
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint"
       ]
     }
   ]

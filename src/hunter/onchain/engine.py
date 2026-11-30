@@ -559,7 +559,7 @@ class CapitalFlowEngine:
                 wallet_code = adapter.code(receipt_from, number)
                 code_endpoint = adapter.endpoint_identity
                 corroborations = adapter.corroborating_receipts(
-                    tx, exclude=(log_endpoint, receipt_endpoint, code_endpoint)
+                    tx, exclude=(log_endpoint, receipt_endpoint, code_endpoint), max_results=2
                 )
                 corroboration_log = {**log, "topics": topics_raw, "data": data}
                 if len(corroborations) < 2 or not all(

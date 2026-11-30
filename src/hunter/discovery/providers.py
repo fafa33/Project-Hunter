@@ -409,7 +409,23 @@ class GeckoTerminalDiscoveryProvider:
                 error = str(exc)
                 scan["last_error"] = error
                 status = "partial"
-                break
+                # Advance past this network so other healthy networks can progress
+                # (bounded scan still records the failure for observability).
+                try:
+                    failed_network = str(scan["network_ids"][scan["network_index"]])
+                except (IndexError, KeyError, TypeError, ValueError):
+                    failed_network = "unknown"
+                record = {
+                    "scope": "network_pools",
+                    "network_id": failed_network,
+                    "page": int(scan.get("pool_page", 1)),
+                    "reason": "provider_unavailable",
+                }
+                if record not in scan["inaccessible_scope"]:
+                    scan["inaccessible_scope"].append(record)
+                scan["network_index"] = int(scan.get("network_index", 0)) + 1
+                scan["pool_page"] = 1
+                continue
 
         scan["seen_contracts"] = [list(key) for key in sorted(seen_contracts)[: max(0, self.seen_contract_limit)]]
         scan["inaccessible_scope"] = list(scan["inaccessible_scope"])[-200:]

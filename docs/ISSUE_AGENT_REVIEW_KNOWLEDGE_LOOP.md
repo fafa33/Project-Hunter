@@ -98,14 +98,16 @@ On the real stack (local bare remotes, real signed ledger, fake GitHub only for 
 ## 6. Issue #575 preventive-obligation knowledge binding (PR #789)
 
 `docs/DEFECT_REGISTRY.json` is the canonical DPM/SPM knowledge surface. Its
-`families` array now owns the only authoritative mapping for the three Issue
-#575 preventive obligations:
+`families` array now owns the only authoritative mapping for the Issue
+#575 preventive obligations, including the later recurrence bindings:
 
 | Obligation | Canonical family | Mandatory executable evidence |
 |---|---|---|
 | `PO-575-A` | `DFF-087` surface-bound signed-evidence identity collision | `test_case_a_surface_bound_signature_identity_collision` |
 | `PO-575-B` | `DFF-088` discovery pagination budget catalogue retention | `test_case_b_pagination_budget_does_not_discard_acquired_catalogue` |
 | `PO-575-C` | `DFF-089` explicit candidate limit request budget | `test_case_c_explicit_limit_still_obeys_request_budget` |
+| `PO-575-D` | `DFF-073`/`DFF-076`/`DFF-099` onchain recurrences (transfer resumption, contradictory corroborators, sufficient-corroboration early stop) | `test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart`, `test_contradictory_corroborating_receipt_senders_fail_attribution`, `test_corroboration_stops_after_sufficient_validated_receipts` |
+| `PO-575-E` | `DFF-064` discovery recurrence (advance past a persistently unavailable network pool endpoint) | `test_geckoterminal_advances_past_unavailable_network_pool_endpoint` |
 
 Each family's applicability declares the product paths that trigger it and its
 `regression_evidence` names the same selector as the obligation. DPM compiles

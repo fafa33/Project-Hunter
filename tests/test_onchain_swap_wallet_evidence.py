@@ -1411,3 +1411,40 @@ def test_contradictory_corroborating_receipt_senders_fail_attribution(tmp_path: 
     )
     assert source is not None
     assert source.status == "UNAVAILABLE"
+
+
+def test_corroboration_stops_after_sufficient_validated_receipts(tmp_path: Path) -> None:
+    """Four healthy endpoints must not spend the swap allowance after two corroborators.
+
+    HUNTER_ETHEREUM_RPC_URL can prepend a private endpoint to the three committed
+    defaults. Once the required two independent receipts are collected the
+    loop must stop; an optional fourth endpoint may not exhaust the bounded
+    budget and discard an otherwise complete, signed swap.
+    """
+    resolved_pool = pool()
+    endpoints = (
+        "https://first.test",
+        "https://second.test",
+        "https://third.test",
+        "https://fourth.test",
+    )
+    constrained = chain(swap_rpc_budget=12, rpc_endpoints=endpoints)
+    transport = SwapTransport(logs=(v3_log(side="buy", pool_row=resolved_pool),))
+    adapter = EVMJsonRpcAdapter(constrained, transport=transport)
+    engine = CapitalFlowEngine(
+        config(resolved_pool, chains=(constrained,)),
+        repository=OnChainRepository(tmp_path),
+        adapters={1: adapter},
+        evidence_signing_key=Ed25519PrivateKey.generate(),
+        clock=FixedClock(NOW),
+    )
+
+    rows, _signatures, unavailable = engine._swap_observations(
+        resolved_pool, adapter, start_block=900, end_block=936, block_hash=BLOCK_HASH, end_timestamp=NOW
+    )
+
+    assert unavailable == ()
+    assert len(rows) == 1
+    assert rows[0].corroborating_endpoints == ("second.test", "third.test")
+    assert transport.calls.count("eth_getTransactionReceipt") == 3  # primary + exactly two corroborators
+    assert len(transport.calls) <= constrained.swap_rpc_budget

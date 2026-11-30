@@ -169,10 +169,14 @@ class EVMJsonRpcAdapter:
             raise EVMProviderUnavailable("missing transaction receipt", failure_type="invalid_response")
         return result
 
-    def corroborating_receipts(self, tx: str, *, exclude: tuple[str, ...]) -> tuple[tuple[str, dict[str, Any]], ...]:
-        results = []
+    def corroborating_receipts(
+        self, tx: str, *, exclude: tuple[str, ...], max_results: int | None = None
+    ) -> tuple[tuple[str, dict[str, Any]], ...]:
+        results: list[tuple[str, dict[str, Any]]] = []
         seen = set(exclude)
         for endpoint in self._ordered_endpoints():
+            if max_results is not None and len(results) >= max_results:
+                break
             name = endpoint_identity(endpoint)
             if name in seen:
                 continue
