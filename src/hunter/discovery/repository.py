@@ -1433,6 +1433,9 @@ class CandidateRegistryRepository:
                 END,
                 lifecycle_status=CASE
                     WHEN candidates.lifecycle_status IN ('analyzable', 'ranked', 'deep_research')
+                    OR (candidates.lifecycle_status = 'identified'
+                        AND candidates.identity_resolution_status IN ('exact', 'probable')
+                        AND excluded.lifecycle_status IN ('identified', 'screenable'))
                     THEN candidates.lifecycle_status
                     ELSE excluded.lifecycle_status
                 END,

@@ -3876,7 +3876,7 @@
     {
       "id": "DFF-075",
       "title": "volatile-discovery-metadata-refresh-must-not-conflict",
-      "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; an explicitly unavailable measurement on a fresh observed provider record is removed rather than relabelled, stale pair provenance is cleared only by a fresh provider observation, last-known provenance and measurements survive unavailable or unrelated observations, refreshable market measurements and their historical disagreements are excluded from identity evidence, persisted legacy fingerprints stay compatible until evidence actually changes, and genuine identity disagreements still fail closed.",
+      "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; an explicitly unavailable measurement on a fresh observed provider record is removed rather than relabelled, stale pair provenance is cleared only by a fresh provider observation, last-known provenance and measurements survive unavailable or unrelated observations, refreshable market measurements and their historical disagreements are excluded from identity evidence, persisted legacy fingerprints stay compatible until evidence actually changes, and genuine identity disagreements still fail closed. Provider listing pagination URLs are refreshable provenance; rediscovery must preserve accepted identified lifecycle outside the bounded identity batch.",
       "applicability": {
         "changed_paths": [
           "src/hunter/discovery/identity.py",
@@ -3890,7 +3890,7 @@
         "rationale": "These paths merge repeated provider syncs into candidate registry identity evidence. Treating refreshable market observations as disagreements blocks handoff after normal acquisition updates."
       },
       "prevention": {
-        "mechanism": "Define one canonical classification: volatile observation keys, refreshable market measurements, and their union as identity-evidence exclusions. Overwrite refreshable keys during merge; on a fresh observed provider record, remove market measurements whose refreshed value is explicitly None and clear missing pair provenance, while preserving last-known provenance and measurements on unavailable or unrelated observations. Derive identity fingerprints and disagreement normalization from the same exclusion set so market-only refreshes and historical market disagreements cannot invalidate identity, while identifiers, genuine provider disagreements and ticker collisions still do. Accept a persisted legacy fingerprint only when its exact recomputation matches the current candidate, and persist the canonical fingerprint for all new results.",
+        "mechanism": "Define one canonical classification: volatile observation keys, refreshable market measurements, and their union as identity-evidence exclusions. Overwrite refreshable keys during merge; on a fresh observed provider record, remove market measurements whose refreshed value is explicitly None and clear missing pair provenance, while preserving last-known provenance and measurements on unavailable or unrelated observations. Derive identity fingerprints and disagreement normalization from the same exclusion set so market-only refreshes and historical market disagreements cannot invalidate identity, while identifiers, genuine provider disagreements and ticker collisions still do. Accept a persisted legacy fingerprint only when its exact recomputation matches the current candidate, and persist the canonical fingerprint for all new results. Classify source_url as volatile provenance and preserve identified lifecycle on provider rediscovery for accepted identity status; current identity evidence remains independently gated.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata"
       },
@@ -3903,7 +3903,9 @@
         "tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility",
         "tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted",
         "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence"
+        "tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence",
+        "tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle",
+        "tests/test_discovery_identity_handoff.py::test_paginated_source_refresh_preserves_identity"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3913,7 +3915,8 @@
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: a sibling `market_evidence_provider` key still caused permanent conflict and fingerprint churn, and stale pair provenance survived a provider fallback; reproduced RED before the family-level guard.",
         "Second focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: clearing every absent provenance key also erased last-known pair/provider data on a transient unavailable status or unrelated provider sync; reproduced RED before the fresh-provider-only guard.",
         "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcR comment 4731000086: the existing guard covered pair provenance but not authoritative null market measurements; a fresh base-to-quote observation skipped None market_cap/fdv/price_usd and relabelled stale base-side values under quote-side provenance. Classified as a DFF-075 prevention gap, not a new defect family; strengthened at merge with a canonical fresh-observation predicate and measurement key set, reproduced RED before remediation.",
-        "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcS comment 4731000087: the existing guard excluded volatile provenance but still fingerprinted refreshable market measurements, so a market-only refresh invalidated an accepted identity and queue eligibility outside the identity-resolution batch. Classified as the same DFF-075 prevention gap; strengthened at the canonical metadata-exclusion and fingerprint boundary with legacy persisted-fingerprint compatibility, reproduced RED before remediation."
+        "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcS comment 4731000087: the existing guard excluded volatile provenance but still fingerprinted refreshable market measurements, so a market-only refresh invalidated an accepted identity and queue eligibility outside the identity-resolution batch. Classified as the same DFF-075 prevention gap; strengthened at the canonical metadata-exclusion and fingerprint boundary with legacy persisted-fingerprint compatibility, reproduced RED before remediation.",
+        "PR #788 threads PRRT_kwDOTRDHr869f7fo and PRRT_kwDOTRDHr869f7fr at 910b6c270eca0b7cc56b707f145cce45ce74e5bf: RED reproduced for bounded rediscovery and pagination provenance; GREEN 120 focused tests passed in 54.61 seconds on 2026-11-30. Published verification pending."
       ]
     },
     {
@@ -4712,6 +4715,28 @@
       ],
       "selectors": [
         "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint"
+      ]
+    },
+    {
+      "id": "PO-575-F",
+      "finding_ids": [
+        "PRRT_kwDOTRDHr869f7fo",
+        "PRRT_kwDOTRDHr869f7fr"
+      ],
+      "families": [
+        "DFF-075"
+      ],
+      "changed_paths": [
+        "src/hunter/discovery/engine.py",
+        "src/hunter/discovery/models.py",
+        "src/hunter/discovery/providers.py",
+        "src/hunter/discovery/repository.py",
+        "src/hunter/discovery/identity.py",
+        "tests/test_discovery_identity_handoff.py"
+      ],
+      "selectors": [
+        "tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle",
+        "tests/test_discovery_identity_handoff.py::test_paginated_source_refresh_preserves_identity"
       ]
     }
   ]

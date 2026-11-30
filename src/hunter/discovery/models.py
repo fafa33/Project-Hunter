@@ -41,6 +41,7 @@ VOLATILE_IDENTITY_METADATA_KEYS = frozenset(
         "scraped_at",
         "seen_at",
         "market_evidence_url",
+        "source_url",
         "batch_endpoint",
         "batch_size",
         "batch_index",

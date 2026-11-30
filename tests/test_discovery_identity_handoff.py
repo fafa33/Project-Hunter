@@ -773,3 +773,61 @@ def test_legacy_persisted_identity_fingerprint_remains_accepted(tmp_path) -> Non
     )
 
     assert identity_is_accepted(repository.identity_result_for(candidate_id), candidate=candidate)
+
+
+def test_bounded_rediscovery_preserves_accepted_lifecycle(tmp_path) -> None:
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    engine = _engine(repository)
+    resolver = CandidateIdentityResolutionEngine(repository)
+    for candidate_id in ("candidate:a", "candidate:b"):
+        identifiers, sources = _contract_candidate(candidate_id, candidate_id, candidate_id)
+        _add(
+            repository,
+            candidate_id=candidate_id,
+            slug=candidate_id,
+            symbol=candidate_id[-1],
+            lifecycle="screenable",
+            identifiers=identifiers,
+            sources=sources,
+            metadata={"liquidity_usd": 1000},
+        )
+    assert resolver.resolve_batch(limit=10).evaluated == 2
+    entries = engine.refresh_queue(limit=10)
+    assert len(entries) == 2 and all(entry.eligible_for_deep_analysis for entry in entries)
+    for candidate_id in ("candidate:a", "candidate:b"):
+        identifiers, sources = _contract_candidate(candidate_id, candidate_id, candidate_id)
+        _add(
+            repository,
+            candidate_id=candidate_id,
+            slug=candidate_id,
+            symbol=candidate_id[-1],
+            lifecycle="screenable",
+            identifiers=identifiers,
+            sources=sources,
+            metadata={"liquidity_usd": 1000},
+        )
+    resolver.resolve_batch(limit=1)
+    assert engine.reconcile_eligibility() == 0
+    assert all(entry.eligible_for_deep_analysis for entry in repository.all_queue_entries())
+
+
+def test_paginated_source_refresh_preserves_identity(tmp_path) -> None:
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    candidate_id = "candidate:pagination"
+    identifiers, sources = _contract_candidate(candidate_id, "pagination", "source-pagination")
+    for page in (1, 2):
+        url = f"https://api.geckoterminal.com/api/v2/networks/eth/pools?page={page}"
+        _add(
+            repository,
+            candidate_id=candidate_id,
+            slug="pagination",
+            identifiers=identifiers,
+            sources=(replace(sources[0], source_url=url),),
+            metadata={"source_url": url},
+        )
+        if page == 1:
+            CandidateIdentityResolutionEngine(repository).resolve_batch(limit=10)
+    candidate = repository.get(candidate_id)
+    assert candidate is not None
+    assert identity_is_accepted(repository.identity_result_for(candidate_id), candidate=candidate)
+    assert _identity_conflicts(candidate, ()) == ()
