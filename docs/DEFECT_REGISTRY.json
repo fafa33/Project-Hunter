@@ -3806,7 +3806,7 @@
     {
       "id": "DFF-073",
       "title": "rpc-attempt-budget-must-count-every-dispatch",
-      "invariant": "Every RPC attempt must be charged to one bounded total acquisition allowance before each endpoint dispatch, including provider checks, finalized-block lookups, chainId, log, receipt, corroboration, every retry attempt and failed attempts, across both transfer and swap paths; nested swap budgets may not reset or exceed the total, exhaustion must preserve explicit partial coverage, each signed swap must record only its own RPC work, and checkpoints must not advance past unprocessed work. Every bounded acquisition path, including transfer and swap loops, must eventually progress past exact previously signed completed logs without weakening log identity, block-hash, receipt-digest, signature or checkpoint verification. Corroboration must stop once the required two independent corroborators are collected, so an optional additional healthy endpoint cannot exhaust the bounded allowance and discard otherwise complete signed swap evidence.",
+      "invariant": "Every RPC attempt must be charged to one bounded total acquisition allowance before each endpoint dispatch, including provider checks, finalized-block lookups, chainId, log, receipt, corroboration, every retry attempt and failed attempts, across both transfer and swap paths; nested swap budgets may not reset or exceed the total, exhaustion must preserve explicit partial coverage, each signed swap must record only its own RPC work, and checkpoints must not advance past unprocessed work. Every bounded acquisition path, including transfer and swap loops, must eventually progress past exact previously signed completed logs without weakening log identity, block-hash, receipt-digest, signature or checkpoint verification. Corroboration must stop once the required two independent corroborators are collected, so an optional additional healthy endpoint cannot exhaust the bounded allowance and discard otherwise complete signed swap evidence. The verifier must resolve the same configured chain allowance used by acquisition from trusted configuration, accept a signed per-swap request count only within that allowance, and never trust unsigned budget metadata from the observation row.",
       "applicability": {
         "changed_paths": [
           "configs/onchain.yaml",
@@ -3820,7 +3820,7 @@
         "rationale": "These paths configure and perform live network acquisition. Counting only successful swap evidence RPCs lets transfer, corroboration, retry and failure work exceed the configured budget and hide real costs."
       },
       "prevention": {
-        "mechanism": "Install one request meter around all live acquisition for a surface before provider checks and transfer work, let nested swap budgets inherit and charge the same total allowance, charge every endpoint attempt inside the retry loop including failures, return explicit partial coverage when exhausted, skip checkpoint advancement past unprocessed work, and record per-path and per-swap actual usage in signed evidence. Apply the proven swap-resumption rule to the transfer loop: before spending further RPC work, skip only an exact finalized signed transfer whose surface-bound evidence id, asset, amount, direction, counterparty, topics, data, transaction, block number/hash, log index, receipt-log digest and signature id all match; repeated and restarted syncs must then acquire later events within the same allowance. Recurrence record: the earlier sibling inspection matched DFF-064 by analogy, but DFF-064 applicability is discovery-only and no executable onchain transfer-resumption selector existed; PO-575-A/B/C bind surface identity and discovery budgets only, so neither local pre-push nor the hosted selector set could require this invariant in an onchain scope. Cap corroborating receipt collection at the two required independent validators in the swap path so extra healthy endpoints cannot spend the bounded allowance, and regress a four-endpoint constrained swap whose corroboration stops after two receipts.",
+        "mechanism": "Install one request meter around all live acquisition for a surface before provider checks and transfer work, let nested swap budgets inherit and charge the same total allowance, charge every endpoint attempt inside the retry loop including failures, return explicit partial coverage when exhausted, skip checkpoint advancement past unprocessed work, and record per-path and per-swap actual usage in signed evidence. Apply the proven swap-resumption rule to the transfer loop: before spending further RPC work, skip only an exact finalized signed transfer whose surface-bound evidence id, asset, amount, direction, counterparty, topics, data, transaction, block number/hash, log index, receipt-log digest and signature id all match; repeated and restarted syncs must then acquire later events within the same allowance. Recurrence record: the earlier sibling inspection matched DFF-064 by analogy, but DFF-064 applicability is discovery-only and no executable onchain transfer-resumption selector existed; PO-575-A/B/C bind surface identity and discovery budgets only, so neither local pre-push nor the hosted selector set could require this invariant in an onchain scope. Cap corroborating receipt collection at the two required independent validators in the swap path so extra healthy endpoints cannot spend the bounded allowance, and regress a four-endpoint constrained swap whose corroboration stops after two receipts. Pass the trusted OnChainConfig through evidence verification, derive the swap allowance from the matching configured chain, and regress configured-boundary values, unsigned-count tampering and retry-inflated swaps consumed downstream.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/adapters.py::EVMJsonRpcAdapter::request_budget"
       },
@@ -3833,14 +3833,18 @@
         "tests/test_onchain_swap_wallet_evidence.py::test_each_swap_records_its_own_rpc_attempt_count",
         "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
         "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart",
-        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts"
+        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_does_not_trust_unsigned_count_metadata",
+        "tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQe comment PRRC_kwDOTRDHr8678AAAABF-oRu: every RPC attempt must consume budget, including failures.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnb comment PRRC_kwDOTRDHr88AAAABGO06jQ at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: 100 transfers and three endpoints produced 612 unmetered RPC attempts because the request meter was installed only around swap acquisition.",
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: per-endpoint retries were charged once for three dispatches, and a single per-pool baseline signed the second swap with cumulative RPC cost; both reproduced RED before the family-level guard.",
-        "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTN comment 4733559561: with four healthy endpoints and swap_rpc_budget=12, uncapped corroboration exhausted the allowance and discarded an otherwise complete signed swap; stopping at the two required corroborators preserves it. The selector is RED on the uncapped pre-fix path and GREEN on the bounded path."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTN comment 4733559561: with four healthy endpoints and swap_rpc_budget=12, uncapped corroboration exhausted the allowance and discarded an otherwise complete signed swap; stopping at the two required corroborators preserves it. The selector is RED on the uncapped pre-fix path and GREEN on the bounded path.",
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869dUHg comment 4737870848: acquisition honoured swap_rpc_budget=30 and signed a retry-inflated swap with rpc_request_count=13, but verification used a hardcoded 12-request ceiling, rejected it and caused every later scan to skip the persisted completed event. Selectors RED against the hardcoded ceiling and GREEN with the trusted configured allowance, including boundary values and unsigned count tampering."
       ]
     },
     {
@@ -4664,7 +4668,9 @@
       "id": "PO-575-D",
       "finding_ids": [
         "4733559561",
-        "PRRT_kwDOTRDHr869TLTN"
+        "PRRT_kwDOTRDHr869TLTN",
+        "4737870848",
+        "PRRT_kwDOTRDHr869dUHg"
       ],
       "families": [
         "DFF-073",
@@ -4677,12 +4683,16 @@
         "src/hunter/onchain/repository.py",
         "src/hunter/onchain/adapters.py",
         "tests/test_onchain_capital_flow_acquisition.py",
-        "tests/test_onchain_swap_wallet_evidence.py"
+        "tests/test_onchain_swap_wallet_evidence.py",
+        "src/hunter/market_validation/acquisition_sources.py"
       ],
       "selectors": [
         "tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart",
         "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
-        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts"
+        "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_does_not_trust_unsigned_count_metadata",
+        "tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance"
       ]
     },
     {

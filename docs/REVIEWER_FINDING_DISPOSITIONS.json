@@ -207,6 +207,22 @@
       "permanent_disposition_evidence": "Prevention gap: DFF-064 reached discovery SPM scope, but its selectors covered enriched-contract cursor rotation, shared budgets and payload-shape durability; none required the GeckoTerminal per-network pool handler to advance past a persistently unavailable endpoint. Four scans retried only the failing network and discovered zero candidates. The handler now records the failed network/page as a deferred inaccessible_scope entry with reason provider_unavailable, advances the network cursor and resets the pool page, so healthy networks progress in the same scan and the failed endpoint is retried by rotation. The new selector is RED on the pre-fix break path and GREEN on the fix (healthy-net candidates discovered, deferred record persisted, partial status preserved). PO-575-E binds DFF-064 to this selector.",
       "guard_reference": "src/hunter/discovery/providers.py::GeckoTerminalDiscoveryProvider::discover_scan",
       "test_reference": "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint"
+    },
+    {
+      "id": "RFD-788-4737870848",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PRRT_kwDOTRDHr869dUHg / comment 4737870848 at 79ed16a26b25ad1365a6ca8d9baab847079cc4b1"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-073",
+      "mapped_defect_class": "rpc-attempt-budget-must-count-every-dispatch",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Prevention gap: DFF-073 and PO-575-D required bounded acquisition, per-attempt charging and sufficient-corroboration early stop, but no selector required the verification consumer to derive its ceiling from the same trusted chain configuration used by the producer. Acquisition with swap_rpc_budget=30 signed one retry-inflated swap with rpc_request_count=13, while verification used a hardcoded 12 and silently rejected it, so later scans skipped the completed event. The verifier now receives the trusted OnChainConfig, derives the allowance from the matching chain, and accepts only a signed request count within that allowance; unsigned count changes still fail signature verification. Three selectors cover configured boundaries, unsigned metadata tampering, and a retry-inflated swap produced with six transient failures then consumed as wallet evidence. RED on the hardcoded ceiling (two selector failures) and GREEN on the shared contract (nine passes).",
+      "guard_reference": "src/hunter/onchain/evidence.py::_validate_swap_observation",
+      "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries"
     }
   ]
 }

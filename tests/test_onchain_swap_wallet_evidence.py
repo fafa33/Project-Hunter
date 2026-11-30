@@ -1448,3 +1448,105 @@ def test_corroboration_stops_after_sufficient_validated_receipts(tmp_path: Path)
     assert rows[0].corroborating_endpoints == ("second.test", "third.test")
     assert transport.calls.count("eth_getTransactionReceipt") == 3  # primary + exactly two corroborators
     assert len(transport.calls) <= constrained.swap_rpc_budget
+
+
+def test_swap_verification_uses_configured_rpc_allowance_boundaries(tmp_path: Path) -> None:
+    """The verifier must accept the signed count only within the trusted chain allowance."""
+    cases = (
+        (12, 12, True),
+        (12, 13, False),
+        (13, 13, True),
+        (30, 13, True),
+        (30, 31, False),
+        (1, 1, True),
+        (1, 2, False),
+    )
+    for offset, (budget, count, expected) in enumerate(cases):
+        row, _signed, _default_cfg, repo, trust = signed_swap(tmp_path, log_index=31 + offset, rpc_request_count=count)
+        trusted_cfg = config(pool(), chains=(chain(swap_rpc_budget=budget),))
+
+        verified = verified_swap_rows(
+            "uniswap",
+            (row,),
+            config=trusted_cfg,
+            repository=repo,
+            trust=trust,
+            as_of=NOW + timedelta(minutes=10),
+        )
+
+        assert bool(verified) is expected, (budget, count)
+
+
+def test_swap_verification_does_not_trust_unsigned_count_metadata(tmp_path: Path) -> None:
+    """Raising only the unsigned row count cannot bypass the signed budget contract."""
+    row, _signed, _cfg, repo, trust = signed_swap(tmp_path, log_index=32, rpc_request_count=7)
+    widened_cfg = config(pool(), chains=(chain(swap_rpc_budget=30),))
+    tampered = replace(row, rpc_request_count=13)
+
+    assert (
+        verified_swap_rows(
+            "uniswap",
+            (tampered,),
+            config=widened_cfg,
+            repository=repo,
+            trust=trust,
+            as_of=NOW + timedelta(minutes=10),
+        )
+        == ()
+    )
+
+
+def test_retry_inflated_swap_is_consumed_at_the_configured_allowance(tmp_path: Path) -> None:
+    """Six transient retries push a 30-call swap to 13 attempts and remain consumable."""
+    resolved_pool = pool()
+    wide_chain = chain(
+        swap_rpc_budget=30,
+        retry_limit=1,
+        rpc_endpoints=("https://first.test", "https://second.test", "https://third.test"),
+    )
+    transport = SwapTransport(
+        logs=(v3_log(side="buy", pool_row=resolved_pool),),
+        fail_on_calls=frozenset({5, 7, 9, 11, 13, 15, 17}),
+    )
+    adapter = EVMJsonRpcAdapter(wide_chain, transport=transport)
+    key, _trust_path, trust = signing_material(tmp_path / "trust")
+    repository = OnChainRepository(tmp_path / "runtime")
+    trusted_cfg = config(resolved_pool, chains=(wide_chain,))
+    engine = CapitalFlowEngine(
+        trusted_cfg,
+        repository=repository,
+        adapters={1: adapter},
+        evidence_signing_key=key,
+        clock=FixedClock(NOW),
+    )
+
+    rows, signatures, unavailable = engine._swap_observations(
+        resolved_pool, adapter, start_block=900, end_block=936, block_hash=BLOCK_HASH, end_timestamp=NOW
+    )
+
+    assert unavailable == ()
+    assert len(rows) == 1
+    assert rows[0].rpc_request_count == 13
+    assert len(transport.calls) <= wide_chain.swap_rpc_budget
+    repository.save_raw(rows)
+    repository.save_evidence_signatures(signatures)
+
+    verified = verified_swap_rows(
+        "uniswap",
+        rows,
+        config=trusted_cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=10),
+    )
+    assert [row.evidence_id for row in verified] == [rows[0].evidence_id]
+    source = _swap_wallet_context(
+        "uniswap",
+        rows,
+        config=trusted_cfg,
+        repository=repository,
+        trust=trust,
+        as_of=NOW + timedelta(minutes=10),
+    )
+    assert source is not None
+    assert source.evidence_ids == (rows[0].evidence_id,)

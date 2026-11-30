@@ -342,10 +342,11 @@ def _swap_wallet_context(
     usd_valuator: Callable[[RawOnChainObservation], UsdValuation] | None = None,
 ) -> EngineValidationSource | None:
     cutoff = as_of or datetime.now(UTC)
+    resolved_config = config or load_onchain_config()
     verified = verified_swap_rows(
         project_id,
         rows,
-        config=config,
+        config=resolved_config,
         repository=repository,
         trust=trust,
         as_of=cutoff,

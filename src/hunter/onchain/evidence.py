@@ -28,7 +28,7 @@ CORROBORATION_POLICY = "evm-receipt-corroboration-v1"
 MAX_EVIDENCE_AGE = timedelta(hours=24)
 FUTURE_TOLERANCE = timedelta(minutes=5)
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
-MAX_SWAP_RPC_REQUESTS = 12
+DEFAULT_SWAP_RPC_REQUESTS = 12
 _ADDRESS = re.compile(r"0x[0-9a-f]{40}")
 _HASH = re.compile(r"0x[0-9a-f]{64}")
 _HEX = re.compile(r"[0-9a-f]{64}")
@@ -256,6 +256,7 @@ def verify_observation(
     *,
     as_of: datetime | None = None,
     pool: DexPoolConfig | None = None,
+    config: OnChainConfig | None = None,
 ) -> RawOnChainObservation:
     from hunter.automation.issue_agent_state import LedgerError, canonical_json, verify_record_signature
 
@@ -289,7 +290,7 @@ def verify_observation(
         verify_record_signature(payload, keys, domain=EVIDENCE_SIGNING_DOMAIN)
     except (LedgerError, ValueError, TypeError) as exc:
         raise CapitalFlowEvidenceError("capital-flow evidence signature does not verify") from exc
-    _validate_observation(observation, surface, as_of or datetime.now(UTC), pool=pool)
+    _validate_observation(observation, surface, as_of or datetime.now(UTC), pool=pool, config=config)
     return observation
 
 
@@ -386,7 +387,15 @@ def _verified_rows(
             if resolved is None:
                 continue
             surface, pool = resolved
-            verified = verify_observation(candidate, signatures, surface, resolved_trust, as_of=cutoff, pool=pool)
+            verified = verify_observation(
+                candidate,
+                signatures,
+                surface,
+                resolved_trust,
+                as_of=cutoff,
+                pool=pool,
+                config=resolved_config,
+            )
         except (
             CapitalFlowEvidenceError,
             ValueError,
@@ -531,9 +540,10 @@ def _validate_observation(
     as_of: datetime,
     *,
     pool: DexPoolConfig | None = None,
+    config: OnChainConfig | None = None,
 ) -> None:
     if row.event_type == "dex_swap":
-        _validate_swap_observation(row, surface, pool, as_of)
+        _validate_swap_observation(row, surface, pool, as_of, config)
         return
     if row.project != surface.project or row.chain_id != surface.chain_id:
         raise CapitalFlowEvidenceError("evidence project or chain attribution does not match the surface")
@@ -634,6 +644,7 @@ def _validate_swap_observation(
     surface: Any,
     pool: DexPoolConfig | None,
     as_of: datetime,
+    config: OnChainConfig | None = None,
 ) -> None:
     if pool is None:
         raise CapitalFlowEvidenceError("swap evidence has no verified pool configuration")
@@ -721,8 +732,15 @@ def _validate_swap_observation(
         or latest - row.block_timestamp > MAX_EVIDENCE_AGE
     ):
         raise CapitalFlowEvidenceError("swap evidence is stale, future-dated, or internally inconsistent in time")
-    if not 1 <= row.rpc_request_count <= MAX_SWAP_RPC_REQUESTS:
-        raise CapitalFlowEvidenceError("swap evidence used an unbounded RPC budget")
+    allowance = DEFAULT_SWAP_RPC_REQUESTS
+    if config is not None:
+        chain = next((item for item in config.chains if item.chain_id == row.chain_id), None)
+        if chain is not None:
+            allowance = chain.swap_rpc_budget
+    if not isinstance(allowance, int) or allowance < 1:
+        raise CapitalFlowEvidenceError("swap evidence has an invalid configured RPC allowance")
+    if not 1 <= row.rpc_request_count <= allowance:
+        raise CapitalFlowEvidenceError("swap evidence exceeded the configured RPC allowance")
     _validate_swap_attribution(row, pool)
     if row.log_topics[2].lower() != "0x" + (decoded.recipient or "")[2:].zfill(64):
         raise CapitalFlowEvidenceError("swap log recipient does not match decoded swap")

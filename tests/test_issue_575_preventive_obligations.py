@@ -519,7 +519,7 @@ def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path
     assert record["outcome"] == "passed"
     # PO-575-A (DFF-087) and PO-575-D (DFF-073/DFF-076/DFF-099 recurrences) both apply.
     assert set(record["obligations"]) == {"PO-575-A", "PO-575-D"}
-    assert len(record["test_inputs"]) == 4
+    assert len(record["test_inputs"]) == 7
     assert all(item["tests"] > 0 for item in record["test_inputs"])
     assert all(item["skipped"] == 0 for item in record["test_inputs"])
     assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])

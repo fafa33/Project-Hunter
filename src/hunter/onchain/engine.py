@@ -21,6 +21,7 @@ from hunter.onchain.dex import (
 )
 from hunter.onchain.evidence import (
     CORROBORATION_POLICY,
+    DEFAULT_SWAP_RPC_REQUESTS,
     TRANSFER_TOPIC,
     CapitalFlowEvidenceError,
     as_observation,
@@ -454,7 +455,7 @@ class CapitalFlowEngine:
         end_timestamp: datetime,
     ) -> tuple[tuple[RawOnChainObservation, ...], tuple[dict[str, object], ...], tuple[str, ...]]:
         chain = next((item for item in self.config.chains if item.chain_id == pool_row.chain_id), None)
-        budget = chain.swap_rpc_budget if chain else 12
+        budget = chain.swap_rpc_budget if chain else DEFAULT_SWAP_RPC_REQUESTS
         if budget < MIN_SWAP_RPC_BUDGET:
             return (), (), ("swap_rpc_budget_exhausted",)
         if self.evidence_signing_key is None:
