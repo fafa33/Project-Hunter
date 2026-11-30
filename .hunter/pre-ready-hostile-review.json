@@ -500,7 +500,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "feb1785bdb4cb341734cbd7b9db883910b95419c",
+        "blob_sha": "1fe5271fac51a92f7c240fcb699aba01f8565e28",
         "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
@@ -542,11 +542,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "3aeab93fbe08dcf9a6a35b76f1129b2a30759603dd57d95ced6a43d5c25a61a6"
+    "review_target_digest": "5206a5d3ff94181335e817fef3c37b9956bb1abf3b282ad343c5a7749eeda874"
   },
-  "review_id": "a32f4a036d567918262a927a9260c9667824662709dcbf0d06a29464ec88f86e",
+  "review_id": "4e750ca8650db247b25dfd41475b835baeb4a9f17a936c70b7692027cb173101",
   "review_request": {
-    "claims_id": "a32f4a036d567918262a927a9260c9667824662709dcbf0d06a29464ec88f86e",
+    "claims_id": "4e750ca8650db247b25dfd41475b835baeb4a9f17a936c70b7692027cb173101",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

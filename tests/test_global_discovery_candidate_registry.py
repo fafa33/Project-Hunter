@@ -1657,6 +1657,7 @@ def test_geckoterminal_advances_past_unavailable_network_pool_endpoint(monkeypat
     assert any(item.primary_chain == "healthy-net" for item in candidates)
     assert all(item.primary_chain != "unavailable-net" for item in candidates)
     assert statuses[0] == "partial"
+    assert state is not None
     assert any(
         item.get("scope") == "network_pools"
         and item.get("network_id") == "unavailable-net"
