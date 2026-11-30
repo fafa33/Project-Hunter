@@ -496,8 +496,10 @@ def test_discovery_preventive_cli_executes_every_mandatory_selector(tmp_path: Pa
     assert record["outcome"] == "passed"
     # PO-575-E binds the DFF-064 recurrence: a failing network pool endpoint must
     # be deferred while the rest of the GeckoTerminal scan advances.
-    assert record["obligations"] == ["PO-575-B", "PO-575-C", "PO-575-E"]
-    assert len(record["test_inputs"]) == 3
+    # PO-575-F binds the DFF-075 identity refresh: bounded rediscovery and pagination provenance.
+    assert record["obligations"] == ["PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"]
+    # 5 test_inputs: 2 for PO-575-F selectors + 1 onchain (PO-575-E) + 1 each for PO-575-B,C
+    assert len(record["test_inputs"]) == 5
     assert all(item["tests"] > 0 for item in record["test_inputs"])
     assert all(item["skipped"] == 0 for item in record["test_inputs"])
     assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
@@ -667,7 +669,7 @@ def test_preventive_obligations_cover_known_cases() -> None:
     obligations, error = ci_impact.load_obligations(ROOT)
     assert not error, error
     identifiers = {str(item["id"]) for item in obligations}
-    assert {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E"} <= identifiers
+    assert {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E", "PO-575-F"} <= identifiers
     case_c = next(item for item in obligations if item["id"] == "PO-575-C")
     assert "PRRT_kwDOTRDHr868k0Fu" in case_c["finding_ids"]
     assert "4713782958" in case_c["finding_ids"]
@@ -683,7 +685,7 @@ def test_applicable_obligations_select_all_three_cases() -> None:
         "src/hunter/discovery/providers.py",
     )
     selected = {str(item["id"]) for item in ci_impact.applicable_obligations(obligations, changed)}
-    assert selected == {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E"}
+    assert selected == {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E", "PO-575-F"}
 
 
 def test_missing_focused_test_fails_closed_in_bound_record(tmp_path: Path) -> None:
@@ -848,7 +850,7 @@ def test_real_registry_preventive_selector_evidence_is_required() -> None:
     families = _real_families()
     family_by_id = {str(item["id"]): item for item in families}
     for obligation in obligations:
-        assert obligation["id"] in {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E"}
+        assert obligation["id"] in {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E", "PO-575-F"}
         family_ids = tuple(str(fid) for fid in obligation["families"])
         assert family_ids, obligation
         # All declared selectors must appear in the regression_evidence of at least one mapped family.
