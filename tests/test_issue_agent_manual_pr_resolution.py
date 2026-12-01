@@ -204,7 +204,9 @@ class ManualWorld(res.World):
 
     def get(self, path: str) -> control.Read:
         if path.split("?", 1)[0].endswith(f"/pulls/{rr.PULL_REQUEST}/comments"):
-            return control.Read("ok", list(self.comments))
+            page = int(path.rsplit("&page=", 1)[1]) if "&page=" in path else 1
+            start = (page - 1) * control.COMMENTS_PAGE_SIZE
+            return control.Read("ok", self.comments[start : start + control.COMMENTS_PAGE_SIZE])
         return super().get(path)
 
     def graphql(self, query: str, variables: Any) -> control.Read:
@@ -408,19 +410,92 @@ def test_unauthorized_or_mismatched_owner_replies_are_never_adopted(
     assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
 
 
-def test_a_full_owner_reply_page_is_indefinite_and_fails_closed(
+def test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence(
     store: state.GitLedgerStore,
 ) -> None:
-    """The simplified single-page contract refuses to infer absence from a full page."""
-
     identity, view = manual_view(store)
     world = manual_world()
     world.comments = [
         owner_reply(comment_id=8000 + index, body="unrelated review note")
         for index in range(control.COMMENTS_PAGE_SIZE)
     ]
-    with pytest.raises(control.FactsUnavailable):
+
+    assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
+
+
+def test_valid_owner_reply_on_page_two_after_100_unrelated_comments(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [
+        owner_reply(comment_id=8000 + index, body="unrelated review note")
+        for index in range(control.COMMENTS_PAGE_SIZE + 12)
+    ]
+    world.comments.append(owner_reply(comment_id=9001, body=owner_reply_body(head=HEAD, family=FAMILY, tests=TESTS)))
+
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    assert proof.existing_reply_id == 9001
+
+
+def test_short_owner_reply_page_proves_absence(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [owner_reply(comment_id=9001, body="unrelated note")]
+
+    assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
+
+
+def test_unavailable_owner_reply_page_raises_facts_unavailable(
+    store: state.GitLedgerStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [
+        owner_reply(comment_id=8000 + index, body="unrelated note") for index in range(control.COMMENTS_PAGE_SIZE)
+    ]
+    get = world.get
+
+    def missing_second_page(path: str) -> control.Read:
+        if path.endswith(f"/pulls/{rr.PULL_REQUEST}/comments?per_page={control.COMMENTS_PAGE_SIZE}&page=2"):
+            return control.Read("absent", None)
+        return get(path)
+
+    monkeypatch.setattr(world, "get", missing_second_page)
+    with pytest.raises(control.FactsUnavailable, match="review comments are not observable"):
         control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+
+
+def test_pagination_limit_exhaustion_raises_facts_unavailable(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [
+        owner_reply(comment_id=8000 + index, body="unrelated note") for index in range(control.COMMENTS_PAGE_SIZE * 100)
+    ]
+
+    with pytest.raises(control.FactsUnavailable, match="pagination limit"):
+        control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+
+
+def test_invalid_owner_head_family_selectors_on_later_pages(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    world.comments = [
+        owner_reply(comment_id=8000 + index, body="unrelated note") for index in range(control.COMMENTS_PAGE_SIZE)
+    ]
+    world.comments.append(
+        owner_reply(comment_id=9001, body=owner_reply_body(head="0" * 40, family=FAMILY, tests=TESTS))
+    )
+
+    assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
 
 
 def test_a_current_thread_repeating_the_claim_blocks_adoption(
