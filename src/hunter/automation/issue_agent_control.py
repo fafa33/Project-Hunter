@@ -1652,36 +1652,43 @@ def live_evidence_reply(
     retry, a lost acknowledgement or a resolve that landed before its ledger record must reuse that reply
     rather than post a second one. The author, the finding's thread, the confirmation, the exact head, the
     family and every regression selector must all match; anything else is not evidence and is ignored.
+
+    A short, observed page proves the end of the list. An unavailable page or a full page
+    at the pagination limit leaves the presence of a matching reply unknown.
     """
 
-    path = f"/repos/{configuration.repository}/pulls/{number}/comments?per_page={COMMENTS_PAGE_SIZE}"
-    comments = definitive(github.get(path))
-    if comments is None:
-        return None
-    if not isinstance(comments, list):
-        raise FactsUnavailable("review comments are not observable")
-    if len(comments) >= COMMENTS_PAGE_SIZE:
-        raise FactsUnavailable("the owner reply page is full; absence cannot be proved")
     wanted = {str(item).upper() for item in tests}
-    for item in comments:
-        if not isinstance(item, Mapping) or item.get("in_reply_to_id") != thread.comment_id:
-            continue
-        user = item.get("user")
-        if not isinstance(user, Mapping) or str(user.get("login") or "") != configuration.owner_login:
-            continue
-        body = str(item.get("body") or "")
-        classification, _substance, fix_reference = split_owner_disposition(body)
-        if classification != "confirmed" or fix_reference != exact_head:
-            continue
-        family = _OWNER_FAMILY_TAG.search(body)
-        if family is None or family.group(1).upper() != family_id.upper():
-            continue
-        if {selector.upper() for selector in owner_test_selectors(body)} != wanted:
-            continue
-        identity = item.get("id")
-        if type(identity) is int and identity > 0:
-            return identity
-    return None
+    base_path = f"/repos/{configuration.repository}/pulls/{number}/comments"
+
+    for page in range(1, 101):
+        path = f"{base_path}?per_page={COMMENTS_PAGE_SIZE}&page={page}"
+        comments = definitive(github.get(path))
+        if not isinstance(comments, list):
+            raise FactsUnavailable("review comments are not observable")
+
+        for item in comments:
+            if not isinstance(item, Mapping) or item.get("in_reply_to_id") != thread.comment_id:
+                continue
+            user = item.get("user")
+            if not isinstance(user, Mapping) or str(user.get("login") or "") != configuration.owner_login:
+                continue
+            body = str(item.get("body") or "")
+            classification, _substance, fix_reference = split_owner_disposition(body)
+            if classification != "confirmed" or fix_reference != exact_head:
+                continue
+            family = _OWNER_FAMILY_TAG.search(body)
+            if family is None or family.group(1).upper() != family_id.upper():
+                continue
+            if {selector.upper() for selector in owner_test_selectors(body)} != wanted:
+                continue
+            identity = item.get("id")
+            if type(identity) is int and identity > 0:
+                return identity
+
+        if len(comments) < COMMENTS_PAGE_SIZE:
+            return None
+
+    raise FactsUnavailable("review comment pagination limit reached before the end of the list")
 
 
 def manual_adoption_proof(

@@ -2,9 +2,21 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Governing Issue #587 defines no acceptance-criteria section",
-        "evidence": "Fresh authorized-writer self-check at 2026-11-30 for governing Issue #587 and the exact staged PR #788 candidate (base abf4ed7b51808942af3457ff2c55db8665f811e0, staged tree 4153d43a38b84f907fafe9fd7f300ded466b795d, review-target digest 531b0085cf34fedb68e1960f27318f7ba75cf03b454b832ad4df50e6e83ebb09). Applicability was recomputed from the staged docs/DEFECT_REGISTRY.json against the governed base-to-staged change set, not from any previous review artifact. This delta stages only docs/DEFECT_REGISTRY.json, src/hunter/discovery/models.py, src/hunter/discovery/repository.py and tests/test_discovery_identity_handoff.py. No reviewer authority is minted here; this is a writer judgement, and the trusted controller remains authoritative for admission. A live public GitHub REST read of issue #587 was parsed with scripts/hunter_pre_ready_review.py::parse_issue_acceptance_criteria and yielded an empty criteria set. This request binds to the verified Issue identity and exact staged candidate; it is not an Issue-completion claim.",
-        "id": "AC-NO-CRITERIA-587",
+        "criterion": "Preserve PR #788 product behavior when integrating current main.",
+        "evidence": "The staged product files matched the previous PR head byte-for-byte, and 528 focused tests passed across discovery, automation, historical acquisition, market validation, whale and on-chain evidence, and supporting paths.",
+        "id": "AC-587-PRODUCT-CONTINUITY",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Preserve the merged receipt lifecycle, pagination correction and historical defect references.",
+        "evidence": "The five resolver and receipt source, documentation and tests files match main byte-for-byte. PRH-172 retains all incoming pagination selectors, PRH-173 preserves the previous CLI entry and test, and the registry diff retains every historical defect record. Signed receipts 480/481 and signed resolution records 482/483 were observed in the ledger before publication.",
+        "id": "AC-587-KNOWLEDGE-CONTINUITY",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Verify executable preventive obligations and SPM context on the integrated candidate.",
+        "evidence": "The applicable PO-575-A through F selectors, the live registry mapping fixture, the Issue #587 SPM context fixtures, and the knowledge and manual-resolution suites passed in the focused runs.",
+        "id": "AC-587-PREVENTION",
         "verdict": "satisfied"
       }
     ],
@@ -22,267 +34,257 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "4e05b9b19cee081cfa20a6acb76084f47a3544d0",
+    "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_live_issue_intake_uses_trusted_current_cutoff_not_caller_processed_at; tests/test_source_handling_review_regressions.py::test_publication_admission_time_is_sampled_after_write_transaction_acquisition",
-        "family": "DFF-001",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_read_view_verifies_history_inside_one_explicit_snapshot",
-        "family": "DFF-002",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_payload_cannot_override_repository_record_id_and_authorization_remains_reusable",
-        "family": "DFF-003",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_fact_publication_requires_complete_explicit_availability_state; tests/test_evidence_intelligence_source_handling_f9_contract.py::test_f9_integration_contract_has_no_permissive_retention_default; tests/test_engineering_context_authority.py::test_noncanonical_registry_domains_fail_closed; tests/test_knowledge_extraction_authority.py::test_noncanonical_affected_paths_fail_closed; tests/test_knowledge_extraction_authority.py::test_wrong_scalar_types_fail_closed; tests/test_canonical_knowledge_integration.py::test_invalid_regression_target_fails_before_registry_candidate",
-        "family": "DFF-004",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_metadata_only_fact_blocks_non_metadata_prepared_artifacts; tests/test_evidence_intelligence_source_handling_f9_contract.py::test_credential_bearing_surface_bytes_are_structurally_excluded_from_durability",
-        "family": "DFF-005",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_repository_admission_times_are_strictly_monotonic_with_frozen_clock_across_restart",
-        "family": "DFF-006",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_connector_admission_channel.py::test_addition_cannot_replay_a_modification_authorization; tests/test_connector_admission_channel.py::test_exact_changes_are_part_of_the_authorization_identity",
-        "family": "DFF-007",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_connector_admission_channel.py::test_forged_receipt_fails; tests/test_issue_412_prevention_gate.py::test_a_hand_edited_review_is_detected_by_its_own_digest; tests/test_knowledge_extraction_authority.py::test_registry_snapshot_changes_proposal_identity; tests/test_knowledge_extraction_authority.py::test_proposal_preserves_normalized_finding_evidence_for_replay; tests/test_knowledge_extraction_authority.py::test_executable_seam_has_no_caller_selected_write_path; tests/test_canonical_knowledge_integration.py::test_reused_provider_event_id_with_changed_evidence_is_rejected_after_first_learning",
-        "family": "DFF-008",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_connector_admission_channel.py::test_connector_candidate_is_admitted_without_a_local_commit_signature; tests/test_connector_admission_channel.py::test_committer_metadata_alone_cannot_impersonate_the_granted_writer",
-        "family": "DFF-009",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_agent_committer_with_a_correct_tree_is_rejected_before_any_push; tests/test_issue_412_prevention_gate.py::test_agent_attribution_trailer_cannot_rescue_an_unbound_identity; tests/test_issue_412_prevention_gate.py::test_author_and_committer_must_each_resolve_to_the_same_bound_writer; tests/test_issue_412_prevention_gate.py::test_owner_aliases_resolve_to_one_canonical_principal; tests/test_issue_412_prevention_gate.py::test_unknown_owner_looking_email_is_not_inferred; tests/test_issue_412_prevention_gate.py::test_duplicate_alias_across_principals_fails_closed",
-        "family": "DFF-010",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_two_commits_pushed_together_cannot_strand_the_first_commit; tests/test_issue_412_prevention_gate.py::test_a_foreign_authenticated_ancestor_push_still_blocks_the_range",
-        "family": "DFF-011",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_content_changed_after_the_receipt_blocks_the_push; tests/test_issue_412_prevention_gate.py::test_a_receipt_that_still_binds_the_exact_range_does_not_block_the_push; tests/test_issue_412_prevention_gate.py::test_a_receipt_inherited_from_the_base_branch_does_not_block_the_push; tests/test_issue_412_prevention_gate.py::test_an_inherited_receipt_does_not_make_an_ordinary_branch_a_connector_candidate; tests/test_issue_412_prevention_gate.py::test_an_ordinary_branch_that_writes_a_receipt_is_still_refused; tests/test_issue_412_prevention_gate.py::test_retiring_an_inherited_receipt_is_not_a_claim_about_this_range; tests/test_issue_412_prevention_gate.py::test_the_stale_issue_407_receipt_is_not_carried_into_issue_412",
-        "family": "DFF-012",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_ready_is_blocked_without_a_pre_ready_hostile_review; tests/test_issue_412_prevention_gate.py::test_a_review_of_earlier_content_is_stale_for_this_head; tests/test_issue_412_prevention_gate.py::test_an_unresolved_blocking_finding_blocks_ready; tests/test_issue_412_prevention_gate.py::test_an_applicable_family_left_unchecked_blocks_ready; tests/test_issue_412_prevention_gate.py::test_a_review_covering_one_self_authored_criterion_is_refused; tests/test_issue_412_prevention_gate.py::test_a_review_covering_every_issue_criterion_is_admitted; tests/test_issue_412_prevention_gate.py::test_a_review_naming_another_issue_than_the_branch_is_refused; tests/test_issue_412_prevention_gate.py::test_candidate_admission_reconciles_after_the_trusted_upgrade_completes; tests/test_issue_412_prevention_gate.py::test_issue_442_paraphrased_criteria_are_failed_closed; tests/test_issue_412_prevention_gate.py::test_issue_442_canonical_criteria_are_admitted; tests/test_issue_412_prevention_gate.py::test_verify_local_enforces_governing_issue_criteria; tests/test_issue_412_prevention_gate.py::test_pre_push_fails_closed_when_issue_criteria_are_unverifiable; tests/test_issue_412_prevention_gate.py::test_pre_push_reports_ready_only_when_issue_criteria_are_covered; tests/test_issue_412_prevention_gate.py::test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fork; tests/test_issue_412_prevention_gate.py::test_governing_issue_binding_follows_the_pushed_remote_branch_not_the_local_branch; tests/test_issue_412_prevention_gate.py::test_mixed_issue_push_cannot_select_one_matching_claim; tests/test_issue_412_prevention_gate.py::test_top_level_array_review_evidence_is_draft_only_not_a_crash; tests/test_issue_412_prevention_gate.py::test_non_object_review_claims_are_draft_only_not_a_crash; tests/test_issue_412_prevention_gate.py::test_malformed_review_evidence_does_not_block_an_ordinary_draft_push; tests/test_exact_head_review_authority.py::test_zero_reviews_cannot_admit_a_candidate_authored_exact_head_artifact; tests/test_exact_head_review_authority.py::test_zero_reviews_cannot_admit_when_no_defect_family_applies; tests/test_exact_head_review_authority.py::test_positive_exact_head_review_and_complete_evidence_admit",
-        "family": "DFF-013",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_a_running_hosted_proof_is_pending_not_failure; tests/test_issue_412_prevention_gate.py::test_an_invalid_hosted_proof_remains_failure; tests/test_issue_412_prevention_gate.py::test_candidate_admission_reconciles_after_the_trusted_upgrade_completes; tests/test_issue_412_prevention_gate.py::test_pending_review_authority_does_not_redraft_or_fail_candidate_controller; tests/test_issue_417_governance_waiting_state.py::test_an_eligible_active_trusted_run_is_waiting_not_failure; tests/test_issue_417_governance_waiting_state.py::test_an_ineligible_active_run_is_not_a_waiting_dependency; tests/test_issue_417_governance_waiting_state.py::test_a_real_blocker_alongside_an_active_run_is_failure_not_waiting; tests/test_issue_419_trusted_parallel_lane.py::test_waiting_still_satisfies_neither_admission_nor_merge_readiness; tests/test_issue_417_governance_waiting_state.py::test_the_same_head_succeeds_once_the_trusted_proof_lands; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
-        "family": "DFF-014",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_412_prevention_gate.py::test_a_family_cannot_claim_enforcement_without_a_resolvable_guard; tests/test_issue_412_prevention_gate.py::test_a_family_cannot_claim_prevented_without_merge_enforcement_evidence; tests/test_exact_head_review_authority.py::test_rewriting_records_and_manifest_together_cannot_remove_accepted_history; tests/test_exact_head_review_authority.py::test_a_declared_machine_boundary_without_an_executing_binding_is_not_gated; tests/test_exact_head_review_authority.py::test_audited_canonical_machine_boundary_is_gated",
-        "family": "DFF-015",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard; tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_fallback_without_a_recorded_reason_requirement; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_the_codex_primary; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_an_enabled_agent_without_exact_head_support; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_an_unbounded_timeout_policy; tests/test_hunter_merge_readiness_v2.py::test_a_codex_review_of_an_older_head_blocks; tests/test_hunter_merge_readiness_v2.py::test_a_fallback_review_of_the_exact_head_is_a_valid_review_authority; tests/test_hunter_merge_readiness_v2.py::test_a_missing_fallback_review_still_blocks_readiness; tests/test_hunter_merge_readiness_v2.py::test_a_new_commit_after_a_valid_fallback_review_stales_readiness_again; tests/test_hunter_merge_readiness_v2.py::test_a_new_commit_after_codex_review_stales_readiness_again; tests/test_hunter_merge_readiness_v2.py::test_current_head_codex_review_with_structured_evidence_allows; tests/test_hunter_merge_readiness_v2.py::test_no_codex_review_on_current_head_blocks; tests/test_hunter_merge_readiness_v2.py::test_resolved_finding_without_structured_evidence_blocks; tests/test_issue_412_prevention_gate.py::test_a_disabled_pool_agent_is_neither_admissible_nor_required; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_of_the_exact_head_is_valid_when_codex_is_unavailable; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_recorded_for_an_older_head_is_stale; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_with_unresolved_threads_recorded_is_refused; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_without_a_recorded_reason_is_refused; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_without_complete_structured_evidence_status_is_refused; tests/test_issue_412_prevention_gate.py::test_a_guard_review_that_skips_an_enabled_alternate_blocks_end_to_end; tests/test_issue_412_prevention_gate.py::test_a_resolved_finding_must_carry_structured_resolution_evidence; tests/test_issue_412_prevention_gate.py::test_a_review_recorded_for_an_ancestor_head_is_stale_across_the_artifact_commit; tests/test_issue_412_prevention_gate.py::test_a_skipped_higher_priority_reviewer_is_not_exhaustion_evidence; tests/test_issue_412_prevention_gate.py::test_an_alternate_agent_review_is_valid_after_primary_exhaustion; tests/test_issue_412_prevention_gate.py::test_an_alternate_review_with_fresh_head_evidence_is_accepted_end_to_end; tests/test_issue_412_prevention_gate.py::test_an_untried_higher_priority_reviewer_blocks_an_alternate_review; tests/test_issue_412_prevention_gate.py::test_codex_primary_remains_valid_when_alternates_are_configured; tests/test_issue_412_prevention_gate.py::test_exhaustion_evidence_from_an_unknown_agent_fails_closed; tests/test_issue_412_prevention_gate.py::test_exhaustion_evidence_must_record_a_timeout_within_the_bounded_policy; tests/test_issue_412_prevention_gate.py::test_failover_restarts_after_a_new_commit_invalidates_a_review; tests/test_issue_412_prevention_gate.py::test_fallback_review_claims_that_differ_from_the_canonical_claim_set_are_blocked; tests/test_issue_412_prevention_gate.py::test_unverified_fallback_review_emitting_canonical_claims_is_rejected; tests/test_issue_412_prevention_gate.py::test_guard_exhaustion_does_not_relax_the_green_snapshot_gates; tests/test_issue_412_prevention_gate.py::test_local_and_hosted_consume_the_same_canonical_claim_set_definition; tests/test_issue_412_prevention_gate.py::test_malformed_exhaustion_evidence_fails_closed; tests/test_issue_412_prevention_gate.py::test_the_guard_is_a_last_resort_only_after_the_whole_pool_is_exhausted; tests/test_issue_412_prevention_gate.py::test_the_guard_review_requires_exhaustion_evidence_for_the_whole_enabled_pool; tests/test_issue_412_prevention_gate.py::test_unproven_exhaustion_fails_closed_like_a_missing_review; tests/test_exact_head_review_authority.py::test_an_ancestor_recorded_head_is_stale_not_valid; tests/test_exact_head_review_authority.py::test_correct_looking_exhaustion_without_trusted_result_is_blocked; tests/test_exact_head_review_authority.py::test_actual_trusted_configured_exhaustion_allows_guard_eligibility; tests/test_exact_head_review_authority.py::test_trusted_result_cannot_substitute_a_different_timeout; tests/test_exact_head_review_authority.py::test_inherited_base_review_artifact_is_not_candidate_review; tests/test_exact_head_review_authority.py::test_inherited_same_issue_review_artifact_is_still_historical; tests/test_exact_head_review_authority.py::test_current_exact_review_with_inherited_artifact_waits_for_structured_authority; tests/test_hunter_reviewer_collector.py::test_collector_workflow_can_write_pr_conversation_triggers; tests/test_hunter_reviewer_collector.py::test_reused_api_invocation_recovers_persisted_result; tests/test_hunter_reviewer_collector.py::test_main_branch_advance_does_not_invalidate_trusted_collector_receipt; tests/test_hunter_reviewer_collector.py::test_collector_run_off_current_default_branch_history_fails_closed; tests/test_hunter_reviewer_collector.py::test_groq_authority_verifies_prior_api_exhaustion_from_trusted_collector; tests/test_exact_head_review_authority.py::test_review_fetch_rejects_authenticated_native_codex_clear_issue_comment; tests/test_exact_head_review_authority.py::test_github_actions_ack_without_matching_result_cannot_create_api_review_authority; tests/test_exact_head_review_authority.py::test_github_actions_ack_requires_matching_trusted_api_result; tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_retires_with_trusted_controller; tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_requires_actual_authenticated_bot_login; tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_rejects_unavailable_controller_evidence; tests/test_pr473_trusted_bridge_bootstrap.py::test_latest_review_revokes_prior_clear_bootstrap_authority; tests/test_pr473_trusted_bridge_bootstrap.py::test_later_clear_review_can_restore_bootstrap_authority; tests/test_pr473_trusted_bridge_bootstrap.py::test_controller_requires_explicit_path_evidence; tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_accepts_native_codex_clear_review_with_standard_footer; tests/test_hunter_reviewer_collector.py::test_last_resort_recognition_has_no_default_authority_type; tests/test_hunter_review_orchestrator.py::test_no_pull_request_reachable_workflow_can_drive_other_workflows; tests/test_hunter_review_orchestrator.py::test_the_actions_level_is_read_from_every_permission_shape; tests/test_hunter_local_reviewer.py::test_a_result_path_outside_the_workspace_is_refused; tests/test_hunter_local_reviewer.py::test_the_head_sha_argument_must_be_a_full_commit_sha; tests/test_sources_have_no_unreachable_statements.py::test_no_source_file_carries_unreachable_statements; tests/test_sources_have_no_unreachable_statements.py::test_the_guard_reads_control_flow_rather_than_text; tests/test_hunter_reviewer_collector.py::test_every_enabled_canonical_reviewer_declares_a_trigger_the_collector_performs; tests/test_hunter_reviewer_collector.py::test_an_enabled_reviewer_with_an_unperformable_trigger_is_reported; tests/test_hunter_reviewer_collector.py::test_the_push_boundary_guard_refuses_an_unperformable_reviewer_trigger; tests/test_hunter_reviewer_collector.py::test_a_workflow_reviewer_is_dispatched_from_the_trusted_default_branch; tests/test_hunter_reviewer_collector.py::test_a_workflow_trigger_method_cannot_address_another_actions_route; tests/test_hunter_reviewer_collector.py::test_a_dispatch_the_trusted_branch_cannot_accept_is_reviewer_unavailability; tests/test_hunter_reviewer_collector.py::test_a_dispatched_local_review_result_becomes_the_reviewer_verdict; tests/test_hunter_reviewer_collector.py::test_an_unrelated_run_of_the_same_workflow_is_not_this_invocation; tests/test_hunter_reviewer_collector.py::test_only_an_exact_head_claims_bound_consistent_local_review_is_a_verdict; tests/test_hunter_reviewer_collector.py::test_a_triage_only_verdict_does_not_end_the_authority_search; tests/test_hunter_reviewer_collector.py::test_an_unacknowledged_reviewer_fails_over_on_its_acknowledgement_budget; tests/test_hunter_reviewer_collector.py::test_a_triage_reviewer_is_verified_but_never_becomes_exhaustion_evidence; tests/test_hunter_reviewer_collector.py::test_a_forged_triage_invocation_fails_the_trusted_receipt_closed; tests/test_hunter_reviewer_collector.py::test_external_blocking_without_actionable_findings_is_unavailable; tests/test_hunter_reviewer_collector.py::test_api_blocking_result_publishes_actionable_findings; tests/test_hunter_reviewer_collector.py::test_invalid_api_blocker_fails_over_with_precise_reason",
-        "family": "DFF-022",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite; tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
-        "family": "DFF-029",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. ",
-        "family": "DFF-033",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. ",
-        "family": "DFF-035",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_engineering_context_authority.py::test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt; tests/test_engineering_context_authority.py::test_broad_allowed_root_does_not_authorise_inlining_every_touching_family; tests/test_engineering_context_authority.py::test_a_specific_relevant_defect_survives_bounded_selection_in_full; tests/test_engineering_context_authority.py::test_equivalent_prevention_invariants_are_deduplicated_not_deleted; tests/test_engineering_context_authority.py::test_dedup_picks_the_more_specific_representative_deterministically; tests/test_engineering_context_authority.py::test_bounded_selection_fails_closed_rather_than_truncating_when_nothing_fits; tests/test_engineering_context_authority.py::test_selection_is_deterministic_and_offline_across_repeated_compiles; tests/test_engineering_context_authority.py::test_representative_engineering_implement_scope_fits_the_real_prevention_budget",
-        "family": "DFF-045",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock; tests/test_onchain_capital_flow_acquisition.py::test_repository_conflicting_signature_never_overwrites_raw_observation; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "family": "DFF-062",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_rotates_past_empty_results_and_survives_restarts; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_preserves_rotated_chain_order_under_one_request_budget; tests/test_global_discovery_candidate_registry.py::test_dexscreener_processed_assets_preserve_case_sensitive_identifiers; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_is_not_advanced_when_candidate_persistence_fails; tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_truncation_preserves_completed_rows; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_persists_completed_batches_before_sibling_failure; tests/test_global_discovery_candidate_registry.py::test_dexscreener_malformed_json_preserves_completed_rows; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_error_payload_preserves_completed_rows_and_is_retryable; tests/test_global_discovery_candidate_registry.py::test_failed_dedup_reservation_does_not_block_immediate_retry; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_retries_failed_dedup_batch_in_incremental_mode; tests/test_global_discovery_candidate_registry.py::test_dexscreener_sync_provider_shares_one_scan_budget_across_helpers; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_keeps_contiguous_chain_segments_across_cursor_wrap; tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint",
-        "family": "DFF-064",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_global_network_coverage_uses_persisted_catalogue_not_current_page; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "family": "DFF-065",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_verified_rows_reject_malformed_context_rows_individually; tests/test_onchain_capital_flow_acquisition.py::test_corrupt_stored_amount_is_rejected_without_aborting_signed_row_preservation; tests/test_onchain_capital_flow_acquisition.py::test_capital_flow_evidence_hostile_cases; tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_rejects_post_cutoff_provenance; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "family": "DFF-066",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_engine_acquires_high_precision_zero_decimal_amount_without_rounding; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "family": "DFF-067",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_discovery_identity_handoff.py::test_V_partial_discovery_automation_fails_closed; tests/test_engineering_context_authority.py::test_issue_587_identity_and_usd_evidence_families_reach_spm_context; tests/test_data_ops.py::test_data_ops_installer_satisfies_discovery_startup_guard",
-        "family": "DFF-068",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_historical_acquisition.py::test_closest_market_point_never_selects_a_future_point; tests/test_historical_acquisition.py::test_historical_usd_valuation_is_exact_and_evidence_bound; tests/test_historical_acquisition.py::test_historical_usd_valuation_fails_closed_for_wrong_chain_stale_and_future_points; tests/test_market_validation_input_authority.py::test_capital_flow_usd_metrics_preserve_evidence_and_never_infer_wallet_performance; tests/test_engineering_context_authority.py::test_issue_587_identity_and_usd_evidence_families_reach_spm_context",
-        "family": "DFF-069",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_v2_and_v3_logs_decode_exact_direction_and_amounts; tests/test_onchain_swap_wallet_evidence.py::test_unsupported_failed_and_unknown_pool_logs_are_rejected; tests/test_onchain_swap_wallet_evidence.py::test_router_and_pool_addresses_are_not_attributed_wallets; tests/test_onchain_swap_wallet_evidence.py::test_multi_hop_same_asset_direction_is_ambiguous_not_double_counted; tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_replay_and_tamper_rejection; tests/test_onchain_swap_wallet_evidence.py::test_adapter_enforces_bounded_swap_rpc_budget; tests/test_engineering_context_authority.py::test_issue_587_swap_wallet_evidence_families_reach_spm_context",
-        "family": "DFF-070",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_partial_inventory_fees_and_cross_chain_are_unavailable; tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_fifo_profitable_and_losing_cases; tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration; tests/test_engineering_context_authority.py::test_issue_587_swap_wallet_evidence_families_reach_spm_context",
-        "family": "DFF-071",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-072",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_swap_rpc_meter_charges_each_attempt_before_dispatch_including_failures; tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_record_actual_rpc_attempt_count; tests/test_onchain_swap_wallet_evidence.py::test_nested_swap_budget_cannot_reset_total_acquisition_budget; tests/test_onchain_swap_wallet_evidence.py::test_sync_total_acquisition_budget_bounds_transfers_and_preserves_partial_coverage; tests/test_onchain_swap_wallet_evidence.py::test_retry_attempts_are_charged_to_the_total_acquisition_budget; tests/test_onchain_swap_wallet_evidence.py::test_each_swap_records_its_own_rpc_attempt_count; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context; tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart; tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts; tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries; tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_does_not_trust_unsigned_count_metadata; tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance",
-        "family": "DFF-073",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_isolates_fifo_by_exact_target_asset; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-074",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_volatile_discovery_metadata_refreshes_without_identity_conflict; tests/test_global_discovery_candidate_registry.py::test_market_pair_selection_refreshes_without_identity_conflict; tests/test_global_discovery_candidate_registry.py::test_market_evidence_provider_refreshes_without_identity_conflict; tests/test_global_discovery_candidate_registry.py::test_market_provenance_survives_unavailable_and_unrelated_observations; tests/test_global_discovery_candidate_registry.py::test_fresh_quote_side_observation_clears_stale_base_market_measurements; tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility; tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context; tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence; tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle; tests/test_discovery_identity_handoff.py::test_paginated_source_refresh_preserves_identity; tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head; tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
-        "family": "DFF-075",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_full_receipt_multihop_leg_is_not_wallet_attributed; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context; tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
-        "family": "DFF-076",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_freshness_is_decreasing_and_normalized; tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-077",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_overlapping_swap_replay_preserves_original_signed_metadata; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-078",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_resume_advances_only_through_completed_pages; tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_budget_exhaustion_before_first_page_keeps_cursor; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-079",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision; tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue; tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget; tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector; tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector; tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors; tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate; tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record; tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record",
-        "family": "DFF-086",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
-        "family": "DFF-087",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
-        "family": "DFF-088",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
-        "family": "DFF-089",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_engineering_context_authority.py::test_onchain_execution_budget_family_reaches_spm_context; tests/test_onchain_capital_flow_acquisition.py::test_evm_adapter_finality_retry_logs_and_timeout_failure; tests/test_onchain_capital_flow_acquisition.py::test_tracked_transfer_acquisition_retains_real_log_and_deduplicates; tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery; tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace; tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe; tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
-        "family": "DFF-090",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_evm_adapter_enforces_inclusive_block_range; tests/test_onchain_capital_flow_acquisition.py::test_engine_constructs_inclusive_max_block_window; tests/test_engineering_context_authority.py::test_onchain_range_and_provenance_families_reach_spm_context; tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique; tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed; tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository",
-        "family": "DFF-091",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_engine_records_distinct_acquisition_and_verification_timestamps; tests/test_onchain_capital_flow_acquisition.py::test_capital_flow_evidence_hostile_cases; tests/test_engineering_context_authority.py::test_onchain_range_and_provenance_families_reach_spm_context",
-        "family": "DFF-092",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_sync_keeps_each_chain_on_its_own_finalized_height; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
-        "family": "DFF-093",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_dexscreener_retry_attempts_consume_batch_budget; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-094",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_dexscreener_profile_canonicalizes_chain_aliases; tests/test_global_discovery_candidate_registry.py::test_dex_batch_enrichment_matches_legacy_chain_alias_candidate; tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_legacy_alias_cursor_resumes_at_canonical_identifier; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-095",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration; tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_does_not_substitute_target_notional_for_consideration; tests/test_market_validation.py::test_market_validation_boundaries; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-096",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests; tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-097",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart; tests/test_global_discovery_candidate_registry.py::test_coingecko_small_explicit_limit_drains_cached_page_without_refetch",
-        "family": "DFF-098",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock; tests/test_onchain_capital_flow_acquisition.py::test_signed_transfer_reacquisition_preserves_original_endpoint_provenance; tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_capture_actual_evidence_endpoints_after_code_failover; tests/test_onchain_swap_wallet_evidence.py::test_verified_swap_rows_rejects_insufficient_independent_corroboration_after_code_failover; tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
-        "family": "DFF-099",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head; tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "evidence": "test_pr788_provider_receipt_promotes_for_trusted_family and test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession execute the original and new receipt guards. Both registry family references point to executable evidence.",
         "family": "DFF-102",
-        "outcome": "repaired"
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The integrated on-chain evidence timestamps distinguish chain observation time from acquisition and verification time. Historical price selection uses the observed event cutoff.",
+        "family": "DFF-001",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Receipt supersession and the reconciler files are byte-identical to current main. Product persistence uses the existing repository transaction boundary, exercised by repeated sync and signed replay tests.",
+        "family": "DFF-002",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Surface-bound signed evidence identity and exact chain/contract matching pass their regression cases. A pair refresh retains accepted identity on bounded rediscovery.",
+        "family": "DFF-003",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The focused tests exercise unavailable enrichment, contradictory corroboration, malformed evidence and unknown values without silently manufacturing measurements.",
+        "family": "DFF-004",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Discovery measurements retain provider provenance and unavailable branches. Verified on-chain reads continue to reject malformed stored evidence.",
+        "family": "DFF-005",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The bounded discovery and on-chain tests exercise persisted cursors across restarts. A failed page or exhausted budget cannot advance past unprocessed work.",
+        "family": "DFF-006",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The integration changes no connector grant, writer-binding or execution authorization path relative to main. The inherited receipt fold checks the signed predecessor and role on supersession.",
+        "family": "DFF-007",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The old PR head is the first parent, trusted main is the second parent, and the same configured SSH writer signs the integration. No attribution or writer-policy change is included.",
+        "family": "DFF-010",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The candidate is published fast-forward on the existing PR branch. The refreshed writer request covers the complete post-integration range.",
+        "family": "DFF-011",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The review request is regenerated from the staged content and compared with the final commit. The connector authorization receipt is unchanged from main.",
+        "family": "DFF-012",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The writer request describes the post-integration diff and supplies no independent reviewer authority. Ready and merge proof are still evaluated on live GitHub state.",
+        "family": "DFF-013",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The local reconciliation preserves the main pagination and governance code byte-for-byte. The existing distinction between pending and failed proof remains in the trusted controller.",
+        "family": "DFF-014",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Registry entries keep their provenance and tests. The corrected PRH-172 is inherited from main, and PRH-173 keeps the original CLI record and its executable selector.",
+        "family": "DFF-015",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The exact-head readiness implementation, policy, and required status gates match main. Signed publication and later Ready evidence remain separate.",
+        "family": "DFF-022",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical hosted proof remains required for this PR. No preflight mode, workflow, or trusted-proof definition is changed by the candidate.",
+        "family": "DFF-029",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The merged registry parses and both legacy records remain addressable. The actual SPM context and obligation mapping fixtures load the repository assets.",
+        "family": "DFF-033",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Focused tests used deterministic provider fixtures. The finite automation CLI test exercised a single iteration.",
+        "family": "DFF-035",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The SPM requirement selection and bounded prompt tests exercised the reconciled registry and the Issue #587 family scopes.",
+        "family": "DFF-045",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Repeated sync with an advancing clock preserves the immutable signed pair. Surface-bound acquisition tests cover distinct identities.",
+        "family": "DFF-062",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_geckoterminal_advances_past_unavailable_network_pool_endpoint and the cursor/budget regressions exercise resumed progress without dropping completed rows.",
+        "family": "DFF-064",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_global_network_coverage_uses_persisted_catalogue_not_current_page checks that the coverage denominator reflects persisted candidates.",
+        "family": "DFF-065",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "On-chain replay tests check strict pre-cutoff selection and reject malformed stored rows without dropping valid sibling rows.",
+        "family": "DFF-066",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The exact high-precision amount test exercises acquisition and storage without rounding.",
+        "family": "DFF-067",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_V_partial_discovery_automation_fails_closed and the finite CLI regression exercise the existing automation entry point.",
+        "family": "DFF-068",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Historical acquisition tests reject stale, wrong-chain and future USD observations and preserve exact causal valuation.",
+        "family": "DFF-069",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The swap suite covers decoded directions, recognized pools, failed transactions, complete receipts and bounded RPC use.",
+        "family": "DFF-070",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Wallet performance tests exercise FIFO realized results, partial inventory, fee separation and cross-chain refusal.",
+        "family": "DFF-071",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Per-log block-evidence tests verify that signed observations use each log's own block hash and timestamp.",
+        "family": "DFF-072",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart and test_swap_verification_uses_configured_rpc_allowance_boundaries cover the shared attempt meter, resumability and verification allowance.",
+        "family": "DFF-073",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_wallet_performance_isolates_fifo_by_exact_target_asset verifies that each target has separate lots.",
+        "family": "DFF-074",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_bounded_rediscovery_preserves_accepted_lifecycle and test_paginated_source_refresh_preserves_identity cover the product changes. test_pr788_engine_receipt_promotes_for_trusted_family and the provider counterpart cover the signed evidence binding inherited from main.",
+        "family": "DFF-075",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_contradictory_corroborating_receipt_senders_fail_attribution exercises agreement across trusted receipt inputs, alongside the multi-hop and recipient ownership tests.",
+        "family": "DFF-076",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Swap context tests verify decreasing normalized freshness and the bounds for future or stale input.",
+        "family": "DFF-077",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Overlapping replay preserves signed metadata only when row-backed evidence agrees. The on-chain regressions cover unchanged replay and genuine conflicts.",
+        "family": "DFF-078",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "CoinGecko resume tests preserve the last completed page and retry a failed or budget-exhausted page.",
+        "family": "DFF-079",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The real-registry obligation test verifies scopes, selectors and family mappings. The selected fixtures exercise the staged source interfaces with deterministic inputs.",
+        "family": "DFF-086",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_case_a_surface_bound_signature_identity_collision executes the separate surface identity regression.",
+        "family": "DFF-087",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_case_b_pagination_budget_does_not_discard_acquired_catalogue executes the durable partial acquisition regression.",
+        "family": "DFF-088",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_case_c_explicit_limit_still_obeys_request_budget executes the shared budget regression.",
+        "family": "DFF-089",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "On-chain configuration and acquisition tests exercise retry limits and the total allowance. The SPM budget family reaches the scoped context.",
+        "family": "DFF-090",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The on-chain suite tests the inclusive block range in the adapter and the maximum legal window constructed by the engine.",
+        "family": "DFF-091",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Acquisition tests exercise distinct acquired and verified timestamps, separate from the historical event time.",
+        "family": "DFF-092",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_sync_keeps_each_chain_on_its_own_finalized_height covers per-surface selection.",
+        "family": "DFF-093",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_dexscreener_retry_attempts_consume_batch_budget verifies failed and retried attempts are charged.",
+        "family": "DFF-094",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Chain alias canonicalization tests preserve the exact non-EVM address and resume scope through batching.",
+        "family": "DFF-095",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The causal USD and swap market-context tests check exact identity and binding to supported consideration evidence.",
+        "family": "DFF-096",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The GeckoTerminal shared quota regression covers network pool and token requests in one allowance.",
+        "family": "DFF-097",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The CoinGecko partial-page tests cover the fetched suffix across cursor advancement and restart.",
+        "family": "DFF-098",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_corroboration_stops_after_sufficient_validated_receipts and signed reacquisition tests verify bounded independent observation and immutable evidence replay.",
+        "family": "DFF-099",
+        "outcome": "clear"
       }
     ],
     "findings": [],
@@ -349,7 +351,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "591aa575628098da90fd0c241d333251c4a18246",
+        "blob_sha": "009b9974825a5b7ea057f37e67ee617574a145ef",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -547,11 +549,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "182fcb62823fdd3a4b3da81e2266c9221ed23906afde628e78c9afb70afe7c92"
+    "review_target_digest": "245f6c136abf8e2e869381cd98f533e1fd7a36266b3935f2b64d4454e7dd071e"
   },
-  "review_id": "e48683193fe99a3ec73174d9094ce1b85f0f19a93c44688d0943ece9be1817c5",
+  "review_id": "ec526b11f066b8b94d67c3700dd53b234bbd8f5b83a7dced3b787f86240b722f",
   "review_request": {
-    "claims_id": "e48683193fe99a3ec73174d9094ce1b85f0f19a93c44688d0943ece9be1817c5",
+    "claims_id": "ec526b11f066b8b94d67c3700dd53b234bbd8f5b83a7dced3b787f86240b722f",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

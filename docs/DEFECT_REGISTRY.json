@@ -263,10 +263,10 @@
     {
       "class": "retry-authorized-by-caller-intent-rather-than-by-predecessor-outcome-evidence",
       "classification": "systemic",
-      "guard": "a retry requires the predecessor attempt's own DURABLE outcome, resolved from persistence via authoritative_outcome() strict-known at the new attempt's cutoff and following the supersession chain, checked before Source Handling is resolved and before anything durable exists. A caller-supplied record is evidence only: it is compared against the durable one and a mismatch is rejected, never used in its place \u2014 the same treatment prepare_attempt already gives a caller-supplied Source Handling decision and the ADR 0033 persistence invariant requires generally. Retry is admitted only when the durable outcome's retry_authorization is RETRY_REQUIRES_NEW_ATTEMPT, which derive_retry_authorization() grants only where the transport proved non-delivery or the provider established it rejected the request instead of executing it; an attempt with no durable outcome is uncertain and blocks retry. An authorized retry still gets a new attempt, cutoff, Source Handling resolution, handoff, and idempotency key, and terminal_outcome_exists() prevents re-dispatching an attempt that already has an outcome",
+      "guard": "a retry requires the predecessor attempt's own DURABLE outcome, resolved from persistence via authoritative_outcome() strict-known at the new attempt's cutoff and following the supersession chain, checked before Source Handling is resolved and before anything durable exists. A caller-supplied record is evidence only: it is compared against the durable one and a mismatch is rejected, never used in its place — the same treatment prepare_attempt already gives a caller-supplied Source Handling decision and the ADR 0033 persistence invariant requires generally. Retry is admitted only when the durable outcome's retry_authorization is RETRY_REQUIRES_NEW_ATTEMPT, which derive_retry_authorization() grants only where the transport proved non-delivery or the provider established it rejected the request instead of executing it; an attempt with no durable outcome is uncertain and blocks retry. An authorized retry still gets a new attempt, cutoff, Source Handling resolution, handoff, and idempotency key, and terminal_outcome_exists() prevents re-dispatching an attempt that already has an outcome",
       "guard_boundary": "ModelAdapterService.prepare_attempt, before any authority resolution or durable write",
       "id": "MA-006",
-      "source": "Issue #313 ADR 0034 Phase B hostile self-review: prepare_attempt accepted attempt_ordinal > 1 with only a predecessor attempt identity, so a caller could prepare and dispatch a second attempt after an uncertain first attempt whose request the provider may already have accepted. Recurrence on PR #314 independent review (Codex P1): the first guard derived its decision from the caller-supplied predecessor ModelAttemptOutcomeRecord, so a fabricated record naming the predecessor and claiming RETRY_REQUIRES_NEW_ATTEMPT defeated the gate entirely while the repository held an uncertain outcome or none at all \u2014 the prior hardening was insufficient because it checked the shape of the evidence instead of resolving the authority",
+      "source": "Issue #313 ADR 0034 Phase B hostile self-review: prepare_attempt accepted attempt_ordinal > 1 with only a predecessor attempt identity, so a caller could prepare and dispatch a second attempt after an uncertain first attempt whose request the provider may already have accepted. Recurrence on PR #314 independent review (Codex P1): the first guard derived its decision from the caller-supplied predecessor ModelAttemptOutcomeRecord, so a fabricated record naming the predecessor and claiming RETRY_REQUIRES_NEW_ATTEMPT defeated the gate entirely while the repository held an uncertain outcome or none at all — the prior hardening was insufficient because it checked the shape of the evidence instead of resolving the authority",
       "status": "guarded",
       "test": "tests/test_model_adapter_phase_b.py::test_a_fabricated_predecessor_outcome_cannot_authorize_a_retry"
     },
@@ -293,7 +293,7 @@
     {
       "class": "historical-read-pinned-to-earliest-row-ignoring-supersession",
       "classification": "systemic",
-      "guard": "authoritative_outcome() resolves the head of the supersession chain \u2014 the outcome that no other outcome KNOWN AT THE SAME CUTOFF supersedes \u2014 and strict_known_response_artifact() returns the artifact attached to that governing outcome, falling back to the most recent earlier artifact when the correction records no new response evidence. Both remain strict-known, so a correction recorded after the cutoff does not retroactively govern an earlier read and the superseded original is preserved rather than overwritten. The general rule: wherever a record family admits append-only corrections, a historical read must follow the supersession chain, because neither the earliest row nor a blind latest row is the authoritative one",
+      "guard": "authoritative_outcome() resolves the head of the supersession chain — the outcome that no other outcome KNOWN AT THE SAME CUTOFF supersedes — and strict_known_response_artifact() returns the artifact attached to that governing outcome, falling back to the most recent earlier artifact when the correction records no new response evidence. Both remain strict-known, so a correction recorded after the cutoff does not retroactively govern an earlier read and the superseded original is preserved rather than overwritten. The general rule: wherever a record family admits append-only corrections, a historical read must follow the supersession chain, because neither the earliest row nor a blind latest row is the authoritative one",
       "guard_boundary": "Model Adapter persistence strict-known historical reads",
       "id": "MA-009",
       "source": "PR #314 independent review (Codex P2): strict_known_response_artifact ordered ascending with LIMIT 1, so once append_outcome admitted a superseding correction carrying revised response evidence, every later strict-known read returned the original artifact permanently and the correction was invisible",
@@ -1211,11 +1211,21 @@
       "test": "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence; tests/test_pr376_prevention_regressions.py::test_m3_trusted_receipt_binds_job_attempt_and_digest"
     },
     {
+      "class": "issue-agent-pagination-regression",
+      "classification": "systemic",
+      "guard": "Read bounded 100-comment pages until an exact owner reply is found or an observed short page proves absence. A missing or malformed response, or reaching the page limit without observing the end of the list, raises FactsUnavailable. Every page applies the same thread, owner, confirmation, head, family and regression-selector checks.",
+      "guard_boundary": "bounded pagination in live_evidence_reply (src/hunter/automation/issue_agent_control.py)",
+      "id": "PRH-172",
+      "source": "Issue #575 infrastructure correction; production evidence run 46720381216: PR #788 had 113 review comments, including owner replies 4754389409 and 4754389751, signed superseding receipts seq480/481, exact head 265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence; tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments; tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence; tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable; tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable; tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages"
+    },
+    {
       "class": "unbounded-automation-start-invocation-blocks-deterministic-cli-test",
       "classification": "systemic",
       "guard": "The production automation start default stays indefinite by owner design (the LaunchAgent deliberately omits --max-iterations); the deterministic suite supplies its own finite bound. test_cli_commands now invokes automation start with --max-iterations 1, so the CLI test terminates on the command's own contract instead of an external CI timeout. No scheduler, deployment configuration, production default or iteration ceiling was changed.",
       "guard_boundary": "deterministic CLI regression lane, at each tests/test_automation.py invocation of the automation start command",
-      "id": "PRH-172",
+      "id": "PRH-173",
       "source": "Issue #587 / PR #788 at head 87f87d6a3ab845c9428984a4c893cb5667883d09: automation start now defaults to indefinite operation, but legacy tests/test_automation.py::test_cli_commands invoked it without an iteration limit. The deterministic Pytest lane never reached a terminal assertion, so the exact-head Hunter / Pre-PR Preflight and Trusted Candidate Preflight Validation runs were cancelled at timeout instead of producing proof.",
       "status": "guarded",
       "test": "tests/test_automation.py::test_cli_commands"
@@ -2628,7 +2638,7 @@
           ".githooks/",
           "scripts/",
           "docs/",
-          "\u2060.github/workflows/ai-review.yml\u2060"
+          "⁠.github/workflows/ai-review.yml⁠"
         ],
         "rationale": "These are the surfaces that hold tracked enforcement assets. Loadability is decided by the consumer's path grammar, not by the repository, so an asset stored anywhere else -- including a path that merely resembles a canonical one -- is inert. Note that a prefix match on '.github/workflows/' does not match a directory whose name differs by an invisible character, which is how the recorded instance escaped selection. The exact malformed tracked path is selected explicitly until a consumer-grammar-derived selector replaces this recorded review boundary."
       },
@@ -3487,7 +3497,13 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_resolution_record_requires_the_signed_receipt_digest",
         "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
         "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof"
+        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages"
       ],
       "sources": [
         "Issue #575 / PR #789, 2026-11-27: PR #789 was created manually, so `control.exact_head_proof` could never resolve its two confirmed-and-corrected threads (findings 4716015777 / 4716015788, exact remediation replies 4717097703 / 4717100862, signed Knowledge Ledger head a5a9abc7ec4e92bacafaaf50ce460da3fb023535). The canonical resolver required a `proven` classification and exactly one `PUBLISHED` remediation authorization at head, neither of which exists for a manual PR; adding a resolution-only signed-receipt adoption closes that gap without fabricating lifecycle facts."
@@ -3951,9 +3967,10 @@
           "tests/test_discovery_identity_handoff.py",
           "tests/test_global_discovery_candidate_registry.py",
           "tests/test_engineering_context_authority.py",
-          "src/hunter/discovery/engine.py"
+          "src/hunter/discovery/engine.py",
+          "src/hunter/automation/issue_agent_knowledge.py"
         ],
-        "rationale": "These paths merge repeated provider syncs into candidate registry identity evidence. Treating refreshable market observations as disagreements blocks handoff after normal acquisition updates."
+        "rationale": "These paths merge repeated provider syncs into candidate registry identity evidence. Treating refreshable market observations as disagreements blocks handoff after normal acquisition updates. The knowledge writer binds current receipt evidence."
       },
       "changed_paths": [],
       "id": "DFF-075",
@@ -3962,7 +3979,7 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata",
-        "mechanism": "Define one canonical classification: volatile observation keys, refreshable market measurements, and their union as identity-evidence exclusions. Overwrite refreshable keys during merge; on a fresh observed provider record, remove market measurements whose refreshed value is explicitly None and clear missing pair provenance, while preserving last-known provenance and measurements on unavailable or unrelated observations. Derive identity fingerprints and disagreement normalization from the same exclusion set so market-only refreshes and historical market disagreements cannot invalidate identity, while identifiers, genuine provider disagreements and ticker collisions still do. Accept a persisted legacy fingerprint only when its exact recomputation matches the current candidate, and persist the canonical fingerprint for all new results. Classify source_url as volatile provenance and preserve identified lifecycle on provider rediscovery for accepted identity status; current identity evidence remains independently gated."
+        "mechanism": "Define one canonical classification: volatile observation keys, refreshable market measurements, and their union as identity-evidence exclusions. Overwrite refreshable keys during merge; on a fresh observed provider record, remove market measurements whose refreshed value is explicitly None and clear missing pair provenance, while preserving last-known provenance and measurements on unavailable or unrelated observations. Derive identity fingerprints and disagreement normalization from the same exclusion set so market-only refreshes and historical market disagreements cannot invalidate identity, while identifiers, genuine provider disagreements and ticker collisions still do. Accept a persisted legacy fingerprint only when its exact recomputation matches the current candidate, and persist the canonical fingerprint for all new results. Classify source_url as volatile provenance and preserve identified lifecycle on provider rediscovery for accepted identity status; current identity evidence remains independently gated. The receipt boundary is src/hunter/automation/issue_agent_knowledge.py::receipt_writes. Manual resolution requires the active signed receipt from the trusted knowledge writer. Promotion binds the original pending receipt at the same head. Supersession appends a receipt for a different exact head and binds the active predecessor, authenticated finding path and consistent applicable family. The receipt planner refuses an edited review claim whose fingerprint differs from the immutable ingested finding and keeps processing the batch. The signed fold independently enforces the fingerprint."
       },
       "regression_evidence": [
         "tests/test_global_discovery_candidate_registry.py::test_volatile_discovery_metadata_refreshes_without_identity_conflict",
@@ -3979,7 +3996,10 @@
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_open_manual_receipts_can_be_superseded_at_each_new_exact_head",
+        "tests/test_issue_agent_knowledge.py::test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role",
+        "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession"
       ],
       "sources": [
         "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQi comment PRRC_kwDOTRDHr8678AAAABF-oR4: volatile market evidence refresh must not create identity conflicts.",
@@ -3990,7 +4010,8 @@
         "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcR comment 4731000086: the existing guard covered pair provenance but not authoritative null market measurements; a fresh base-to-quote observation skipped None market_cap/fdv/price_usd and relabelled stale base-side values under quote-side provenance. Classified as a DFF-075 prevention gap, not a new defect family; strengthened at merge with a canonical fresh-observation predicate and measurement key set, reproduced RED before remediation.",
         "Recurrence at exact head 0316116dd6d7b1a3496d8f74ce4d988eb5e97292, PR #788 Codex thread PRRT_kwDOTRDHr869NMcS comment 4731000087: the existing guard excluded volatile provenance but still fingerprinted refreshable market measurements, so a market-only refresh invalidated an accepted identity and queue eligibility outside the identity-resolution batch. Classified as the same DFF-075 prevention gap; strengthened at the canonical metadata-exclusion and fingerprint boundary with legacy persisted-fingerprint compatibility, reproduced RED before remediation.",
         "PR #788 threads PRRT_kwDOTRDHr869f7fo and PRRT_kwDOTRDHr869f7fr at 910b6c270eca0b7cc56b707f145cce45ce74e5bf: RED reproduced for bounded rediscovery and pagination provenance; GREEN 120 focused tests passed in 54.61 seconds on 2026-11-30. Published verification pending.",
-        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD."
+        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD.",
+        "PR #792 review comment 4756160027 reproduced a changed reviewer claim aborting the signed receipt batch at the ledger fold. Compare the observed fingerprint to immutable ingestion before queuing."
       ],
       "title": "volatile-discovery-metadata-refresh-must-not-conflict"
     },
@@ -4216,7 +4237,8 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation",
         "tests/test_issue_agent_remediation_resolution.py::test_a_current_thread_reopened_after_governed_proof_blocks_mutation",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_is_indefinite_and_fails_closed",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
         "tests/test_issue_agent_owner_tag_parser.py::test_valid_owner_test_tags_preserve_the_selector_contract",
         "tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored",
         "tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear"
@@ -4793,18 +4815,22 @@
       "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; an explicitly unavailable measurement on a fresh observed provider record is removed rather than relabelled, stale pair provenance is cleared only by a fresh provider observation, last-known provenance and measurements survive unavailable or unrelated observations, refreshable market measurements and their historical disagreements are excluded from identity evidence, persisted legacy fingerprints stay compatible until evidence actually changes, and genuine identity disagreements still fail closed. Provider listing pagination URLs are refreshable provenance; rediscovery must preserve accepted identified lifecycle outside the bounded identity batch.",
       "lifecycle": "regression-tested",
       "prevention": {
+        "mechanism": "Manual resolution requires the active signed receipt from the trusted knowledge writer. Promotion binds the original pending receipt at the same head. Supersession appends a receipt for a different exact head and binds the active predecessor, authenticated finding path and consistent applicable family. The receipt planner refuses an edited review claim whose fingerprint differs from the immutable ingested finding and keeps processing the batch. The signed fold independently enforces the fingerprint.",
         "boundary": "hosted-gate",
-        "guard_reference": "src/hunter/automation/issue_agent_knowledge.py::receipt_writes",
-        "mechanism": "Manual resolution requires a signed receipt promoted from matching evidence by the trusted knowledge writer. Trusted family applicability includes the two observed review paths, and promotion independently requires the original receipt digest and a fresh authenticated exact-head observation."
+        "guard_reference": "src/hunter/automation/issue_agent_knowledge.py::receipt_writes"
       },
       "regression_evidence": [
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_open_manual_receipts_can_be_superseded_at_each_new_exact_head",
+        "tests/test_issue_agent_knowledge.py::test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role",
+        "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession"
       ],
       "sources": [
-        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD."
+        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD.",
+        "PR #792 review comment 4756160027 reproduced a changed reviewer claim aborting the signed receipt batch at the ledger fold. Compare the observed fingerprint to immutable ingestion before queuing."
       ],
       "title": "volatile-discovery-metadata-refresh-must-not-conflict"
     }
@@ -5002,7 +5028,13 @@
       "id": "PO-575-ORIGINAL-THREAD",
       "selectors": [
         "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof"
+        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages"
       ]
     },
     {
@@ -5010,18 +5042,21 @@
         "src/hunter/automation/issue_agent_knowledge.py"
       ],
       "families": [
+        "DFF-075",
         "DFF-102"
       ],
       "finding_ids": [
         "4738983588",
-        "4738983595"
+        "4738983595",
+        "4756160027"
       ],
       "id": "PO-575-RECEIPT",
       "selectors": [
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession"
       ]
     }
   ],

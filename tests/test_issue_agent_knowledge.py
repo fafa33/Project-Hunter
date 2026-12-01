@@ -1427,6 +1427,24 @@ def _assert_pr788_receipt_promotes(store: state.GitLedgerStore, comment: int, pa
     assert view.findings[identity].receipt["family_id"] == "DFF-075"
     assert view.findings[identity].proven is None
 
+    current_head = "265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b"
+    promotion = knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head)
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [{**event, "receipt_fix_reference": current_head}],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=current_head,
+    )
+    assert not refusals
+    assert len(writes) == 1
+    assert writes[0].kind == "knowledge_receipt_superseded"
+    assert writes[0].evidence["previous_receipt_sha256"] == promotion
+    _, view, _ = write(store, *writes, by={**BY, "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is None
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=current_head)
+
 
 def test_pr788_engine_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
     _assert_pr788_receipt_promotes(
@@ -1452,3 +1470,87 @@ def test_pending_receipt_promotion_rejects_another_receipt_digest(store: state.G
         write(store, promotion, by={**BY, "role": "knowledge-ingest"})
     _, persisted = knowledge.read(store, trust=TRUST, provenance=trusted)
     assert knowledge.verified_manual_adoption_at_head(persisted, identity, exact_head="1" * 40) is None
+
+
+@pytest.mark.parametrize("old_family", [None, "DFF-049"])
+def test_open_manual_receipts_can_be_superseded_at_each_new_exact_head(
+    store: state.GitLedgerStore, old_family: str | None
+) -> None:
+    identity = knowledge.finding_id(1, 561, 11)
+    first, _, _ = ingest_with_receipt(store, receipt_observation(family=old_family))
+    original = first.keys[("knowledge_receipt", identity)]
+    previous_head = "1" * 40
+    for head in ("2" * 40, "3" * 40):
+        observation = receipt_observation(family="DFF-049", receipt_fix_reference=head)
+        _, written, _ = ingest_with_receipt(store, observation, exact_head=previous_head)
+        assert written == 0
+        view, written, refusals = ingest_with_receipt(store, observation, exact_head=head)
+        assert written >= 1 and not refusals
+        assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=previous_head) is None
+        digest = knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head)
+        assert digest and digest != original
+        assert view.keys[("knowledge_receipt", identity)] == original
+        _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
+        assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head=head) == digest
+        _, written, _ = ingest_with_receipt(store, observation, exact_head=head)
+        assert written == 0
+        previous_head = head
+
+
+def test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role(store: state.GitLedgerStore) -> None:
+    identity = knowledge.finding_id(1, 561, 11)
+    first, _, _ = ingest_with_receipt(store, receipt_observation(family="DFF-049"))
+    original = first.keys[("knowledge_receipt", identity)]
+    view, _, _ = ingest_with_receipt(
+        store, receipt_observation(family="DFF-049", receipt_fix_reference="2" * 40), exact_head="2" * 40
+    )
+    proposed, _ = knowledge.receipt_writes(
+        view,
+        [receipt_observation(family="DFF-049", receipt_fix_reference="3" * 40)],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applicability,
+        exact_head="3" * 40,
+    )
+    assert len(proposed) == 1
+    successor = proposed[0]
+    with pytest.raises(knowledge.KnowledgeLedgerError, match="role may not write"):
+        write(store, successor, by={**BY, "role": "reconcile"})
+    stale = knowledge.Write(successor.kind, {**successor.evidence, "previous_receipt_sha256": original})
+    with pytest.raises(knowledge.KnowledgeLedgerError, match="already recorded with different evidence"):
+        write(store, stale, by={**BY, "role": "knowledge-ingest"})
+    foreign = knowledge.Write(successor.kind, {**successor.evidence, "previous_receipt_sha256": "0" * 64})
+    with pytest.raises(knowledge.KnowledgeLedgerError, match="must bind the active receipt"):
+        write(store, foreign, by={**BY, "role": "knowledge-ingest"})
+    _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
+    assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="2" * 40)
+    assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="3" * 40) is None
+
+
+def test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession(store: state.GitLedgerStore) -> None:
+    old_head, exact_head = "1" * 40, "2" * 40
+    original = receipt_observation(11, family="DFF-049")
+    other = receipt_observation(12, family="DFF-049")
+    first, _, _ = ingest_with_receipt(store, original, other, exact_head=old_head)
+    edited_id = knowledge.finding_id(1, 561, 11)
+    valid_id = knowledge.finding_id(1, 561, 12)
+    original_receipt = first.findings[edited_id].receipt
+    original_digest = first.findings[edited_id].receipt_digest
+
+    edited = {
+        **original,
+        "message": "Reject a changed claim that differs from the signed finding.",
+        "receipt_fix_reference": exact_head,
+    }
+    valid = {**other, "receipt_fix_reference": exact_head}
+    _, written, refusals = ingest_with_receipt(store, edited, valid, exact_head=exact_head)
+
+    assert written == 1
+    assert refusals == ["review-comment-11: receipt fingerprint does not match the ingested finding"]
+    _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
+    assert replayed.next_seq == first.next_seq + 1
+    assert replayed.findings[edited_id].ingested == first.findings[edited_id].ingested
+    assert replayed.findings[edited_id].receipt == original_receipt
+    assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=old_head) == original_digest
+    assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=exact_head) is None
+    assert knowledge.verified_manual_adoption_at_head(replayed, valid_id, exact_head=exact_head)
