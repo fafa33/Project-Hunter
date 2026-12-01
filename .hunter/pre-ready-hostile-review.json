@@ -21,7 +21,7 @@
       },
       {
         "criterion": "All six committed prevention obligations retain exact family, applicable scope and executable selector bindings.",
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. PO-575-NATIVE now also runs the committed PRH-136 recovery-containment selectors whenever the authority server changes. The whole preventive-obligation module passed, including original A, B and C product regression cases.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. PO-575-NATIVE now also runs the committed PRH-136 recovery-containment selectors whenever the authority server changes. The whole preventive-obligation module passed, including original A, B and C product regression cases. PO-575-MUTATION now binds DFF-091 so the mutation harness isolation selectors run whenever the mutation harness or guarded remediation source changes. Hosted Trusted Candidate Preflight run 142391699441 exposed the shared-checkout contamination and the harness now applies mutants only to an isolated repository copy.",
         "id": "AC-575-PREVENTION",
         "verdict": "satisfied"
       }
@@ -39,6 +39,7 @@
       "restart-crash-retry",
       "symlink-escape",
       "tamper-resistance",
+      "test-isolation",
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
@@ -288,6 +289,11 @@
         "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget.",
         "family": "DFF-089",
         "outcome": "clear"
+      },
+      {
+        "evidence": "Mutant.apply now rewrites only a committed temporary repository copy; anchor uniqueness remains checked against the canonical candidate and the mutant suite runs with that copy as its working directory. A regression asserts the shared repository status is unchanged: tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository. Hosted Trusted Candidate Preflight run 142391699441 identified the shared-checkout contamination.",
+        "family": "DFF-091",
+        "outcome": "repaired"
       }
     ],
     "findings": [],
@@ -312,7 +318,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "5159dfa7bf8a219d4a9dfd5a8378605dcb5883b3",
+        "blob_sha": "a2e8ebde095bded30f373072b499481039f00834",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -384,7 +390,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "6e3e49ab0ae85705c8cb9d25d4852296e0545311",
+        "blob_sha": "ee771a49669b8701fae01fad83489c841cd22d1b",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
@@ -398,6 +404,12 @@
       {
         "blob_sha": "6e639f77646d732afac05c2ab93199764b038bce",
         "path": "tests/test_issue_agent_manual_pr_resolution.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "81b4b2f26bc4ed8a8efc44973071a7d041dfc42e",
+        "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -420,11 +432,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "4c7b9226fdc0f0577d6bf96d4f338f4c8d1eec055284255fbf5bc7043ec39fc3"
+    "review_target_digest": "ca120703c891d9bc099d6493ef97ae279b04a2bf94238e407ea674beb4e1e922"
   },
-  "review_id": "7ff74ce0f600f6d014bb7376cc4c873bb81622d0b1788a1773fccea66384495c",
+  "review_id": "a402986231e10afb957ea889d4d67d1bfbe36c90aaff5c70dffc2c6c7369aa95",
   "review_request": {
-    "claims_id": "7ff74ce0f600f6d014bb7376cc4c873bb81622d0b1788a1773fccea66384495c",
+    "claims_id": "a402986231e10afb957ea889d4d67d1bfbe36c90aaff5c70dffc2c6c7369aa95",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

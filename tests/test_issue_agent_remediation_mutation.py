@@ -7,7 +7,9 @@ real decision and the suite must fail. The harness restores the exact original b
 
 from __future__ import annotations
 
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -21,19 +23,33 @@ SUITE = [
     "tests/test_issue_agent_remediation_acceptance.py",
 ]
 
+_MUTATION_ROOT = ROOT
+
 
 class Mutant:
     """One targeted source rewrite, applied by exact text so a drifted file cannot mutate anything."""
 
     def __init__(self, relative: str, old: str, new: str, *, note: str) -> None:
-        self.path = ROOT / relative
+        self.relative = relative
         self.old, self.new, self.note = old, new, note
 
+    @property
+    def path(self) -> Path:
+        """The canonical candidate path used for anchor validation."""
+
+        return ROOT / self.relative
+
+    @property
+    def mutation_path(self) -> Path:
+        """The isolated repository path that a mutant is allowed to change."""
+
+        return _MUTATION_ROOT / self.relative
+
     def apply(self) -> bytes:
-        original = self.path.read_bytes()
+        original = self.mutation_path.read_bytes()
         if original.count(self.old.encode()) != 1:
-            raise AssertionError(f"{self.note}: the anchor is not unique in {self.path.name}")
-        self.path.write_bytes(original.replace(self.old.encode(), self.new.encode()))
+            raise AssertionError(f"{self.note}: the anchor is not unique in {self.mutation_path.name}")
+        self.mutation_path.write_bytes(original.replace(self.old.encode(), self.new.encode()))
         return original
 
     @staticmethod
@@ -41,10 +57,75 @@ class Mutant:
         path.write_bytes(original)
 
 
+def _committed_candidate_copy(destination: Path) -> None:
+    """Copy the exact candidate bytes into an isolated repository.
+
+    The mutation harness needs a real repository so its suite can import and
+    execute the candidate, but it must never mutate the shared checkout. The
+    copy is committed, so the isolated suite sees the same content identity as
+    the governed candidate while repository-status checks remain clean.
+    """
+
+    archive = subprocess.run(("git", "archive", "HEAD"), cwd=ROOT, capture_output=True, check=True).stdout
+    subprocess.run(("tar", "-x", "-C", str(destination)), input=archive, check=True)
+    tracked_changes = subprocess.run(
+        ("git", "diff", "--name-only"),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    untracked = subprocess.run(
+        ("git", "ls-files", "--others", "--exclude-standard"),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    for relative in [*tracked_changes, *untracked]:
+        target = destination / relative
+        source = ROOT / relative
+        if not source.exists():
+            if target.exists():
+                target.unlink()
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    subprocess.run(("git", "init", "-q"), cwd=destination, check=True)
+    subprocess.run(("git", "add", "-A"), cwd=destination, check=True)
+    subprocess.run(
+        (
+            "git",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "user.name=test",
+            "commit",
+            "-qm",
+            "candidate",
+        ),
+        cwd=destination,
+        check=True,
+    )
+
+
+@pytest.fixture(scope="module")
+def mutation_repo() -> Path:
+    """An isolated repository whose tracked files the mutation harness may change."""
+
+    global _MUTATION_ROOT
+    destination = Path(tempfile.mkdtemp(prefix="hunter-mutation-repo-"))
+    _committed_candidate_copy(destination)
+    _MUTATION_ROOT = destination
+    yield destination
+    _MUTATION_ROOT = ROOT
+    shutil.rmtree(destination, ignore_errors=True)
+
+
 def run_suite() -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["python", "-m", "pytest", *SUITE, "-x", "-q", "-p", "no:randomly"],
-        cwd=ROOT,
+        cwd=_MUTATION_ROOT,
         capture_output=True,
         text=True,
         check=False,
@@ -227,10 +308,44 @@ def test_every_mutation_anchor_is_unique() -> None:
 
 
 @pytest.mark.parametrize("mutant", MUTANTS, ids=[mutant.note for mutant in MUTANTS])
-def test_a_weakened_decision_is_always_observed(mutant: Mutant) -> None:
+def test_a_weakened_decision_is_always_observed(mutant: Mutant, mutation_repo: Path) -> None:
+    global _MUTATION_ROOT
+    _MUTATION_ROOT = mutation_repo
+    assert mutant.mutation_path != mutant.path
     original = mutant.apply()
     try:
         completed = run_suite()
     finally:
-        Mutant.restore(mutant.path, original)
+        Mutant.restore(mutant.mutation_path, original)
+        _MUTATION_ROOT = ROOT
     assert completed.returncode != 0, f"the suite passed with {mutant.note} weakened"
+
+
+def test_mutation_harness_does_not_modify_shared_repository(mutation_repo: Path) -> None:
+    """A mutant may only touch the isolated repository, never the shared candidate."""
+
+    before = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    mutant = MUTANTS[0]
+    global _MUTATION_ROOT
+    _MUTATION_ROOT = mutation_repo
+    assert mutant.mutation_path != mutant.path
+    original = mutant.apply()
+    try:
+        assert mutant.mutation_path.read_bytes() != original
+    finally:
+        Mutant.restore(mutant.mutation_path, original)
+        _MUTATION_ROOT = ROOT
+    after = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert before == after
