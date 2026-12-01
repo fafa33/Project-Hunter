@@ -1222,6 +1222,16 @@
       "guard": "Both --recover and --checkpoint resolve only inside the trusted authority database directory, or inside an explicit host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT. The resolver rejects parent traversal, absolute escapes, symlinked components and non-regular files, then reads the canonical path. The pinned owner-key fingerprint, Ed25519 signature, checkpoint digest, exact remote/local lineage, exclusive handoff and fencing checks are unchanged, and a missing trusted root fails closed instead of widening to the caller's path.",
       "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
       "status": "guarded"
+    },
+    {
+      "class": "issue-agent-pagination-regression",
+      "classification": "systemic",
+      "guard": "Read bounded 100-comment pages until an exact owner reply is found or an observed short page proves absence. A missing or malformed response, or reaching the page limit without observing the end of the list, raises FactsUnavailable. Every page applies the same thread, owner, confirmation, head, family and regression-selector checks.",
+      "guard_boundary": "bounded pagination in live_evidence_reply (src/hunter/automation/issue_agent_control.py)",
+      "id": "PRH-172",
+      "source": "Issue #575 infrastructure correction; production evidence run 46720381216: PR #788 had 113 review comments, including owner replies 4754389409 and 4754389751, signed superseding receipts seq480/481, exact head 265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence; tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments; tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence; tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable; tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable; tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages"
     }
   ],
   "families": [
@@ -3081,6 +3091,12 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption",
         "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
         "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_missing_or_failed_exact_head_preflight_blocks_adoption",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_resolution_record_requires_the_signed_receipt_digest",
         "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed"
@@ -3298,7 +3314,8 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation",
         "tests/test_issue_agent_remediation_resolution.py::test_a_current_thread_reopened_after_governed_proof_blocks_mutation",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_is_indefinite_and_fails_closed",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
         "tests/test_issue_agent_owner_tag_parser.py::test_valid_owner_test_tags_preserve_the_selector_contract",
         "tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored",
         "tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear"
@@ -3680,7 +3697,13 @@
       ],
       "selectors": [
         "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof"
+        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_followed_by_an_empty_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_short_owner_reply_page_proves_absence",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unavailable_owner_reply_page_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_pagination_limit_exhaustion_raises_facts_unavailable",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_invalid_owner_head_family_selectors_on_later_pages"
       ]
     },
     {
