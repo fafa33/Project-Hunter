@@ -855,10 +855,10 @@ def test_real_registry_preventive_selector_evidence_is_required() -> None:
         "PO-575-D": "DFF-073",
         "PO-575-E": "DFF-064",
         "PO-575-F": "DFF-075",
-        "PO-575-NATIVE": "DFF-090",
-        "PO-575-RECEIPT": "DFF-075",
+        "PO-575-NATIVE": "DFF-101",
+        "PO-575-RECEIPT": "DFF-102",
         "PO-575-ORIGINAL-THREAD": "DFF-060",
-        "PO-575-MUTATION": "DFF-091",
+        "PO-575-MUTATION": "DFF-100",
     }
     assert {obligation["id"] for obligation in obligations} == set(expected)
     for obligation in obligations:

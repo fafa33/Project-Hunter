@@ -22,7 +22,7 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "abf4ed7b51808942af3457ff2c55db8665f811e0",
+    "base_sha": "4e05b9b19cee081cfa20a6acb76084f47a3544d0",
     "defect_families": [
       {
         "evidence": "Executed against exact merged candidate. tests/test_source_handling_review_regressions.py::test_live_issue_intake_uses_trusted_current_cutoff_not_caller_processed_at; tests/test_source_handling_review_regressions.py::test_publication_admission_time_is_sampled_after_write_transaction_acquisition",
@@ -100,53 +100,8 @@
         "outcome": "repaired"
       },
       {
-        "evidence": "Executed against exact merged candidate. tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree; tests/test_validation_proof_reuse.py::test_verification_cannot_be_asked_to_skip_the_head_binding; tests/test_validation_proof_reuse.py::test_changed_head_invalidates_reusable_proof; tests/test_validation_proof_reuse.py::test_foreign_head_proof_fails_closed; tests/test_validation_proof_reuse.py::test_changed_validation_definition_invalidates_reusable_proof; tests/test_validation_proof_reuse.py::test_stale_receipt_fails_closed; tests/test_validation_proof_reuse.py::test_malformed_receipt_documents_fail_closed; tests/test_validation_proof_reuse.py::test_another_workflow_wearing_the_same_name_cannot_authorize_reuse; tests/test_historical_evidence_reconstruction.py::test_changed_evidence_inputs_invalidate_the_reconstruction_cache; tests/test_historical_evidence_reconstruction.py::test_changed_frozen_record_invalidates_the_reconstruction_cache; tests/test_historical_evidence_reconstruction.py::test_record_without_a_digest_is_never_reused_from_cache; tests/test_historical_evidence_reconstruction.py::test_reconstruction_cache_records_every_input_it_is_keyed_on; tests/test_validation_proof_reuse.py::test_reuse_module_has_no_polling_or_sleep_boundary; tests/test_validation_proof_reuse.py::test_ci_quality_gate_is_pr_attached_and_never_duplicates_full_lane; tests/test_validation_proof_reuse.py::test_proof_only_consumer_fails_closed_without_starting_or_waiting_for_validation; tests/test_validation_proof_reuse.py::test_proof_only_consumer_accepts_completed_exact_head_proof",
-        "family": "DFF-016",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_railway_issuer_startup.py::test_fresh_volume_bootstrap_succeeds_and_issuer_launch_is_allowed; tests/test_railway_issuer_startup.py::test_fresh_volume_genesis_record_matches_production_rule; tests/test_railway_issuer_startup.py::test_existing_bootstrapped_volume_is_idempotent; tests/test_railway_issuer_startup.py::test_existing_bootstrapped_volume_deterministic_across_restarts; tests/test_railway_issuer_startup.py::test_tampered_signing_key_fails_closed; tests/test_railway_issuer_startup.py::test_mismatched_genesis_digest_fails_closed; tests/test_railway_issuer_startup.py::test_missing_signing_key_fails_closed_before_issuer; tests/test_railway_issuer_startup.py::test_missing_evidence_db_env_fails_closed; tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed; tests/test_railway_issuer_startup.py::test_tampered_authority_preserved_after_mismatch_rejection; tests/test_railway_issuer_startup.py::test_signing_key_scrubbed_from_issuer_environment; tests/test_railway_issuer_startup.py::test_signing_key_still_present_during_bootstrap; tests/test_railway_issuer_startup.py::test_signing_key_never_appears_in_exec_env; tests/test_railway_issuer_startup.py::test_issuer_launch_cannot_happen_before_successful_bootstrap; tests/test_railway_issuer_startup.py::test_bootstrap_failure_prevents_issuer_launch; tests/test_railway_issuer_startup.py::test_startup_uses_canonical_provenance_resolver; tests/test_railway_issuer_startup.py::test_startup_issuer_command_matches_canonical; tests/test_railway_issuer_startup.py::test_startup_passes_port_from_environment; tests/test_railway_issuer_startup.py::test_railway_public_port_is_owned_by_ingress_routing_both_canonical_edges; tests/test_railway_issuer_startup.py::test_only_the_provisioner_receives_the_signing_key; tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities",
-        "family": "DFF-019",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed; tests/test_issue_agent_issuer.py::test_a_second_issuer_instance_does_not_fail_live_foreign_execution; tests/test_issue_agent_execution.py::test_an_expired_incomplete_owner_is_recovered_fail_closed; tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution; tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease",
-        "family": "DFF-020",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker; tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider",
-        "family": "DFF-021",
-        "outcome": "repaired"
-      },
-      {
         "evidence": "Executed against exact merged candidate. tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard; tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_fallback_without_a_recorded_reason_requirement; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_the_codex_primary; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_an_enabled_agent_without_exact_head_support; tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_an_unbounded_timeout_policy; tests/test_hunter_merge_readiness_v2.py::test_a_codex_review_of_an_older_head_blocks; tests/test_hunter_merge_readiness_v2.py::test_a_fallback_review_of_the_exact_head_is_a_valid_review_authority; tests/test_hunter_merge_readiness_v2.py::test_a_missing_fallback_review_still_blocks_readiness; tests/test_hunter_merge_readiness_v2.py::test_a_new_commit_after_a_valid_fallback_review_stales_readiness_again; tests/test_hunter_merge_readiness_v2.py::test_a_new_commit_after_codex_review_stales_readiness_again; tests/test_hunter_merge_readiness_v2.py::test_current_head_codex_review_with_structured_evidence_allows; tests/test_hunter_merge_readiness_v2.py::test_no_codex_review_on_current_head_blocks; tests/test_hunter_merge_readiness_v2.py::test_resolved_finding_without_structured_evidence_blocks; tests/test_issue_412_prevention_gate.py::test_a_disabled_pool_agent_is_neither_admissible_nor_required; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_of_the_exact_head_is_valid_when_codex_is_unavailable; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_recorded_for_an_older_head_is_stale; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_with_unresolved_threads_recorded_is_refused; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_without_a_recorded_reason_is_refused; tests/test_issue_412_prevention_gate.py::test_a_fallback_review_without_complete_structured_evidence_status_is_refused; tests/test_issue_412_prevention_gate.py::test_a_guard_review_that_skips_an_enabled_alternate_blocks_end_to_end; tests/test_issue_412_prevention_gate.py::test_a_resolved_finding_must_carry_structured_resolution_evidence; tests/test_issue_412_prevention_gate.py::test_a_review_recorded_for_an_ancestor_head_is_stale_across_the_artifact_commit; tests/test_issue_412_prevention_gate.py::test_a_skipped_higher_priority_reviewer_is_not_exhaustion_evidence; tests/test_issue_412_prevention_gate.py::test_an_alternate_agent_review_is_valid_after_primary_exhaustion; tests/test_issue_412_prevention_gate.py::test_an_alternate_review_with_fresh_head_evidence_is_accepted_end_to_end; tests/test_issue_412_prevention_gate.py::test_an_untried_higher_priority_reviewer_blocks_an_alternate_review; tests/test_issue_412_prevention_gate.py::test_codex_primary_remains_valid_when_alternates_are_configured; tests/test_issue_412_prevention_gate.py::test_exhaustion_evidence_from_an_unknown_agent_fails_closed; tests/test_issue_412_prevention_gate.py::test_exhaustion_evidence_must_record_a_timeout_within_the_bounded_policy; tests/test_issue_412_prevention_gate.py::test_failover_restarts_after_a_new_commit_invalidates_a_review; tests/test_issue_412_prevention_gate.py::test_fallback_review_claims_that_differ_from_the_canonical_claim_set_are_blocked; tests/test_issue_412_prevention_gate.py::test_unverified_fallback_review_emitting_canonical_claims_is_rejected; tests/test_issue_412_prevention_gate.py::test_guard_exhaustion_does_not_relax_the_green_snapshot_gates; tests/test_issue_412_prevention_gate.py::test_local_and_hosted_consume_the_same_canonical_claim_set_definition; tests/test_issue_412_prevention_gate.py::test_malformed_exhaustion_evidence_fails_closed; tests/test_issue_412_prevention_gate.py::test_the_guard_is_a_last_resort_only_after_the_whole_pool_is_exhausted; tests/test_issue_412_prevention_gate.py::test_the_guard_review_requires_exhaustion_evidence_for_the_whole_enabled_pool; tests/test_issue_412_prevention_gate.py::test_unproven_exhaustion_fails_closed_like_a_missing_review; tests/test_exact_head_review_authority.py::test_an_ancestor_recorded_head_is_stale_not_valid; tests/test_exact_head_review_authority.py::test_correct_looking_exhaustion_without_trusted_result_is_blocked; tests/test_exact_head_review_authority.py::test_actual_trusted_configured_exhaustion_allows_guard_eligibility; tests/test_exact_head_review_authority.py::test_trusted_result_cannot_substitute_a_different_timeout; tests/test_exact_head_review_authority.py::test_inherited_base_review_artifact_is_not_candidate_review; tests/test_exact_head_review_authority.py::test_inherited_same_issue_review_artifact_is_still_historical; tests/test_exact_head_review_authority.py::test_current_exact_review_with_inherited_artifact_waits_for_structured_authority; tests/test_hunter_reviewer_collector.py::test_collector_workflow_can_write_pr_conversation_triggers; tests/test_hunter_reviewer_collector.py::test_reused_api_invocation_recovers_persisted_result; tests/test_hunter_reviewer_collector.py::test_main_branch_advance_does_not_invalidate_trusted_collector_receipt; tests/test_hunter_reviewer_collector.py::test_collector_run_off_current_default_branch_history_fails_closed; tests/test_hunter_reviewer_collector.py::test_groq_authority_verifies_prior_api_exhaustion_from_trusted_collector; tests/test_exact_head_review_authority.py::test_review_fetch_rejects_authenticated_native_codex_clear_issue_comment; tests/test_exact_head_review_authority.py::test_github_actions_ack_without_matching_result_cannot_create_api_review_authority; tests/test_exact_head_review_authority.py::test_github_actions_ack_requires_matching_trusted_api_result; tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_retires_with_trusted_controller; tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_requires_actual_authenticated_bot_login; tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_rejects_unavailable_controller_evidence; tests/test_pr473_trusted_bridge_bootstrap.py::test_latest_review_revokes_prior_clear_bootstrap_authority; tests/test_pr473_trusted_bridge_bootstrap.py::test_later_clear_review_can_restore_bootstrap_authority; tests/test_pr473_trusted_bridge_bootstrap.py::test_controller_requires_explicit_path_evidence; tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_accepts_native_codex_clear_review_with_standard_footer; tests/test_hunter_reviewer_collector.py::test_last_resort_recognition_has_no_default_authority_type; tests/test_hunter_review_orchestrator.py::test_no_pull_request_reachable_workflow_can_drive_other_workflows; tests/test_hunter_review_orchestrator.py::test_the_actions_level_is_read_from_every_permission_shape; tests/test_hunter_local_reviewer.py::test_a_result_path_outside_the_workspace_is_refused; tests/test_hunter_local_reviewer.py::test_the_head_sha_argument_must_be_a_full_commit_sha; tests/test_sources_have_no_unreachable_statements.py::test_no_source_file_carries_unreachable_statements; tests/test_sources_have_no_unreachable_statements.py::test_the_guard_reads_control_flow_rather_than_text; tests/test_hunter_reviewer_collector.py::test_every_enabled_canonical_reviewer_declares_a_trigger_the_collector_performs; tests/test_hunter_reviewer_collector.py::test_an_enabled_reviewer_with_an_unperformable_trigger_is_reported; tests/test_hunter_reviewer_collector.py::test_the_push_boundary_guard_refuses_an_unperformable_reviewer_trigger; tests/test_hunter_reviewer_collector.py::test_a_workflow_reviewer_is_dispatched_from_the_trusted_default_branch; tests/test_hunter_reviewer_collector.py::test_a_workflow_trigger_method_cannot_address_another_actions_route; tests/test_hunter_reviewer_collector.py::test_a_dispatch_the_trusted_branch_cannot_accept_is_reviewer_unavailability; tests/test_hunter_reviewer_collector.py::test_a_dispatched_local_review_result_becomes_the_reviewer_verdict; tests/test_hunter_reviewer_collector.py::test_an_unrelated_run_of_the_same_workflow_is_not_this_invocation; tests/test_hunter_reviewer_collector.py::test_only_an_exact_head_claims_bound_consistent_local_review_is_a_verdict; tests/test_hunter_reviewer_collector.py::test_a_triage_only_verdict_does_not_end_the_authority_search; tests/test_hunter_reviewer_collector.py::test_an_unacknowledged_reviewer_fails_over_on_its_acknowledgement_budget; tests/test_hunter_reviewer_collector.py::test_a_triage_reviewer_is_verified_but_never_becomes_exhaustion_evidence; tests/test_hunter_reviewer_collector.py::test_a_forged_triage_invocation_fails_the_trusted_receipt_closed; tests/test_hunter_reviewer_collector.py::test_external_blocking_without_actionable_findings_is_unavailable; tests/test_hunter_reviewer_collector.py::test_api_blocking_result_publishes_actionable_findings; tests/test_hunter_reviewer_collector.py::test_invalid_api_blocker_fails_over_with_precise_reason",
         "family": "DFF-022",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry; tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422",
-        "family": "DFF-023",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_review_after_remediation_generation.py::test_exhausted_cycle_redispatches_exactly_once_after_blockers_are_resolved; tests/test_review_after_remediation_generation.py::test_reconciling_the_same_generation_again_never_redispatches; tests/test_review_after_remediation_generation.py::test_candidate_authored_evidence_cannot_mint_a_remediation_generation; tests/test_review_after_remediation_generation.py::test_remediation_stays_inside_a_bounded_generation_budget; tests/test_review_after_remediation_generation.py::test_a_dispatched_generation_trusted_state_does_not_derive_fails_closed; tests/test_hunter_reviewer_collector.py::test_exhaustion_receipt_from_a_prior_remediation_generation_is_not_reusable; tests/test_exact_head_codex_clear_adoption.py::test_old_clear_then_newer_finding_is_not_clear; tests/test_exact_head_codex_clear_adoption.py::test_a_malformed_review_record_fails_closed_everywhere",
-        "family": "DFF-024",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback; tests/test_exact_head_review_authority.py::test_merge_readiness_external_reviewer_unavailability_does_not_block_verified_head; tests/test_exact_head_review_authority.py::test_merge_readiness_existing_blocking_review_finding_still_blocks_without_provider_authority; tests/test_hunter_merge_readiness_v2.py::test_no_codex_review_on_current_head_blocks; tests/test_copilot_authority_contract.py::test_pr553_overview_v2_with_findings_none_and_no_inline_comments_is_clear; tests/test_hunter_reviewer_collector.py::test_copilot_overview_v2_findings_none_exact_head_is_not_blocking_findings",
-        "family": "DFF-026",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_issuer.py::test_default_issuer_admission_fails_closed_before_claim_or_provider",
-        "family": "DFF-027",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_replacement_executor.py::test_hostile_paths_fail_closed; tests/test_issue_agent_replacement_executor.py::test_result_cannot_add_prompt_or_evidence_fields; tests/test_issue_agent_replacement_executor.py::test_rehearsal_structurally_rejects_publication_credentials; tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority; tests/test_issue_agent_replacement_executor.py::test_validation_receipt_is_exact_result_and_definition_bound; tests/test_issue_agent_replacement_executor.py::test_validation_receipt_cannot_be_reused_after_definition_change; tests/test_issue_agent_replacement_executor.py::test_rehearsal_result_can_never_reach_publisher; tests/test_issue_agent_replacement_executor.py::test_publisher_uses_data_only_git_plumbing_and_create_only_lease; tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user; tests/test_issue_agent_roles.py::test_the_publisher_runs_no_hook",
-        "family": "DFF-028",
         "outcome": "repaired"
       },
       {
@@ -165,63 +120,13 @@
         "outcome": "repaired"
       },
       {
-        "evidence": "Executed against exact merged candidate. ",
-        "family": "DFF-038",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_reviewer_collector_deadlines.py::test_trigger_execution_is_accounted_in_attempt_elapsed; tests/test_reviewer_collector_deadlines.py::test_late_terminal_response_cannot_supply_review_evidence; tests/test_reviewer_collector_deadlines.py::test_blocking_http_body_cannot_exceed_attempt_deadline; tests/test_reviewer_collector_deadlines.py::test_retry_after_cannot_extend_attempt_deadline; tests/test_reviewer_collector_deadlines.py::test_interrupted_main_preserves_diagnostics_without_receipt; tests/test_reviewer_collector_deadlines.py::test_workflow_reserves_bounded_cleanup_and_separates_partial_artifacts; tests/test_hunter_review_orchestrator.py::test_collector_workflow_lifetime_covers_the_reviewer_chain_budget; tests/test_hunter_review_orchestrator.py::test_independent_review_opportunity_matches_the_same_canonical_budget; tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency; tests/test_code_write_policy.py::test_reviewer_requires_distinct_ack_and_review_budgets; tests/test_hunter_reviewer_collector.py::test_codex_policy_uses_github_native_review_request_with_bounded_review_budget",
-        "family": "DFF-043",
-        "outcome": "repaired"
-      },
-      {
         "evidence": "Executed against exact merged candidate. tests/test_engineering_context_authority.py::test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt; tests/test_engineering_context_authority.py::test_broad_allowed_root_does_not_authorise_inlining_every_touching_family; tests/test_engineering_context_authority.py::test_a_specific_relevant_defect_survives_bounded_selection_in_full; tests/test_engineering_context_authority.py::test_equivalent_prevention_invariants_are_deduplicated_not_deleted; tests/test_engineering_context_authority.py::test_dedup_picks_the_more_specific_representative_deterministically; tests/test_engineering_context_authority.py::test_bounded_selection_fails_closed_rather_than_truncating_when_nothing_fits; tests/test_engineering_context_authority.py::test_selection_is_deterministic_and_offline_across_repeated_compiles; tests/test_engineering_context_authority.py::test_representative_engineering_implement_scope_fits_the_real_prevention_budget",
         "family": "DFF-045",
         "outcome": "repaired"
       },
       {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment; tests/test_issue_agent_roles.py::test_a_secret_free_launch_inherits_nothing; tests/test_issue_agent_roles.py::test_isolation_hands_over_the_workspace_and_kills_every_leftover; tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
-        "family": "DFF-047",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_state.py::test_completed_requires_the_observed_draft_pr_at_the_published_head; tests/test_issue_agent_state.py::test_completed_requires_a_successful_exact_head_preflight; tests/test_issue_agent_control.py::test_completed_requires_the_draft_pr_and_a_successful_exact_head_preflight",
-        "family": "DFF-049",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_authorize.py::test_prepare_reads_configured_checkout_registry_not_ambient_cwd; tests/test_issue_agent_authorize.py::test_prepare_missing_configured_checkout_registry_fails_closed",
-        "family": "DFF-054",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_hunter_candidate_admission.py::test_ready_checks_is_not_success_with_no_knowledge_receipt_status; tests/test_hunter_knowledge_learning_workflow.py::test_an_abbreviated_correction_sha_is_not_receipt_eligible; tests/test_hunter_merge_readiness_v2.py::test_a_different_prs_status_at_the_same_sha_is_never_consumed; tests/test_hunter_merge_readiness_v2.py::test_a_forged_status_cannot_bypass_a_genuinely_missing_receipt; tests/test_hunter_merge_readiness_v2.py::test_a_stale_success_past_the_freshness_bound_is_pending_not_success; tests/test_hunter_merge_readiness_v2.py::test_absent_knowledge_receipt_status_is_pending_not_success; tests/test_hunter_merge_readiness_v2.py::test_an_untrusted_publisher_is_never_consumed; tests/test_hunter_merge_readiness_v2.py::test_legacy_pr_with_no_verified_obligation_is_not_retroactively_blocked; tests/test_hunter_merge_readiness_v2.py::test_missing_knowledge_receipt_fails_closed; tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_also_classifies_the_finding_for_dpm; tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_never_double_classifies_when_the_message_already_carries_the_tag; tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_never_reclassifies_an_already_classified_finding; tests/test_issue_agent_knowledge.py::test_a_pending_adjudication_receipt_never_classifies_the_finding; tests/test_issue_agent_knowledge.py::test_an_interrupted_transport_publish_is_resumed_by_another_executor_from_durable_state; tests/test_issue_agent_knowledge.py::test_an_obligation_refused_by_finding_identity_is_never_treated_as_no_obligation; tests/test_issue_agent_knowledge.py::test_receipt_writes_refuses_a_short_invariant_instead_of_building_an_invalid_write; tests/test_issue_agent_knowledge.py::test_receipt_writes_refuses_an_abbreviated_sha_instead_of_building_an_invalid_write; tests/test_issue_agent_knowledge.py::test_the_verdict_fails_closed_when_the_obligation_has_no_receipt; tests/test_issue_agent_lifecycle_entry.py::test_pr737_replay_selects_only_the_eight_authenticated_inline_findings; tests/test_issue_agent_lifecycle_entry.py::test_pr737_replay_refuses_a_different_repository_or_historical_identity; tests/test_issue_agent_lifecycle_entry.py::test_pr737_replay_refuses_partial_duplicate_or_foreign_observations; tests/test_issue_agent_lifecycle_entry.py::test_pr737_replay_cannot_be_combined_with_an_arbitrary_pr; tests/test_issue_agent_lifecycle_entry.py::test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts; tests/test_hunter_knowledge_learning_workflow.py::test_pr737_dispatch_cannot_select_other_historical_scopes; tests/test_issue_agent_knowledge.py::test_receipt_preserves_classification_inherited_from_another_finding_in_the_batch; tests/test_issue_agent_knowledge.py::test_untrusted_original_tag_cannot_suppress_authenticated_owner_receipt_classification; tests/test_issue_agent_knowledge.py::test_review_thread_fingerprint_matches_its_documented_canonical_serialization; tests/test_issue_agent_knowledge.py::test_review_thread_fingerprint_is_order_independent; tests/test_issue_agent_knowledge.py::test_review_thread_fingerprint_changes_when_any_thread_resolves; tests/test_issue_agent_knowledge.py::test_review_thread_fingerprint_changes_when_a_new_thread_appears; tests/test_issue_agent_knowledge.py::test_review_thread_fingerprint_of_no_threads_matches_the_documented_empty_contract; tests/test_hunter_merge_readiness_v2.py::test_a_live_obligation_fingerprint_mismatch_downgrades_a_fresh_success_to_pending; tests/test_hunter_merge_readiness_v2.py::test_a_live_obligation_fingerprint_mismatch_downgrades_a_fresh_failure_to_pending_too; tests/test_hunter_merge_readiness_v2.py::test_a_matching_obligation_fingerprint_keeps_a_fresh_success; tests/test_hunter_merge_readiness_v2.py::test_an_unreadable_live_obligation_snapshot_is_pending_never_a_silent_passthrough; tests/test_hunter_merge_readiness_v2.py::test_a_legacy_status_with_no_embedded_fingerprint_falls_back_to_the_age_bound_only; tests/test_hunter_merge_readiness_v2.py::test_knowledge_receipt_obligation_fingerprint_returns_none_on_read_failure; tests/test_hunter_merge_readiness_v2.py::test_knowledge_receipt_obligation_fingerprint_matches_the_shared_pure_function; tests/test_hunter_merge_readiness_v2.py::test_live_review_thread_resolutions_paginates; tests/test_hunter_merge_readiness_v2.py::test_live_review_thread_resolutions_rejects_a_malformed_payload; tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_embeds_the_obligation_fingerprint; tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_truncates_leaving_room_for_the_fingerprint_suffix; tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_republishes_when_only_the_fingerprint_changed; tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_without_a_fingerprint_is_unchanged",
-        "family": "DFF-057",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_manual_pr_resolution.py::test_the_trusted_resolve_finding_job_identity_is_allowed; tests/test_issue_agent_manual_pr_resolution.py::test_cmd_resolve_records_the_actual_trusted_workflow_job; tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid; tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
-        "family": "DFF-059",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_manual_pr_resolution.py::test_a_manually_created_pr_is_adopted_from_signed_receipt_evidence; tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_resolves_the_exact_thread_and_records_it_once; tests/test_issue_agent_manual_pr_resolution.py::test_an_interrupted_resolve_retries_without_a_second_reply; tests/test_issue_agent_manual_pr_resolution.py::test_a_thread_already_resolved_by_the_owner_needs_no_mutation; tests/test_issue_agent_manual_pr_resolution.py::test_a_head_that_moves_after_proof_is_never_mutated; tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted; tests/test_issue_agent_manual_pr_resolution.py::test_unauthorized_or_mismatched_owner_replies_are_never_adopted; tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption; tests/test_issue_agent_manual_pr_resolution.py::test_a_missing_or_failed_exact_head_preflight_blocks_adoption; tests/test_issue_agent_manual_pr_resolution.py::test_a_resolution_record_requires_the_signed_receipt_digest; tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed; tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head; tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
-        "family": "DFF-060",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique; tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
-        "family": "DFF-061",
-        "outcome": "repaired"
-      },
-      {
         "evidence": "Executed against exact merged candidate. tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock; tests/test_onchain_capital_flow_acquisition.py::test_repository_conflicting_signature_never_overwrites_raw_observation; tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
         "family": "DFF-062",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_resolution_reconcile.py::test_governance_reconcile_uses_the_actual_issue_agent_completion_event; tests/test_issue_agent_resolution_reconcile.py::test_resolver_publishes_an_authenticated_artifact_without_gaining_workflow_authority; tests/test_issue_agent_resolution_reconcile.py::test_successful_trusted_artifact_selects_only_the_affected_pr; tests/test_issue_agent_resolution_reconcile.py::test_jobs_api_shape_without_step_outputs_is_the_only_producer_identity; tests/test_issue_agent_resolution_reconcile.py::test_failed_or_incomplete_resolution_never_creates_false_readiness; tests/test_issue_agent_resolution_reconcile.py::test_untrusted_ambiguous_or_stale_artifacts_fail_closed; tests/test_issue_agent_resolution_reconcile.py::test_mismatched_or_malformed_evidence_fails_closed; tests/test_issue_agent_resolution_reconcile.py::test_resolve_output_contract_runs_through_the_real_shell_loop; tests/test_issue_agent_resolution_reconcile.py::test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head; tests/test_issue_agent_resolution_reconcile.py::test_manual_thread_resolution_without_a_trusted_artifact_is_recovery_only; tests/test_issue_agent_resolution_reconcile.py::test_scheduled_sweep_remains_the_recovery_path_only",
-        "family": "DFF-063",
         "outcome": "repaired"
       },
       {
@@ -305,26 +210,6 @@
         "outcome": "repaired"
       },
       {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_resolution_reconcile.py::test_resolve_output_contract_runs_through_the_real_shell_loop; tests/test_issue_agent_resolution_reconcile.py::test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head; tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
-        "family": "DFF-081",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_issuer_context_freshness.py::test_a_live_issuer_accepts_authorization_minted_after_knowledge_changes; tests/test_issue_agent_issuer_context_freshness.py::test_a_mismatched_knowledge_context_is_refused_without_restart; tests/test_issue_agent_issuer_context_freshness.py::test_an_unavailable_knowledge_context_is_refused; tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine",
-        "family": "DFF-082",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_without_any_active_issue_ledger; tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers; tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted; tests/test_issue_agent_manual_pr_resolution.py::test_a_head_that_moves_after_proof_is_never_mutated; tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_governed_proof_defers_only_that_finding; tests/test_issue_agent_manual_pr_resolution.py::test_ledger_conflict_during_manual_adoption_does_not_stop_unrelated_findings; tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation; tests/test_issue_agent_remediation_resolution.py::test_a_current_thread_reopened_after_governed_proof_blocks_mutation; tests/test_issue_agent_manual_pr_resolution.py::test_a_full_owner_reply_page_is_indefinite_and_fails_closed; tests/test_issue_agent_owner_tag_parser.py::test_valid_owner_test_tags_preserve_the_selector_contract; tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored; tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear",
-        "family": "DFF-083",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_owner_tag_parser.py::test_valid_owner_test_tags_preserve_the_selector_contract; tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored; tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear; tests/test_issue_agent_owner_tag_parser.py::test_unclosed_owner_test_tag_does_not_backtrack; tests/test_issue_agent_manual_pr_resolution.py::test_unauthorized_or_mismatched_owner_replies_are_never_adopted",
-        "family": "DFF-085",
-        "outcome": "repaired"
-      },
-      {
         "evidence": "Executed against exact merged candidate. tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision; tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue; tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget; tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector; tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector; tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors; tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate; tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record; tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record",
         "family": "DFF-086",
         "outcome": "repaired"
@@ -395,16 +280,6 @@
         "outcome": "repaired"
       },
       {
-        "evidence": "Executed against exact merged candidate. tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique; tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed; tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository",
-        "family": "DFF-100",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Executed against exact merged candidate. tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery; tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace; tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe; tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
-        "family": "DFF-101",
-        "outcome": "repaired"
-      },
-      {
         "evidence": "Executed against exact merged candidate. tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family; tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head; tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
         "family": "DFF-102",
         "outcome": "repaired"
@@ -462,12 +337,6 @@
         "status": "added"
       },
       {
-        "blob_sha": "5593a0af0a82c6416381bbf207602d7af5541e8e",
-        "path": "tests/test_workspace_authority_server_575.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
         "blob_sha": "02410793bb1257bbf3ce195380c3fa6b7b7bf124",
         "path": "configs/automation.yaml",
         "previous_path": "",
@@ -480,19 +349,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "8eac89366a34a0c59736bf9aba288411563dca78",
-        "path": "docs/ADR/0039-review-knowledge-remediation-loop.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b86c80478a0e69f758b7ece5e08ca3cb741e9322",
-        "path": "docs/CODE_WRITE_POLICY.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3a797162bd3726fa25579825058644fe563197b9",
+        "blob_sha": "ef88dc7c9db3a374a063a4c7e083c4963a982632",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -518,66 +375,6 @@
       {
         "blob_sha": "828c61fd3fa85c3c264d9a222aff715b0b14e32b",
         "path": "docs/REVIEWER_FINDING_DISPOSITIONS.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4dc49896c2e8ee8324889500c63c37e913da1b83",
-        "path": "docs/WORKSPACE_AUTHORITY_575.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "54d92abb8b625c78220f6ab40aed1de8d3ca8252",
-        "path": "scripts/hunter_issue_agent_issuer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4216bb183fa42c3922a4105d0c53cb341b334326",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e0ca6157f65f67ac44fe9aa4580c532d2a5dac61",
-        "path": "scripts/hunter_workspace_authority_server.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e1b7fe1bc5853ecad55a04c6bab98c5bd7a223e3",
-        "path": "scripts/hunter_workspace_grant_worker.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4267ce2af1318a22bd5b3f6c5feafdc427ac7730",
-        "path": "src/hunter/automation/agent_fallback_runtime.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6ed40ad62717369fa04352647349342fc8d95a06",
-        "path": "src/hunter/automation/issue_agent_control.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "cbf8670975d953254d68d15f16c32c9e5f141aad",
-        "path": "src/hunter/automation/issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b1de47e70163538569ac3d97fd171105066477f4",
-        "path": "src/hunter/automation/workspace_grant_transport.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "de40b1e7042f505e9b4165ea9e2425af2ac9076f",
-        "path": "src/hunter/automation/workspace_sqlite_backend.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -690,12 +487,6 @@
         "status": "modified"
       },
       {
-        "blob_sha": "3d9e3c9e3bb78da8a161cb4ad89d0225f2bf002b",
-        "path": "tests/test_agent_fallback_runtime.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
         "blob_sha": "ae5ef28389c3a0340c4ea717cb35beae2a97e9e1",
         "path": "tests/test_automation.py",
         "previous_path": "",
@@ -726,7 +517,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "5297c20bb01c9f59c4128490ee7576439b93a6ed",
+        "blob_sha": "0ea7054f296b1ac4bef30fd402201dda8e1d33cd",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
@@ -734,24 +525,6 @@
       {
         "blob_sha": "410969bf3dd49e6b6cf8a01b134d1fda95a72955",
         "path": "tests/test_issue_agent_hgcc_publication.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4f1d1aed7bb46a01380d94d13b6d403d92f4bf02",
-        "path": "tests/test_issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6e639f77646d732afac05c2ab93199764b038bce",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3561d98b66d88211502b59edcd657fa917707bd2",
-        "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -772,31 +545,13 @@
         "path": "tests/test_whale_acquisition.py",
         "previous_path": "",
         "status": "modified"
-      },
-      {
-        "blob_sha": "38116d2a82506f5482627cdafa44c75736f69836",
-        "path": "tests/test_workspace_grant_pull_worker_575.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b107215cb120513433b343fb43529942b4308219",
-        "path": "tests/test_workspace_grant_transport_575.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "1450e1c3ddcc5f63f60284efd3984ceb69fa435b",
-        "path": "tests/test_workspace_sqlite_backend_575.py",
-        "previous_path": "",
-        "status": "modified"
       }
     ],
-    "review_target_digest": "20dc5ff57648f97465d103ec50e0837024d8d78dfbe8bfaecd7440d8ca0b1706"
+    "review_target_digest": "a780de865e828ed31e46a9672d3ecc7a801fe50eefff626e9365e2ac2d21e2e7"
   },
-  "review_id": "db5247d09bf610aeac84598ce08c031dc8a60b16a6628130bc212fbb4a0ca885",
+  "review_id": "0bfce28c83fd3d8836a35f8915df8829da049d33930257f2d33abe08489f3155",
   "review_request": {
-    "claims_id": "db5247d09bf610aeac84598ce08c031dc8a60b16a6628130bc212fbb4a0ca885",
+    "claims_id": "0bfce28c83fd3d8836a35f8915df8829da049d33930257f2d33abe08489f3155",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
