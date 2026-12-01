@@ -76,6 +76,7 @@ WRITER_ROLES: Final[Mapping[str, frozenset[str]]] = {
     "verified_e2e_outcome": frozenset({"knowledge-ingest"}),
     "knowledge_receipt": frozenset({"knowledge-ingest", "reconcile"}),
     "knowledge_receipt_promoted": frozenset({"knowledge-ingest"}),
+    "knowledge_receipt_superseded": frozenset({"knowledge-ingest"}),
 }
 
 _PROVENANCE = _object(
@@ -103,6 +104,17 @@ _CLASSIFICATION = _object(
         "authorization_id": _optional(state.AUTHORIZATION_ID),
     }
 )
+_RECEIPT_FIELDS = {
+    "finding_id": SHA64,
+    "fingerprint": SHA64,
+    "invariant": _pattern(_TEXT),
+    "affected_paths": _list(_pattern(_PATH), maximum=32),
+    "correction_commit": SHA40,
+    "regression_evidence": _list(_pattern(_TEST_ID), maximum=32),
+    "outcome": _enum({"matched-family", "pending-adjudication"}),
+    "family_id": _optional(_pattern(_FAMILY)),
+}
+
 EVIDENCE_SCHEMAS: Final = {
     # Positive lifecycle evidence is not a finding and cannot authorize proof by itself.
     "verified_e2e_outcome": _object(
@@ -193,18 +205,8 @@ EVIDENCE_SCHEMAS: Final = {
     # written before thread resolution. ``outcome`` is ``pending-adjudication`` whenever a
     # deterministic family link is not yet available; that is a valid, non-blocking terminal
     # receipt state, never an absence of one.
-    "knowledge_receipt": _object(
-        {
-            "finding_id": SHA64,
-            "fingerprint": SHA64,
-            "invariant": _pattern(_TEXT),
-            "affected_paths": _list(_pattern(_PATH), maximum=32),
-            "correction_commit": SHA40,
-            "regression_evidence": _list(_pattern(_TEST_ID), maximum=32),
-            "outcome": _enum({"matched-family", "pending-adjudication"}),
-            "family_id": _optional(_pattern(_FAMILY)),
-        }
-    ),
+    "knowledge_receipt": _object(_RECEIPT_FIELDS),
+    "knowledge_receipt_superseded": _object({**_RECEIPT_FIELDS, "previous_receipt_sha256": SHA64}),
     "knowledge_receipt_promoted": _object(
         {"finding_id": SHA64, "pending_receipt_sha256": SHA64, "family_id": _pattern(_FAMILY)}
     ),
@@ -391,6 +393,7 @@ class Finding:
     resolved: dict[str, Any] | None = None
     historical_assessment: dict[str, Any] | None = None
     receipt: dict[str, Any] | None = None
+    receipt_digest: str | None = None
 
     @property
     def path(self) -> str:
@@ -448,6 +451,12 @@ def record_key(kind: str, evidence: Mapping[str, Any]) -> str:
         "knowledge_receipt_promoted",
     }:
         return str(evidence["finding_id"])
+    if kind == "knowledge_receipt_superseded":
+        return sha256_hex(
+            canonical_json(
+                {"finding_id": evidence["finding_id"], "previous_receipt_sha256": evidence["previous_receipt_sha256"]}
+            )
+        )
     if kind == "verified_e2e_outcome":
         return sha256_hex(
             canonical_json(
@@ -492,7 +501,10 @@ def apply(view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, 
     _require(record["key"] == record_key(kind, evidence), "knowledge record key is not derived from its evidence")
     _require((kind, record["key"]) not in view.keys, f"{kind} is insert-only and already recorded")
     _fold(view, kind, evidence)
-    view.keys[(kind, record["key"])] = sha256_hex(canonical_json(evidence))
+    digest = sha256_hex(canonical_json(evidence))
+    view.keys[(kind, record["key"])] = digest
+    if kind in {"knowledge_receipt", "knowledge_receipt_promoted", "knowledge_receipt_superseded"}:
+        view.findings[evidence["finding_id"]].receipt_digest = digest
     view.head_record_digest = record_digest(record)
     view.next_seq += 1
 
@@ -614,13 +626,39 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
             "only an open pending receipt is eligible for promotion",
         )
         _require(
-            view.keys.get(("knowledge_receipt", evidence["finding_id"])) == evidence["pending_receipt_sha256"],
+            item.receipt_digest == evidence["pending_receipt_sha256"]
+            and view.keys.get(("knowledge_receipt", evidence["finding_id"])) == item.receipt_digest,
             "promotion does not bind the signed pending receipt",
         )
         assert receipt is not None
         item.receipt = {**receipt, "outcome": "matched-family", "family_id": evidence["family_id"]}
         return
-    if kind == "knowledge_receipt":
+    if kind == "knowledge_receipt_superseded":
+        previous = item.receipt
+        classification = item.classification
+        _require(
+            previous is not None and item.open and item.proven is None,
+            "only an open manual receipt is eligible for supersession",
+        )
+        _require(
+            item.receipt_digest == evidence["previous_receipt_sha256"], "supersession must bind the active receipt"
+        )
+        assert previous is not None
+        _require(
+            evidence["correction_commit"] != previous["correction_commit"], "supersession requires a different head"
+        )
+        _require(evidence["affected_paths"] == [item.path], "supersession must bind the authenticated finding path")
+        _require(
+            evidence["outcome"] == "matched-family"
+            and (previous["family_id"] is None or evidence["family_id"] == previous["family_id"])
+            and (
+                classification is None
+                or (classification["outcome"] == "matched" and classification["family_id"] == evidence["family_id"])
+            ),
+            "supersession requires a consistent matched family",
+        )
+        evidence = {key: evidence[key] for key in _RECEIPT_FIELDS}
+    if kind in {"knowledge_receipt", "knowledge_receipt_superseded"}:
         _require(evidence["fingerprint"] == item.ingested["fingerprint"], "receipt fingerprint mismatch")
         _require(bool(evidence["affected_paths"]), "receipt must name at least one affected path")
         _require(bool(evidence["regression_evidence"]), "receipt must name regression evidence")
@@ -866,7 +904,7 @@ def verified_manual_adoption_at_head(view: KnowledgeView, finding_id: str, *, ex
         or receipt.get("fingerprint") != item.ingested.get("fingerprint")
     ):
         return None
-    return view.keys.get(("knowledge_receipt_promoted", finding_id)) or view.keys.get(("knowledge_receipt", finding_id))
+    return item.receipt_digest
 
 
 def proven_receipts_for_head(view: KnowledgeView, exact_head: str, *, planned: Sequence[Write] = ()) -> list[Write]:
@@ -980,7 +1018,7 @@ def receipt_writes(
             "family_id": family_id,
         }
         if existing is not None and existing.receipt is not None:
-            pending_digest = view.keys.get(("knowledge_receipt", identity))
+            previous_digest = existing.receipt_digest
             classification = existing.classification or planned_classifications.get(identity)
             if (
                 outcome != "matched-family"
@@ -992,16 +1030,23 @@ def receipt_writes(
                 )
                 or not existing.open
                 or existing.proven is not None
-                or not pending_digest
-                or existing.receipt != {**receipt, "outcome": "pending-adjudication", "family_id": None}
+                or not previous_digest
+                or (existing.receipt["family_id"] is not None and existing.receipt["family_id"] != family_id)
             ):
                 continue
-            writes.append(
-                Write(
-                    "knowledge_receipt_promoted",
-                    {"finding_id": identity, "pending_receipt_sha256": pending_digest, "family_id": family_id},
+            if existing.receipt["correction_commit"] != exact_head:
+                writes.append(
+                    Write("knowledge_receipt_superseded", {**receipt, "previous_receipt_sha256": previous_digest})
                 )
-            )
+            elif existing.receipt == {**receipt, "outcome": "pending-adjudication", "family_id": None}:
+                writes.append(
+                    Write(
+                        "knowledge_receipt_promoted",
+                        {"finding_id": identity, "pending_receipt_sha256": previous_digest, "family_id": family_id},
+                    )
+                )
+            else:
+                continue
         else:
             writes.append(Write("knowledge_receipt", receipt))
         # Issue #586 (requirement 3: "feed prevention into canonical DPM/SPM agent context"):

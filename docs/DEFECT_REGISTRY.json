@@ -3168,7 +3168,7 @@
         "rationale": "These paths own the rediscovery decisions and binding of trusted adjudication to exact findings."
       },
       "prevention": {
-        "mechanism": "Manual resolution requires a signed receipt promoted from matching evidence by the trusted knowledge writer. Trusted family applicability includes the two observed review paths, and promotion independently requires the original receipt digest and a fresh authenticated exact-head observation.",
+        "mechanism": "Manual resolution requires the active signed receipt from the trusted knowledge writer. Promotion binds the original pending receipt at the same head. Supersession appends a receipt for a different exact head and binds the active predecessor, authenticated finding path and consistent applicable family. The immutable prefix and live resolution checks remain authoritative.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/issue_agent_knowledge.py::receipt_writes"
       },
@@ -3176,7 +3176,9 @@
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_open_manual_receipts_can_be_superseded_at_each_new_exact_head",
+        "tests/test_issue_agent_knowledge.py::test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role"
       ],
       "lifecycle": "regression-tested",
       "sources": [
