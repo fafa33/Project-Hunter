@@ -58,65 +58,14 @@ class Mutant:
         path.write_bytes(original)
 
 
-def _committed_candidate_copy(destination: Path) -> None:
-    """Copy the exact candidate bytes into an isolated repository.
-
-    The mutation harness needs a real repository so its suite can import and
-    execute the candidate, but it must never mutate the shared checkout. The
-    copy is committed, so the isolated suite sees the same content identity as
-    the governed candidate while repository-status checks remain clean.
-    """
-
-    archive = subprocess.run(("git", "archive", "HEAD"), cwd=ROOT, capture_output=True, check=True).stdout
-    subprocess.run(("tar", "-x", "-C", str(destination)), input=archive, check=True)
-    tracked_changes = subprocess.run(
-        ("git", "diff", "--name-only"),
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    untracked = subprocess.run(
-        ("git", "ls-files", "--others", "--exclude-standard"),
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    for relative in [*tracked_changes, *untracked]:
-        target = destination / relative
-        source = ROOT / relative
-        if not source.exists():
-            if target.exists():
-                target.unlink()
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-    subprocess.run(("git", "init", "-q"), cwd=destination, check=True)
-    subprocess.run(("git", "add", "-A"), cwd=destination, check=True)
-    subprocess.run(
-        (
-            "git",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "user.name=test",
-            "commit",
-            "-qm",
-            "candidate",
-        ),
-        cwd=destination,
-        check=True,
-    )
-
-
 @pytest.fixture(scope="module")
 def mutation_repo() -> Iterator[Path]:
     """An isolated repository whose tracked files the mutation harness may change."""
 
     global _MUTATION_ROOT
     destination = Path(tempfile.mkdtemp(prefix="hunter-mutation-repo-"))
-    _committed_candidate_copy(destination)
+    shutil.rmtree(destination)
+    subprocess.run(("git", "clone", "--local", "--no-hardlinks", str(ROOT), str(destination)), check=True)
     _MUTATION_ROOT = destination
     yield destination
     _MUTATION_ROOT = ROOT
