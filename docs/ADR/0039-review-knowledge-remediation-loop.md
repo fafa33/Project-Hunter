@@ -233,6 +233,16 @@ original pending receipt digest and the applicable family. The ledger fold
 retains the original record and rejects promotion of a resolved or governed
 finding. Manual adoption binds the signed promotion digest when one exists.
 
+When the PR advances, the trusted knowledge-ingest role can append a
+`knowledge_receipt_superseded` record for an open manual finding. It requires a
+fresh authenticated disposition for the observed exact head, the original
+finding identity and path, applicable canonical family and regression selectors,
+and the active receipt digest as its predecessor. Each predecessor can have
+one successor. Replay preserves every signed record and uses the active receipt
+for exact-head adoption. Existing matched-family authority cannot be downgraded
+or reassigned by supersession. The resolution controller still checks live
+head, review threads, disposition and hosted preflight before resolving.
+
 An original unresolved thread may still be marked non-outdated by GitHub.
 Manual adoption excludes it from recurrence only when its opening comment's
 original commit matches the signed ingestion's earlier reviewed HEAD. The

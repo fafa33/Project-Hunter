@@ -3168,7 +3168,7 @@
         "rationale": "These paths own the rediscovery decisions and binding of trusted adjudication to exact findings."
       },
       "prevention": {
-        "mechanism": "Manual resolution requires a signed receipt promoted from matching evidence by the trusted knowledge writer. Trusted family applicability includes the two observed review paths, and promotion independently requires the original receipt digest and a fresh authenticated exact-head observation.",
+        "mechanism": "Manual resolution requires the active signed receipt from the trusted knowledge writer. Promotion binds the original pending receipt at the same head. Supersession appends a receipt for a different exact head and binds the active predecessor, authenticated finding path and consistent applicable family. The receipt planner refuses an edited review claim whose fingerprint differs from the immutable ingested finding and keeps processing the batch. The signed fold independently enforces the fingerprint.",
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/issue_agent_knowledge.py::receipt_writes"
       },
@@ -3176,11 +3176,15 @@
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_open_manual_receipts_can_be_superseded_at_each_new_exact_head",
+        "tests/test_issue_agent_knowledge.py::test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role",
+        "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD."
+        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD.",
+        "PR #792 review comment 4756160027 reproduced a changed reviewer claim aborting the signed receipt batch at the ledger fold. Compare the observed fingerprint to immutable ingestion before queuing."
       ]
     },
     {
@@ -3645,7 +3649,8 @@
       "id": "PO-575-RECEIPT",
       "finding_ids": [
         "4738983588",
-        "4738983595"
+        "4738983595",
+        "4756160027"
       ],
       "families": [
         "DFF-075"
@@ -3657,7 +3662,8 @@
         "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
         "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
-        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest",
+        "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession"
       ]
     },
     {

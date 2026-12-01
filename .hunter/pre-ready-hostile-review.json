@@ -2,27 +2,69 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Candidate preserves trusted admission and refuses execution without the verified exact-run grant.",
-        "evidence": "Focused 230-test admission and workflow suite passed, including signed dispatch validation, anchored authorization checks, absence-only rendezvous, substituted workspace and invalid configuration.",
-        "id": "AC-575-NATIVE",
+        "criterion": "repository policy explicitly encodes the mandatory finding-to-knowledge lifecycle",
+        "evidence": "ADR 0039 documents the authenticated receipt lifecycle and the new active predecessor check.",
+        "id": "AC-527-1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Candidate implements signed, exclusive and replay-safe manual recovery.",
-        "evidence": "Workspace SQLite tests exercised signed grant insertion, signature refusal and replay refusal. The local entry point now resolves both recovery inputs only inside the trusted authority directory or a host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT; focused regressions refuse parent traversal, absolute escape and symlink escape while valid signed recovery still inserts the fenced grant. The checkpoint digest, GitHub lineage, exclusive handoff and owner-key controls are unchanged. Live recovery awaits owner-approved deployment.",
-        "id": "AC-575-RECOVERY",
+        "criterion": "a validated real finding cannot be treated as complete without a valid fast-path knowledge receipt",
+        "evidence": "test_a_manually_created_pr_is_adopted_from_signed_receipt_evidence and test_invalid_receipt_evidence_is_never_adopted cover signed resolution. The mixed batch proves that an edited claim cannot queue a receipt or block a valid successor.",
+        "id": "AC-527-2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Candidate adjudicates the protected findings using signed append-only evidence and current-head recurrence checks.",
-        "evidence": "Local focused knowledge and resolver suite passed 175 tests, plus five promotion cases at both recorded PR #788 finding paths. The original governed proof requirement is unchanged. No live thread was mutated.",
-        "id": "AC-575-RECEIPTS",
+        "criterion": "pending deep adjudication is explicitly permitted and does not by itself block merge readiness",
+        "evidence": "test_a_confirmed_finding_with_complete_evidence_receives_a_pending_adjudication_receipt_before_resolution and test_the_verdict_is_success_once_the_obligation_has_a_receipt cover pending adjudication.",
+        "id": "AC-527-3",
         "verdict": "satisfied"
       },
       {
-        "criterion": "All six committed prevention obligations retain exact family, applicable scope and executable selector bindings.",
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. PO-575-NATIVE now also runs the committed PRH-136 recovery-containment selectors whenever the authority server changes. The whole preventive-obligation module passed, including original A, B and C product regression cases. PO-575-MUTATION now binds DFF-091 so the mutation harness isolation selectors run whenever the mutation harness or guarded remediation source changes. Hosted Trusted Candidate Preflight run 142391699441 exposed the shared-checkout contamination and the harness now applies mutants only to an isolated repository copy.",
-        "id": "AC-575-PREVENTION",
+        "criterion": "fast-path receipt creation is deterministic, bounded, repository-local, and has no mandatory external-provider dependency",
+        "evidence": "The planner consumes the verified in-memory ledger view and authenticated observation batch. A successor needs one predecessor lookup and no provider.",
+        "id": "AC-527-4",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "spm receives applicable canonical defect knowledge for every governed implementation entry point",
+        "evidence": "test_a_confirmed_finding_missing_its_receipt_still_reaches_dpm_before_publication covers the overlay; existing SPM entry points use that overlay.",
+        "id": "AC-527-5",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "dpm enforces applicable deterministic prevention before push/publication",
+        "evidence": "PO-575-RECEIPT now binds review finding 4756160027 and the executed mixed-batch regression. Pre-push separately enforces the registered selectors.",
+        "id": "AC-527-6",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "regression tests prove both boundaries: missing receipt fails closed; valid pending-adjudication receipt permits progression after the defect itself is fixed",
+        "evidence": "test_the_verdict_fails_closed_when_the_obligation_has_no_receipt and test_the_verdict_is_success_once_the_obligation_has_a_receipt exercise both boundaries.",
+        "id": "AC-527-7",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "replay at least one real historical defect (including the dff-029/#524 class where applicable) and prove applicable known prevention blocks it before pr publication",
+        "evidence": "test_a_confirmed_finding_missing_its_receipt_still_reaches_dpm_before_publication replays the DFF-029/#524 class.",
+        "id": "AC-527-8",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "simulate interruption/unavailability during slow-path processing and prove durable state can be resumed by another executor without affecting the already-valid originating pr",
+        "evidence": "test_an_interrupted_transport_publish_is_resumed_by_another_executor_from_durable_state exercises interruption and replay from the signed ledger.",
+        "id": "AC-527-9",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "existing owner merge authority remains unchanged",
+        "evidence": "Owner merge approval remains required by the existing rules and controller; no workflow or authority policy changed.",
+        "id": "AC-527-10",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "performance acceptance: the ordinary known-finding fast path must not trigger repository-wide history scans, full knowledge adjudication, or external-model waits",
+        "evidence": "The successor is derived by the existing single finding pass and indexed by its active predecessor. Only ordinary signed ledger replay is needed. The fingerprint check uses the already-hydrated finding index.",
+        "id": "AC-527-11",
         "verdict": "satisfied"
       }
     ],
@@ -33,410 +75,204 @@
       "fail-closed",
       "malformed-unknown-authority",
       "monotonicity",
-      "path-containment",
       "persistence-restrictions",
       "replay",
       "restart-crash-retry",
-      "symlink-escape",
       "tamper-resistance",
-      "test-isolation",
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "abf4ed7b51808942af3457ff2c55db8665f811e0",
+    "base_sha": "4e05b9b19cee081cfa20a6acb76084f47a3544d0",
     "defect_families": [
       {
-        "evidence": "Recovery expiry uses the authority transaction clock; waiting for a grant uses a bounded monotonic deadline.",
+        "evidence": "Selection uses the observed exact SHA and never candidate timestamps. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Recovery compares the current grant and applies the next fence in one BEGIN IMMEDIATE transaction.",
+        "evidence": "The mixed-batch RED reached the fold and aborted. The GREEN batch appends exactly one signed valid successor and replays its immutable prefix.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against logical-identity-reuse. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The planner compares the re-observed fingerprint with the persisted fingerprint before queuing the immutable finding ID.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Incoming recovery schema, owner signature and trusted path are checked before SQLite mutation. Unknown or invalid provider declarations fail closed.",
+        "evidence": "The edited observation returns a per-finding refusal. The strict signed fold independently rejects fingerprint mismatches.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against nested-metadata-persistence-bypass. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The successor has a flat strict schema. Its predecessor field is separated from the active receipt payload. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Append uniqueness and durable fencing reject replay. The existing correlation store still owns interrupted dispatch resume.",
+        "evidence": "test_open_manual_receipts_can_be_superseded_at_each_new_exact_head verifies restart, repeated append and replay. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Native grant issue selection confers no authority. The watcher still requires K_AUTH signature, exact live run and anchored authorization.",
+        "evidence": "Role, signed provenance and active signed predecessor checks precede mutation; stale or foreign predecessor fails. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Forged or mutated grant and receipt evidence were exercised in focused tests; existing state signature verification precedes folding.",
+        "evidence": "A changed comment cannot confer authority on the original authenticated finding. The candidate artifact requests external review and grants no review authority.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against connector-provenance-evidence-lifecycle. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The correction touches the receipt planner and preventive registry. The refreshed request binds the staged exact content and carries no connector write authority.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against writer-identity-not-authorization-bound. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Verification of the registered ledger signing key and trusted run identity still precedes every fold. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against stranded-intermediate-commit-evidence. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The active digest is reconstructed from each append; the original receipt stays available in the prefix. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "The live correction HEAD and original digest are mandatory for promotion. Existing hosted exact-head receipt admission still gates mutation.",
+        "evidence": "The mixed-batch regression rejects adoption at the new head for the edited claim and authorizes the valid successor at that exact head.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against ready-without-complete-hostile-review. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The change adds no Ready or review authority and the review document is a request. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against pending-prerequisite-reported-as-failure. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Pending adjudication without a successor continues to replay as a valid receipt. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against overclaimed-prevention-state. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The new selector reproduced the actual ledger exception before the fix and passed afterward. Hosted exact-head verification is still required.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against validation-proof-reused-without-immutable-identity. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-016",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The bounded native worker reads the existing private Mac runtime configuration without entering provider composition or provisioning a new database authority.",
-        "family": "DFF-019",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Recovery rejects an active lease and requires the next fence; worker uses native API and the durable correlation store.",
+        "evidence": "The successor uses the same knowledge writer and serialized workflow and introduces no worker. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against accepted-execution-shutdown-drain-safety. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The change uses the current ledger append path and adds no process lifecycle or shutdown behavior. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against merge-readiness-without-current-head-review-authority. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Manual resolution retains the live exact-head and hosted preflight checks. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The successor introduces no execution entry point. The existing preflight gate remains on manual adoption. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-024",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against external-reviewer-availability-cannot-deadlock-merge-authority. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-026",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against readiness-probe-must-exercise-real-execution-boundary. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Focused tests exercise actual signed Git ledger writes and canonical readback. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "No self-hosted job is added. Existing hosted domains and credential boundaries passed workflow guard tests.",
+        "evidence": "The change does not add candidate execution. Signed append continues under the existing trusted main writer. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against candidate-must-pass-canonical-preflight-before-pr-publication. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The historical DFF-029/#524 regression passed and no candidate publication guard changed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against tracked-governance-asset-not-loadable-at-its-path. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The Defect Prevention Guard loaded the edited registry and the Python suite loaded the edited receipt module. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against external-precondition-asserted-inside-deterministic-test-lane. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Receipt tests use local Git fixtures and test signing keys with deterministic trust predicates. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Verified absence is the only retryable awaited grant state. Rejected, forged or ambiguous evidence stops admission.",
-        "family": "DFF-038",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against reviewer-chain-timeout-not-derived-from-canonical-budget. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-043",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against canonical-knowledge-growth-causes-linear-per-task-prompt-growth. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "Successor fold updates one active in-memory receipt and leaves the knowledge overlay contract intact. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against untrusted-code-must-not-share-a-uid-with-credential-holding-processes. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "No execution scope, workflow, credentials or identity boundary changed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against terminal-success-recorded-before-trusted-publication. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The resolver continues to require a verified active receipt read from the signed ledger, before external thread mutation. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against hosted-authorize-dpm-registry-checkout-authority-drift. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-054",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The edited claim cannot mint a receipt. Signed readback preserves the old receipt and confirms only the valid new-head successor.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against resolver-writer-job-id-not-a-trusted-workflow-job. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-059",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Signed exact-head receipt and original reviewed commit provenance are independently checked before resolution. Executed selectors: tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof, tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof passed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-060",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against stale-mutation-anchor-disables-resolution-invariant-proof. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against post-resolution-readiness-wakeup-asymmetry. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-063",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Both PR #788 finding paths resolve trusted DFF-075 applicability in the local ledger tests. Executed selectors: tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head, tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest, tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family, tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "evidence": "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession is bound to the review finding and the preventive obligation. Both PR #788 supersession fixtures also pass.",
         "family": "DFF-075",
         "outcome": "repaired"
       },
       {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against producer-consumer-pr-identity-format-mismatch. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against long-running-issuer-frozen-dpm-context. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-082",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against manual-adoption-gated-by-unrelated-issue-ledgers. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against super-linear-owner-evidence-tag-parsing. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
-        "family": "DFF-085",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reviewed the staged admission, recovery and receipt changes against non-executable-version-specific-preventive-fixtures. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
+        "evidence": "The preventive obligation names executable selector tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession, exercised by the focused suite.",
         "family": "DFF-086",
         "outcome": "clear"
-      },
-      {
-        "evidence": "Native admission retry, workspace binding, fenced recovery and disabled-provider validation passed the focused candidate tests. Executed selectors: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters, tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace, tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery, tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
-        "family": "DFF-090",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision.",
-        "family": "DFF-087",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue.",
-        "family": "DFF-088",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget.",
-        "family": "DFF-089",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Mutant.apply now rewrites only a committed temporary repository copy; anchor uniqueness remains checked against the canonical candidate and the mutant suite runs with that copy as its working directory. Regression coverage: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique and tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository. Hosted Trusted Candidate Preflight run 142391699441 identified the shared-checkout contamination.",
-        "family": "DFF-091",
-        "outcome": "repaired"
       }
     ],
     "findings": [],
-    "issue": "575",
+    "issue": "527",
     "review_target": [
       {
-        "blob_sha": "5593a0af0a82c6416381bbf207602d7af5541e8e",
-        "path": "tests/test_workspace_authority_server_575.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "8eac89366a34a0c59736bf9aba288411563dca78",
+        "blob_sha": "e6aa24a032cfdb1a20b14876ce4317054fbaf456",
         "path": "docs/ADR/0039-review-knowledge-remediation-loop.md",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b86c80478a0e69f758b7ece5e08ca3cb741e9322",
-        "path": "docs/CODE_WRITE_POLICY.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "d8469858b249fa000ede6ff3c25a52451cdebcc2",
+        "blob_sha": "945dee0cbb0427059ab3bca96fe1b4900c7634cc",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "4dc49896c2e8ee8324889500c63c37e913da1b83",
-        "path": "docs/WORKSPACE_AUTHORITY_575.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "54d92abb8b625c78220f6ab40aed1de8d3ca8252",
-        "path": "scripts/hunter_issue_agent_issuer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4216bb183fa42c3922a4105d0c53cb341b334326",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e0ca6157f65f67ac44fe9aa4580c532d2a5dac61",
-        "path": "scripts/hunter_workspace_authority_server.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e1b7fe1bc5853ecad55a04c6bab98c5bd7a223e3",
-        "path": "scripts/hunter_workspace_grant_worker.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4267ce2af1318a22bd5b3f6c5feafdc427ac7730",
-        "path": "src/hunter/automation/agent_fallback_runtime.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6ed40ad62717369fa04352647349342fc8d95a06",
-        "path": "src/hunter/automation/issue_agent_control.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "cbf8670975d953254d68d15f16c32c9e5f141aad",
+        "blob_sha": "838780965e5a782ffccc9afbc5e84f2e5e36f820",
         "path": "src/hunter/automation/issue_agent_knowledge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b1de47e70163538569ac3d97fd171105066477f4",
-        "path": "src/hunter/automation/workspace_grant_transport.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "de40b1e7042f505e9b4165ea9e2425af2ac9076f",
-        "path": "src/hunter/automation/workspace_sqlite_backend.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3d9e3c9e3bb78da8a161cb4ad89d0225f2bf002b",
-        "path": "tests/test_agent_fallback_runtime.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "47d09ecb950162f85526fa207b9e514639af5918",
-        "path": "tests/test_issue_575_preventive_obligations.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4f1d1aed7bb46a01380d94d13b6d403d92f4bf02",
+        "blob_sha": "032ca45ce1bbf0dd91cadd861326b31c4bf809b4",
         "path": "tests/test_issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6e639f77646d732afac05c2ab93199764b038bce",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3561d98b66d88211502b59edcd657fa917707bd2",
-        "path": "tests/test_issue_agent_remediation_mutation.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "38116d2a82506f5482627cdafa44c75736f69836",
-        "path": "tests/test_workspace_grant_pull_worker_575.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b107215cb120513433b343fb43529942b4308219",
-        "path": "tests/test_workspace_grant_transport_575.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "1450e1c3ddcc5f63f60284efd3984ceb69fa435b",
-        "path": "tests/test_workspace_sqlite_backend_575.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "84ad02f1e21a13b06610c0e0b0b5201e483ce3d7d011e23b486e7b85ec109f1d"
+    "review_target_digest": "749202ab870e8959c973f668695d6f19511ced93679201928c728f9df99197ea"
   },
-  "review_id": "60f11670340fbeddbb37a6e52ea428d914f582ace67c6aa0f02e7847b4aab373",
+  "review_id": "e5867d30dac9fb880f0f3ce1cd7cc35a2e15f08861d62a6cbd49157b1222ab41",
   "review_request": {
-    "claims_id": "60f11670340fbeddbb37a6e52ea428d914f582ace67c6aa0f02e7847b4aab373",
+    "claims_id": "e5867d30dac9fb880f0f3ce1cd7cc35a2e15f08861d62a6cbd49157b1222ab41",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
