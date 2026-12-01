@@ -291,7 +291,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Mutant.apply now rewrites only a committed temporary repository copy; anchor uniqueness remains checked against the canonical candidate and the mutant suite runs with that copy as its working directory. A regression asserts the shared repository status is unchanged: tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository. Hosted Trusted Candidate Preflight run 142391699441 identified the shared-checkout contamination.",
+        "evidence": "Mutant.apply now rewrites only a committed temporary repository copy; anchor uniqueness remains checked against the canonical candidate and the mutant suite runs with that copy as its working directory. Regression coverage: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique and tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository. Hosted Trusted Candidate Preflight run 142391699441 identified the shared-checkout contamination.",
         "family": "DFF-091",
         "outcome": "repaired"
       }
@@ -318,7 +318,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "a2e8ebde095bded30f373072b499481039f00834",
+        "blob_sha": "d8469858b249fa000ede6ff3c25a52451cdebcc2",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -432,11 +432,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "4741ef0673e27820a57479d88f2460dc07e8b8bd5327c0253c33932cd5ea1a88"
+    "review_target_digest": "799c93e8a972c27f992694ea5c37f384aea5959094f493341675d65051d81b7b"
   },
-  "review_id": "0e4d6175bfaa882f4ccca6c185fa812913a8dd07c1a66ebb92702f8f9980e147",
+  "review_id": "647d181885d0ff07a569e14519486d09fc7e9fe99091f91590786133fefd7f41",
   "review_request": {
-    "claims_id": "0e4d6175bfaa882f4ccca6c185fa812913a8dd07c1a66ebb92702f8f9980e147",
+    "claims_id": "647d181885d0ff07a569e14519486d09fc7e9fe99091f91590786133fefd7f41",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

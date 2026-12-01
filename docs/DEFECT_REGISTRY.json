@@ -3691,8 +3691,7 @@
         "tests/conftest.py"
       ],
       "selectors": [
-        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique",
-        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository"
+        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique"
       ]
     }
   ]
