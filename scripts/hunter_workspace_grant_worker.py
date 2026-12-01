@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import os
+import stat
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,6 +27,7 @@ from hunter.automation import issue_agent_control as control
 from hunter.automation import issue_agent_state as state
 from hunter.automation.issue_agent_control import load_configuration
 from hunter.automation.issue_agent_execution import IssueAgentExecutionTarget
+from hunter.automation.issue_agent_workspace import workspace_path
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch
 from hunter.automation.workspace_authority_client import WorkspaceAuthorityClient
 from hunter.automation.workspace_grant_correlation import CorrelationClaim, WorkspaceGrantCorrelationStore
@@ -191,6 +195,9 @@ def process_dispatch(
             issuer_instance=worker_owner,
             now=instant,
         )
+    expected_workspace = workspace_path(workspace_root.resolve(), target)
+    if grant.workspace != str(expected_workspace) or expected_workspace.resolve() != expected_workspace:
+        raise WorkspaceAuthorityMismatch("issued grant workspace differs from canonical target")
     # Registry-issued grant is the authority; dispatch request cannot widen it.
     if (
         grant.issue != request.issue
@@ -229,11 +236,54 @@ def process_dispatch(
     return receipt
 
 
-def main() -> int:
+def _native_file(path: Path) -> str:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as handle:
+        details = os.fstat(handle.fileno())
+        if (
+            path.resolve() != path
+            or not stat.S_ISREG(details.st_mode)
+            or details.st_uid != os.getuid()
+            or details.st_mode & 0o077
+            or details.st_size > 65536
+        ):
+            raise WorkspaceAuthorityMismatch("native workspace configuration is not private")
+        return handle.read(65537)
+
+
+def _native_worker_environment(root: Path) -> dict[str, str]:
+    issuer = root / "issue-agent-issuer"
+    try:
+        settings = json.loads(_native_file(issuer / "operational.json"))
+        authority = json.loads(_native_file(root / "workspace-authority" / "secrets.json"))
+        environment = {
+            name: settings[name]
+            for name in (
+                "HUNTER_ISSUE_AGENT_REPOSITORY",
+                "HUNTER_ISSUE_AGENT_REPO_DIR",
+                "HUNTER_WORKSPACE_API_URL",
+                "HUNTER_WORKSPACE_CHECKPOINT",
+                "HUNTER_WORKSPACE_LEASE_TOKEN",
+                "HUNTER_WORKSPACE_GITHUB_COMMENT_TOKEN",
+            )
+        }
+        for name in ("HUNTER_WORKSPACE_READER_TOKEN", "HUNTER_WORKSPACE_WRITER_TOKEN"):
+            environment[name] = authority[name]
+        environment["HUNTER_WORKSPACE_GRANT_SIGNING_KEY"] = _native_file(issuer / "workspace-grant-ed25519.key").strip()
+        if not all(isinstance(value, str) and value for value in environment.values()):
+            raise ValueError("configuration fields")
+        return environment
+    except (OSError, KeyError, TypeError, ValueError):
+        raise WorkspaceAuthorityMismatch("native workspace worker configuration is incomplete") from None
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--issue", type=int, required=True)
-    parser.add_argument("--workspace-root", required=True)
-    parser.add_argument("--correlation-db", required=True)
+    parser.add_argument("--workspace-root")
+    parser.add_argument("--correlation-db")
+    parser.add_argument("--native", action="store_true")
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--expected-run-id", type=int)
     parser.add_argument("--worker-owner", default=f"mac-worker:{os.getpid()}")
     parser.add_argument("--authorization-id")
     parser.add_argument("--run-id", type=int)
@@ -244,8 +294,22 @@ def main() -> int:
     parser.add_argument("--ledger-identity")
     parser.add_argument("--checkpoint")
     parser.add_argument("--workflow-path", default=".github/workflows/hunter-issue-agent-trigger.yml")
-    args = parser.parse_args()
-    env = dict(os.environ)
+    args = parser.parse_args(argv)
+    if args.watch and not args.native:
+        parser.error("--watch requires --native")
+    if args.native:
+        if args.workspace_root or args.correlation_db or (not args.expected_run_id and not args.watch):
+            raise WorkspaceAuthorityMismatch("native invocation must use the provisioned workspace and exact run")
+        support = Path.home() / "Library/Application Support/ProjectHunter"
+        env = _native_worker_environment(support)
+        workspace_root = Path(env["HUNTER_ISSUE_AGENT_REPO_DIR"])
+        correlation_db = support / "issue-agent-issuer" / "workspace-grant-correlation.sqlite"
+    else:
+        if not args.workspace_root or not args.correlation_db:
+            parser.error("--workspace-root and --correlation-db are required outside native mode")
+        env = dict(os.environ)
+        workspace_root = Path(args.workspace_root)
+        correlation_db = Path(args.correlation_db)
     pinned = load_configuration(Path(__file__).resolve().parents[1])
     if pinned.workspace_grant_verifying_key is None:
         raise WorkspaceAuthorityMismatch("repository-pinned workspace root missing")
@@ -267,9 +331,10 @@ def main() -> int:
         raise WorkspaceAuthorityMismatch("grant signer does not match pinned root")
     repository = env.get("HUNTER_ISSUE_AGENT_REPOSITORY", "")
     token = env.get("HUNTER_WORKSPACE_GITHUB_COMMENT_TOKEN", "")
-    store = WorkspaceGrantCorrelationStore(Path(args.correlation_db))
+    store = WorkspaceGrantCorrelationStore(correlation_db)
     published = 0
     refused = 0
+    verified = 0
     # A caller-provided run/authorization tuple is not proof of an authorized
     # dispatch. Only the signed GitHub transport may reach privileged issuance.
     # In particular, do not turn CLI flags into a parallel authorization path.
@@ -285,28 +350,43 @@ def main() -> int:
         )
     ):
         raise WorkspaceAuthorityMismatch("direct unsigned dispatch is forbidden")
-    comments = fetch_issue_grant_comments(repository=repository, issue=args.issue, token=token)
-    requests = _decode_dispatch_comments(comments, verification_key=auth_pub)
-    for req in requests:
-        if req.issue != args.issue:
-            continue
-        try:
-            if process_dispatch(
-                request=req,
-                environment=env,
-                signing_key=signing_key,
-                verification_key=pinned.workspace_grant_verifying_key,
-                correlation_store=store,
-                worker_owner=args.worker_owner,
-                workspace_root=Path(args.workspace_root),
-                configuration=pinned,
-            ):
-                published += 1
-        except WorkspaceAuthorityMismatch as error:
-            # A refused request never grants authority; continue scanning signed requests.
-            print(f"dispatch refused: run={req.run_id}: {error}", file=sys.stderr)
-            refused += 1
+
+    def scan() -> None:
+        nonlocal published, refused, verified
+        comments = fetch_issue_grant_comments(repository=repository, issue=args.issue, token=token)
+        requests = _decode_dispatch_comments(comments, verification_key=auth_pub)
+        for req in requests:
+            if req.issue != args.issue or (args.expected_run_id is not None and req.run_id != args.expected_run_id):
+                continue
+            try:
+                if process_dispatch(
+                    request=req,
+                    environment=env,
+                    signing_key=signing_key,
+                    verification_key=pinned.workspace_grant_verifying_key,
+                    correlation_store=store,
+                    worker_owner=args.worker_owner,
+                    workspace_root=workspace_root,
+                    configuration=pinned,
+                ):
+                    published += 1
+                verified += 1
+            except WorkspaceAuthorityMismatch as error:
+                # A refused request never grants authority; continue scanning signed requests.
+                print(f"dispatch refused: run={req.run_id}: {error}", file=sys.stderr)
+                refused += 1
+
+    if args.watch:
+        while True:
+            try:
+                scan()
+            except WorkspaceAuthorityMismatch:
+                print("native workspace dispatch scan refused", file=sys.stderr)
+            time.sleep(5)
+    scan()
     print(f"published={published}")
+    if args.expected_run_id is not None:
+        return int(verified == 0 or refused > 0)
     return int(refused > 0 and published == 0)
 
 

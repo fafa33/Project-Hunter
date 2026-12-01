@@ -225,6 +225,20 @@ moment of decision:
   receipt; an unauthenticated or mismatched reply is ignored;
 - a hosted exact-head `Pre-PR Preflight` first-attempt run succeeded at that same head.
 
+For a pending receipt, the existing knowledge-ingest role may append one
+`knowledge_receipt_promoted` record. Promotion requires a fresh authenticated
+owner disposition that matches the original receipt evidence, the live exact
+head, and a family applicable under trusted main. The new record binds the
+original pending receipt digest and the applicable family. The ledger fold
+retains the original record and rejects promotion of a resolved or governed
+finding. Manual adoption binds the signed promotion digest when one exists.
+
+An original unresolved thread may still be marked non-outdated by GitHub.
+Manual adoption excludes it from recurrence only when its opening comment's
+original commit matches the signed ingestion's earlier reviewed HEAD. The
+resolver rechecks this binding before mutation. A separate unresolved equivalent
+remains a conflict.
+
 The proof carries an **empty** authorization id and the verified receipt digest. The resolver reuses the owner's
 already-posted reply instead of posting a second one, re-reads the head and thread immediately before mutating,
 and resolves only that one thread. The only ledger write is `thread_resolved` bound to the adoption receipt

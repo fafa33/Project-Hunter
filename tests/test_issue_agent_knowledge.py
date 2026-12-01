@@ -809,14 +809,19 @@ def receipt_observation(comment: int = 11, *, family: str | None = None, **kw: A
     return value
 
 
-def ingest_with_receipt(store: state.GitLedgerStore, *observations: dict) -> tuple:
+def ingest_with_receipt(store: state.GitLedgerStore, *observations: dict, exact_head: str = "1" * 40) -> tuple:
     """The real ``cmd_knowledge_ingest`` wiring: ingestion and receipt writes in one signed batch."""
     _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
     writes, refusals = knowledge.ingestion_writes(
         view, observations, repository_id=1, trusted_reviewers=REVIEWERS, applicability=applicability
     )
     receipt_ws, receipt_refusals = knowledge.receipt_writes(
-        view, observations, repository_id=1, trusted_reviewers=REVIEWERS, applicability=applicability
+        view,
+        observations,
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applicability,
+        exact_head=exact_head,
     )
     _, view, written = write(store, *writes, *receipt_ws, by={**BY, "role": "knowledge-ingest"})
     return view, written, refusals + receipt_refusals
@@ -1367,3 +1372,83 @@ def test_signed_proven_finding_mints_receipt_without_owner_disposition() -> None
     item.proven["authorization_id"] = AUTH
     item.proven["regression_tests"] = []
     assert knowledge.proven_receipt_writes(view, identity, exact_head=LATER) == []
+
+
+def test_pending_receipt_promotes_without_rewriting_original_record(store: state.GitLedgerStore) -> None:
+    view, _, _ = ingest_with_receipt(store, receipt_observation())
+    identity = knowledge.finding_id(1, 561, 11)
+    original = view.keys[("knowledge_receipt", identity)]
+    view, written, refusals = ingest_with_receipt(store, receipt_observation(family="DFF-049"))
+    assert not refusals and written == 2
+    assert view.keys[("knowledge_receipt", identity)] == original
+    assert (
+        knowledge.verified_manual_adoption_at_head(view, identity, exact_head="1" * 40)
+        == view.keys[("knowledge_receipt_promoted", identity)]
+    )
+    assert view.findings[identity].proven is None
+    _, replayed, _ = ingest_with_receipt(store, receipt_observation(family="DFF-049"))
+    assert replayed == 0
+
+
+def test_pending_receipt_cannot_be_promoted_with_changed_correction_head(store: state.GitLedgerStore) -> None:
+    view, _, _ = ingest_with_receipt(store, receipt_observation())
+    identity = knowledge.finding_id(1, 561, 11)
+    view, written, _ = ingest_with_receipt(store, receipt_observation(family="DFF-049", receipt_fix_reference="2" * 40))
+    assert written == 0
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) is None
+
+
+def _assert_pr788_receipt_promotes(store: state.GitLedgerStore, comment: int, path: str, selector: str) -> None:
+    from hunter_issue_agent_lifecycle import _registry_applicability
+
+    head = "b885e3ff5fd77592a378402e86db783b6ddbc6b9"
+    event = receipt_observation(
+        comment,
+        family="DFF-075",
+        path=path,
+        receipt_affected_path=path,
+        receipt_fix_reference=head,
+        receipt_regression_evidence=[f"tests/test_discovery_identity_handoff.py::{selector}"],
+    )
+    view, _, _ = ingest_with_receipt(store, event, exact_head=head)
+    identity = knowledge.finding_id(1, 561, comment)
+    assert view.findings[identity].receipt["outcome"] == "pending-adjudication"
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [event],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=head,
+    )
+    assert not refusals
+    _, view, _ = write(store, *writes, by={**BY, "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is not None
+    assert view.findings[identity].receipt["family_id"] == "DFF-075"
+    assert view.findings[identity].proven is None
+
+
+def test_pr788_engine_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983588, "src/hunter/discovery/engine.py", "test_bounded_rediscovery_preserves_accepted_lifecycle"
+    )
+
+
+def test_pr788_provider_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983595, "src/hunter/discovery/providers.py", "test_paginated_source_refresh_preserves_identity"
+    )
+
+
+def test_pending_receipt_promotion_rejects_another_receipt_digest(store: state.GitLedgerStore) -> None:
+    view, _, _ = ingest_with_receipt(store, receipt_observation())
+    identity = knowledge.finding_id(1, 561, 11)
+    assert view.keys[("knowledge_receipt", identity)] != "0" * 64
+    promotion = knowledge.Write(
+        "knowledge_receipt_promoted",
+        {"finding_id": identity, "pending_receipt_sha256": "0" * 64, "family_id": "DFF-049"},
+    )
+    with pytest.raises(knowledge.KnowledgeLedgerError, match="does not bind the signed pending receipt"):
+        write(store, promotion, by={**BY, "role": "knowledge-ingest"})
+    _, persisted = knowledge.read(store, trust=TRUST, provenance=trusted)
+    assert knowledge.verified_manual_adoption_at_head(persisted, identity, exact_head="1" * 40) is None

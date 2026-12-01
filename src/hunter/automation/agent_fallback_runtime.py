@@ -250,12 +250,19 @@ class AgentFallbackRuntimeSettings:
     @classmethod
     def from_environment(cls, environ: Mapping[str, str]) -> AgentFallbackRuntimeSettings:
         """Parse the provider pool or fail closed, before any execution needs it."""
+        disabled_name = "HUNTER_AGENT_DISABLED_PROVIDERS"
+        disabled = _environment_allowlist(environ.get(disabled_name), name=disabled_name)
+        if set(disabled).difference(PROVIDER_ORDER) or len(disabled) == len(PROVIDER_ORDER):
+            raise AgentFallbackRuntimeError("invalid native provider pool")
+        if any(PROVIDER_COMMAND_ENV[provider] in environ for provider in disabled):
+            raise AgentFallbackRuntimeError("disabled provider pool contains a configured command")
+        active = tuple(provider for provider in PROVIDER_ORDER if provider not in disabled)
         return cls(
             timeout=_timeout(environ),
             commands=MappingProxyType(
                 {
                     provider: _argv(environ.get(PROVIDER_COMMAND_ENV[provider]), name=PROVIDER_COMMAND_ENV[provider])
-                    for provider in PROVIDER_ORDER
+                    for provider in active
                 }
             ),
             provider_env_allowlists=MappingProxyType(
@@ -264,7 +271,7 @@ class AgentFallbackRuntimeSettings:
                         environ.get(PROVIDER_ENV_ALLOWLIST_ENV[provider]),
                         name=PROVIDER_ENV_ALLOWLIST_ENV[provider],
                     )
-                    for provider in PROVIDER_ORDER
+                    for provider in active
                 }
             ),
             validation_command=_argv(environ.get(VALIDATION_COMMAND_ENV), name=VALIDATION_COMMAND_ENV),
@@ -329,8 +336,11 @@ class OperationalAgentFallbackRuntime:
         return child
 
     def _execute(self, provider: str, document: str) -> AgentExecutionReport:
+        command = self._commands.get(provider)
+        if command is None:
+            return AgentExecutionReport("failed", "provider_unavailable")
         outcome = _run_isolated(
-            self._commands[provider],
+            command,
             cwd=self._repo_dir,
             env=self._child_environment(provider),
             input_text=document,

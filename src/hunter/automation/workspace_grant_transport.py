@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import time
 from datetime import datetime
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -30,6 +31,10 @@ def comment_body(document: bytes) -> str:
     if len(document) > 8192:
         raise WorkspaceAuthorityMismatch("oversized grant document")
     return _PREFIX + base64.b64encode(document).decode("ascii")
+
+
+class WorkspaceGrantPending(WorkspaceAuthorityMismatch):
+    """The authenticated comment read completed before the Mac worker published."""
 
 
 def select_verified_grant(
@@ -80,6 +85,8 @@ def select_verified_grant(
             checkpoint=checkpoint,
             now=now,
         )
+    if not matching:
+        raise WorkspaceGrantPending("missing or ambiguous signed grant transport")
     if len(matching) != 1:
         raise WorkspaceAuthorityMismatch("missing or ambiguous signed grant transport")
     return next(iter(matching.values()))
@@ -112,6 +119,43 @@ def fetch_issue_grant_comments(*, repository: str, issue: int, token: str) -> li
         return comments
     except (HTTPError, URLError, TimeoutError, OSError, ValueError):
         raise WorkspaceAuthorityMismatch("GitHub grant transport unavailable") from None
+
+
+def await_verified_grant(
+    *,
+    repository: str,
+    issue: int,
+    token: str,
+    verification_key: Ed25519PublicKey,
+    authorization_id: str,
+    run_id: int,
+    run_attempt: int,
+    branch: str,
+    base_sha: str,
+    checkpoint: str,
+) -> WorkspaceGrant:
+    """Bound the publisher rendezvous without retrying refused or ambiguous evidence."""
+    deadline = time.monotonic() + 90
+    while True:
+        comments = fetch_issue_grant_comments(repository=repository, issue=issue, token=token)
+        try:
+            return select_verified_grant(
+                comments,
+                repository=repository,
+                issue=issue,
+                verification_key=verification_key,
+                authorization_id=authorization_id,
+                run_id=run_id,
+                run_attempt=run_attempt,
+                branch=branch,
+                base_sha=base_sha,
+                checkpoint=checkpoint,
+            )
+        except WorkspaceGrantPending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(5, remaining))
 
 
 def publish_signed_grant_comment(*, repository: str, issue: int, token: str, document: bytes) -> None:

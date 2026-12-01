@@ -422,3 +422,42 @@ def test_worker_accepts_valid_authorized_ledger_record(monkeypatch):
     ledger_view = _ledger_view_for(req)
     _patch_ledger(monkeypatch, worker, ledger_view)
     worker._verify_canonical_ledger(request=req, configuration=object(), token="tok")
+
+
+def test_worker_rejects_reuse_of_grant_for_another_workspace(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    worker = _load_worker()
+    request = _dispatch_request()
+    _patch_ledger(monkeypatch, worker, _ledger_view_for(request))
+    monkeypatch.setattr(worker, "verify_github_run", lambda **_kwargs: None)
+    grant = _grant(
+        base_sha=request.base_sha,
+        head_sha=request.base_sha,
+        branch=request.authorized_branch,
+        checkpoint=request.checkpoint,
+        workspace=str(tmp_path / "substituted"),
+    )
+    monkeypatch.setattr(
+        worker, "WorkspaceAuthorityClient", lambda _env: SimpleNamespace(read_grant=lambda _issue: grant)
+    )
+    published = []
+    monkeypatch.setattr(worker, "publish_signed_grant_comment", lambda **kw: published.append(kw))
+    key = Ed25519PrivateKey.generate()
+    with pytest.raises(WorkspaceAuthorityMismatch, match="workspace"):
+        worker.process_dispatch(
+            request=request,
+            environment={
+                "HUNTER_ISSUE_AGENT_REPOSITORY": request.repository,
+                "HUNTER_WORKSPACE_CHECKPOINT": request.checkpoint,
+                "HUNTER_WORKSPACE_LEASE_TOKEN": "lease",
+                "HUNTER_WORKSPACE_GITHUB_COMMENT_TOKEN": "test-token",
+            },
+            signing_key=key,
+            verification_key=key.public_key(),
+            correlation_store=WorkspaceGrantCorrelationStore(tmp_path / "correlation.sqlite"),
+            worker_owner="mac-worker",
+            workspace_root=tmp_path / "expected",
+            configuration=object(),
+        )
+    assert not published

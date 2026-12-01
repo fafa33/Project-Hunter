@@ -529,6 +529,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 repository_id=configuration.repository_id,
                 trusted_reviewers=trusted,
                 applicability=applicability,
+                exact_head=head,
             )
             writes = writes + new_receipt_writes
             refusals = refusals + receipt_refusals
@@ -2264,7 +2265,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
             raise LifecycleRefused("WORKSPACE_AUTHORITY_MISMATCH", "incomplete hosted grant admission")
 
         from hunter.automation.workspace_grant_handoff import verify_grant_handoff
-        from hunter.automation.workspace_grant_transport import fetch_issue_grant_comments, select_verified_grant
+        from hunter.automation.workspace_grant_transport import await_verified_grant, fetch_issue_grant_comments
 
         try:
             bound = roles._authorization(access, arguments.issue, arguments.authorization_id)
@@ -2306,12 +2307,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
             if grant_file:
                 verify_grant_handoff(Path(grant_file).read_bytes(), **binding)
             else:
-                comments = fetch_issue_grant_comments(
-                    repository=configuration.repository,
-                    issue=arguments.issue,
-                    token=grant_transport_token,
-                )
-                select_verified_grant(comments, **binding)
+                await_verified_grant(token=grant_transport_token, **binding)
         except (OSError, ValueError, KeyError, TypeError):
             raise LifecycleRefused("WORKSPACE_AUTHORITY_MISMATCH", "hosted grant admission refused") from None
     outcome = roles.run_executor(
