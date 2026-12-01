@@ -10,6 +10,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -110,7 +111,7 @@ def _committed_candidate_copy(destination: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def mutation_repo() -> Path:
+def mutation_repo() -> Iterator[Path]:
     """An isolated repository whose tracked files the mutation harness may change."""
 
     global _MUTATION_ROOT
