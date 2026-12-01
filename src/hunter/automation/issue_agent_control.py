@@ -1452,7 +1452,7 @@ query HunterReviewThreads($owner: String!, $name: String!, $number: Int!) {
           id
           isResolved
           isOutdated
-          comments(first: 1) { nodes { databaseId path body } }
+          comments(first: 1) { nodes { databaseId path body originalCommit { oid } } }
         }
       }
     }
@@ -1474,6 +1474,7 @@ class ReviewThread:
     comment_id: int
     path: str
     fingerprint: str | None
+    original_commit: str | None = None
 
 
 def review_threads(github: GitHub, configuration: Configuration, number: int) -> tuple[str, tuple[ReviewThread, ...]]:
@@ -1502,6 +1503,8 @@ def review_threads(github: GitHub, configuration: Configuration, number: int) ->
             fingerprint = knowledge.fingerprint(path, knowledge.normalized_claim(str(first.get("body") or "")))
         except knowledge.FindingRefused:
             fingerprint = None  # a thread with no textual claim carries no finding to compare
+        original = first.get("originalCommit")
+        original_commit = original.get("oid") if isinstance(original, Mapping) else None
         threads.append(
             ReviewThread(
                 identity,
@@ -1510,6 +1513,7 @@ def review_threads(github: GitHub, configuration: Configuration, number: int) ->
                 comment,
                 path,
                 fingerprint,
+                original_commit if isinstance(original_commit, str) and _SHA40.fullmatch(original_commit) else None,
             )
         )
     return head, tuple(threads)
@@ -1537,9 +1541,16 @@ class ResolutionProof:
     family_id: str | None
     adoption_receipt_sha256: str | None = None
     existing_reply_id: int | None = None
+    original_review_head: str | None = None
 
 
-def _current_thread_conflict(threads: Sequence[ReviewThread], comment_id: int, fingerprint: str | None) -> bool:
+def _current_thread_conflict(
+    threads: Sequence[ReviewThread],
+    comment_id: int,
+    fingerprint: str | None,
+    *,
+    original_review_head: str | None = None,
+) -> bool:
     """One shared decision: is this claim still open in a current thread?
 
     Both proof construction and the later mutation must make the same check on
@@ -1552,6 +1563,11 @@ def _current_thread_conflict(threads: Sequence[ReviewThread], comment_id: int, f
     return any(
         not thread.outdated
         and not thread.resolved
+        and not (
+            thread.comment_id == comment_id
+            and original_review_head is not None
+            and thread.original_commit == original_review_head
+        )
         and (thread.comment_id == comment_id or (fingerprint is not None and thread.fingerprint == fingerprint))
         for thread in threads
     )
@@ -1700,7 +1716,11 @@ def manual_adoption_proof(
     if live_head != head:
         return None
     comment_id = int(item.ingested["provenance"]["comment_id"])
-    if _current_thread_conflict(threads, comment_id, str(item.ingested["fingerprint"])):
+    reviewed_head = str(item.ingested["provenance"]["reviewed_head_sha"])
+    original_review_head = reviewed_head if reviewed_head != head else None
+    if _current_thread_conflict(
+        threads, comment_id, str(item.ingested["fingerprint"]), original_review_head=original_review_head
+    ):
         return None  # the claim is still open at this head: no adoption, readiness stays blocked
     matched = [thread for thread in threads if thread.comment_id == comment_id]
     if len(matched) != 1:
@@ -1734,6 +1754,7 @@ def manual_adoption_proof(
         str(receipt["family_id"]),
         adoption_receipt_sha256=digest,
         existing_reply_id=reply_id,
+        original_review_head=original_review_head,
     )
 
 
@@ -1751,7 +1772,12 @@ def resolve_thread(github: GitHub, configuration: Configuration, proof: Resoluti
         head, threads = review_threads(github, configuration, proof.pull_request_number)
         if head != proof.remediated_head_sha:
             return None
-        if _current_thread_conflict(threads, proof.thread.comment_id, proof.thread.fingerprint):
+        original_review_head = (
+            proof.original_review_head if proof.adoption_receipt_sha256 and proof.original_review_head != head else None
+        )
+        if _current_thread_conflict(
+            threads, proof.thread.comment_id, proof.thread.fingerprint, original_review_head=original_review_head
+        ):
             return None  # the claim is still open at this head: proof cannot authorize a mutation
         matched = [
             thread

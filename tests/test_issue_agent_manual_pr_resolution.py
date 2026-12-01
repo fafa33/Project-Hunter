@@ -54,7 +54,11 @@ def _prompt_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def repos(tmp_path: Path) -> dict[str, Any]:
+def repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    # The canonical pre-push hook exports its own Git worktree bindings.
+    # These nested fixture repositories must resolve their own .git metadata.
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX"):
+        monkeypatch.delenv(name, raising=False)
     return rr.repos.__wrapped__(tmp_path)
 
 
@@ -752,3 +756,29 @@ def test_manual_proof_unavailable_defers_only_that_finding(monkeypatch: pytest.M
     assert resolved_ids == [unaffected]
     assert "resolved_pr_numbers=787\n" not in outputs
     assert "resolved_pr_numbers=789\n" in outputs
+
+
+def test_original_non_outdated_thread_can_be_adopted_at_corrected_head(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = ManualWorld()
+    original = world.thread()
+    original["comments"]["nodes"][0]["originalCommit"] = {"oid": res.HEAD}
+    world.comments = [owner_reply()]
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    assert control.resolve_thread(world, ct.CONFIG, proof, "") == 9001
+
+
+def test_new_equivalent_thread_blocks_mutation_after_adoption_proof(
+    store: state.GitLedgerStore,
+) -> None:
+    identity, view = manual_view(store)
+    world = manual_world()
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    repeat = world.thread(comment=7777)
+    repeat["comments"]["nodes"][0]["originalCommit"] = {"oid": HEAD}
+    assert control.resolve_thread(world, ct.CONFIG, proof, "") is None
+    assert not world.resolved

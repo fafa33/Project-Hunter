@@ -1092,6 +1092,15 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(arguments.verbose)
     logger = logging.getLogger(__name__)
 
+    native_issue = os.environ.get("HUNTER_WORKSPACE_NATIVE_GRANT_ISSUE")
+    if native_issue:
+        from hunter_workspace_grant_worker import main as grant_worker
+
+        if arguments.host != "127.0.0.1" or not native_issue.isdecimal() or int(native_issue) < 1:
+            logger.error("invalid native grant worker scope")
+            return 2
+        return grant_worker(["--native", "--watch", "--issue", native_issue])
+
     try:
         provenance_resolver = _import_provenance_resolver(arguments.provenance_resolver)
     except (ImportError, AttributeError, ValueError) as error:

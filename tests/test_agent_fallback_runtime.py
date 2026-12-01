@@ -195,3 +195,17 @@ def test_environment_allowlist_rejects_prompt_authority(monkeypatch: pytest.Monk
 
     with pytest.raises(AgentFallbackRuntimeError, match="cannot expose prompt authority"):
         OperationalAgentFallbackRuntime(repo_dir=tmp_path, branch="issue-384", environ=environ)
+
+
+def test_explicit_native_pool_omits_unavailable_adapters(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    environ = _environment()
+    environ["HUNTER_AGENT_DISABLED_PROVIDERS"] = '["claude","freebuff","opencode","jules"]'
+    for provider in ("claude", "freebuff", "opencode", "jules"):
+        del environ[PROVIDER_COMMAND_ENV[provider]]
+    monkeypatch.setattr(runtime_module, "_pinned_github_remote", lambda _repo: _REMOTE)
+    runtime = OperationalAgentFallbackRuntime(repo_dir=tmp_path, branch="issue-384", environ=environ)
+    assert runtime._execute("jules", "handoff").detail == "provider_unavailable"
+
+    environ["HUNTER_AGENT_DISABLED_PROVIDERS"] = '["claude","freebuff","opencode","jules","codex"]'
+    with pytest.raises(AgentFallbackRuntimeError, match="provider pool"):
+        OperationalAgentFallbackRuntime(repo_dir=tmp_path, branch="issue-384", environ=environ)

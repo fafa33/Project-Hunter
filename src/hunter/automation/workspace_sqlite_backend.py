@@ -11,10 +11,21 @@ import hashlib
 import hmac
 import json
 import sqlite3
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 from hunter.automation.workspace_authority import VERSION, WorkspaceAuthorityMismatch, WorkspaceGrant, vars_grant
+
+
+def recovery_payload(grant: WorkspaceGrant) -> bytes:
+    """Domain-separated owner intent covering every lease claim, including the next fence."""
+    return b"hunter-workspace-recovery-v1\x00" + json.dumps(
+        vars_grant(grant), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("ascii")
 
 
 class WorkspaceSQLiteBackend:
@@ -70,6 +81,93 @@ class WorkspaceSQLiteBackend:
                 )
             except sqlite3.IntegrityError:
                 raise WorkspaceAuthorityMismatch("existing issue or workspace requires governed handoff") from None
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def recover_exclusive(
+        self,
+        grant: WorkspaceGrant,
+        *,
+        signature: bytes,
+        owner_key: Ed25519PublicKey,
+        verify_workspace: Callable[[WorkspaceGrant], None],
+    ) -> None:
+        """Rebind a verified manual workspace using the same serialized authority store.
+
+        The trusted local recovery entry point supplies the pinned owner key and
+        verifies Git, checkpoint, and exclusive handoff facts inside the transaction.
+        The HTTP writer token is not a recovery authorization.
+        """
+        grant.validate()
+        try:
+            owner_key.verify(signature, recovery_payload(grant))
+        except InvalidSignature:
+            raise WorkspaceAuthorityMismatch("workspace recovery signature") from None
+        workspace = Path(grant.workspace)
+        if (
+            grant.next_action != "recover"
+            or workspace.resolve(strict=True) != workspace
+            or not workspace.is_dir()
+            or len(grant.checkpoint) != 64
+            or any(c not in "0123456789abcdef" for c in grant.checkpoint)
+        ):
+            raise WorkspaceAuthorityMismatch("workspace recovery claims")
+        body = json.dumps(vars_grant(grant), sort_keys=True, separators=(",", ":"))
+        expiry = datetime.fromisoformat(grant.lease_expiry)
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = datetime.now(UTC)
+            if not now < expiry <= now + timedelta(minutes=30):
+                raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
+            row = conn.execute("SELECT body, seal FROM workspace_grants WHERE issue=?", (grant.issue,)).fetchone()
+            if row is None:
+                if grant.fencing != 1:
+                    raise WorkspaceAuthorityMismatch("workspace recovery fencing")
+            else:
+                previous = self._decode(*row)
+                if grant.fencing != previous.fencing + 1:
+                    raise WorkspaceAuthorityMismatch("workspace recovery fencing")
+                if datetime.fromisoformat(previous.lease_expiry) > now:
+                    raise WorkspaceAuthorityMismatch("existing workspace lease remains active")
+                if (
+                    previous.repository,
+                    previous.workspace,
+                    previous.branch,
+                    previous.base_sha,
+                    previous.head_sha,
+                    previous.checkpoint,
+                    previous.task_scope_digest,
+                ) != (
+                    grant.repository,
+                    grant.workspace,
+                    grant.branch,
+                    grant.base_sha,
+                    grant.head_sha,
+                    grant.checkpoint,
+                    grant.task_scope_digest,
+                ):
+                    raise WorkspaceAuthorityMismatch("workspace recovery lineage differs")
+            verify_workspace(grant)
+            if datetime.now(UTC) >= expiry:
+                raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
+            try:
+                if row is None:
+                    conn.execute(
+                        "INSERT INTO workspace_grants(issue,workspace,body,seal) VALUES(?,?,?,?)",
+                        (grant.issue, grant.workspace, body, self._seal(body)),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE workspace_grants SET body=?,seal=? WHERE issue=?",
+                        (body, self._seal(body), grant.issue),
+                    )
+            except sqlite3.IntegrityError:
+                raise WorkspaceAuthorityMismatch("workspace recovery conflicts with another issue") from None
             conn.commit()
         except BaseException:
             conn.rollback()

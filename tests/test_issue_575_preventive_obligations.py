@@ -329,9 +329,8 @@ def _onchain_case_a_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     engine_kwargs: dict[str, Any] = {}
     if api.overlay:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
         from hunter.execution import FixedClock
-        from hunter.onchain.evidence import (  # type: ignore[import-untyped]
+        from hunter.onchain.evidence import (  # type: ignore[import-not-found,import-untyped]
             TRUST_FILE_ENV,
             write_signing_key,
             write_trust_document,
@@ -849,8 +848,20 @@ def test_real_registry_preventive_selector_evidence_is_required() -> None:
     assert not error, error
     families = _real_families()
     family_by_id = {str(item["id"]): item for item in families}
+    expected = {
+        "PO-575-A": "DFF-087",
+        "PO-575-B": "DFF-088",
+        "PO-575-C": "DFF-089",
+        "PO-575-D": "DFF-073",
+        "PO-575-E": "DFF-064",
+        "PO-575-F": "DFF-075",
+        "PO-575-NATIVE": "DFF-090",
+        "PO-575-RECEIPT": "DFF-075",
+        "PO-575-ORIGINAL-THREAD": "DFF-060",
+        "PO-575-MUTATION": "DFF-091",
+    }
+    assert {obligation["id"] for obligation in obligations} == set(expected)
     for obligation in obligations:
-        assert obligation["id"] in {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E", "PO-575-F"}
         family_ids = tuple(str(fid) for fid in obligation["families"])
         assert family_ids, obligation
         # All declared selectors must appear in the regression_evidence of at least one mapped family.
