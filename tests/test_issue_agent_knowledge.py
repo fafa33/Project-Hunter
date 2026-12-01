@@ -1525,3 +1525,32 @@ def test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role(sto
     _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
     assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="2" * 40)
     assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="3" * 40) is None
+
+
+def test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession(store: state.GitLedgerStore) -> None:
+    old_head, exact_head = "1" * 40, "2" * 40
+    original = receipt_observation(11, family="DFF-049")
+    other = receipt_observation(12, family="DFF-049")
+    first, _, _ = ingest_with_receipt(store, original, other, exact_head=old_head)
+    edited_id = knowledge.finding_id(1, 561, 11)
+    valid_id = knowledge.finding_id(1, 561, 12)
+    original_receipt = first.findings[edited_id].receipt
+    original_digest = first.findings[edited_id].receipt_digest
+
+    edited = {
+        **original,
+        "message": "Reject a changed claim that differs from the signed finding.",
+        "receipt_fix_reference": exact_head,
+    }
+    valid = {**other, "receipt_fix_reference": exact_head}
+    _, written, refusals = ingest_with_receipt(store, edited, valid, exact_head=exact_head)
+
+    assert written == 1
+    assert refusals == ["review-comment-11: receipt fingerprint does not match the ingested finding"]
+    _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
+    assert replayed.next_seq == first.next_seq + 1
+    assert replayed.findings[edited_id].ingested == first.findings[edited_id].ingested
+    assert replayed.findings[edited_id].receipt == original_receipt
+    assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=old_head) == original_digest
+    assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=exact_head) is None
+    assert knowledge.verified_manual_adoption_at_head(replayed, valid_id, exact_head=exact_head)

@@ -978,6 +978,9 @@ def receipt_writes(
             continue
         identity = evidence["finding_id"]
         existing = view.findings.get(identity)
+        if existing is not None and evidence["fingerprint"] != existing.ingested["fingerprint"]:
+            refusals.append(f"{observation.get('event_id')}: receipt fingerprint does not match the ingested finding")
+            continue
         if identity in queued:
             continue
         # Last line of defense (ADR 0039 L11, Issue #527): re-validate against the exact schema a

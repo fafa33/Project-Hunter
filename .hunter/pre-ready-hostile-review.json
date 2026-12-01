@@ -9,7 +9,7 @@
       },
       {
         "criterion": "a validated real finding cannot be treated as complete without a valid fast-path knowledge receipt",
-        "evidence": "test_a_manually_created_pr_is_adopted_from_signed_receipt_evidence and test_invalid_receipt_evidence_is_never_adopted cover signed resolution.",
+        "evidence": "test_a_manually_created_pr_is_adopted_from_signed_receipt_evidence and test_invalid_receipt_evidence_is_never_adopted cover signed resolution. The mixed batch proves that an edited claim cannot queue a receipt or block a valid successor.",
         "id": "AC-527-2",
         "verdict": "satisfied"
       },
@@ -33,7 +33,7 @@
       },
       {
         "criterion": "dpm enforces applicable deterministic prevention before push/publication",
-        "evidence": "The repository Defect Prevention Guard passed and the candidate retains pre-push enforcement. Hosted publication proof is a separate check.",
+        "evidence": "PO-575-RECEIPT now binds review finding 4756160027 and the executed mixed-batch regression. Pre-push separately enforces the registered selectors.",
         "id": "AC-527-6",
         "verdict": "satisfied"
       },
@@ -63,7 +63,7 @@
       },
       {
         "criterion": "performance acceptance: the ordinary known-finding fast path must not trigger repository-wide history scans, full knowledge adjudication, or external-model waits",
-        "evidence": "The successor is derived by the existing single finding pass and indexed by its active predecessor. Only ordinary signed ledger replay is needed.",
+        "evidence": "The successor is derived by the existing single finding pass and indexed by its active predecessor. Only ordinary signed ledger replay is needed. The fingerprint check uses the already-hydrated finding index.",
         "id": "AC-527-11",
         "verdict": "satisfied"
       }
@@ -85,147 +85,157 @@
     "base_sha": "4e05b9b19cee081cfa20a6acb76084f47a3544d0",
     "defect_families": [
       {
-        "evidence": "Selection uses the observed exact SHA and never candidate timestamps.",
+        "evidence": "Selection uses the observed exact SHA and never candidate timestamps. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Append replays the signed prefix and uses the existing expected-head compare-and-swap before recording a successor.",
+        "evidence": "The mixed-batch RED reached the fold and aborted. The GREEN batch appends exactly one signed valid successor and replays its immutable prefix.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Successor identity binds the finding and predecessor digest. The stale-predecessor regression rejects a competing write.",
+        "evidence": "The planner compares the re-observed fingerprint with the persisted fingerprint before queuing the immutable finding ID.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Strict field and evidence schema validation precedes folding. Missing or foreign predecessor fails closed.",
+        "evidence": "The edited observation returns a per-finding refusal. The strict signed fold independently rejects fingerprint mismatches.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "The successor has a flat strict schema. Its predecessor field is separated from the active receipt payload.",
+        "evidence": "The successor has a flat strict schema. Its predecessor field is separated from the active receipt payload. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "test_open_manual_receipts_can_be_superseded_at_each_new_exact_head verifies restart, repeated append and replay.",
+        "evidence": "test_open_manual_receipts_can_be_superseded_at_each_new_exact_head verifies restart, repeated append and replay. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Role, signed provenance and active signed predecessor checks precede mutation; stale or foreign predecessor fails.",
+        "evidence": "Role, signed provenance and active signed predecessor checks precede mutation; stale or foreign predecessor fails. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Verification of the registered ledger signing key and trusted run identity still precedes every fold.",
+        "evidence": "A changed comment cannot confer authority on the original authenticated finding. The candidate artifact requests external review and grants no review authority.",
+        "family": "DFF-008",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The correction touches the receipt planner and preventive registry. The refreshed request binds the staged exact content and carries no connector write authority.",
+        "family": "DFF-009",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Verification of the registered ledger signing key and trusted run identity still precedes every fold. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The active digest is reconstructed from each append; the original receipt stays available in the prefix.",
+        "evidence": "The active digest is reconstructed from each append; the original receipt stays available in the prefix. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Replay refuses the inactive SHA for adoption after a successor advances the correction head.",
+        "evidence": "The mixed-batch regression rejects adoption at the new head for the edited claim and authorizes the valid successor at that exact head.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "The change adds no Ready or review authority and the review document is a request.",
+        "evidence": "The change adds no Ready or review authority and the review document is a request. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Pending adjudication without a successor continues to replay as a valid receipt.",
+        "evidence": "Pending adjudication without a successor continues to replay as a valid receipt. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "The new regression selectors exercise actual append, persisted readback and replay. Hosted proof remains pending.",
+        "evidence": "The new selector reproduced the actual ledger exception before the fix and passed afterward. Hosted exact-head verification is still required.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The successor uses the same knowledge writer and serialized workflow and introduces no worker.",
+        "evidence": "The successor uses the same knowledge writer and serialized workflow and introduces no worker. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "The change uses the current ledger append path and adds no process lifecycle or shutdown behavior.",
+        "evidence": "The change uses the current ledger append path and adds no process lifecycle or shutdown behavior. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Manual resolution retains the live exact-head and hosted preflight checks.",
+        "evidence": "Manual resolution retains the live exact-head and hosted preflight checks. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "The successor introduces no execution entry point. The existing preflight gate remains on manual adoption.",
+        "evidence": "The successor introduces no execution entry point. The existing preflight gate remains on manual adoption. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Focused tests exercise actual signed Git ledger writes and canonical readback.",
+        "evidence": "Focused tests exercise actual signed Git ledger writes and canonical readback. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "The change does not add candidate execution. Signed append continues under the existing trusted main writer.",
+        "evidence": "The change does not add candidate execution. Signed append continues under the existing trusted main writer. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "The historical DFF-029/#524 regression passed and no candidate publication guard changed.",
+        "evidence": "The historical DFF-029/#524 regression passed and no candidate publication guard changed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The Defect Prevention Guard loaded the edited registry and the Python suite loaded the edited receipt module.",
+        "evidence": "The Defect Prevention Guard loaded the edited registry and the Python suite loaded the edited receipt module. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Receipt tests use local Git fixtures and test signing keys with deterministic trust predicates.",
+        "evidence": "Receipt tests use local Git fixtures and test signing keys with deterministic trust predicates. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Successor fold updates one active in-memory receipt and leaves the knowledge overlay contract intact.",
+        "evidence": "Successor fold updates one active in-memory receipt and leaves the knowledge overlay contract intact. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "No execution scope, workflow, credentials or identity boundary changed.",
+        "evidence": "No execution scope, workflow, credentials or identity boundary changed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "The resolver continues to require a verified active receipt read from the signed ledger, before external thread mutation.",
+        "evidence": "The resolver continues to require a verified active receipt read from the signed ledger, before external thread mutation. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "The suite verifies absent receipt failure and authenticated signed receipt replay before resolution.",
+        "evidence": "The edited claim cannot mint a receipt. Signed readback preserves the old receipt and confirms only the valid new-head successor.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof passed.",
+        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof passed. Rechecked against the fingerprint-guard diff and 158 focused tests.",
         "family": "DFF-060",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family and the provider analogue replay same-head promotion followed by new-head supersession.",
+        "evidence": "tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession is bound to the review finding and the preventive obligation. Both PR #788 supersession fixtures also pass.",
         "family": "DFF-075",
         "outcome": "repaired"
       },
       {
-        "evidence": "The direct supersession tests ran and the selectors refer to checked-in test functions.",
+        "evidence": "The preventive obligation names executable selector tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession, exercised by the focused suite.",
         "family": "DFF-086",
         "outcome": "clear"
       }
@@ -240,29 +250,29 @@
         "status": "modified"
       },
       {
-        "blob_sha": "b916b5263f8def6e8dc4b6e66d3954b308315547",
+        "blob_sha": "945dee0cbb0427059ab3bca96fe1b4900c7634cc",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "01e1ea5e2bb926e5243af404d8533636778b1c72",
+        "blob_sha": "838780965e5a782ffccc9afbc5e84f2e5e36f820",
         "path": "src/hunter/automation/issue_agent_knowledge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a26efbc9c875570a0d100bd696a9209813a30f23",
+        "blob_sha": "032ca45ce1bbf0dd91cadd861326b31c4bf809b4",
         "path": "tests/test_issue_agent_knowledge.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "ba45a63721c8ddca13b20035077215ec65e90c460c5a454e12b7363f2cffd29d"
+    "review_target_digest": "749202ab870e8959c973f668695d6f19511ced93679201928c728f9df99197ea"
   },
-  "review_id": "75d4c8b50ce538c74bfabde029d859fd1f8aa5aac1c39f26869d5decde1f2290",
+  "review_id": "e5867d30dac9fb880f0f3ce1cd7cc35a2e15f08861d62a6cbd49157b1222ab41",
   "review_request": {
-    "claims_id": "75d4c8b50ce538c74bfabde029d859fd1f8aa5aac1c39f26869d5decde1f2290",
+    "claims_id": "e5867d30dac9fb880f0f3ce1cd7cc35a2e15f08861d62a6cbd49157b1222ab41",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
