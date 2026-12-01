@@ -841,17 +841,25 @@ def test_real_registry_preventive_selector_evidence_is_required() -> None:
     assert not error, error
     families = _real_families()
     family_by_id = {str(item["id"]): item for item in families}
+    expected = {
+        "PO-575-A": "DFF-087",
+        "PO-575-B": "DFF-088",
+        "PO-575-C": "DFF-089",
+        "PO-575-NATIVE": "DFF-090",
+        "PO-575-RECEIPT": "DFF-075",
+        "PO-575-ORIGINAL-THREAD": "DFF-060",
+    }
+    assert {obligation["id"] for obligation in obligations} == set(expected)
     for obligation in obligations:
-        assert obligation["id"] in {"PO-575-A", "PO-575-B", "PO-575-C"}
         family_ids = obligation["families"]
-        assert len(family_ids) == 1, obligation
+        assert family_ids == (expected[obligation["id"]],), obligation
         family = family_by_id[family_ids[0]]
         assert set(obligation["selectors"]) <= set(family["regression_evidence"])
         scopes = (family["applicability"]["changed_paths"], obligation["changed_paths"])
         assert any(ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0])
         requirements, requirement_error = ws.preventive_selector_requirements(family_ids, ROOT)
         assert not requirement_error, requirement_error
-        assert requirements[family_ids[0]] == tuple(obligation["selectors"])
+        assert requirements[family_ids[0]] == tuple(sorted(obligation["selectors"]))
 
     required = review.applicable_family_ids(families, ("src/hunter/onchain/evidence.py",))
     assert "DFF-087" in required

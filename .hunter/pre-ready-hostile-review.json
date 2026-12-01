@@ -18,6 +18,12 @@
         "evidence": "Local focused knowledge and resolver suite passed 175 tests, plus five promotion cases at both recorded PR #788 finding paths. The original governed proof requirement is unchanged. No live thread was mutated.",
         "id": "AC-575-RECEIPTS",
         "verdict": "satisfied"
+      },
+      {
+        "criterion": "All six committed prevention obligations retain exact family, applicable scope and executable selector bindings.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "id": "AC-575-PREVENTION",
+        "verdict": "satisfied"
       }
     ],
     "adversarial_dimensions": [
@@ -217,7 +223,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Signed exact-head receipt and original reviewed commit provenance are independently checked before resolution. Executed selectors: tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof, tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence.",
+        "evidence": "Signed exact-head receipt and original reviewed commit provenance are independently checked before resolution. Executed selectors: tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof, tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
         "family": "DFF-060",
         "outcome": "repaired"
       },
@@ -232,7 +238,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Both PR #788 finding paths resolve trusted DFF-075 applicability in the local ledger tests. Executed selectors: tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head, tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest, tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family, tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence.",
+        "evidence": "Both PR #788 finding paths resolve trusted DFF-075 applicability in the local ledger tests. Executed selectors: tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head, tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest, tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family, tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
         "family": "DFF-075",
         "outcome": "repaired"
       },
@@ -262,9 +268,24 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Native admission retry, workspace binding, fenced recovery and disabled-provider validation passed the focused candidate tests. Executed selectors: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters, tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace, tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery, tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe.",
+        "evidence": "Native admission retry, workspace binding, fenced recovery and disabled-provider validation passed the focused candidate tests. Executed selectors: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters, tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace, tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery, tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
         "family": "DFF-090",
         "outcome": "repaired"
+      },
+      {
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision.",
+        "family": "DFF-087",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue.",
+        "family": "DFF-088",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget.",
+        "family": "DFF-089",
+        "outcome": "clear"
       }
     ],
     "findings": [],
@@ -355,6 +376,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "6e3e49ab0ae85705c8cb9d25d4852296e0545311",
+        "path": "tests/test_issue_575_preventive_obligations.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "4f1d1aed7bb46a01380d94d13b6d403d92f4bf02",
         "path": "tests/test_issue_agent_knowledge.py",
         "previous_path": "",
@@ -385,11 +412,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "5392d0dc551846056af50dcc5a8d5b7b711f6bd1a2809a519dca9df4f6afcb2a"
+    "review_target_digest": "362d5c67e3e9fc38bdc74afcb0412369f77fc90720d8a52517cfcd24b650cc8d"
   },
-  "review_id": "52f7bb0ae77b0223221a30e6b4a96e9765e4014ae68a5069b5d4f1aa38fc523e",
+  "review_id": "89e7aa84bcc832d5c27a5bc94b8143b793f8f8a51f2237724eb6c3ad19b71bed",
   "review_request": {
-    "claims_id": "52f7bb0ae77b0223221a30e6b4a96e9765e4014ae68a5069b5d4f1aa38fc523e",
+    "claims_id": "89e7aa84bcc832d5c27a5bc94b8143b793f8f8a51f2237724eb6c3ad19b71bed",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
