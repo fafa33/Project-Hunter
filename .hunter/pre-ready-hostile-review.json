@@ -9,7 +9,7 @@
       },
       {
         "criterion": "Candidate implements signed, exclusive and replay-safe manual recovery.",
-        "evidence": "Workspace SQLite tests exercised signed grant insertion, signature refusal and replay refusal. The local entry point additionally checks GitHub lineage, checkpoint digest and exclusive handoff. Live recovery awaits owner-approved deployment.",
+        "evidence": "Workspace SQLite tests exercised signed grant insertion, signature refusal and replay refusal. The local entry point now resolves both recovery inputs only inside the trusted authority directory or a host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT; focused regressions refuse parent traversal, absolute escape and symlink escape while valid signed recovery still inserts the fenced grant. The checkpoint digest, GitHub lineage, exclusive handoff and owner-key controls are unchanged. Live recovery awaits owner-approved deployment.",
         "id": "AC-575-RECOVERY",
         "verdict": "satisfied"
       },
@@ -21,7 +21,7 @@
       },
       {
         "criterion": "All six committed prevention obligations retain exact family, applicable scope and executable selector bindings.",
-        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. PO-575-NATIVE now also runs the committed PRH-136 recovery-containment selectors whenever the authority server changes. The whole preventive-obligation module passed, including original A, B and C product regression cases.",
         "id": "AC-575-PREVENTION",
         "verdict": "satisfied"
       }
@@ -33,9 +33,11 @@
       "fail-closed",
       "malformed-unknown-authority",
       "monotonicity",
+      "path-containment",
       "persistence-restrictions",
       "replay",
       "restart-crash-retry",
+      "symlink-escape",
       "tamper-resistance",
       "transaction-snapshot-consistency"
     ],
@@ -292,6 +294,12 @@
     "issue": "575",
     "review_target": [
       {
+        "blob_sha": "5593a0af0a82c6416381bbf207602d7af5541e8e",
+        "path": "tests/test_workspace_authority_server_575.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
         "blob_sha": "8eac89366a34a0c59736bf9aba288411563dca78",
         "path": "docs/ADR/0039-review-knowledge-remediation-loop.md",
         "previous_path": "",
@@ -304,13 +312,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "99fdd6e4e20f46c05d94506f057e7f098b5b3959",
+        "blob_sha": "5159dfa7bf8a219d4a9dfd5a8378605dcb5883b3",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "7eab36216ed6fdd1de31f9c83b5b28f4084b0cea",
+        "blob_sha": "4dc49896c2e8ee8324889500c63c37e913da1b83",
         "path": "docs/WORKSPACE_AUTHORITY_575.md",
         "previous_path": "",
         "status": "modified"
@@ -328,7 +336,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "4fb22b990f2e0931acbc70f8fb5ac2aa953180db",
+        "blob_sha": "e0ca6157f65f67ac44fe9aa4580c532d2a5dac61",
         "path": "scripts/hunter_workspace_authority_server.py",
         "previous_path": "",
         "status": "modified"
@@ -412,11 +420,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "362d5c67e3e9fc38bdc74afcb0412369f77fc90720d8a52517cfcd24b650cc8d"
+    "review_target_digest": "4c7b9226fdc0f0577d6bf96d4f338f4c8d1eec055284255fbf5bc7043ec39fc3"
   },
-  "review_id": "89e7aa84bcc832d5c27a5bc94b8143b793f8f8a51f2237724eb6c3ad19b71bed",
+  "review_id": "7ff74ce0f600f6d014bb7376cc4c873bb81622d0b1788a1773fccea66384495c",
   "review_request": {
-    "claims_id": "89e7aa84bcc832d5c27a5bc94b8143b793f8f8a51f2237724eb6c3ad19b71bed",
+    "claims_id": "7ff74ce0f600f6d014bb7376cc4c873bb81622d0b1788a1773fccea66384495c",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

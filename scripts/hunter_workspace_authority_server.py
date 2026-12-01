@@ -23,6 +23,58 @@ from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
 
 _OWNER_KEY_FINGERPRINT = "SHA256:Yee9tbonym7Jvs2UbjpudVIRkv3aF1tcFlK240pXuBo"
 _REPOSITORY = "fafa33/Project-Hunter"
+_RECOVERY_ROOT_VARIABLE = "HUNTER_WORKSPACE_RECOVERY_ROOT"
+_MAX_RECOVERY_INPUT_COMPONENTS = 64
+
+
+def _recovery_roots(authority_path: Path) -> tuple[Path, ...]:
+    """Trusted directories an operator may stage signed recovery inputs in.
+
+    The authority database directory is provisioned by the trusted host, and an
+    optional explicit recovery root may widen that boundary deliberately.  A
+    caller-supplied CLI path never widens it.
+    """
+
+    candidates = [authority_path.parent]
+    extra = os.environ.get(_RECOVERY_ROOT_VARIABLE, "")
+    if extra:
+        candidates.append(Path(extra))
+    roots: list[Path] = []
+    for candidate in candidates:
+        try:
+            root = candidate.resolve(strict=True)
+        except OSError:
+            continue
+        if root.is_dir():
+            roots.append(root)
+    if not roots:
+        raise ValueError("no trusted recovery input boundary is available")
+    return tuple(roots)
+
+
+def _recovery_input_path(raw: object, option: str, roots: tuple[Path, ...]) -> Path:
+    """Resolve one recovery input inside a trusted root, never through a symlink."""
+
+    candidate = Path(str(raw))
+    if ".." in candidate.parts or len(candidate.parts) > _MAX_RECOVERY_INPUT_COMPONENTS:
+        raise ValueError(f"{option} is outside the trusted recovery input boundary")
+    absolute = candidate if candidate.is_absolute() else Path.cwd() / candidate
+    for root in roots:
+        if not absolute.is_relative_to(root):
+            continue
+        current = root
+        for part in absolute.relative_to(root).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"{option} escapes the trusted recovery input boundary through a symlink")
+        try:
+            resolved = absolute.resolve(strict=True)
+        except OSError as error:
+            raise ValueError(f"{option} is unreadable ({type(error).__name__})") from error
+        if not resolved.is_relative_to(root) or not resolved.is_file():
+            raise ValueError(f"{option} is outside the trusted recovery input boundary")
+        return resolved
+    raise ValueError(f"{option} is outside the trusted recovery input boundary")
 
 
 def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path) -> None:
@@ -96,9 +148,12 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path) -> None:
 
 def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) -> None:
     try:
-        if document.stat().st_size > 8192 or checkpoint.stat().st_size > 1048576:
+        roots = _recovery_roots(backend.path)
+        document_path = _recovery_input_path(document, "--recover", roots)
+        checkpoint_path = _recovery_input_path(checkpoint, "--checkpoint", roots)
+        if document_path.stat().st_size > 8192 or checkpoint_path.stat().st_size > 1048576:
             raise ValueError("oversized recovery input")
-        envelope = json.loads(document.read_bytes())
+        envelope = json.loads(document_path.read_bytes())
         if set(envelope) != {"grant", "signature"}:
             raise ValueError("recovery envelope fields")
         grant = WorkspaceGrant(**envelope["grant"])
@@ -115,7 +170,7 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
             grant,
             signature=signature,
             owner_key=owner_key,
-            verify_workspace=lambda candidate: _verify_manual_workspace(candidate, checkpoint),
+            verify_workspace=lambda candidate: _verify_manual_workspace(candidate, checkpoint_path),
         )
     except WorkspaceAuthorityMismatch:
         raise

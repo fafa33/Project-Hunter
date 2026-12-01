@@ -183,6 +183,11 @@ remote and local lineage, checkpoint digest and exclusive handoff before
 committing the next fence through the existing SQLite transaction. The
 private HTTP writer token is insufficient to invoke recovery. Existing active
 leases, conflicting workspace identities and replayed fences are refused.
+Both recovery inputs must be canonical regular files inside the trusted
+authority database directory, or inside an explicit host-provisioned
+`HUNTER_WORKSPACE_RECOVERY_ROOT`. Parent traversal, absolute escapes, symlinked
+components and non-regular files are refused before any read; there is no
+caller-selected widening of that boundary.
 The live native service and protected worktree require a separate deployment
 and exact signed recovery record after merge approval.
 
