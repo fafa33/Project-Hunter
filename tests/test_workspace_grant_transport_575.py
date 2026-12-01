@@ -125,3 +125,52 @@ def test_run_lookup_refuses_forged_and_stale_runs(monkeypatch):
         )
         with pytest.raises(WorkspaceAuthorityMismatch):
             verify_github_run(**kwargs)
+
+
+def test_executor_waits_for_mac_publication_without_retrying_forgery(monkeypatch):
+    from hunter.automation import workspace_grant_transport as transport
+
+    key = Ed25519PrivateKey.generate()
+    grant = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=575,
+        task_scope_digest="a" * 64,
+        workspace="/tmp/hunter/workspace",
+        branch="issue-575-a",
+        base_sha="b" * 40,
+        head_sha="b" * 40,
+        checkpoint="checkpoint-1",
+        lease_owner="mac-issuer",
+        lease_token_digest=hashlib.sha256(b"private-lease").hexdigest(),
+        lease_expiry=(datetime.now(UTC) + timedelta(minutes=20)).isoformat(),
+        fencing=1,
+        next_action="dispatch",
+    )
+    auth = "hunter-issue-agent-authorization:" + grant.task_scope_digest
+    proof = sign_grant_handoff(grant=grant, authorization_id=auth, run_id=123, run_attempt=1, signing_key=key)
+    reads = iter(([], [{"body": comment_body(proof)}]))
+    monkeypatch.setattr(transport, "fetch_issue_grant_comments", lambda **_: next(reads))
+    delays = []
+    monkeypatch.setattr(transport.time, "sleep", delays.append)
+    binding = dict(
+        repository=grant.repository,
+        issue=grant.issue,
+        token="authenticated",
+        verification_key=key.public_key(),
+        authorization_id=auth,
+        run_id=123,
+        run_attempt=1,
+        branch=grant.branch,
+        base_sha=grant.base_sha,
+        checkpoint=grant.checkpoint,
+    )
+    assert transport.await_verified_grant(**binding) == grant
+    assert len(delays) == 1
+    forged = json.loads(proof)
+    forged["grant"]["workspace"] = "/wrong"
+    monkeypatch.setattr(
+        transport, "fetch_issue_grant_comments", lambda **_: [{"body": comment_body(json.dumps(forged).encode())}]
+    )
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        transport.await_verified_grant(**binding)
+    assert len(delays) == 1

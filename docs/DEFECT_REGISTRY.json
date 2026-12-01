@@ -1212,6 +1212,16 @@
       "guard": "Run 45376425177 attempt 1 reproduced the API visibility race: validation completed at 10:47:18Z but publisher failed three seconds later. Publisher observes at most five snapshots with five-second intervals and five-second request timeouts, requires complete job listing and unique same-attempt terminal evidence, and refuses contradictory terminal outcomes or ambiguous identity. Earlier attempts cannot authorize publication. Governance remains unchanged.",
       "test": "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence; tests/test_pr376_prevention_regressions.py::test_m3_trusted_receipt_binds_job_attempt_and_digest",
       "status": "guarded"
+    },
+    {
+      "id": "PRH-136",
+      "class": "recovery-cli-path-reaches-file-read-without-a-trusted-root",
+      "source": "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on scripts/hunter_workspace_authority_server.py line 101; the local --recover and --checkpoint values flowed from argparse into recovery file reads without a trusted-root or symlink boundary.",
+      "classification": "systemic",
+      "guard_boundary": "local owner recovery entry point, before any recovery input read or signature verification",
+      "guard": "Both --recover and --checkpoint resolve only inside the trusted authority database directory, or inside an explicit host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT. The resolver rejects parent traversal, absolute escapes, symlinked components and non-regular files, then reads the canonical path. The pinned owner-key fingerprint, Ed25519 signature, checkpoint digest, exact remote/local lineage, exclusive handoff and fencing checks are unchanged, and a missing trusted root fails closed instead of widening to the caller's path.",
+      "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
+      "status": "guarded"
     }
   ],
   "families": [
@@ -3069,6 +3079,8 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted",
         "tests/test_issue_agent_manual_pr_resolution.py::test_unauthorized_or_mismatched_owner_replies_are_never_adopted",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_missing_or_failed_exact_head_preflight_blocks_adoption",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a_resolution_record_requires_the_signed_receipt_digest",
         "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed"
@@ -3140,6 +3152,35 @@
       "lifecycle": "regression-tested",
       "sources": [
         "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed."
+      ]
+    },
+    {
+      "id": "DFF-075",
+      "title": "volatile-discovery-metadata-refresh-must-not-conflict",
+      "invariant": "Volatile observation timestamps, market measurements and selected market evidence provenance (provider, pair address and side) must refresh in place without creating identity conflicts or stale pair attachment; an explicitly unavailable measurement on a fresh observed provider record is removed rather than relabelled, stale pair provenance is cleared only by a fresh provider observation, last-known provenance and measurements survive unavailable or unrelated observations, refreshable market measurements and their historical disagreements are excluded from identity evidence, persisted legacy fingerprints stay compatible until evidence actually changes, and genuine identity disagreements still fail closed. Provider listing pagination URLs are refreshable provenance; rediscovery must preserve accepted identified lifecycle outside the bounded identity batch.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/engine.py",
+          "src/hunter/discovery/providers.py",
+          "src/hunter/discovery/repository.py",
+          "src/hunter/automation/issue_agent_knowledge.py"
+        ],
+        "rationale": "These paths own the rediscovery decisions and binding of trusted adjudication to exact findings."
+      },
+      "prevention": {
+        "mechanism": "Manual resolution requires a signed receipt promoted from matching evidence by the trusted knowledge writer. Trusted family applicability includes the two observed review paths, and promotion independently requires the original receipt digest and a fresh authenticated exact-head observation.",
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/automation/issue_agent_knowledge.py::receipt_writes"
+      },
+      "regression_evidence": [
+        "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
+        "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "PR #788 review comments 4738983588 and 4738983595 and authenticated owner dispositions 4742601918 and 4742602350 identify DFF-075 at correction HEAD b885e3ff5fd77592a378402e86db783b6ddbc6b9. The product regression selectors remain bound to that correction HEAD."
       ]
     },
     {
@@ -3442,6 +3483,73 @@
       "sources": [
         "Issue #575 / PR #789 canonical obligation mapping remediation, 2026-11-28: PO-575-C declared family IDs that were absent from the canonical registry, so applicable-family derivation never required its executable selector."
       ]
+    },
+    {
+      "id": "DFF-090",
+      "title": "native-workspace-admission-requires-exact-run-and-fenced-lineage",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_issue_agent_lifecycle.py",
+          "scripts/hunter_issue_agent_issuer.py",
+          "scripts/hunter_workspace_authority_server.py",
+          "scripts/hunter_workspace_grant_worker.py",
+          "src/hunter/automation/workspace_grant_transport.py",
+          "src/hunter/automation/workspace_sqlite_backend.py",
+          "src/hunter/automation/agent_fallback_runtime.py"
+        ],
+        "rationale": "The signed dispatch, hosted admission and native recovery boundaries are enforced at these entry points."
+      },
+      "prevention": {
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, and reject an empty or ambiguous configured provider pool.",
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant"
+      },
+      "regression_evidence": [
+        "tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery",
+        "tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace",
+        "tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe",
+        "tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
+        "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
+        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract."
+      ]
+    },
+    {
+      "id": "DFF-091",
+      "title": "mutation-harness-must-not-modify-shared-candidate-repository",
+      "invariant": "A mutation proof may weaken load-bearing decisions only in an isolated repository copy. The shared candidate repository's tracked and untracked status must remain unchanged before, during, and after every mutant, including when mutation and cleanliness-sensitive tests execute concurrently.",
+      "applicability": {
+        "changed_paths": [
+          "tests/test_issue_agent_remediation_mutation.py",
+          "src/hunter/automation/issue_agent_remediation.py",
+          "tests/conftest.py"
+        ],
+        "rationale": "The mutation harness and the repository cleanliness guard are one enforcement unit. A mutant that writes the governed checkout can make an unrelated session observe a dirty tree and fail for the wrong reason, hiding the actual regression it was meant to expose."
+      },
+      "prevention": {
+        "mechanism": "Mutant.apply now operates on a committed copy of the candidate created in a temporary directory; anchor uniqueness is still validated against the canonical candidate, while every write and the mutant suite's working directory use only the isolated copy. The shared repository status is asserted unchanged by a regression test. No assertion, test, or cleanliness check is weakened.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pre_push.py::main"
+      },
+      "regression_evidence": [
+        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique",
+        "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
+        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration."
+      ]
     }
   ],
   "preventive_obligations": [
@@ -3500,6 +3608,90 @@
       ],
       "selectors": [
         "tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget"
+      ]
+    },
+    {
+      "id": "PO-575-NATIVE",
+      "finding_ids": [
+        "issue-575-checkpoint-7297063776"
+      ],
+      "families": [
+        "DFF-090"
+      ],
+      "changed_paths": [
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        "scripts/hunter_workspace_authority_server.py",
+        "scripts/hunter_workspace_grant_worker.py",
+        "src/hunter/automation/workspace_grant_transport.py",
+        "src/hunter/automation/workspace_sqlite_backend.py",
+        "src/hunter/automation/agent_fallback_runtime.py"
+      ],
+      "selectors": [
+        "tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery",
+        "tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace",
+        "tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe",
+        "tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root",
+        "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
+        "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+      ]
+    },
+    {
+      "id": "PO-575-RECEIPT",
+      "finding_ids": [
+        "4738983588",
+        "4738983595"
+      ],
+      "families": [
+        "DFF-075"
+      ],
+      "changed_paths": [
+        "src/hunter/automation/issue_agent_knowledge.py"
+      ],
+      "selectors": [
+        "tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family",
+        "tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family",
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head",
+        "tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest"
+      ]
+    },
+    {
+      "id": "PO-575-ORIGINAL-THREAD",
+      "finding_ids": [
+        "4738983588",
+        "4738983595"
+      ],
+      "families": [
+        "DFF-060"
+      ],
+      "changed_paths": [
+        "src/hunter/automation/issue_agent_control.py"
+      ],
+      "selectors": [
+        "tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head",
+        "tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof"
+      ]
+    },
+    {
+      "id": "PO-575-MUTATION",
+      "finding_ids": [
+        "AaIvYOwqwxP_iG6QR3a7"
+      ],
+      "families": [
+        "DFF-091"
+      ],
+      "changed_paths": [
+        "tests/test_issue_agent_remediation_mutation.py",
+        "src/hunter/automation/issue_agent_remediation.py",
+        "tests/conftest.py"
+      ],
+      "selectors": [
+        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique"
       ]
     }
   ]

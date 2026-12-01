@@ -163,3 +163,35 @@ service or activate a live trigger. This opt-in adapter is not a proven
 GitHub-to-Mac pull transport. Positive/negative hosted canaries, durable
 run-to-authorization correlation and owner-approved trust-root provisioning
 remain mandatory before closing Issue #575.
+
+## Native signed-dispatch rendezvous and owner recovery
+
+The native issuer can run its existing Mac grant worker in a dedicated,
+loopback-only mode using `HUNTER_WORKSPACE_NATIVE_GRANT_ISSUE`. This setting
+selects a single Issue to observe. It conveys no authorization. The worker
+reads the provisioned private issuer configuration, verifies the signed
+dispatch and the anchored authorization against the exact first-attempt
+GitHub run, and issues or reuses the canonical workspace grant. The hosted
+executor waits at most 90 seconds for that grant. It retries only authenticated
+reads with no matching grant and immediately refuses invalid or ambiguous proof.
+The existing self-hosted fallback job keeps its original owner-approval boundary.
+
+The authority's local `--recover` operation accepts an owner-signed lease
+document and the original checkpoint file. The owner key is pinned to the
+registered native Git signing identity. The authority verifies the signature,
+remote and local lineage, checkpoint digest and exclusive handoff before
+committing the next fence through the existing SQLite transaction. The
+private HTTP writer token is insufficient to invoke recovery. Existing active
+leases, conflicting workspace identities and replayed fences are refused.
+Both recovery inputs must be canonical regular files inside the trusted
+authority database directory, or inside an explicit host-provisioned
+`HUNTER_WORKSPACE_RECOVERY_ROOT`. Parent traversal, absolute escapes, symlinked
+components and non-regular files are refused before any read; there is no
+caller-selected widening of that boundary.
+The live native service and protected worktree require a separate deployment
+and exact signed recovery record after merge approval.
+
+The optional trusted `HUNTER_AGENT_DISABLED_PROVIDERS` JSON array expresses
+unavailable providers explicitly. The default still requires the complete
+provider pool. An opted-in pool needs a real command for every enabled provider
+and an exact-head validation command. A disabled provider never starts a process.

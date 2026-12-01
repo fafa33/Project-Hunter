@@ -2,87 +2,27 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "All supported Agents resolve the same canonical repository/mission authority.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Prior canonical-workspace authority is preserved; this diff only isolates proof application and hardens preventive evidence.",
-        "id": "AC-575-01",
+        "criterion": "Candidate preserves trusted admission and refuses execution without the verified exact-run grant.",
+        "evidence": "Focused 230-test admission and workflow suite passed, including signed dispatch validation, anchored authorization checks, absence-only rendezvous, substituted workspace and invalid configuration.",
+        "id": "AC-575-NATIVE",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Wrong cwd/branch/repo/HEAD/checkpoint fails before reading or writing.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Changed decision paths were re-executed with wrong/stale/unavailable proof and failed closed in the new RED and mutation cases.",
-        "id": "AC-575-02",
+        "criterion": "Candidate implements signed, exclusive and replay-safe manual recovery.",
+        "evidence": "Workspace SQLite tests exercised signed grant insertion, signature refusal and replay refusal. The local entry point now resolves both recovery inputs only inside the trusted authority directory or a host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT; focused regressions refuse parent traversal, absolute escape and symlink escape while valid signed recovery still inserts the fenced grant. The checkpoint digest, GitHub lineage, exclusive handoff and owner-key controls are unchanged. Live recovery awaits owner-approved deployment.",
+        "id": "AC-575-RECOVERY",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Missing checkpoint fails closed without fallback.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Missing proof is deferred per finding at the application boundary rather than falling back to a cached or synthetic receipt.",
-        "id": "AC-575-03",
+        "criterion": "Candidate adjudicates the protected findings using signed append-only evidence and current-head recurrence checks.",
+        "evidence": "Local focused knowledge and resolver suite passed 175 tests, plus five promotion cases at both recorded PR #788 finding paths. The original governed proof requirement is unchanged. No live thread was mutated.",
+        "id": "AC-575-RECEIPTS",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Unregistered worktree cannot execute or publish.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No unregistered worktree, copied product tree, or foreign import path is introduced by this candidate.",
-        "id": "AC-575-04",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Two concurrent writers cannot hold the same active lease; expired lease cannot mutate.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No lease or publisher mutation is added; the signed writer and trusted controller boundaries remain unchanged.",
-        "id": "AC-575-05",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Session/model switch resumes exact lineage with no rediscovery.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. The DPM/SPM knowledge document records the one canonical family mapping for lineage continuity across sessions.",
-        "id": "AC-575-06",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Crash/restart restores deterministic checkpoint and outstanding work.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Local RED/GREEN and mutation evidence are durable in the named /tmp logs; hosted exact-head validation remains authoritative.",
-        "id": "AC-575-07",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Cross-lineage import requires explicit owner authorization and preserves both trees.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. The PR #788 fixture remains descriptor-only; its executable variant is repository-owned and patches canonical modules in place.",
-        "id": "AC-575-08",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Tool admission and publisher reject forged/stale registry or lease.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Unknown/duplicate/mismapped preventive families fail closed in registry loading and review claim verification.",
-        "id": "AC-575-09",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "CI anti-rollback catches removal/bypass of any workspace admission route.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Subprocess evidence requires rc==0, valid JUnit, expected selectors, tests>0 and zero failures/errors/skips; weakening mutants are killed.",
-        "id": "AC-575-10",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Registry supports safe migration of existing worktrees without deletion.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Registry migration adds DFF-087/088/089 and rewires PO-575-A/B/C without deleting or duplicating existing families.",
-        "id": "AC-575-11",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Issue #574 and other Issue flows consume the global authority without introducing a second workspace authority.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. No second workspace authority or parallel readiness publisher is introduced.",
-        "id": "AC-575-12",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "No PR creation/merge or hosted publication without exact-head lineage proof.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. This request is not Ready authority; exact-head proof, review authority and the trusted default-branch controller remain the only readiness path.",
-        "id": "AC-575-13",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Missing provider/runtime integration is reported BLOCKED, not falsely PASS.",
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed. Provider/runtime unavailability is reported as such; unavailable proof can only defer the affected finding and never fabricate a pass.",
-        "id": "AC-575-14",
+        "criterion": "All six committed prevention obligations retain exact family, applicable scope and executable selector bindings.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. PO-575-NATIVE now also runs the committed PRH-136 recovery-containment selectors whenever the authority server changes. The whole preventive-obligation module passed, including original A, B and C product regression cases. PO-575-MUTATION now binds DFF-091 so the mutation harness isolation selectors run whenever the mutation harness or guarded remediation source changes. Hosted Trusted Candidate Preflight run 142391699441 exposed the shared-checkout contamination and the harness now applies mutants only to an isolated repository copy.",
+        "id": "AC-575-PREVENTION",
         "verdict": "satisfied"
       }
     ],
@@ -93,577 +33,410 @@
       "fail-closed",
       "malformed-unknown-authority",
       "monotonicity",
+      "path-containment",
       "persistence-restrictions",
       "replay",
       "restart-crash-retry",
+      "symlink-escape",
       "tamper-resistance",
+      "test-isolation",
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "a4a9b9e173bb15afaed2c162bda9708e93eb2411",
+    "base_sha": "abf4ed7b51808942af3457ff2c55db8665f811e0",
     "defect_families": [
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Recovery expiry uses the authority transaction clock; waiting for a grant uses a bounded monotonic deadline.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Recovery compares the current grant and applies the next fence in one BEGIN IMMEDIATE transaction.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against logical-identity-reuse. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Incoming recovery schema, owner signature and trusted path are checked before SQLite mutation. Unknown or invalid provider declarations fail closed.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against nested-metadata-persistence-bypass. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Append uniqueness and durable fencing reject replay. The existing correlation store still owns interrupted dispatch resume.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Native grant issue selection confers no authority. The watcher still requires K_AUTH signature, exact live run and anchored authorization.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Forged or mutated grant and receipt evidence were exercised in focused tests; existing state signature verification precedes folding.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against connector-provenance-evidence-lifecycle. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against writer-identity-not-authorization-bound. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against stranded-intermediate-commit-evidence. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "The live correction HEAD and original digest are mandatory for promotion. Existing hosted exact-head receipt admission still gates mutation.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against ready-without-complete-hostile-review. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against pending-prerequisite-reported-as-failure. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against overclaimed-prevention-state. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against validation-proof-reused-without-immutable-identity. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-017",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "The bounded native worker reads the existing private Mac runtime configuration without entering provider composition or provisioning a new database authority.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Recovery rejects an active lease and requires the next fence; worker uses native API and the durable correlation store.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against accepted-execution-shutdown-drain-safety. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against merge-readiness-without-current-head-review-authority. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-025",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against external-reviewer-availability-cannot-deadlock-merge-authority. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against readiness-probe-must-exercise-real-execution-boundary. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "No self-hosted job is added. Existing hosted domains and credential boundaries passed workflow guard tests.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against candidate-must-pass-canonical-preflight-before-pr-publication. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against tracked-governance-asset-not-loadable-at-its-path. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against external-precondition-asserted-inside-deterministic-test-lane. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-037",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Verified absence is the only retryable awaited grant state. Rejected, forged or ambiguous evidence stops admission.",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-040",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-042",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against reviewer-chain-timeout-not-derived-from-canonical-budget. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-044",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against canonical-knowledge-growth-causes-linear-per-task-prompt-growth. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-046",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against untrusted-code-must-not-share-a-uid-with-credential-holding-processes. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against terminal-success-recorded-before-trusted-publication. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-052",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against hosted-authorize-dpm-registry-checkout-authority-drift. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-055",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-058",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against resolver-writer-job-id-not-a-trusted-workflow-job. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-059",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Signed exact-head receipt and original reviewed commit provenance are independently checked before resolution. Executed selectors: tests/test_issue_agent_manual_pr_resolution.py::test_new_equivalent_thread_blocks_mutation_after_adoption_proof, tests/test_issue_agent_manual_pr_resolution.py::test_original_non_outdated_thread_can_be_adopted_at_corrected_head. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
         "family": "DFF-060",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against stale-mutation-anchor-disables-resolution-invariant-proof. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against post-resolution-readiness-wakeup-asymmetry. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-080",
-        "outcome": "clear"
+        "evidence": "Both PR #788 finding paths resolve trusted DFF-075 applicability in the local ledger tests. Executed selectors: tests/test_issue_agent_knowledge.py::test_pending_receipt_cannot_be_promoted_with_changed_correction_head, tests/test_issue_agent_knowledge.py::test_pending_receipt_promotion_rejects_another_receipt_digest, tests/test_issue_agent_knowledge.py::test_pr788_engine_receipt_promotes_for_trusted_family, tests/test_issue_agent_knowledge.py::test_pr788_provider_receipt_promotes_for_trusted_family. The four named tests passed with inherited hook GIT_DIR after fixture isolation and individually named exact selectors restored verifiable evidence. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "family": "DFF-075",
+        "outcome": "repaired"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against producer-consumer-pr-identity-format-mismatch. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against long-running-issuer-frozen-dpm-context. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against manual-adoption-gated-by-unrelated-issue-ledgers. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-083",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
-        "family": "DFF-084",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh Writer judgement for Issue #575 / PR #789 exact staged A/B/C candidate against base a4a9b9e173bb. Baseline hosted exact-head gates were green at 1b7f6936 (23 checks; only grant-contract, Main Validation and live-observation-canary skipped; SonarCloud 0 new issues/hotspots, 0 accepted, 0.6% duplication; 13 Knowledge Receipts verified). Current remediation reproduced all three findings RED locally, then GREEN: /tmp/hunter789-focused-green7.log (16 passed), /tmp/hunter789-broad-green2.log (103 passed), /tmp/hunter789-mutation.log (3 mutants killed), /tmp/hunter789-arch.log, /tmp/hunter789-artifact.log, /tmp/hunter789-defect4.log, /tmp/hunter789-ruff3.log, /tmp/hunter789-black2.log, /tmp/hunter789-mypy.log. Ready/merge authority is explicitly NOT claimed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against super-linear-owner-evidence-tag-parsing. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-085",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed repository-owned preventive selectors under the descriptor-only overlay; /tmp/hunter789-preventive-green.log 26 passed, /tmp/hunter789-broad-green2.log 103 passed.",
+        "evidence": "Reviewed the staged admission, recovery and receipt changes against non-executable-version-specific-preventive-fixtures. The existing guard remains in place. Focused admission/workflow and receipt/resolution suites logged 230 and 175 passes respectively.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "evidence": "Native admission retry, workspace binding, fenced recovery and disabled-provider validation passed the focused candidate tests. Executed selectors: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters, tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace, tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery, tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe. Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases.",
+        "family": "DFF-090",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision.",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue.",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget in /tmp/hunter789-preventive-green.log and /tmp/hunter789-broad-green2.log; zero skips/failures/errors.",
+        "evidence": "Hosted push preflight 46559281127 found the registry fixture assumed only the first three obligations. The staged test now requires all six exact obligation-to-family mappings and validates each selector and applicable path. The whole 26-test preventive-obligation module passed, including original A, B and C product regression cases. Executed selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget.",
         "family": "DFF-089",
         "outcome": "clear"
+      },
+      {
+        "evidence": "Mutant.apply now rewrites only a committed temporary repository copy; anchor uniqueness remains checked against the canonical candidate and the mutant suite runs with that copy as its working directory. Regression coverage: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique and tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository. Hosted Trusted Candidate Preflight run 142391699441 identified the shared-checkout contamination.",
+        "family": "DFF-091",
+        "outcome": "repaired"
       }
     ],
     "findings": [],
     "issue": "575",
     "review_target": [
       {
-        "blob_sha": "d2364867356b67bd6700a452ad78175c77c9c375",
-        "path": "scripts/hunter_preventive_obligations.py",
+        "blob_sha": "5593a0af0a82c6416381bbf207602d7af5541e8e",
+        "path": "tests/test_workspace_authority_server_575.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "19c9534f28c1ff78fb1aca8ae39f6fcc65f5dbfe",
-        "path": "scripts/hunter_resolution_reconcile_ingress.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "276c19b4439ea109687ff577a097d1cc02385ca1",
-        "path": "tests/fixtures/issue_575/pr788_overlay_variant.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "ced37570415317f0e48d08b33211cc1a52a8219f",
-        "path": "tests/fixtures/issue_575/pr788_product/MANIFEST.json",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "800fe479bfbe2a6fcaa3c1567a6df46f2da1ea8e",
-        "path": "tests/fixtures/issue_575/pr788_product/README.md",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "844f46b7f8cfb1124ae61d5f745604b1e5aeb23f",
-        "path": "tests/test_issue575_eca_execution_binding.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "05c86e5ef5cc2922d1b951099221f412ad42a692",
-        "path": "tests/test_issue_575_preventive_obligations.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "537f7c4f352ddb6e889dfa4d6b31808714e8e0af",
-        "path": "tests/test_issue_575_root_cause_boundaries.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "3636e98b4ca5150c164de5f736b2feb75d8dc1c0",
-        "path": "tests/test_issue_575_workflow_temp_input_contract.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "d74704c98fee6bfce9cf15acb3e5c8a0ec8c6905",
-        "path": "tests/test_issue_agent_issuer_context_freshness.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "4ab1ec507e1b0ffee91cfd2dee8230bd20ec32b2",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "56ae76a3b48d73494dd90d8002ca07bbd71a711e",
-        "path": "tests/test_issue_agent_owner_tag_parser.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "535ef3a079c9f03c007b2df07a4c9bc032e31bf8",
-        "path": "tests/test_issue_agent_resolution_reconcile.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "dd7dd7295fb63a497b15d40efc93e18d3280f2e6",
-        "path": ".github/workflows/hunter-governance-reconcile.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "aa542fadb7adb8cf595c96eac3c82c96b4a2348e",
-        "path": ".github/workflows/hunter-issue-agent-reconcile.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a027ad119d052428ac18cad791ff1f0cfd6bc770",
+        "blob_sha": "8eac89366a34a0c59736bf9aba288411563dca78",
         "path": "docs/ADR/0039-review-knowledge-remediation-loop.md",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "446118ae2b080ce1f9a2f6dd32b9ca3d42226806",
+        "blob_sha": "b86c80478a0e69f758b7ece5e08ca3cb741e9322",
         "path": "docs/CODE_WRITE_POLICY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "569f1a305a6fae350e07aa1e95430eab53372ab0",
+        "blob_sha": "d8469858b249fa000ede6ff3c25a52451cdebcc2",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "2e9401d69268e35981aed482bfd9fd401ca09c20",
-        "path": "docs/HUNTER_MERGE_READINESS_CONTROLLER.md",
+        "blob_sha": "4dc49896c2e8ee8324889500c63c37e913da1b83",
+        "path": "docs/WORKSPACE_AUTHORITY_575.md",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c3a565cfa3b9c6653449f9f5a88825e3428ffb6f",
-        "path": "docs/ISSUE_AGENT_REVIEW_KNOWLEDGE_LOOP.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ac0fb4c60f103081b08ef8930df9dd7a517fe66a",
-        "path": "pyproject.toml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6c9ad920ec5e68b7684d09b66a50073981972e8d",
-        "path": "scripts/hunter_ci_impact.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0cebbd0178ec1ba83b74617bbb62e79f46cb006f",
+        "blob_sha": "54d92abb8b625c78220f6ab40aed1de8d3ca8252",
         "path": "scripts/hunter_issue_agent_issuer.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "0a766351e069f4a452bf6b54e1de3dce5f02831f",
+        "blob_sha": "4216bb183fa42c3922a4105d0c53cb341b334326",
         "path": "scripts/hunter_issue_agent_lifecycle.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "91360e8bb3d14140b1f7341cbf3e552cc22777ed",
-        "path": "scripts/hunter_pre_push.py",
+        "blob_sha": "e0ca6157f65f67ac44fe9aa4580c532d2a5dac61",
+        "path": "scripts/hunter_workspace_authority_server.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "74b6f1cc5fc2c5ee22bb1b3688b0ad8d81fe30ff",
-        "path": "scripts/hunter_pre_ready_review.py",
+        "blob_sha": "e1b7fe1bc5853ecad55a04c6bab98c5bd7a223e3",
+        "path": "scripts/hunter_workspace_grant_worker.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "e2bd4945a7fe7d68e6ecd0db8840192ecef69d42",
-        "path": "scripts/hunter_workflow_state.py",
+        "blob_sha": "4267ce2af1318a22bd5b3f6c5feafdc427ac7730",
+        "path": "src/hunter/automation/agent_fallback_runtime.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "af978d50ff7e6ab07d649144718b3b566f95dd37",
+        "blob_sha": "6ed40ad62717369fa04352647349342fc8d95a06",
         "path": "src/hunter/automation/issue_agent_control.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "ba1b05e28120c229d4d1e1043d3a0bfbc8966b4a",
-        "path": "src/hunter/automation/issue_agent_execution.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4fb486a2bf34029885b53765ee2d5631dbdbda6b",
+        "blob_sha": "cbf8670975d953254d68d15f16c32c9e5f141aad",
         "path": "src/hunter/automation/issue_agent_knowledge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "e2d7b375c6a38a1b862ace7588356d5f0a8dd8d7",
-        "path": "src/hunter/automation/issue_agent_remediation.py",
+        "blob_sha": "b1de47e70163538569ac3d97fd171105066477f4",
+        "path": "src/hunter/automation/workspace_grant_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "3e0c88178db3036d5b1dcf97c24596da20c389fc",
-        "path": "tests/test_hunter_pre_push.py",
+        "blob_sha": "de40b1e7042f505e9b4165ea9e2425af2ac9076f",
+        "path": "src/hunter/automation/workspace_sqlite_backend.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a902b5efde7384fb0afcfa3923dca159e5c422b3",
-        "path": "tests/test_hunter_review_orchestrator.py",
+        "blob_sha": "3d9e3c9e3bb78da8a161cb4ad89d0225f2bf002b",
+        "path": "tests/test_agent_fallback_runtime.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "f7259ce836d826a67ef6e12449f539181fc817b1",
-        "path": "tests/test_issue_412_prevention_gate.py",
+        "blob_sha": "47d09ecb950162f85526fa207b9e514639af5918",
+        "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "2d055251815d0f8752da51db7457462200c0d988",
-        "path": "tests/test_issue_agent_candidate_topology.py",
+        "blob_sha": "4f1d1aed7bb46a01380d94d13b6d403d92f4bf02",
+        "path": "tests/test_issue_agent_knowledge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "4d08087e16bfa4eb0092c8b6ce6ddd90b26030c2",
-        "path": "tests/test_issue_agent_fallback_executor.py",
+        "blob_sha": "6e639f77646d732afac05c2ab93199764b038bce",
+        "path": "tests/test_issue_agent_manual_pr_resolution.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "03b4495397593c3d98c2b40e7b3305937bc5e4c1",
-        "path": "tests/test_issue_agent_issuer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6dc803f38b905ad1dc00014b4e1c380ae51b701b",
-        "path": "tests/test_issue_agent_provisioner.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "61af28474e924a5c595d8707da2d0390e8cabbcc",
+        "blob_sha": "3561d98b66d88211502b59edcd657fa917707bd2",
         "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "2acdb64f30fe798f0891bc658cc8dad0d7388549",
-        "path": "tests/test_issue_agent_remediation_resolution.py",
+        "blob_sha": "38116d2a82506f5482627cdafa44c75736f69836",
+        "path": "tests/test_workspace_grant_pull_worker_575.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6efe469e57f0ed9d43590f3a4b16098878346602",
-        "path": "tests/test_issue_agent_workflows.py",
+        "blob_sha": "b107215cb120513433b343fb43529942b4308219",
+        "path": "tests/test_workspace_grant_transport_575.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "ad6bb8946aeec94b96e52a492607dac68c18bd8b",
-        "path": "tests/test_merge_readiness_refresh_contract.py",
+        "blob_sha": "1450e1c3ddcc5f63f60284efd3984ceb69fa435b",
+        "path": "tests/test_workspace_sqlite_backend_575.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "1c15f0bdbca13bcca6e4f3222092f63e281e8d34f02e0d18dae48ad9d138ec73"
+    "review_target_digest": "84ad02f1e21a13b06610c0e0b0b5201e483ce3d7d011e23b486e7b85ec109f1d"
   },
-  "review_id": "b12f27db45de9e13a15e355f4c34dbe3824839a498620e526604303d794d2b12",
+  "review_id": "60f11670340fbeddbb37a6e52ea428d914f582ace67c6aa0f02e7847b4aab373",
   "review_request": {
-    "claims_id": "b12f27db45de9e13a15e355f4c34dbe3824839a498620e526604303d794d2b12",
+    "claims_id": "60f11670340fbeddbb37a6e52ea428d914f582ace67c6aa0f02e7847b4aab373",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

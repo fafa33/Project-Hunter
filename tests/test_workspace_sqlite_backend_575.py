@@ -52,3 +52,44 @@ def test_durable_exclusive_issue_and_workspace_and_lease(tmp_path: Path) -> None
         conn.execute("UPDATE workspace_grants SET body='{}' WHERE issue=575")
     with pytest.raises(WorkspaceAuthorityMismatch, match="integrity"):
         second.read_grant(575)
+
+
+def test_signed_recovery_is_fenced_and_replay_safe(tmp_path: Path) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from hunter.automation.workspace_sqlite_backend import recovery_payload
+
+    now = datetime.now(UTC)
+    workspace = tmp_path / "existing"
+    workspace.mkdir()
+    grant = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=587,
+        task_scope_digest="a" * 64,
+        workspace=str(workspace),
+        branch="issue-587-market-evidence",
+        base_sha="b" * 40,
+        head_sha="c" * 40,
+        checkpoint="d" * 64,
+        lease_owner="verified-owner",
+        lease_token_digest=hashlib.sha256(b"lease").hexdigest(),
+        lease_expiry=(now + timedelta(minutes=5)).isoformat(),
+        fencing=1,
+        next_action="recover",
+    )
+    owner = Ed25519PrivateKey.generate()
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"x" * 32)
+    signature = owner.sign(recovery_payload(grant))
+    with pytest.raises(WorkspaceAuthorityMismatch, match="signature"):
+        backend.recover_exclusive(
+            grant,
+            signature=signature,
+            owner_key=Ed25519PrivateKey.generate().public_key(),
+            verify_workspace=lambda _: None,
+        )
+    backend.recover_exclusive(grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None)
+    assert backend.read_grant(587) == grant
+    with pytest.raises(WorkspaceAuthorityMismatch, match="fencing"):
+        backend.recover_exclusive(
+            grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None
+        )
