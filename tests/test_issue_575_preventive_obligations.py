@@ -329,6 +329,7 @@ def _onchain_case_a_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     engine_kwargs: dict[str, Any] = {}
     if api.overlay:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         from hunter.execution import FixedClock
         from hunter.onchain.evidence import (  # type: ignore[import-not-found,import-untyped]
             TRUST_FILE_ENV,
