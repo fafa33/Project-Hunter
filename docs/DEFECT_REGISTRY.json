@@ -3950,7 +3950,8 @@
           "src/hunter/discovery/repository.py",
           "tests/test_discovery_identity_handoff.py",
           "tests/test_global_discovery_candidate_registry.py",
-          "tests/test_engineering_context_authority.py"
+          "tests/test_engineering_context_authority.py",
+          "src/hunter/discovery/engine.py"
         ],
         "rationale": "These paths merge repeated provider syncs into candidate registry identity evidence. Treating refreshable market observations as disagreements blocks handoff after normal acquisition updates."
       },
