@@ -1631,7 +1631,14 @@
           "docs/CODE_WRITE_POLICY.json",
           "docs/DEFECT_REGISTRY.json",
           "docs/DEFECT_PREVENTION_LIFECYCLE.json",
-          ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+          ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+          "scripts/hunter_codeql_bridge.py",
+          ".github/workflows/codeql-default-setup-bridge.yml",
+          ".github/workflows/hunter-governance-reconcile.yml",
+          "scripts/hunter_merge_readiness_v2.py",
+          "tests/test_codeql_bridge_resilience.py",
+          "tests/test_hunter_merge_readiness_v2.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "Admission and readiness controllers are where a transient state can be published as a defect."
       },
@@ -1650,14 +1657,47 @@
         "tests/test_issue_417_governance_waiting_state.py::test_a_real_blocker_alongside_an_active_run_is_failure_not_waiting",
         "tests/test_issue_419_trusted_parallel_lane.py::test_waiting_still_satisfies_neither_admission_nor_merge_readiness",
         "tests/test_issue_417_governance_waiting_state.py::test_the_same_head_succeeds_once_the_trusted_proof_lands",
-        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
+        "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success",
+        "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry",
+        "tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority",
+        "tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit",
+        "tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required",
+        "tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history",
+        "tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch",
+        "tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot",
+        "tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof",
+        "tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict",
+        "tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
       ],
       "lifecycle": "hosted-enforced",
       "sources": [
         "Issue #412",
         "PR #413 independent review (Codex P1)",
         "Issue #417 (recurrence observed on PR #416 head fda1ad0)",
-        "PRH-135 / PR #786 / run 45376425177; merge d54cce6f5f40f432bedf23c93764802b8e5b3971; hosted post-merge publication pending verification."
+        "PRH-135 / PR #786 / run 45376425177; merge d54cce6f5f40f432bedf23c93764802b8e5b3971; hosted post-merge publication pending verification.",
+        "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
       ],
       "regression_tests": [
         "tests/test_hunter_governance_cleanup.py::test_reconcile_wakes_when_trusted_preflight_upgrade_completes"
@@ -1705,7 +1745,14 @@
           ".github/workflows/",
           "docs/VALIDATION_STAGE_CONTRACT.json",
           "scripts/",
-          "src/hunter/evidence_intelligence/historical_evidence_reconstruction.py"
+          "src/hunter/evidence_intelligence/historical_evidence_reconstruction.py",
+          "scripts/hunter_codeql_bridge.py",
+          ".github/workflows/codeql-default-setup-bridge.yml",
+          ".github/workflows/hunter-governance-reconcile.yml",
+          "scripts/hunter_merge_readiness_v2.py",
+          "tests/test_codeql_bridge_resilience.py",
+          "tests/test_hunter_merge_readiness_v2.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "The validation boundaries and the reuse authority are where a proof made for one candidate can be re-aimed at another, and where removing duplicate proof can quietly become removing proof. The historical evidence reconstruction module is named explicitly for the same reason: it caches an expensive per-PR disposition and reuses it, so it is a reuse authority, and its post-passes revisit only CONFIRMED findings -- a wrongly reused non-CONFIRMED disposition can never be rolled back. The file is named rather than its directory, so the family is required where proof reuse actually happens instead of across every unrelated module beside it."
       },
@@ -1730,7 +1777,38 @@
         "tests/test_validation_proof_reuse.py::test_reuse_module_has_no_polling_or_sleep_boundary",
         "tests/test_validation_proof_reuse.py::test_ci_quality_gate_is_pr_attached_and_never_duplicates_full_lane",
         "tests/test_validation_proof_reuse.py::test_proof_only_consumer_fails_closed_without_starting_or_waiting_for_validation",
-        "tests/test_validation_proof_reuse.py::test_proof_only_consumer_accepts_completed_exact_head_proof"
+        "tests/test_validation_proof_reuse.py::test_proof_only_consumer_accepts_completed_exact_head_proof",
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
+        "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success",
+        "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry",
+        "tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority",
+        "tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit",
+        "tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required",
+        "tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history",
+        "tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch",
+        "tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot",
+        "tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof",
+        "tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict",
+        "tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
       ],
       "lifecycle": "hosted-enforced",
       "sources": [
@@ -1739,7 +1817,9 @@
         "PR #526 Codex P1, 2026-09-26: the historical reconstruction resume path admitted a finalized per-PR disposition on the registry and rule digests alone, although the disposition was also decided from the owner login, the resolved integration-base commit, the invariant and recurrence verdicts, and the frozen record itself -- the same shape as the PR #416 defect, where one of two reuse paths bound fewer identities than the decision depended on. Corrected by binding every such input plus the frozen record digest, failing closed when that digest is absent.",
         "PR #561 Codex audit 2026-10-05, Issue #560 S6 entry: the reuse decision was a function of a fixed wait rather than of the authoritative run's terminal state, so a legitimately slow trusted run was indistinguishable from a missing one and the job duplicated the full lane.",
         "PR #562 correction 2026-10-06: waiting for another workflow made reuse itself the PR latency boundary; reuse is now one-shot and pending evidence immediately falls through to full validation.",
-        "Issue #560 post-PR #562 latency correction 2026-10-06: a one-shot fallback still raced the canonical producer and duplicated the full suite. PR-attached Quality Gates is now proof-only while Pre-PR owns the feature-head full suite; main retains post-integration validation."
+        "Issue #560 post-PR #562 latency correction 2026-10-06: a one-shot fallback still raced the canonical producer and duplicated the full suite. PR-attached Quality Gates is now proof-only while Pre-PR owns the feature-head full suite; main retains post-integration validation.",
+        "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
       ]
     },
     {
@@ -2342,7 +2422,12 @@
           "scripts/hunter_incremental_knowledge.py",
           "scripts/hunter_integrate_learning_ledger.py",
           "requirements/",
-          "scripts/issue_agent/"
+          "scripts/issue_agent/",
+          "scripts/bootstrap_hunter_review_runner.sh",
+          "scripts/hunter_gh_toolchain.py",
+          ".github/workflows/hunter-canonicalization-auto.yml",
+          "tests/test_hunter_gh_toolchain.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "Active dependency declarations, CI constraints and broker provisioning are review surfaces under the explicit Issue #794 cross-consumer parity requirement. Unused lock formats remain outside this family; provisioning closure and secure toolchain parity must hold across consumers."
       },
@@ -2355,12 +2440,23 @@
         "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
         "tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree",
         "tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release",
-        "tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere"
+        "tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere",
+        "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_hunter_gh_toolchain.py::test_incompatible_shim_is_a_provisioning_failure",
+        "tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected",
+        "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
+        "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
+        "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable"
       ],
       "lifecycle": "recorded",
       "sources": [
         "Run 35962558106 (Hunter Knowledge Learning, 2026-09-24) failed with 'ModuleNotFoundError: No module named sqlalchemy', exit 1; 5 failures recorded for this workflow in the mined window. The dependency is declared (pyproject.toml 'sqlalchemy>=2.0,<3') and constrained (requirements/ci-constraints.txt 'SQLAlchemy==2.0.51'), and the workflow provisions with 'python -m pip install --only-binary :all: -c requirements/ci-constraints.txt .', so the defect is that the declared runtime dependency was not importable in the environment that required it, not that it was undeclared. Imported by src/hunter/persistence/ (experimental.py, prediction_evaluation.py, sql/base.py, sql/engine.py, sql/factory.py, sql/metadata.py, sql/session.py, sql/unit_of_work.py).",
-        "Issue #794 / PR #795 hosted run 46810596937 (Codex Finding A, comment 4765201111), 2026-12-02: the secure Black constraint was raised to 26.10.1 in requirements/ci-constraints.txt and pyproject.toml, but scripts/issue_agent/Dockerfile.broker-canary still pinned black==26.3.1 against that constraint, so the broker image dependency resolution failed. DPM escape root cause: requirements/ci-constraints.txt matched no defect family (empty applicable set) and no family registered the cross-consumer Black parity test as an executable selector, so the change auto-selected no preventive obligation and the incompatibility escaped to hosted validation. The applicability now covers requirements/ and scripts/issue_agent/, the parity suite is committed regression evidence, and PO-794-BLACK-PARITY executes it before publication."
+        "Issue #794 / PR #795 hosted run 46810596937 (Codex Finding A, comment 4765201111), 2026-12-02: the secure Black constraint was raised to 26.10.1 in requirements/ci-constraints.txt and pyproject.toml, but scripts/issue_agent/Dockerfile.broker-canary still pinned black==26.3.1 against that constraint, so the broker image dependency resolution failed. DPM escape root cause: requirements/ci-constraints.txt matched no defect family (empty applicable set) and no family registered the cross-consumer Black parity test as an executable selector, so the change auto-selected no preventive obligation and the incompatibility escaped to hosted validation. The applicability now covers requirements/ and scripts/issue_agent/, the parity suite is committed regression evidence, and PO-794-BLACK-PARITY executes it before publication.",
+        "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed.",
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
       ]
     },
     {
@@ -2589,11 +2685,15 @@
         "tests/test_hunter_review_orchestrator.py::test_a_second_call_sees_the_correlated_collector_and_does_not_redispatch",
         "tests/test_hunter_review_orchestrator.py::test_two_genuinely_simultaneous_dispatches_can_both_miss_the_correlated_run",
         "tests/test_hunter_review_orchestrator.py::test_a_failed_collector_is_redispatched_rather_than_parking_the_cycle",
-        "tests/test_hunter_review_orchestrator.py::test_ready_review_request_dispatches_collector_once"
+        "tests/test_hunter_review_orchestrator.py::test_ready_review_request_dispatches_collector_once",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "PR #535 exact HEAD 0553514f411a9ef16053bce75678b5357c78d403, live evidence: at least two Hunter Reviewer Collector runs (36340127965 and 36340195915) were dispatched for the same exact-head cycle, and the trusted orchestration status was republished with different reconcile trigger IDs for the same exact-head waiting cycle -- despite ensure_collector persisting a cycle status before every dispatch and COLLECTOR_LIVENESS_GRACE_SECONDS existing specifically to protect against GitHub listing lag -- proving GitHub's combined-status read can still report 'absent' to a second, closely-spaced reconcile execution after an earlier one had already posted its status and dispatched."
+        "PR #535 exact HEAD 0553514f411a9ef16053bce75678b5357c78d403, live evidence: at least two Hunter Reviewer Collector runs (36340127965 and 36340195915) were dispatched for the same exact-head cycle, and the trusted orchestration status was republished with different reconcile trigger IDs for the same exact-head waiting cycle -- despite ensure_collector persisting a cycle status before every dispatch and COLLECTOR_LIVENESS_GRACE_SECONDS existing specifically to protect against GitHub listing lag -- proving GitHub's combined-status read can still report 'absent' to a second, closely-spaced reconcile execution after an earlier one had already posted its status and dispatched.",
+        "Issue #794 adversarial recovery proof: missing/stale combined status cannot imply a fresh CodeQL recovery. Source run/job latest-attempt identity must agree with durable consumed-proof attempt lineage; absent markers admit only the initial automatic attempt, and an older marker cannot authorize a repeated dispatch after a newer source attempt. The existing recovery sweep waits for evidence visibility, never deterministically reruns the same proof."
       ]
     },
     {
@@ -2636,7 +2736,13 @@
           ".github/workflows/",
           "scripts/hunter_pre_push.py",
           "scripts/hunter_review_orchestrator.py",
-          "scripts/hunter_merge_readiness_v2.py"
+          "scripts/hunter_merge_readiness_v2.py",
+          "scripts/hunter_codeql_bridge.py",
+          ".github/workflows/codeql-default-setup-bridge.yml",
+          ".github/workflows/hunter-governance-reconcile.yml",
+          "tests/test_codeql_bridge_resilience.py",
+          "tests/test_hunter_merge_readiness_v2.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "This is a wiring property between a repository's governance workflows and the trusted scripts they run: which lifecycle events each workflow's `on:` block reacts to, whether the code that reacts to an event is actually capable of producing what a downstream consumer requires, and whether that consumer recognizes every state its producer can legitimately report. A gap can be introduced or reintroduced by editing workflow trigger configuration, by editing what a triggered script actually does on that event, by a comment asserting a producer responsibility that no code fulfills, or by a consumer-side classifier (such as Hunter Merge Readiness's review-authority resolver) that only enumerates terminal states and silently defaults an unrecognized in-progress state to failure."
       },
@@ -2662,7 +2768,38 @@
         "tests/test_exact_head_review_authority.py::test_review_authority_state_waits_while_a_committed_review_request_is_unadopted",
         "tests/test_review_orchestrator_collector_finalization.py::test_collector_completion_without_any_wake_up_ends_the_open_cycle",
         "tests/test_review_orchestrator_collector_finalization.py::test_the_collector_workflow_runs_collector_complete_in_its_own_working_directory",
-        "tests/test_review_orchestrator_collector_finalization.py::test_a_collector_run_may_assert_only_the_unavailable_terminal_state"
+        "tests/test_review_orchestrator_collector_finalization.py::test_a_collector_run_may_assert_only_the_unavailable_terminal_state",
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
+        "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success",
+        "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry",
+        "tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority",
+        "tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit",
+        "tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required",
+        "tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history",
+        "tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch",
+        "tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot",
+        "tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof",
+        "tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict",
+        "tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -2670,7 +2807,9 @@
         "Issue #534, discovered via PR #533 exact HEAD 1184dac8cf6d87bf879a81a8a5fdb8858237ae95: transitioning PR #533 from Draft to Ready for Review caused Hunter / Merge Readiness to wake immediately (it listens for `ready_for_review`), but hunter-governance-reconcile.yml -- the only workflow that runs the privileged `hunter_review_orchestrator.py ensure` -- had no trigger for that transition, so Merge Readiness published WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published, and no reviewer opportunity had actually started.",
         "Issue #534 root cause 2, live evidence: after the ready_for_review trigger was added and pushed (PR #535 exact HEAD 9c02a1e8c45b80943e9c459b85ddc9668c2ed692), a manually re-run trusted Hunter Governance Review Reconcile (run 36335901035, attempt 2, against trusted main HEAD 156ed2fad8638dabc9bd1c45a4efbfece2b2d69c) completed SUCCESS but still published no orchestration cycle and dispatched no collector run for PR #535. GitHub Contents API confirmed the cause: `.hunter/pre-ready-hostile-review.json` at that exact head was a leftover review-request document from an unrelated, already-merged candidate (Issue #532's content, base_sha c25b48228f422a7a4e3e85112bd9ffdc216da849, an entirely different review_target), so `hunter_governance_review_v2.valid_current_review_request` correctly found it stale/invalid for PR #535's actual content and `ensure_current` correctly no-op'd. No PR for #535 or #532 had ever committed a review-request document that actually described its own content.",
         "Issue #534 root cause 3, live evidence: after root causes 1 and 2 were fixed and pushed (PR #535 exact HEAD c05da168545c5fa95fe300706eccaac2228fc391), hosted `Hunter Governance Review Reconcile` run 36338855130 (workflow_run trigger, path .github/workflows/hunter-governance-reconcile.yml, head_branch main) completed SUCCESS and published commit status `Hunter Review Orchestration / PR #535` = pending, description `WAITING_FOR_REVIEWER||36338855130|<config-digest>|`, at 2026-09-27T17:58:22Z -- proving the orchestration cycle genuinely existed. Twenty-six seconds later, run 36338905562 (`Hunter Merge Readiness`) still published `Independent-review authority failed: MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`, a hard `failure` state. Traced to `hunter_merge_readiness_v2.resolve_review_authority` never handling a `pending` verification status from `hunter_governance_review_v2.verify_pre_ready_hostile_review`.",
-        "Issue #534 root cause 4, live evidence on PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795: a pull_request_target `synchronize` at 2026-09-28T07:40:33Z triggered `Hunter / Merge Readiness`, `Hunter / Trusted Preflight Upgrade` and `Hunter Governance Agent Preflight` but not `Hunter Governance Review Reconcile`, the only workflow that runs the privileged `hunter_review_orchestrator.py ensure`, and not `Hunter Reviewer Collector` for that exact HEAD. The reconcile runs that did occur (36393517015, 36393716517) were `workflow_run`-triggered recoveries that depend on a different workflow completing first, and no trusted exact-head orchestration cycle was published for 51108333821ab42d1ab7aa0b812a72d890f73795; Merge Readiness run 36393772215 therefore correctly published `MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`. Same defect as root cause 1 (missing trusted trigger) and root cause 3 (consumer not recognizing a legitimate producer state), on the second transition class this family binds."
+        "Issue #534 root cause 4, live evidence on PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795: a pull_request_target `synchronize` at 2026-09-28T07:40:33Z triggered `Hunter / Merge Readiness`, `Hunter / Trusted Preflight Upgrade` and `Hunter Governance Agent Preflight` but not `Hunter Governance Review Reconcile`, the only workflow that runs the privileged `hunter_review_orchestrator.py ensure`, and not `Hunter Reviewer Collector` for that exact HEAD. The reconcile runs that did occur (36393517015, 36393716517) were `workflow_run`-triggered recoveries that depend on a different workflow completing first, and no trusted exact-head orchestration cycle was published for 51108333821ab42d1ab7aa0b812a72d890f73795; Merge Readiness run 36393772215 therefore correctly published `MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`. Same defect as root cause 1 (missing trusted trigger) and root cause 3 (consumer not recognizing a legitimate producer state), on the second transition class this family binds.",
+        "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
       ]
     },
     {
@@ -2917,7 +3056,11 @@
       "applicability": {
         "changed_paths": [
           ".github/workflows/hunter-canonicalization-auto.yml",
-          "tests/test_hunter_canonicalization_candidate_pr.py"
+          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "scripts/bootstrap_hunter_review_runner.sh",
+          "scripts/hunter_gh_toolchain.py",
+          "tests/test_hunter_gh_toolchain.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "Any future change to this job's Python, Git, or SSH provisioning on the self-hosted fleet can reintroduce an ambient-path or ambient-credential assumption that one runner account happens to satisfy by coincidence and another does not."
       },
@@ -2929,11 +3072,21 @@
         "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_python_setup_is_portable_across_runner_accounts",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_provisions_github_ssh_host_key_before_push",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_binds_the_push_to_the_exact_known_hosts_file_it_just_verified",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_binds_identity_files_under_home_without_removing_defaults"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_binds_identity_files_under_home_without_removing_defaults",
+        "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_hunter_gh_toolchain.py::test_incompatible_shim_is_a_provisioning_failure",
+        "tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected",
+        "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
+        "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
+        "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "Issue #551: production evidence across PR #730 (Python hostedtoolcache mkdir: /Users/runner: Permission denied), PR #731 (SSH host-key verification failed on the fallback runner), PR #732 (known_hosts present yet still failed -- ssh's own tilde expansion resolves the account's password-database home, confirmed directly with dscl and ssh -G, not $HOME), and PR #733 (Permission denied (publickey) once host-key verification passed -- the identical defect in ssh's default IdentityFile resolution); verified live on both self-hosted runner accounts after the fix, including the first-ever successful fallback-runner canonicalization runs (workflow runs 43147963574, 43148140320, 43148287464)."
+        "Issue #551: production evidence across PR #730 (Python hostedtoolcache mkdir: /Users/runner: Permission denied), PR #731 (SSH host-key verification failed on the fallback runner), PR #732 (known_hosts present yet still failed -- ssh's own tilde expansion resolves the account's password-database home, confirmed directly with dscl and ssh -G, not $HOME), and PR #733 (Permission denied (publickey) once host-key verification passed -- the identical defect in ssh's default IdentityFile resolution); verified live on both self-hosted runner accounts after the fix, including the first-ever successful fallback-runner canonicalization runs (workflow runs 43147963574, 43148140320, 43148287464).",
+        "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed."
       ]
     },
     {
@@ -3459,7 +3612,8 @@
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
         "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family",
-        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
+        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3468,7 +3622,8 @@
         "Issue #794 takeover: hosted exact HEAD e85e8b2690533c35959a68fa557f43ae93a1cf08 escaped 15 consumer failures. Path-only obligation selection missed edits to family applicability and obligation contracts; schema-only selectors omitted writer/canonicalization consumers. The existing executor now compares registry contract deltas and runs declared consumer_selectors with the same fail-closed JUnit evidence. The producer executes committed primary selectors before supplying judgement; synthetic repos carry their real implementations.",
         "Issue #794 takeover canonical push at signed 27f3c1f094828acab13345d96944d71d3a558703 was blocked before network mutation: the mapped-test subprocess path scrubbed Git hook repository variables, but direct preventive execution did not. A nested consumer fixture inherited GIT_DIR and wrote one synthetic local commit into the writer checkout. The synthetic commit was bundled and the exact signed candidate restored. Preventive execution now shares the existing repository-variable denylist and rechecks clean content identity after selectors; focused paired tests prove foreign-repository isolation and rejection of candidate mutation.",
         "Issue #794 adversarial registry-evolution proof: the production loader accepted a second valid obligation in DFF-086 with distinct committed selectors, while the schema fixture incorrectly equated each obligation with the entire per-family selector union. That rejected legitimate canonicalization before publication. The fixture now checks each obligation is included in that union while retaining baseline PO-575 completeness, family evidence and scope checks; a real producer consumer regression exercises the shared-family extension through committed evidence and Writer Finalizer.",
-        "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged."
+        "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged.",
+        "Issue #794 permanent-prevention execution: actual DPM GREEN rejected successful parameterized behavioral selectors because JUnit records concrete [case] children rather than the parent function node. The same canonical matcher now accepts concrete children only for an unparameterized parent with identical module/class/function; explicit parameter IDs remain exact, and skipped/failed/foreign evidence remains rejected."
       ]
     },
     {
@@ -3900,12 +4055,104 @@
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding",
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
         "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
-        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
+        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding"
       ],
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family"
+      ]
+    },
+    {
+      "id": "PO-794-CLI-CAPABILITIES",
+      "finding_ids": [
+        "issue-794-run-46931617429-job-143641508580"
+      ],
+      "families": [
+        "DFF-056",
+        "DFF-036"
+      ],
+      "changed_paths": [
+        "scripts/bootstrap_hunter_review_runner.sh",
+        "scripts/hunter_gh_toolchain.py",
+        ".github/workflows/hunter-canonicalization-auto.yml",
+        "tests/test_hunter_gh_toolchain.py",
+        "tests/test_hunter_ci_impact.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_gh_toolchain.py::test_incompatible_shim_is_a_provisioning_failure",
+        "tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected",
+        "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
+        "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
+        "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
+        "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth"
+      ],
+      "consumer_selectors": [
+        "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations"
+      ]
+    },
+    {
+      "id": "PO-794-CODEQL-LIFECYCLE",
+      "finding_ids": [
+        "issue-794-run-46929632343-job-143634244470"
+      ],
+      "families": [
+        "DFF-014",
+        "DFF-046",
+        "DFF-016"
+      ],
+      "changed_paths": [
+        "scripts/hunter_codeql_bridge.py",
+        ".github/workflows/codeql-default-setup-bridge.yml",
+        ".github/workflows/hunter-governance-reconcile.yml",
+        "scripts/hunter_merge_readiness_v2.py",
+        "tests/test_codeql_bridge_resilience.py",
+        "tests/test_hunter_merge_readiness_v2.py",
+        "tests/test_hunter_ci_impact.py",
+        ".github/workflows/hunter-merge-readiness.yml"
+      ],
+      "selectors": [
+        "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
+        "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success",
+        "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry",
+        "tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority",
+        "tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit",
+        "tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history",
+        "tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch",
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot",
+        "tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof",
+        "tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict",
+        "tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
+      ],
+      "consumer_selectors": [
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations"
       ]
     }
   ]

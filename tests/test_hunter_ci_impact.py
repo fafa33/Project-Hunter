@@ -460,3 +460,72 @@ def test_registry_history_rejects_git_options_before_any_file_write(tmp_path):
     diff_output = tmp_path / "injected-diff.txt"
     assert impact.enforce_preventive_obligations(head, "--output=" + str(diff_output), cwd=tmp_path) == 2
     assert not diff_output.exists()
+
+
+def test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations():
+    import hunter_ci_impact as impact
+
+    obligations, error = impact.load_obligations()
+    assert not error, error
+    groups = {
+        "PO-794-CLI-CAPABILITIES": [
+            "scripts/bootstrap_hunter_review_runner.sh",
+            "scripts/hunter_gh_toolchain.py",
+            ".github/workflows/hunter-canonicalization-auto.yml",
+            "tests/test_hunter_gh_toolchain.py",
+        ],
+        "PO-794-CODEQL-LIFECYCLE": [
+            "scripts/hunter_codeql_bridge.py",
+            ".github/workflows/hunter-merge-readiness.yml",
+            ".github/workflows/codeql-default-setup-bridge.yml",
+            ".github/workflows/hunter-governance-reconcile.yml",
+            "scripts/hunter_merge_readiness_v2.py",
+            "tests/test_codeql_bridge_resilience.py",
+        ],
+    }
+    for ident, paths in groups.items():
+        for path in paths:
+            selected = impact.applicable_obligations(obligations, (path,))
+            selected = {item["id"]: item for item in selected}
+            assert ident in selected, (ident, path)
+            item = selected[ident]
+            assert item["selectors"] and item["consumer_selectors"]
+    import ast
+    from pathlib import Path
+
+    for ident, filename in [
+        ("PO-794-CLI-CAPABILITIES", "tests/test_hunter_gh_toolchain.py"),
+        ("PO-794-CODEQL-LIFECYCLE", "tests/test_codeql_bridge_resilience.py"),
+    ]:
+        item = next(o for o in obligations if o["id"] == ident)
+        required = {
+            filename + "::" + node.name
+            for node in ast.parse((Path(impact.ROOT) / filename).read_text()).body
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+        }
+        assert required <= set(item["selectors"]) | set(item["consumer_selectors"])
+    assert impact.applicable_obligations(obligations, ("docs/unrelated-explanation.md",)) == ()
+
+
+def test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding():
+    import hunter_ci_impact as impact
+
+    counts = {
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": ["tests.test_x.TestGroup::test_case[Linux]", "tests.test_x.TestGroup::test_case[Darwin]"],
+    }
+    parent = "tests/test_x.py::TestGroup::test_case"
+    assert impact.junit_success(counts, selectors=(parent,), returncode=0)[0]
+    assert impact.junit_success(counts, selectors=(parent + "[Linux]",), returncode=0)[0]
+    for wrong in (
+        parent + "[Windows]",
+        parent + "_unexecuted",
+        "tests/test_other.py::TestGroup::test_case",
+        "tests/test_x.py::OtherGroup::test_case",
+    ):
+        assert not impact.junit_success(counts, selectors=(wrong,), returncode=0)[0]
+    assert not impact.junit_success({**counts, "skipped": 1}, selectors=(parent,), returncode=0)[0]
+    assert not impact.junit_success(counts, selectors=(parent,), returncode=1)[0]

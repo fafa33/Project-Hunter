@@ -252,8 +252,21 @@ def junit_success(
         return False, f"failures={failures} errors={errors} skipped={skipped}"
     actual = {_junit_case_identity(str(case)) for case in cases}
     required = {_junit_selector_identity(str(s)) for s in selectors if "::" in str(s)}
-    if not required or None in required or not required.issubset(actual):
+    if not required or None in required:
         return False, "required selectors did not execute"
+    for identity in required:
+        assert identity is not None
+        if identity in actual:
+            continue
+        module, name = identity
+        # Pytest invokes all parameter cases when given an unparameterized
+        # function selector; JUnit reports only the concrete children. Preserve
+        # module/class/function binding and exact matching of explicit cases.
+        if "[" in name or not any(
+            case is not None and case[0] == module and case[1].startswith(name + "[") and case[1].endswith("]")
+            for case in actual
+        ):
+            return False, "required selectors did not execute"
     return True, ""
 
 

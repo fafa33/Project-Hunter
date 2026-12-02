@@ -19,6 +19,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Protocol
 
+import hunter_codeql_bridge as codeql_bridge
 import hunter_github_transport as transport
 import hunter_readiness_handoff as readiness_handoff
 
@@ -742,6 +743,9 @@ class ReadinessObservation(Protocol):
     def check_runs(self) -> tuple[dict[str, Any], ...]: ...
 
     @property
+    def codeql_evidence(self) -> tuple[str, str] | None: ...
+
+    @property
     def governance_status(self) -> dict[str, Any] | None: ...
 
     @property
@@ -765,6 +769,7 @@ class StaticReadinessObservation:
     candidate_admission: tuple[str, str] = ("success", "")
     issue_acceptance: tuple[str, str] = ("success", "")
     check_runs: tuple[dict[str, Any], ...] = ()
+    codeql_evidence: tuple[str, str] | None = None
     governance_status: dict[str, Any] | None = None
     shared_open_prs: tuple[int, ...] = ()
 
@@ -812,6 +817,30 @@ class LiveReadinessObservation:
     @cached_property
     def check_runs(self) -> tuple[dict[str, Any], ...]:
         return tuple(all_check_runs(self._head_sha))
+
+    @cached_property
+    def codeql_evidence(self) -> tuple[str, str] | None:
+        checks = list(self.check_runs)
+        native = codeql_bridge._latest(checks, codeql_bridge.NATIVE_APP, self._head_sha)
+        bridge = codeql_bridge._latest(checks, codeql_bridge.ACTIONS_APP, self._head_sha)
+        if native or bridge:
+            state, detail = codeql_bridge.native_verdict(native)
+            if state != "success":
+                return state, detail
+        if not bridge or bridge.get("conclusion") != "failure":
+            return None
+
+        def api(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if method == "GET" and path == f"commits/{self._head_sha}/check-runs?per_page=100&filter=latest":
+                return {"total_count": len(checks), "check_runs": checks}
+            return request_json(method, path, body)
+
+        evidence = codeql_bridge.observe(api, self._pr_number, repository=REPO, expected_head=self._head_sha)
+        if evidence.state == "failure":
+            return "failure", evidence.detail
+        if codeql_bridge.pending_bridge(api, REPO, evidence):
+            return "pending", "Awaiting processed CodeQL evidence or bounded bridge reconciliation"
+        return None
 
     @cached_property
     def governance_status(self) -> dict[str, Any] | None:
@@ -894,11 +923,17 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     if acceptance_state != "success":
         return Decision("failure", "Issue acceptance prerequisite not met: " + acceptance_detail)
 
+    codeql_state = observation.codeql_evidence
+    if codeql_state is not None and codeql_state[0] == "failure":
+        return Decision("failure", codeql_state[1])
     runs = list(observation.check_runs)
     missing: list[str] = []
     pending: list[str] = []
     failed: list[str] = []
     for name in REQUIRED_CHECKS:
+        if name == "CodeQL" and codeql_state is not None and codeql_state[0] == "pending":
+            pending.append(name)
+            continue
         run = latest_check(runs, name)
         if run is None:
             missing.append(name)

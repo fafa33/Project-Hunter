@@ -1,23 +1,616 @@
-from pathlib import Path
+"""Exact-head asynchronous CodeQL evidence and bounded canonical recovery."""
 
-WORKFLOW = Path(".github/workflows/codeql-default-setup-bridge.yml").read_text()
+from __future__ import annotations
 
+import copy
+import importlib
 
-def test_codeql_bridge_retries_transient_api_and_parse_failures():
-    assert 'if ! analyses="$(gh api' in WORKFLOW
-    assert "CodeQL API unavailable on attempt" in WORKFLOW
-    assert 'if ! current="$(jq -c' in WORKFLOW
-    assert "CodeQL API returned malformed analysis data on attempt" in WORKFLOW
+import pytest
 
-
-def test_codeql_bridge_still_fails_on_real_analysis_error():
-    assert "CodeQL default-setup analysis failed:" in WORKFLOW
-    assert "exit 1" in WORKFLOW
+HEAD = "a" * 40
+MERGE = "b" * 40
+REPO = "fafa33/Project-Hunter"
 
 
-def test_codeql_bridge_refreshes_synthetic_merge_sha_while_polling():
-    assert "github.event.pull_request.merge_commit_sha" in WORKFLOW
-    assert 'gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}"' in WORKFLOW
-    loop = WORKFLOW.index("for attempt in $(seq 1 60); do")
-    refresh = WORKFLOW.index('gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}"')
-    assert refresh > loop
+def module():
+    spec = importlib.util.find_spec("hunter_codeql_bridge")
+    assert spec is not None, "CodeQL has no persistent asynchronous evidence lifecycle"
+    return importlib.import_module("hunter_codeql_bridge")
+
+
+class API:
+    def __init__(self):
+        self.calls = []
+        self.pr = {
+            "number": 796,
+            "state": "open",
+            "draft": False,
+            "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+            "base": {"ref": "main"},
+            "merge_commit_sha": MERGE,
+        }
+        self.native = {
+            "id": 40,
+            "name": "CodeQL",
+            "head_sha": HEAD,
+            "app": {"id": 57789},
+            "status": "queued",
+            "conclusion": None,
+        }
+        self.bridge = {
+            "id": 50,
+            "name": "CodeQL",
+            "head_sha": HEAD,
+            "app": {"id": 15368},
+            "status": "completed",
+            "conclusion": "failure",
+            "details_url": f"https://github.com/{REPO}/actions/runs/60/job/70",
+        }
+        self.checks = [self.native, self.bridge]
+        self.analyses = []
+        self.languages = ["python", "actions"]
+        self.by_ref = None
+        self.analysis_run = {
+            "id": 80,
+            "head_sha": HEAD,
+            "head_repository": {"full_name": REPO},
+            "event": "dynamic",
+            "path": "dynamic/github-code-scanning/codeql",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1,
+        }
+        self.analysis_jobs = [
+            {
+                "id": 81 + i,
+                "run_id": 80,
+                "run_attempt": 1,
+                "head_sha": HEAD,
+                "name": f"Analyze ({language})",
+                "status": "completed",
+                "conclusion": "success",
+            }
+            for i, language in enumerate(self.languages)
+        ]
+        self.incomplete_jobs = False
+        self.markers = []
+        self.run = {
+            "id": 60,
+            "head_sha": HEAD,
+            "head_repository": {"full_name": REPO},
+            "event": "pull_request",
+            "path": ".github/workflows/codeql-default-setup-bridge.yml",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1,
+        }
+        self.job = {
+            "id": 70,
+            "run_id": 60,
+            "run_attempt": 1,
+            "name": "CodeQL",
+            "status": "completed",
+            "conclusion": "failure",
+            "steps": [{"name": "CodeQL evidence: pending", "conclusion": "failure"}],
+        }
+        self.unavailable = False
+        self.race = False
+
+    def ready(self):
+        self.native.update(status="completed", conclusion="success")
+        self.checks.extend(
+            {
+                "id": job["id"],
+                "name": job["name"],
+                "head_sha": HEAD,
+                "status": "completed",
+                "conclusion": "success",
+                "app": {"id": 15368},
+                "details_url": f"https://github.com/{REPO}/actions/runs/80/job/{job['id']}",
+            }
+            for job in self.analysis_jobs
+        )
+
+        self.analyses = [
+            {
+                "id": i + 1,
+                "commit_sha": HEAD,
+                "ref": "refs/pull/796/head",
+                "tool": {"name": "CodeQL"},
+                "category": "/language:" + language,
+                "error": "",
+                "rules_count": 10,
+            }
+            for i, language in enumerate(self.languages)
+        ]
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if self.unavailable:
+            raise OSError("infrastructure unavailable")
+        if path == "pulls/796":
+            value = copy.deepcopy(self.pr)
+            if self.race and len([c for c in self.calls if c[1] == path]) > 1:
+                value["head"]["sha"] = "c" * 40
+            return value
+        if path.startswith("commits/") and "/check-runs" in path:
+            return {"total_count": len(self.checks), "check_runs": copy.deepcopy(self.checks)}
+        if path.startswith("code-scanning/analyses"):
+            if self.by_ref is not None:
+                from urllib.parse import parse_qs
+
+                ref = parse_qs(path.split("?", 1)[1])["ref"][0]
+                return copy.deepcopy(self.by_ref.get(ref, []))
+            return copy.deepcopy(self.analyses)
+        if path == "code-scanning/default-setup":
+            raise module().transport.GitHubRequestError(
+                "workflow token has no Administration read", category="permanent", status_code=403
+            )
+        if path == "actions/runs/80":
+            return copy.deepcopy(self.analysis_run)
+        if path == "actions/runs/80/attempts/1/jobs?per_page=100":
+            return {
+                "total_count": len(self.analysis_jobs) + int(self.incomplete_jobs),
+                "jobs": copy.deepcopy(self.analysis_jobs),
+            }
+        if path == "actions/runs/60":
+            return copy.deepcopy(self.run)
+        if path == "actions/jobs/70":
+            return copy.deepcopy(self.job)
+        if path.startswith("commits/") and "/status?" in path:
+            latest = {m["context"]: m for m in self.markers}
+            page = int(path.rsplit("page=", 1)[1])
+            values = list(latest.values())
+            return {"total_count": len(values), "statuses": copy.deepcopy(values[(page - 1) * 100 : page * 100])}
+        if path.startswith("statuses/") and method == "POST":
+            self.markers.append({**body, "creator": {"login": "github-actions[bot]"}})
+            return {}
+        if path.startswith("actions/jobs/") and path.endswith("/rerun") and method == "POST":
+            self.run["status"] = "queued"
+            return {}
+        raise AssertionError((method, path))
+
+
+def observe(api):
+    return module().observe(api, 796, repository=REPO, expected_head=HEAD)
+
+
+def test_delayed_processing_is_pending_and_bounded():
+    api = API()
+    result = observe(api)
+    assert result.state == "pending"
+    assert len(api.calls) <= 4
+    assert not any(c[0] != "GET" for c in api.calls)
+
+
+def test_processing_after_deadline_converges_through_existing_recovery_once():
+    m = module()
+    api = API()
+    assert observe(api).state == "pending"
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    api.ready()
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert sum(c[1] == "actions/jobs/70/rerun" for c in api.calls) == 1
+
+
+@pytest.mark.parametrize("commit", ["c" * 40, ""])
+def test_wrong_or_missing_head_analysis_never_satisfies_security(commit):
+    api = API()
+    api.ready()
+    for item in api.analyses:
+        item["commit_sha"] = commit
+    assert observe(api).state == "pending"
+
+
+def test_partial_processing_does_not_authorize_success():
+    api = API()
+    api.ready()
+    api.analyses.pop()
+    assert observe(api).state == "pending"
+
+
+@pytest.mark.parametrize("kind", ["analysis", "security", "execution"])
+def test_actual_failure_remains_failure(kind):
+    api = API()
+    api.ready()
+    if kind == "analysis":
+        api.analyses[0]["error"] = "analysis execution failed"
+    elif kind == "security":
+        api.native["conclusion"] = "failure"
+    else:
+        api.analysis_jobs[0]["conclusion"] = "failure"
+    assert observe(api).state == "failure"
+
+
+def test_unavailable_infrastructure_is_pending_without_retry():
+    api = API()
+    api.unavailable = True
+    assert observe(api).state == "pending"
+    assert len(api.calls) == 1
+
+
+def test_untrusted_native_check_is_not_security_authority():
+    api = API()
+    api.ready()
+    api.native["app"]["id"] = 999
+    assert observe(api).state == "pending"
+
+
+def test_api_budget_for_available_evidence_is_explicit():
+    api = API()
+    api.ready()
+    assert observe(api).state == "success"
+    assert len(api.calls) == 5
+
+
+def test_head_race_blocks_recovery_mutation():
+    m = module()
+    api = API()
+    api.ready()
+    api.race = True
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "stale"
+    assert not any(c[1] == "actions/jobs/70/rerun" for c in api.calls)
+
+
+def test_same_proof_does_not_retry_an_unchanged_failure():
+    m = module()
+    api = API()
+    api.ready()
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    api.run["status"] = "completed"
+    api.run["run_attempt"] = api.job["run_attempt"] = 2
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "unchanged"
+    assert sum(c[1] == "actions/jobs/70/rerun" for c in api.calls) == 1
+
+
+def test_workflow_pending_is_non_success_and_verified_state_is_required(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    import yaml
+
+    m = module()
+    api = API()
+    root = Path(__file__).resolve().parents[1]
+    steps = yaml.safe_load((root / m.WORKFLOW).read_text())["jobs"]["codeql"]["steps"]
+    observation = next((s for s in steps if s.get("id") == "evidence"), None)
+    assert observation is not None, "workflow must consume the bounded observer"
+    assert "hunter_codeql_bridge.py" in observation["run"]
+
+    def request(**kwargs):
+        url = urlsplit(kwargs["url"])
+        path = url.path.split("/repos/" + REPO + "/", 1)[1]
+        if url.query:
+            path += "?" + url.query
+        return api(kwargs["method"], path)
+
+    monkeypatch.setattr(m.transport, "request_rest_json", request)
+    monkeypatch.setenv("GITHUB_TOKEN", "scoped-workflow-token")
+    output = tmp_path / "output"
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output", str(output)]) == 0
+    assert output.read_text() == "state=pending\n"
+    pending = next((s for s in steps if s.get("name") == m.PENDING_STEP), None)
+    assert pending is not None and "steps.evidence.outputs.state" in pending["if"]
+    assert subprocess.run(["bash", "-c", pending["run"]], env=os.environ.copy()).returncode != 0
+    api.ready()
+    output.unlink()
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output", str(output)]) == 0
+    assert output.read_text() == "state=success\n"
+
+
+def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    source = (root / ".github/workflows/hunter-governance-reconcile.yml").read_text()
+    workflow = yaml.safe_load(source)
+    events = workflow.get("on", workflow.get(True))
+    assert "CodeQL default setup bridge" in events["workflow_run"]["workflows"]
+    assert events["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert workflow["permissions"]["actions"] == "write"
+    assert "hunter_codeql_bridge.py --recover" in source
+    assert "refs/heads/" not in str(events.get("pull_request_target", {}))
+    assert workflow["jobs"]["reconcile"]["if"] == (
+        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    )
+
+
+def test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history():
+    m = module()
+    api = API()
+    api.bridge.update(status="completed", conclusion="success")
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "complete"
+    assert not any(c[0] != "GET" or c[1].startswith("code-scanning/") for c in api.calls)
+
+
+@pytest.mark.parametrize("change", ["run-id", "job-id", "workflow", "repository", "attempt"])
+def test_foreign_recovery_identity_cannot_dispatch(change):
+    m = module()
+    api = API()
+    api.ready()
+    if change == "run-id":
+        api.run["id"] = 61
+    elif change == "job-id":
+        api.job["id"] = 71
+    elif change == "workflow":
+        api.run["path"] = ".github/workflows/other.yml"
+    elif change == "repository":
+        api.run["head_repository"]["full_name"] = "foreign/repo"
+    else:
+        api.job["run_attempt"] = 9
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) != "requested"
+    assert not any(c[1] == "actions/jobs/70/rerun" for c in api.calls)
+
+
+def test_authenticated_pending_bridge_is_pending_in_live_readiness(monkeypatch):
+    import hunter_merge_readiness_v2 as readiness
+
+    api = API()
+    monkeypatch.setattr(readiness, "request_json", api)
+    monkeypatch.setattr(readiness, "REPO", REPO)
+    live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    assert live.codeql_evidence[0] == "pending"
+    checks = tuple(
+        {"id": i, "name": name, "status": "completed", "conclusion": "success"}
+        for i, name in enumerate(readiness.REQUIRED_CHECKS)
+    )
+    checks = tuple(dict(c, conclusion="failure") if c["name"] == "CodeQL" else c for c in checks)
+    decision = readiness.evaluate(
+        readiness.StaticReadinessObservation(
+            knowledge_receipt=("success", "verified"), check_runs=checks, codeql_evidence=live.codeql_evidence
+        )
+    )
+    assert decision.state == "pending", decision
+
+
+def test_readiness_does_not_hide_unrelated_bridge_failure(monkeypatch):
+    import hunter_merge_readiness_v2 as readiness
+
+    api = API()
+    api.ready()
+    api.job["steps"] = [{"name": "Unexpected application failure", "conclusion": "failure"}]
+    monkeypatch.setattr(readiness, "request_json", api)
+    monkeypatch.setattr(readiness, "REPO", REPO)
+    live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    assert live.codeql_evidence is None
+
+
+def test_native_security_failure_vetoes_successful_bridge_in_readiness(monkeypatch):
+    import hunter_merge_readiness_v2 as readiness
+
+    api = API()
+    api.ready()
+    api.native["conclusion"] = "failure"
+    api.bridge["conclusion"] = "success"
+    monkeypatch.setattr(readiness, "request_json", api)
+    monkeypatch.setattr(readiness, "REPO", REPO)
+    live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    assert live.codeql_evidence[0] == "failure"
+    decision = readiness.evaluate(
+        readiness.StaticReadinessObservation(
+            knowledge_receipt=("success", "verified"), codeql_evidence=live.codeql_evidence
+        )
+    )
+    assert decision.state == "failure", decision
+
+
+def test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt():
+    m = module()
+    api = API()
+    api.ready()
+    result = observe(api)
+    api.markers = [
+        {
+            "context": "hunter-codeql-recovery/60",
+            "state": "pending",
+            "description": f"attempt=1;proof={result.digest}",
+            "creator": {"login": "github-actions[bot]"},
+        }
+    ]
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    api.run.update(status="completed", run_attempt=2)
+    api.job["run_attempt"] = 2
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "unchanged"
+    assert sum(c[1].endswith("/rerun") for c in api.calls) == 1
+
+
+def test_status_history_does_not_exhaust_recovery_snapshot():
+    m = module()
+    api = API()
+    api.ready()
+    api.markers = [{"context": "irrelevant", "state": "success"} for _ in range(120)]
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    assert any("/status?" in c[1] for c in api.calls)
+
+
+def test_interruption_before_dispatch_does_not_permanently_consume_proof():
+    m = module()
+    api = API()
+    api.ready()
+    interrupted = False
+
+    def interrupted_api(method, path, body=None):
+        nonlocal interrupted
+        if path.endswith("/rerun") and not interrupted:
+            interrupted = True
+            raise OSError("request did not reach GitHub")
+        return api(method, path, body)
+
+    assert m.recover(interrupted_api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert m.recover(interrupted_api, 796, repository=REPO, expected_head=HEAD) == "requested"
+
+
+@pytest.mark.parametrize("kind", ["application", "foreign-event"])
+def test_only_authenticated_pending_observation_can_be_recovered(kind):
+    m = module()
+    api = API()
+    api.ready()
+    if kind == "application":
+        api.job["steps"] = [{"name": "Real execution failure", "conclusion": "failure"}]
+    else:
+        api.run["event"] = "workflow_dispatch"
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert not any(c[0] == "POST" for c in api.calls)
+
+
+@pytest.mark.parametrize("kind", ["deadline", "rate-limit", "malformed"])
+def test_unavailable_evidence_fails_closed_without_retry_or_mutation(kind):
+    m = module()
+    calls = []
+
+    def unavailable(method, path, body=None):
+        calls.append((method, path))
+        if kind == "deadline":
+            raise m.transport.RequestDeadlineExceeded("bounded operation expired")
+        if kind == "rate-limit":
+            raise m.transport.GitHubRequestError("rate limit", category="transient", status_code=429)
+        return []
+
+    assert m.observe(unavailable, 796, repository=REPO, expected_head=HEAD).state == "pending"
+    assert len(calls) == 1 and calls[0][0] == "GET"
+
+
+@pytest.mark.parametrize(
+    "status,conclusion,expected",
+    [
+        ("queued", None, "pending"),
+        ("in_progress", None, "pending"),
+        ("completed", "cancelled", "pending"),
+        ("completed", "timed_out", "failure"),
+        ("completed", "action_required", "failure"),
+        ("completed", "success", "success"),
+    ],
+)
+def test_processed_sarif_cannot_bypass_native_security_verdict(monkeypatch, status, conclusion, expected):
+    import hunter_merge_readiness_v2 as readiness
+
+    api = API()
+    api.ready()
+    api.native.update(status=status, conclusion=conclusion)
+    api.bridge.update(status="completed", conclusion="success")
+    assert observe(api).state == expected
+    monkeypatch.setattr(readiness, "request_json", api)
+    monkeypatch.setattr(readiness, "REPO", REPO)
+    live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    if expected != "success":
+        assert live.codeql_evidence[0] == expected
+    else:
+        assert live.codeql_evidence is None
+
+
+def test_partial_head_does_not_hide_complete_current_merge_evidence():
+    api = API()
+    api.ready()
+    partial = copy.deepcopy(api.analyses[:1])
+    complete = copy.deepcopy(api.analyses)
+    for record in complete:
+        record.update(commit_sha=MERGE, ref="refs/pull/796/merge")
+    api.by_ref = {"refs/pull/796/head": partial, "refs/pull/796/merge": complete}
+    assert observe(api).state == "success"
+    assert len(api.calls) == 6
+
+
+def test_trusted_recovery_has_read_permission_for_code_scanning():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/hunter-governance-reconcile.yml").read_text())
+    assert workflow["permissions"]["security-events"] == "read"
+    readiness = yaml.safe_load((root / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    assert readiness["permissions"]["security-events"] == "read"
+    assert "checks" not in workflow["permissions"] or workflow["permissions"]["checks"] != "write"
+
+
+def test_missing_consumption_status_cannot_retry_an_executed_attempt():
+    m = module()
+    api = API()
+    api.ready()
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    api.run.update(status="completed", run_attempt=2)
+    api.job["run_attempt"] = 2
+    api.markers = []  # eventual-consistency read omits the already written marker
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert sum(c[1].endswith("/rerun") for c in api.calls) == 1
+
+
+def test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof():
+    m = module()
+    api = API()
+    api.ready()
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    prior = copy.deepcopy(api.markers[-1])
+    api.run.update(status="completed", run_attempt=2)
+    api.job["run_attempt"] = 2
+    api.native["id"] += 1
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    api.run.update(status="completed", run_attempt=3)
+    api.job["run_attempt"] = 3
+    api.markers = [prior]
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert sum(c[1].endswith("/rerun") for c in api.calls) == 2
+
+
+def test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt():
+    m = module()
+    api = API()
+    api.ready()
+    original = observe(api)
+    api.markers = [
+        {
+            "context": "hunter-codeql-recovery/60",
+            "state": "pending",
+            "description": f"attempt=1;proof={original.digest}",
+            "creator": {"login": "github-actions[bot]"},
+        }
+    ]
+    api.native["id"] += 1
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    api.run.update(status="completed", run_attempt=2)
+    api.job["run_attempt"] = 2
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "unchanged"
+    assert sum(c[1].endswith("/rerun") for c in api.calls) == 1
+
+
+def test_workflow_token_uses_authenticated_generated_jobs_without_administration():
+    api = API()
+    api.ready()
+    assert observe(api).state == "success"
+    assert not any(c[1] == "code-scanning/default-setup" for c in api.calls)
+    assert any(c[1] == "actions/runs/80/attempts/1/jobs?per_page=100" for c in api.calls)
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / module().WORKFLOW).read_text())
+    assert workflow["permissions"]["actions"] == "read"
+    assert workflow["permissions"]["checks"] == "read"
+    assert "administration" not in workflow["permissions"]
+
+
+@pytest.mark.parametrize("kind", ["path", "event", "repository", "head", "job-head", "job-attempt", "incomplete"])
+def test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata(kind):
+    api = API()
+    api.ready()
+    if kind == "path":
+        api.analysis_run["path"] = ".github/workflows/candidate.yml"
+    elif kind == "event":
+        api.analysis_run["event"] = "pull_request"
+    elif kind == "repository":
+        api.analysis_run["head_repository"]["full_name"] = "foreign/repo"
+    elif kind == "head":
+        api.analysis_run["head_sha"] = "c" * 40
+    elif kind == "job-head":
+        api.analysis_jobs[0]["head_sha"] = "c" * 40
+    elif kind == "job-attempt":
+        api.analysis_jobs[0]["run_attempt"] = 2
+    else:
+        api.incomplete_jobs = True
+    assert observe(api).state == "pending"

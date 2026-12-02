@@ -63,6 +63,8 @@ on:
       - Hunter Governance Review
       - Hunter Reviewer Collector
       - Hunter / Issue Agent Reconcile
+      - CodeQL default setup bridge
+      - CodeQL
     types:
       - completed
   # Bot-authored review events are approval-held by GitHub. The trusted
@@ -81,6 +83,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  security-events: read
   actions: write
   checks: read
   contents: read
@@ -306,6 +309,13 @@ jobs:
                 failures=1
                 continue
               fi
+            fi
+            # Recovery is bounded and stays in this existing serialized trusted
+            # lane. No analysis is rerun while evidence is pending or unchanged.
+            if ! python scripts/hunter_codeql_bridge.py --recover \
+              --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
+              --head "${invocation_head}"; then
+              echo "::warning::CodeQL observation unavailable; existing gates remain closed."
             fi
             # Legacy invariant marker: if ! python scripts/hunter_governance_review_v2.py
             B=boot
