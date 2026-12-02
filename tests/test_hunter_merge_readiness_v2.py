@@ -727,8 +727,8 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
     assert published == [("d" * 40, "success")]
 
 
-def test_governance_reconcile_completion_sweeps_open_pull_requests(monkeypatch):
-    """The reconcile run publishes PR statuses from a default-branch run."""
+def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
+    """The reconcile run with empty PR association must refuse to sweep all open PRs."""
     monkeypatch.setattr(
         core,
         "event_payload",
@@ -740,14 +740,19 @@ def test_governance_reconcile_completion_sweeps_open_pull_requests(monkeypatch):
             }
         },
     )
-    monkeypatch.setattr(core, "open_pull_requests", lambda: (466, 467))
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("must not sweep when association is empty")),
+    )
     monkeypatch.setattr(
         core,
         "open_prs_for_head",
         lambda _sha: (_ for _ in ()).throw(AssertionError("default-branch SHA is not a candidate head")),
     )
 
-    assert core.candidate_prs() == (466, 467)
+    # Empty authoritative association returns empty tuple, does not sweep
+    assert core.candidate_prs() == ()
 
 
 def test_ordinary_workflow_completion_without_association_uses_exact_head(monkeypatch):
@@ -1127,8 +1132,13 @@ def test_merge_readiness_reconciles_both_exact_head_preflight_completions(monkey
     monkeypatch.setattr(
         core, "event_payload", lambda: {"workflow_run": {"name": "Hunter / Issue Agent Knowledge", "pull_requests": []}}
     )
-    monkeypatch.setattr(core, "open_pull_requests", lambda: (746,))
-    assert core.candidate_prs() == (746,)
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("must not sweep when association is empty")),
+    )
+    # Empty authoritative association returns empty tuple
+    assert core.candidate_prs() == ()
     assert "|| 'sweep'" in workflow["concurrency"]["group"]
     for name in ("Hunter / Pre-PR Preflight", "Hunter / Trusted Preflight Upgrade"):
         monkeypatch.setattr(

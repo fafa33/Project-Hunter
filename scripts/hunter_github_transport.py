@@ -54,6 +54,9 @@ NODE_RESOLUTION_404_PATTERNS = (re.compile(r"could not resolve to a node with th
 DEFAULT_RETRY_ATTEMPTS = 3
 DEFAULT_BASE_DELAY_SECONDS = 1.0
 DEFAULT_MAX_DELAY_SECONDS = 8.0
+# Maximum server cooldown we'll wait before treating as permanent exhaustion.
+# GitHub's rate-limit reset can be 3600s (1 hour); CI runs must bound this.
+MAX_SERVER_COOLDOWN_SECONDS = 300
 
 _REQUEST_TIMEOUT_SECONDS = 30
 
@@ -272,6 +275,11 @@ def execute_with_retry(
 
     Raises :class:`GitHubUnavailable` after ``policy.attempts`` attempts when
     every failure was retryable. Permanent failures are raised immediately.
+
+    A server-provided ``Retry-After`` exceeding ``MAX_SERVER_COOLDOWN_SECONDS``
+    (e.g. GitHub's 3600s rate-limit reset) is treated as permanent exhaustion:
+    the request fails immediately without retrying, because CI runs cannot
+    wait for an hour-long cooldown.
     """
     last_error: GitHubRequestError | None = None
     for attempt in range(1, policy.attempts + 1):
@@ -292,6 +300,24 @@ def execute_with_retry(
         bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
         if not last_error.retryable:
             raise last_error
+        # Rate-limit exhaustion (403/429 with rate-limit patterns) with a server cooldown
+        # exceeding MAX_SERVER_COOLDOWN_SECONDS (e.g. 3600s) is treated as permanent
+        # exhaustion: CI runs cannot wait for an hour-long reset. Other transient errors
+        # (503, 502, etc.) still respect Retry-After but cap at policy max delay.
+        is_rate_limit = (
+            last_error.status_code in {403, 429}
+            and last_error.category == "transient"
+            and last_error.retry_after is not None
+            and last_error.retry_after > MAX_SERVER_COOLDOWN_SECONDS
+        )
+        if is_rate_limit:
+            raise GitHubRequestError(
+                f"GitHub rate-limit exhaustion with Retry-After={int(last_error.retry_after)}s "
+                f"exceeds CI bound of {MAX_SERVER_COOLDOWN_SECONDS}s; treating as permanent exhaustion",
+                category="permanent",
+                status_code=last_error.status_code,
+                retry_after=last_error.retry_after,
+            )
         if attempt < policy.attempts:
             delay = last_error.retry_after
             if delay is None:

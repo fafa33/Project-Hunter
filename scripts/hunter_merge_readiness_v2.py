@@ -1093,11 +1093,15 @@ def candidate_prs() -> tuple[int, ...]:
 
     workflow_run = event.get("workflow_run") or {}
     if isinstance(workflow_run, dict):
-        if str(workflow_run.get("name") or "").strip() in {
-            GOVERNANCE_RECONCILE_WORKFLOW,
-            "Hunter / Issue Agent Knowledge",
-        }:
-            return open_pull_requests()
+        name = str(workflow_run.get("name") or "").strip()
+        if name in {GOVERNANCE_RECONCILE_WORKFLOW, "Hunter / Issue Agent Knowledge"}:
+            pull_requests = workflow_run.get("pull_requests") or []
+            numbers = [int(item["number"]) for item in pull_requests if isinstance(item, dict) and item.get("number")]
+            if numbers:
+                return tuple(sorted(set(numbers)))
+            # Authoritative workflow event with empty PR list: refuse to sweep.
+            # The workflow completion must carry the affected PR identities.
+            return ()
         numbers = [
             int(item["number"])
             for item in workflow_run.get("pull_requests") or []
@@ -1116,6 +1120,7 @@ def candidate_prs() -> tuple[int, ...]:
     if isinstance(inputs, dict) and inputs.get("pr_number"):
         return (int(inputs["pr_number"]),)
 
+    # Scheduled recovery and other unbounded triggers: sweep all open PRs.
     return open_pull_requests()
 
 
