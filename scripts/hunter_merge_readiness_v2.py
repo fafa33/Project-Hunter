@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import hunter_github_transport as transport
+import hunter_readiness_handoff as readiness_handoff
 
 ROOT = Path(__file__).resolve().parents[1] if "__file__" in globals() else Path(".")
 REVIEWER_DISPOSITIONS_PATH = ROOT / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json"
@@ -1077,6 +1078,47 @@ def event_payload() -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _producer_handoff_prs(event: dict[str, Any], workflow_run: dict[str, Any]) -> tuple[int, ...]:
+    """Return the affected PRs a default-branch producer run authenticated for us.
+
+    The producer (Governance Reconcile / Issue Agent Knowledge) publishes a
+    digest-bound handoff artifact naming the PRs it reconciled. We list that run's
+    artifacts, download the unique unexpired handoff, and authenticate it with the
+    canonical verifier. Any failure returns an empty set (fail closed): the bounded
+    scheduled sweep remains recovery, and no global sweep is ever performed here.
+    """
+    run_id = workflow_run.get("id")
+    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+        return ()
+    try:
+        listed = request_json("GET", f"actions/runs/{run_id}/artifacts?per_page=100")
+    except (transport.GitHubRequestError, RuntimeError, ValueError):
+        return ()
+    if not isinstance(listed, dict) or not isinstance(listed.get("artifacts"), list):
+        return ()
+    expected = readiness_handoff.handoff_artifact_name(run_id, int(workflow_run.get("run_attempt") or 0))
+    matches = [
+        item
+        for item in listed["artifacts"]
+        if isinstance(item, dict) and item.get("name") == expected and not item.get("expired") and item.get("id")
+    ]
+    if len(matches) != 1:
+        return ()
+    artifact_id = matches[0]["id"]
+    try:
+        archive = transport.request_rest_bytes(
+            url=f"https://api.github.com/repos/{REPO}/actions/artifacts/{artifact_id}/zip",
+            token=TOKEN,
+            what=f"GET artifact {artifact_id}",
+        )
+    except (transport.GitHubRequestError, ValueError):
+        return ()
+    numbers = readiness_handoff.select_handoff_pull_requests(
+        event, listed, archive, repository=REPO, event_name=os.environ.get("GITHUB_EVENT_NAME")
+    )
+    return numbers
+
+
 def candidate_prs() -> tuple[int, ...]:
     event = event_payload()
     review_event = os.environ.get("GITHUB_EVENT_NAME") in {"pull_request_review", "pull_request_review_comment"}
@@ -1099,9 +1141,11 @@ def candidate_prs() -> tuple[int, ...]:
             numbers = [int(item["number"]) for item in pull_requests if isinstance(item, dict) and item.get("number")]
             if numbers:
                 return tuple(sorted(set(numbers)))
-            # Authoritative workflow event with empty PR list: refuse to sweep.
-            # The workflow completion must carry the affected PR identities.
-            return ()
+            # Authoritative workflow event with empty PR list: never sweep. Carry
+            # the affected PR identities through the producer's authenticated,
+            # digest-bound handoff instead (DFF-063 event-driven refresh). Missing,
+            # stale, forged or ambiguous handoffs fail closed to the scheduled sweep.
+            return _producer_handoff_prs(event, workflow_run)
         numbers = [
             int(item["number"])
             for item in workflow_run.get("pull_requests") or []

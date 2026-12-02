@@ -257,3 +257,32 @@ class TestExecuteWithRetry:
             )
         assert raised.value.attempts == 1
         assert sleeps == []
+
+    def test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable(self):
+        """A 403/429 with Retry-After beyond the CI bound stops at once, yet stays typed.
+
+        Regression (Codex Finding B, PR #795): the early-termination path raised a
+        permanent ``GitHubRequestError`` instead of ``GitHubUnavailable``, so callers
+        that key their infrastructure-outage handling on ``GitHubUnavailable`` fell
+        through to a generic invalid-evidence path and issued *more* requests against
+        the exhausted API. The typed outcome must preserve the actual attempt count
+        and the original classified (transient) error, with no further sleeping.
+        """
+        sleeps = []
+        calls = {"n": 0}
+
+        def exhausted():
+            calls["n"] += 1
+            raise _http_error(429, "slow down", {"Retry-After": str(int(transport.MAX_SERVER_COOLDOWN_SECONDS) + 60)})
+
+        with pytest.raises(transport.GitHubUnavailable) as raised:
+            transport.execute_with_retry(exhausted, what="probe", sleeper=sleeps.append)
+
+        error = raised.value
+        assert error.attempts == 1, "must stop after the first exhaustion, not the full policy bound"
+        assert calls["n"] == 1, "no additional API lookup through the incorrect exception path"
+        assert sleeps == [], "an hour-long cooldown must never be slept"
+        assert isinstance(error.last, transport.GitHubRequestError)
+        assert error.last.category == "transient", "the original classified error is preserved"
+        assert error.last.status_code == 429
+        assert error.category == "unavailable"

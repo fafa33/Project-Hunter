@@ -107,6 +107,7 @@ jobs:
           persist-credentials: false
 
       - name: Refresh lightweight governance status
+        id: reconcile
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -357,4 +358,42 @@ jobs:
             fi
           done <<< "${pr_numbers}"
 
+          # Issue #794 / DFF-063: carry the authenticated affected PR identities to
+          # merge readiness. This default-branch run has no pull_requests association,
+          # so without an explicit handoff the downstream readiness refresh is dropped
+          # until scheduled recovery. Publish a digest-bound evidence document that the
+          # trusted merge-readiness controller authenticates (hunter_readiness_handoff.py).
+          handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
+          handoff_ready="false"
+          if [[ -n "${pr_numbers}" && -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
+            rm -rf "${handoff_dir}"
+            if mkdir -p "${handoff_dir}" \
+              && printf '%s\n' "${pr_numbers}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' > "${handoff_dir}/pr_numbers.json" \
+              && jq -n \
+                --arg schema "hunter-readiness-handoff-v1" \
+                --arg repository "${GITHUB_REPOSITORY}" \
+                --arg workflow "Hunter Governance Review Reconcile" \
+                --argjson run_id "${GITHUB_RUN_ID}" \
+                --argjson run_attempt "${GITHUB_RUN_ATTEMPT}" \
+                --arg head_sha "${GITHUB_SHA}" \
+                --slurpfile prs "${handoff_dir}/pr_numbers.json" \
+                '{schema: $schema, repository: $repository, workflow: $workflow, run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, pr_numbers: $prs[0]}' \
+                > "${handoff_dir}/readiness-handoff.json"; then
+              handoff_ready="true"
+            else
+              echo "::error::Cannot build readiness handoff evidence; affected PRs remain on scheduled recovery."
+              failures=1
+            fi
+          fi
+          echo "handoff_ready=${handoff_ready}" >> "${GITHUB_OUTPUT}"
+
           exit "${failures}"
+
+      - name: Publish authenticated readiness handoff
+        if: steps.reconcile.outputs.handoff_ready == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hunter-readiness-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hunter-readiness-handoff/readiness-handoff.json
+          if-no-files-found: error
+          retention-days: 1

@@ -728,7 +728,11 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
 
 
 def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
-    """The reconcile run with empty PR association must refuse to sweep all open PRs."""
+    """The reconcile run with empty PR association must not sweep; it uses the handoff.
+
+    With no authenticated handoff artifact the affected set is empty (fail closed),
+    but the controller must never fall back to a global open-PR sweep.
+    """
     monkeypatch.setattr(
         core,
         "event_payload",
@@ -737,6 +741,8 @@ def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
                 "name": "Hunter Governance Review Reconcile",
                 "head_sha": "m" * 40,
                 "pull_requests": [],
+                "id": 42,
+                "run_attempt": 1,
             }
         },
     )
@@ -750,9 +756,86 @@ def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
         "open_prs_for_head",
         lambda _sha: (_ for _ in ()).throw(AssertionError("default-branch SHA is not a candidate head")),
     )
+    # No handoff artifact is listed: the scoped handoff yields no PRs, never a sweep.
+    monkeypatch.setattr(core, "request_json", lambda *a, **k: {"artifacts": []})
 
-    # Empty authoritative association returns empty tuple, does not sweep
     assert core.candidate_prs() == ()
+
+
+def test_governance_reconcile_completion_uses_authenticated_handoff(monkeypatch):
+    """A digest-bound producer handoff refreshes exactly the affected PRs (DFF-063)."""
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    import hunter_readiness_handoff as handoff
+
+    head = "a" * 40
+    run_id, attempt = 42, 1
+    document = {
+        "schema": handoff.HANDOFF_SCHEMA,
+        "repository": core.REPO,
+        "workflow": "Hunter Governance Review Reconcile",
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "head_sha": head,
+        "pr_numbers": [705, 706],
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr(handoff.HANDOFF_FILE, json.dumps(document))
+    archive = buffer.getvalue()
+    digest = "sha256:" + hashlib.sha256(archive).hexdigest()
+
+    monkeypatch.setattr(
+        core,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": "Hunter Governance Review Reconcile",
+                "path": ".github/workflows/hunter-governance-reconcile.yml",
+                "head_branch": "main",
+                "conclusion": "success",
+                "status": "completed",
+                "head_sha": head,
+                "pull_requests": [],
+                "id": run_id,
+                "run_attempt": attempt,
+            },
+            "repository": {"full_name": core.REPO, "id": 7, "default_branch": "main"},
+        },
+    )
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        core,
+        "request_json",
+        lambda *a, **k: {
+            "artifacts": [
+                {
+                    "name": handoff.handoff_artifact_name(run_id, attempt),
+                    "expired": False,
+                    "id": 9,
+                    "digest": digest,
+                    "workflow_run": {
+                        "id": run_id,
+                        "repository_id": 7,
+                        "head_repository_id": 7,
+                        "head_branch": "main",
+                        "head_sha": head,
+                    },
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(core.transport, "request_rest_bytes", lambda **k: archive)
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("handoff path must not sweep all PRs")),
+    )
+
+    assert core.candidate_prs() == (705, 706)
 
 
 def test_ordinary_workflow_completion_without_association_uses_exact_head(monkeypatch):

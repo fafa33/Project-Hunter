@@ -2295,11 +2295,15 @@
         "mechanism": "Recorded finding only. A correcting contribution must establish one explicit overall dispatch deadline covering authorization and dispatch endpoints together, derive each request timeout/retry/backoff decision from the remaining deadline, and classify deadline/retry exhaustion separately from terminal refusal before this family can advance.",
         "boundary": "review"
       },
-      "regression_evidence": [],
+      "regression_evidence": [
+        "tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+      ],
       "lifecycle": "recorded",
       "sources": [
         "scripts/hunter_issue_agent_trigger.py@9eda014 declares TRANSIENT_HTTP_STATUS_CODES = {502, 503, 504} (line 52) and DEFAULT_TRANSPORT_ATTEMPTS = 4 (line 54) with backoff min(base_delay * 2**(attempt-1), max_delay) (line 379), giving a 2s/4s/8s total budget, while .github/workflows/hunter-issue-agent-trigger.yml sets HUNTER_ISSUE_AGENT_WEBHOOK_TIMEOUT_SECONDS to 900. Observed: run 36186705581 'issue-agent trigger rejected: issue-agent webhook remained unavailable after 4 attempts: issue-agent webhook answered transient HTTP 503' (exit 2); the same _RetryBudgetExhaustedError signature in run 36173092199 (CI) and run 36173057865 (Hunter / Pre-PR Preflight). Workflow failure volume 2026-09: Governed Issue Agent Trigger 34, CI 44, Pre-PR Preflight 49. Unlanded fix tracked as OPEN Issue #457.",
-        "Issue #560 S5 (PR #561): the trigger's webhook/provisioning retry transport this family describes was removed (ADR 0037 D9); the trigger now only mints. The family stays recorded for any future long-running dispatch."
+        "Issue #560 S5 (PR #561): the trigger's webhook/provisioning retry transport this family describes was removed (ADR 0037 D9); the trigger now only mints. The family stays recorded for any future long-running dispatch.",
+        "Issue #794 / PR #795 hosted review (Codex Finding B, comment 4765201105), 2026-12-02: the rate-limit exhaustion early-termination raised a permanent GitHubRequestError instead of the typed GitHubUnavailable, so merge-readiness and review-orchestrator callers fell through to generic invalid-evidence handling and issued further requests against the exhausted API. DPM escape root cause: DFF-034 had empty regression_evidence, so changing scripts/hunter_github_transport.py auto-selected the family but no executable selector ran to prove the typed-outcome contract. The typed-outcome and bounded-exhaustion selectors are now committed regression evidence and PO-794-TRANSPORT-UNAVAILABLE executes them before publication."
       ]
     },
     {
@@ -2336,7 +2340,9 @@
           "pyproject.toml",
           "src/hunter/persistence/",
           "scripts/hunter_incremental_knowledge.py",
-          "scripts/hunter_integrate_learning_ledger.py"
+          "scripts/hunter_integrate_learning_ledger.py",
+          "requirements/",
+          "scripts/issue_agent/"
         ],
         "rationale": "Workflow definitions, declared project dependencies, reachable persistence imports, and the two observed knowledge entrypoints can affect whether a required workflow provisions its import closure. Dependency lock/constraint manifests remain deliberately outside review-family selection; they are evidence for diagnosis, not an implementation surface for this recorded family."
       },
@@ -2344,10 +2350,17 @@
         "mechanism": "Recorded finding only. A correcting contribution must derive each required workflow's import closure and compare it against that workflow's provisioned requirements, failing loudly at verification time rather than at first import, before this family can advance. The precise provisioning step that omitted the dependency in the recorded instance was not established by the completed mining and must be diagnosed before this mechanism is treated as the fix.",
         "boundary": "review"
       },
-      "regression_evidence": [],
+      "regression_evidence": [
+        "tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum",
+        "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
+        "tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree",
+        "tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release",
+        "tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere"
+      ],
       "lifecycle": "recorded",
       "sources": [
-        "Run 35962558106 (Hunter Knowledge Learning, 2026-09-24) failed with 'ModuleNotFoundError: No module named sqlalchemy', exit 1; 5 failures recorded for this workflow in the mined window. The dependency is declared (pyproject.toml 'sqlalchemy>=2.0,<3') and constrained (requirements/ci-constraints.txt 'SQLAlchemy==2.0.51'), and the workflow provisions with 'python -m pip install --only-binary :all: -c requirements/ci-constraints.txt .', so the defect is that the declared runtime dependency was not importable in the environment that required it, not that it was undeclared. Imported by src/hunter/persistence/ (experimental.py, prediction_evaluation.py, sql/base.py, sql/engine.py, sql/factory.py, sql/metadata.py, sql/session.py, sql/unit_of_work.py)."
+        "Run 35962558106 (Hunter Knowledge Learning, 2026-09-24) failed with 'ModuleNotFoundError: No module named sqlalchemy', exit 1; 5 failures recorded for this workflow in the mined window. The dependency is declared (pyproject.toml 'sqlalchemy>=2.0,<3') and constrained (requirements/ci-constraints.txt 'SQLAlchemy==2.0.51'), and the workflow provisions with 'python -m pip install --only-binary :all: -c requirements/ci-constraints.txt .', so the defect is that the declared runtime dependency was not importable in the environment that required it, not that it was undeclared. Imported by src/hunter/persistence/ (experimental.py, prediction_evaluation.py, sql/base.py, sql/engine.py, sql/factory.py, sql/metadata.py, sql/session.py, sql/unit_of_work.py).",
+        "Issue #794 / PR #795 hosted run 46810596937 (Codex Finding A, comment 4765201111), 2026-12-02: the secure Black constraint was raised to 26.10.1 in requirements/ci-constraints.txt and pyproject.toml, but scripts/issue_agent/Dockerfile.broker-canary still pinned black==26.3.1 against that constraint, so the broker image dependency resolution failed. DPM escape root cause: requirements/ci-constraints.txt matched no defect family (empty applicable set) and no family registered the cross-consumer Black parity test as an executable selector, so the change auto-selected no preventive obligation and the incompatibility escaped to hosted validation. The applicability now covers requirements/ and scripts/issue_agent/, the parity suite is committed regression evidence, and PO-794-BLACK-PARITY executes it before publication."
       ]
     },
     {
@@ -3143,7 +3156,8 @@
           "scripts/hunter_issue_agent_lifecycle.py",
           "scripts/hunter_resolution_reconcile_ingress.py",
           "scripts/hunter_merge_readiness_v2.py",
-          "docs/CODE_WRITE_POLICY.json"
+          "docs/CODE_WRITE_POLICY.json",
+          "scripts/hunter_readiness_handoff.py"
         ],
         "rationale": "The resolver's durable-write boundary, its workflow completion event, the trusted privileged reconciler's trigger/scope gate, and the readiness consumer are one lifecycle unit. A change to any one can leave a stale BLOCKING_FINDINGS status after resolution or let an untrusted/ambiguous event publish false readiness."
       },
@@ -3163,11 +3177,16 @@
         "tests/test_issue_agent_resolution_reconcile.py::test_resolve_output_contract_runs_through_the_real_shell_loop",
         "tests/test_issue_agent_resolution_reconcile.py::test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head",
         "tests/test_issue_agent_resolution_reconcile.py::test_manual_thread_resolution_without_a_trusted_artifact_is_recovery_only",
-        "tests/test_issue_agent_resolution_reconcile.py::test_scheduled_sweep_remains_the_recovery_path_only"
+        "tests/test_issue_agent_resolution_reconcile.py::test_scheduled_sweep_remains_the_recovery_path_only",
+        "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
+        "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed."
+        "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed.",
+        "Issue #794 / PR #795 hosted review (Codex Finding C, comment 4765201101), 2026-12-02: the no-global-sweep correction returned an empty set for default-branch Governance Reconcile completions, dropping the event-driven readiness refresh for the affected PR until scheduled recovery. DPM escape root cause: DFF-063 selected on the change but its committed selectors covered only the resolver->reconcile ingress, not the reconcile->readiness handoff, so a regression in candidate_prs escaped. The scoped authenticated handoff (scripts/hunter_readiness_handoff.py) and its candidate_prs integration tests are now committed regression evidence, and PO-794-READINESS-HANDOFF executes them before publication; the global sweep is never restored."
       ]
     },
     {
@@ -3770,6 +3789,79 @@
       ],
       "selectors": [
         "tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget"
+      ]
+    },
+    {
+      "id": "PO-794-BLACK-PARITY",
+      "finding_ids": [
+        "4765201111"
+      ],
+      "families": [
+        "DFF-036"
+      ],
+      "changed_paths": [
+        "requirements/ci-constraints.txt",
+        "scripts/issue_agent/Dockerfile.broker-canary",
+        "pyproject.toml"
+      ],
+      "selectors": [
+        "tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum",
+        "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
+        "tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree",
+        "tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release",
+        "tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere"
+      ]
+    },
+    {
+      "id": "PO-794-TRANSPORT-UNAVAILABLE",
+      "finding_ids": [
+        "4765201105"
+      ],
+      "families": [
+        "DFF-034"
+      ],
+      "changed_paths": [
+        "scripts/hunter_github_transport.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+      ]
+    },
+    {
+      "id": "PO-794-READINESS-HANDOFF",
+      "finding_ids": [
+        "4765201101"
+      ],
+      "families": [
+        "DFF-063"
+      ],
+      "changed_paths": [
+        "scripts/hunter_merge_readiness_v2.py",
+        "scripts/hunter_readiness_handoff.py",
+        ".github/workflows/hunter-governance-reconcile.yml"
+      ],
+      "selectors": [
+        "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
+        "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association"
+      ]
+    },
+    {
+      "id": "PO-794-REGISTRY-EXTENSION",
+      "finding_ids": [
+        "issue-794-hosted-46810596937"
+      ],
+      "families": [
+        "DFF-086"
+      ],
+      "changed_paths": [
+        "docs/DEFECT_REGISTRY.json"
+      ],
+      "selectors": [
+        "tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
+        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575"
       ]
     }
   ]

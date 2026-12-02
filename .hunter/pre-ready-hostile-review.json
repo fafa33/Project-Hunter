@@ -2,39 +2,33 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Eliminate redundant all-open-PR readiness sweeps via authoritative workflow_run.pull_requests association.",
-        "evidence": "scripts/hunter_merge_readiness_v2.py candidate_prs(); tests/test_governance_api_budget.py and tests/test_hunter_merge_readiness_v2.py pass.",
+        "criterion": "Finding A: eliminate the incompatible broker Black pin, preserve secure 26.10.1, cover Dockerfile consumers, verify resolution.",
+        "evidence": "Dockerfile.broker-canary black==26.10.1; tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release; tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release; tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree; tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum; tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere (5 passed); pip dry-run resolves 26.10.1.",
         "id": "AC1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Bound transport API consumption by failing fast past MAX_SERVER_COOLDOWN_SECONDS.",
-        "evidence": "scripts/hunter_github_transport.py execute_with_retry(); tests/test_hunter_github_transport.py pass.",
+        "criterion": "Finding B: stop retries early on excessive Retry-After but raise typed GitHubUnavailable preserving attempt count and original error; no extra API calls.",
+        "evidence": "tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable; tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable (passed); consumers catch GitHubUnavailable.",
         "id": "AC2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Register permanent RED-to-normal execution-budget rule and transition out of tests-first-red.",
-        "evidence": "AGENTS.md, EXECUTION_DISCIPLINE_RULES, removed .hunter-preflight-mode; tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "criterion": "Finding C: retain no-global-sweep; carry authenticated affected PR identities via scoped handoff; refresh affected PR event-driven; unrelated PRs untouched.",
+        "evidence": "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association; tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff; tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed; tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs (passed); global sweep never restored.",
         "id": "AC3",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Preserve DFF-046 exact-head security, resolution wakeups, bounded scheduled recovery, owner merge guard.",
-        "evidence": "No changes to merge guard or exact-head verification; scheduled-recovery control and merge-readiness suites pass.",
+        "criterion": "Repair existing DPM so registry/dependency/transport/readiness changes auto-select and enforce their regressions before publication; failing selector blocks.",
+        "evidence": "PO-794-BLACK-PARITY/TRANSPORT-UNAVAILABLE/READINESS-HANDOFF/REGISTRY-EXTENSION added; tests/test_dpm_escape_prevention.py (selection+efficiency+enforcement RED/GREEN, 4 passed).",
         "id": "AC4",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Align CI Black constraint to secure 26.10.1 (Issue #790) excluding vulnerable 26.3.1 with parity.",
-        "evidence": "requirements/ci-constraints.txt black==26.10.1 matches pyproject; tests/test_black_toolchain_parity.py (4 passed); pip dry-run resolves 26.10.1.",
+        "criterion": "Preserve DFF-046 exact-head security, signed provenance, fail-closed, owner merge guard, bounded scheduled recovery.",
+        "evidence": "Handoff mirrors canonical ingress digest+lineage authentication; no merge-guard/exact-head change; scheduled sweep retained.",
         "id": "AC5",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Fix preventive-obligation completeness to preserve strict PO-575 coverage while supporting legitimate registry extensions, validating every obligation family and executable selector.",
-        "evidence": "tests/test_issue_575_preventive_obligations.py subset completeness + generic validation; tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575; DFF-086 updated.",
-        "id": "AC6",
         "verdict": "satisfied"
       }
     ],
@@ -56,242 +50,309 @@
     "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-024",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-027",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-028",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Rate-limit exhaustion now raises typed GitHubUnavailable (attempt count + original transient error preserved, no extra sleep/requests); enforced by tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable; tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable (passed) and PO-794-TRANSPORT-UNAVAILABLE.",
         "family": "DFF-034",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Raised secure Black to 26.10.1 across requirements/ci-constraints.txt, pyproject.toml and scripts/issue_agent/Dockerfile.broker-canary; parity enforced by tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release; tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release; tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree; tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum; tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere (5 passed) and PO-794-BLACK-PARITY executes them pre-publication.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-040",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-042",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-044",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-052",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-058",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No-global-sweep retained; affected PRs carried via authenticated digest-bound handoff (scripts/hunter_readiness_handoff.py) consumed by candidate_prs; enforced by tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association; tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff; tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed; tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs (passed) and PO-794-READINESS-HANDOFF.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-080",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-081",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-084",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Registry completeness is subset-based + generic per-obligation family/selector/scope validation; enforced by tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575; tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required (passed) and PO-794-REGISTRY-EXTENSION.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-087 selector tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision remains registered and executed (file 27 passed).",
+        "evidence": "PO-575 completeness preserved (subset + generic validation); selector tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision remains registered and passed.",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-088 selector tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue remains registered and executed (file 27 passed).",
+        "evidence": "PO-575 completeness preserved; selector tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue remains registered and passed.",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-089 selector tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget remains registered and executed (file 27 passed).",
+        "evidence": "PO-575 completeness preserved; selector tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget remains registered and passed.",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Registered DFF-092 and PO-794-RED-TO-NORMAL; removed committed .hunter-preflight-mode; added AGENTS.md execution-budget rule and EXECUTION_DISCIPLINE_RULES contract; aligned CI Black constraint to secure 26.10.1. Enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget (passed).",
+        "evidence": "DFF-092/PO-794-RED-TO-NORMAL unchanged and still enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget (passed).",
         "family": "DFF-092",
-        "outcome": "repaired"
+        "outcome": "clear"
       }
     ],
     "findings": [],
     "issue": "794",
     "review_target": [
       {
-        "blob_sha": "22bcc44422e630b9579074bb630b29a3bf45bbfd",
+        "blob_sha": "7fa220bf0bddd20452d55854b9bcdd090cb820f1",
+        "path": "scripts/hunter_readiness_handoff.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "5991d1ce64c5393e0ffe541b2462daded1d5a67c",
         "path": "tests/test_black_toolchain_parity.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "1d02677e7ccb086db49e5783460643d9ba918530",
+        "path": "tests/test_dpm_escape_prevention.py",
         "previous_path": "",
         "status": "added"
       },
@@ -302,13 +363,25 @@
         "status": "added"
       },
       {
+        "blob_sha": "aa3ba21c38d08a58e58ea6ce813618c4e254b249",
+        "path": "tests/test_hunter_readiness_handoff.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "147a8f36004df9f54398917ff76a284c1ba5f5c4",
+        "path": ".github/workflows/hunter-governance-reconcile.yml",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "485d81cb5cbbe27d65cb279fe8ab5903cbcb06a3",
         "path": "AGENTS.md",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "ac4c7a1f274a4c60cb1bd6a7762bb6383046e4e1",
+        "blob_sha": "324b9b99a4a13b154c73ddba5cbedd630056dfb2",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -326,13 +399,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "afa99092a3dd13d52b2ea0bb1e4d94bd5e4798a1",
+        "blob_sha": "fe1f56044356a023f46feefc20c29b711efe92ee",
         "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a203f1ffa7485e410034e3241e2373246da92536",
+        "blob_sha": "75803a0a0e565ca80052bab0bfea4a0899e1aad2",
         "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -340,6 +413,12 @@
       {
         "blob_sha": "a600ead0270a6dc1b3f5940bc79fb3a15e33a590",
         "path": "scripts/hunter_pre_push.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "58153e0e00d8dc6607fedb085c0f731f63b18d33",
+        "path": "scripts/issue_agent/Dockerfile.broker-canary",
         "previous_path": "",
         "status": "modified"
       },
@@ -356,7 +435,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "e25e4785b48bfdb639b353b951cdfa6b6f15c33f",
+        "blob_sha": "6d93dcc4c57fc77edeab3db4d9c2709893f96dd3",
+        "path": "tests/test_hunter_github_transport.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "410b5fe6ab5865d115a11d41e6f41c4442d98261",
         "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -368,11 +453,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "8eb13b0fe356ef038fed3fc4b0bdc003e044b9531ba38dcaf1b80b37cac6d946"
+    "review_target_digest": "a79fcf427cd8165acdcb3c34a597fda1f2e9a27657c9dd76f8f19ddf072b1d15"
   },
-  "review_id": "c3aa7bd75f7e2fb64d7a89c0c469da2b745436cd0d08c9dc1a141a97f8b34c24",
+  "review_id": "03e0ca2042b7af2b89329e6d800a79e1687365cfea4102685211989e53b24a2f",
   "review_request": {
-    "claims_id": "c3aa7bd75f7e2fb64d7a89c0c469da2b745436cd0d08c9dc1a141a97f8b34c24",
+    "claims_id": "03e0ca2042b7af2b89329e6d800a79e1687365cfea4102685211989e53b24a2f",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

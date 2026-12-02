@@ -311,13 +311,12 @@ def execute_with_retry(
             and last_error.retry_after > MAX_SERVER_COOLDOWN_SECONDS
         )
         if is_rate_limit:
-            raise GitHubRequestError(
-                f"GitHub rate-limit exhaustion with Retry-After={int(last_error.retry_after)}s "
-                f"exceeds CI bound of {MAX_SERVER_COOLDOWN_SECONDS}s; treating as permanent exhaustion",
-                category="permanent",
-                status_code=last_error.status_code,
-                retry_after=last_error.retry_after,
-            )
+            # Stop retrying immediately (CI cannot wait out an hour-long cooldown),
+            # but surface the typed fail-closed outcome so callers keep their
+            # infrastructure-unavailable handling instead of treating the exhausted
+            # API as a permanent semantic failure. Preserve the actual attempt count
+            # and the original classified (transient) error as the cause.
+            raise GitHubUnavailable(what, attempts=attempt, last=last_error)
         if attempt < policy.attempts:
             delay = last_error.retry_after
             if delay is None:
@@ -423,6 +422,52 @@ def request_graphql_json(
     """GraphQL request with the shared bounded-retry boundary."""
     return execute_with_retry(
         lambda: graphql_json(url=url, headers=headers, query=query, variables=variables, token=token),
+        what=what,
+        policy=policy,
+        sleeper=sleeper,
+    )
+
+
+def rest_bytes(
+    *,
+    url: str,
+    method: str,
+    headers: Mapping[str, str],
+    token: str,
+) -> bytes:
+    """Perform one REST request and return the raw response body bytes.
+
+    Used for authenticated binary downloads (e.g. Actions artifact archives)
+    that cannot be decoded as JSON. The shared bounded-retry boundary still
+    applies, so a transient failure is retried and exhaustion raises the typed
+    :class:`GitHubUnavailable` outcome.
+    """
+    request = urllib.request.Request(
+        url,
+        method=method,
+        headers={
+            **_REST_HEADERS,
+            "Authorization": f"Bearer {token}",
+            **headers,
+        },
+    )
+    with urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS)) as response:
+        return response.read()
+
+
+def request_rest_bytes(
+    *,
+    url: str,
+    method: str = "GET",
+    headers: Mapping[str, str] | None = None,
+    token: str,
+    what: str,
+    policy: RetryPolicy = DEFAULT_RETRY_POLICY,
+    sleeper: Callable[[float], None] = time.sleep,
+) -> bytes:
+    """Raw-bytes REST request with the shared bounded-retry boundary."""
+    return execute_with_retry(
+        lambda: rest_bytes(url=url, method=method, headers=headers or {}, token=token),
         what=what,
         policy=policy,
         sleeper=sleeper,
