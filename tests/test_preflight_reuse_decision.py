@@ -1261,3 +1261,40 @@ def test_stale_or_ambiguous_proof_never_causes_wait(monkeypatch: pytest.MonkeyPa
     assert decision._near_completion_wait_budget(REPO, "token", HEAD) == 0
     monkeypatch.setattr(decision.governance, "request_json", lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
     assert decision._near_completion_wait_budget(REPO, "token", HEAD) == 0
+
+
+def test_cli_multiline_unavailability_remains_one_fail_closed_output_record(monkeypatch, tmp_path):
+    import hunter_github_transport as transport
+
+    def unavailable(*_args, **_kwargs):
+        raise transport.GitHubRequestError(
+            'GitHub HTTP 403: {\n\t"message": "API rate limit exceeded for installation"\n}',
+            category="transient",
+            status_code=403,
+        )
+
+    monkeypatch.setattr(decision, "decide", unavailable)
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert decision.main(["--pr", str(PR), "--repository", REPO, "--head-sha", HEAD, "--candidate-root", "."]) == 0
+    lines = output.read_text().splitlines()
+    assert len(lines) == 4
+    fields = dict(line.split("=", 1) for line in lines)
+    assert fields["reusable"] == "false"
+    assert fields["execution_mode"] == reuse.PROOF_MODE_FULL
+    assert fields["proof_digest"] == ""
+    assert "API rate limit exceeded" in fields["reason"]
+
+
+@pytest.mark.parametrize(
+    "reason", ["pending\nreusable=true", "pending\r\nexecution_mode=equivalent", "pending\nproof_digest=forged"]
+)
+def test_diagnostic_reason_cannot_inject_reuse_authority(monkeypatch, tmp_path, reason):
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    decision.emit(False, reason)
+    lines = output.read_text().splitlines()
+    assert len(lines) == 4
+    fields = dict(line.split("=", 1) for line in lines)
+    assert fields["reusable"] == "false" and fields["execution_mode"] == reuse.PROOF_MODE_FULL
+    assert fields["proof_digest"] == ""

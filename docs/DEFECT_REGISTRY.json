@@ -2367,7 +2367,9 @@
         "changed_paths": [
           "scripts/hunter_issue_agent_trigger.py",
           "scripts/hunter_github_transport.py",
-          ".github/workflows/hunter-issue-agent-trigger.yml"
+          ".github/workflows/hunter-issue-agent-trigger.yml",
+          "scripts/hunter_preflight_reuse_decision.py",
+          "tests/test_preflight_reuse_decision.py"
         ],
         "rationale": "These surfaces carry both webhook endpoints, their retry/backoff behavior, and the workflow-level deadline. The governing budget is the overall dispatch deadline across both retry loops; a per-request timeout is only a consumer of that budget, never its source."
       },
@@ -2377,13 +2379,17 @@
       },
       "regression_evidence": [
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
-        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
+        "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record",
+        "tests/test_preflight_reuse_decision.py::test_diagnostic_reason_cannot_inject_reuse_authority",
+        "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration"
       ],
       "lifecycle": "recorded",
       "sources": [
         "scripts/hunter_issue_agent_trigger.py@9eda014 declares TRANSIENT_HTTP_STATUS_CODES = {502, 503, 504} (line 52) and DEFAULT_TRANSPORT_ATTEMPTS = 4 (line 54) with backoff min(base_delay * 2**(attempt-1), max_delay) (line 379), giving a 2s/4s/8s total budget, while .github/workflows/hunter-issue-agent-trigger.yml sets HUNTER_ISSUE_AGENT_WEBHOOK_TIMEOUT_SECONDS to 900. Observed: run 36186705581 'issue-agent trigger rejected: issue-agent webhook remained unavailable after 4 attempts: issue-agent webhook answered transient HTTP 503' (exit 2); the same _RetryBudgetExhaustedError signature in run 36173092199 (CI) and run 36173057865 (Hunter / Pre-PR Preflight). Workflow failure volume 2026-09: Governed Issue Agent Trigger 34, CI 44, Pre-PR Preflight 49. Unlanded fix tracked as OPEN Issue #457.",
         "Issue #560 S5 (PR #561): the trigger's webhook/provisioning retry transport this family describes was removed (ADR 0037 D9); the trigger now only mints. The family stays recorded for any future long-running dispatch.",
-        "Issue #794 / PR #795 hosted review (Codex Finding B, comment 4765201105), 2026-12-02: the rate-limit exhaustion early-termination raised a permanent GitHubRequestError instead of the typed GitHubUnavailable, so merge-readiness and review-orchestrator callers fell through to generic invalid-evidence handling and issued further requests against the exhausted API. DPM escape root cause: DFF-034 had empty regression_evidence, so changing scripts/hunter_github_transport.py auto-selected the family but no executable selector ran to prove the typed-outcome contract. The typed-outcome and bounded-exhaustion selectors are now committed regression evidence and PO-794-TRANSPORT-UNAVAILABLE executes them before publication."
+        "Issue #794 / PR #795 hosted review (Codex Finding B, comment 4765201105), 2026-12-02: the rate-limit exhaustion early-termination raised a permanent GitHubRequestError instead of the typed GitHubUnavailable, so merge-readiness and review-orchestrator callers fell through to generic invalid-evidence handling and issued further requests against the exhausted API. DPM escape root cause: DFF-034 had empty regression_evidence, so changing scripts/hunter_github_transport.py auto-selected the family but no executable selector ran to prove the typed-outcome contract. The typed-outcome and bounded-exhaustion selectors are now committed regression evidence and PO-794-TRANSPORT-UNAVAILABLE executes them before publication.",
+        "Issue #794 live GitHub run46973216361/job143793438851 at4da12684: installation API403 unavailability produced a multiline reason that broke GITHUB_OUTPUT (Invalid format). Paired behavioral RED also demonstrated diagnostic text could inject reusable=true. The existing emit boundary now folds line separators before writing a single reason record, preserving false/full-execution on unavailable evidence and legitimate verified reuse. PO-794-TRANSPORT-UNAVAILABLE now binds this producer/consumer surface and its exact tests through the unchanged DPM executor; no proof authority, required gate or historical receipt is weakened."
       ]
     },
     {
@@ -2468,7 +2474,9 @@
           "scripts/hunter_pre_push.py",
           "scripts/hunter_governance_review_v2.py",
           "scripts/hunter_merge_readiness_v2.py",
-          "scripts/hunter_pre_ready_review.py"
+          "scripts/hunter_pre_ready_review.py",
+          "scripts/hunter_preflight_reuse_decision.py",
+          "tests/test_preflight_reuse_decision.py"
         ],
         "rationale": "These surfaces emit or consume governance/readiness verdicts. This family governs mandatory decision evidence only; optional external-review reporting in hunter_pre_push.py remains non-blocking under DFF-026 even when it shares the same file."
       },
@@ -2476,10 +2484,18 @@
         "mechanism": "Recorded finding only. A correcting contribution must give mandatory merge/governance gates structured verdict fields and require authoritative consumers to read those fields, prohibiting prose-token assertions as a decision interface. Unresolvable mandatory evidence blocks. Optional external-review evidence governed by DFF-026 remains advisory/non-blocking and is outside this family's fail-closed requirement.",
         "boundary": "review"
       },
-      "regression_evidence": [],
+      "regression_evidence": [
+        "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record",
+        "tests/test_preflight_reuse_decision.py::test_diagnostic_reason_cannot_inject_reuse_authority",
+        "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+      ],
       "lifecycle": "recorded",
       "sources": [
-        "scripts/hunter_pre_push.py@9eda014 carries its verdict only as prose banner text: 'DRAFT-ONLY:' (line 152), 'NOTE:' (lines 160, 391, 397), 'OPTIONAL-REVIEW-CURRENT:' (line 394), 'BLOCKED:' (lines 422, 429, 435, 449), 'PASS:' (line 441), with no machine-readable verdict channel. Observed: run 35834631717 (CI, 2026-09-23) failed assert 'DRAFT-ONLY' in out against actual output '[Hunter Pre-Push] NOTE: optional external review is incomplete (pre-ready hostile review evidence is unavailable (fatal: bad object bbbb...)); this does not block push or deterministic merge authority.' and assert 'READY-ELIGIBLE' in out against '[Hunter Pre-Push] OPTIONAL-REVIEW-CURRENT: complete base->HEAD hostile review for Issue #442'. The same log records the paired fail-open: a nonexistent commit produced 'fatal: bad object' and a non-blocking NOTE rather than a block."
+        "scripts/hunter_pre_push.py@9eda014 carries its verdict only as prose banner text: 'DRAFT-ONLY:' (line 152), 'NOTE:' (lines 160, 391, 397), 'OPTIONAL-REVIEW-CURRENT:' (line 394), 'BLOCKED:' (lines 422, 429, 435, 449), 'PASS:' (line 441), with no machine-readable verdict channel. Observed: run 35834631717 (CI, 2026-09-23) failed assert 'DRAFT-ONLY' in out against actual output '[Hunter Pre-Push] NOTE: optional external review is incomplete (pre-ready hostile review evidence is unavailable (fatal: bad object bbbb...)); this does not block push or deterministic merge authority.' and assert 'READY-ELIGIBLE' in out against '[Hunter Pre-Push] OPTIONAL-REVIEW-CURRENT: complete base->HEAD hostile review for Issue #442'. The same log records the paired fail-open: a nonexistent commit produced 'fatal: bad object' and a non-blocking NOTE rather than a block.",
+        "Issue #794 live GitHub run46973216361/job143793438851 at4da12684: installation API403 unavailability produced a multiline reason that broke GITHUB_OUTPUT (Invalid format). Paired behavioral RED also demonstrated diagnostic text could inject reusable=true. The existing emit boundary now folds line separators before writing a single reason record, preserving false/full-execution on unavailable evidence and legitimate verified reuse. PO-794-TRANSPORT-UNAVAILABLE now binds this producer/consumer surface and its exact tests through the unchanged DPM executor; no proof authority, required gate or historical receipt is weakened.",
+        "The shared obligation also executes the two canonical typed-unavailability transport selectors: they establish the machine-readable unavailable outcome the output consumer must preserve. Together with flat-record and injection regressions they form this producer/consumer dependency closure; no selector is satisfied by prose alone."
       ]
     },
     {
@@ -4000,14 +4016,22 @@
         "4765201105"
       ],
       "families": [
-        "DFF-034"
+        "DFF-034",
+        "DFF-037"
       ],
       "changed_paths": [
-        "scripts/hunter_github_transport.py"
+        "scripts/hunter_github_transport.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "tests/test_preflight_reuse_decision.py"
       ],
       "selectors": [
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
-        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
+        "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record"
+      ],
+      "consumer_selectors": [
+        "tests/test_preflight_reuse_decision.py::test_diagnostic_reason_cannot_inject_reuse_authority",
+        "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration"
       ]
     },
     {

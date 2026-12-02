@@ -468,6 +468,11 @@ def test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_o
     obligations, error = impact.load_obligations()
     assert not error, error
     groups = {
+        "PO-794-TRANSPORT-UNAVAILABLE": [
+            "scripts/hunter_github_transport.py",
+            "scripts/hunter_preflight_reuse_decision.py",
+            "tests/test_preflight_reuse_decision.py",
+        ],
         "PO-794-REGISTRY-EXTENSION": [
             "docs/DEFECT_REGISTRY.json",
             "scripts/hunter_canonicalization_candidate_pr.py",
