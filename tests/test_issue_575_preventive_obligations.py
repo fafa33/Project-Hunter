@@ -876,7 +876,9 @@ def _assert_preventive_registry_contract(
             assert any(
                 ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0]
             ), obligation
-            assert requirements[family_id] == tuple(sorted(obligation["selectors"])), obligation
+            # A family may have several obligations with distinct regressions.
+            # Each obligation must contribute its complete selector set to the union.
+            assert set(obligation["selectors"]) <= set(requirements[family_id]), obligation
 
 
 def test_real_registry_preventive_selector_evidence_is_required() -> None:

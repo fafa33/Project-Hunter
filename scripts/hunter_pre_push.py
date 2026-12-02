@@ -179,19 +179,7 @@ def _run_push_safety_lane() -> int:
 
 def _test_subprocess_environment() -> dict[str, str]:
     """Keep git-push hook repository bindings out of nested test repositories."""
-    environment = os.environ.copy()
-    for key in (
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_COMMON_DIR",
-        "GIT_PREFIX",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_QUARANTINE_PATH",
-    ):
-        environment.pop(key, None)
-    return environment
+    return impact.repository_independent_environment()
 
 
 def _run_workflow_trigger_contracts(head_sha: str) -> int:

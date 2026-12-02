@@ -1191,3 +1191,36 @@ def test_candidate_refuses_missing_committed_preventive_selector(origin_repo, tm
         )
     assert not any("push" in call for call in recorder.calls)
     assert recorder.pr_create_calls == 0
+
+
+def test_propose_accepts_registry_extension_sharing_preventive_family(origin_repo, tmp_path):
+    """A second valid obligation in one family must not break candidate production."""
+    seed = tmp_path / "seed"
+    path = seed / "docs/DEFECT_REGISTRY.json"
+    registry = json.loads(path.read_text())
+    original = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-794-REGISTRY-EXTENSION")
+    registry["preventive_obligations"].append(
+        {
+            **original,
+            "id": "PO-900-SHARED-FAMILY",
+            "selectors": [
+                "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
+            ],
+        }
+    )
+    path.write_text(json.dumps(registry))
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-qm", "valid shared-family obligation extension"], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    recorder = RecordingRun()
+    result = candidate_pr.propose(
+        pr=991,
+        head=HEAD,
+        base=BASE,
+        observations=[_observation(991)],
+        repo=str(origin_repo),
+        repo_root=seed,
+        run=recorder,
+    )
+    assert "OPENED" in result
+    assert recorder.pr_create_calls == 1

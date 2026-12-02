@@ -314,3 +314,109 @@ def test_consumer_selectors_require_safe_committed_family_evidence(tmp_path):
         path.write_text(json.dumps(payload))
         loaded, error = impact.load_obligations(tmp_path)
         assert loaded == () and error, invalid
+
+
+def test_preventive_git_subprocesses_ignore_hook_repository_binding(tmp_path, monkeypatch):
+    """The hook's GIT_DIR must not redirect consumer fixtures into the writer repo."""
+    import os
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    for name in ("candidate", "foreign"):
+        (tmp_path / name).mkdir()
+        subprocess.run(["git", "init", "-q", str(tmp_path / name)], check=True)
+    for name in ("candidate", "foreign"):
+        subprocess.run(["git", "config", "marker.binding", name], cwd=tmp_path / name, check=True)
+    cases = (
+        {"GIT_DIR": str(tmp_path / "foreign/.git"), "GIT_WORK_TREE": str(tmp_path / "foreign")},
+        {"GIT_CONFIG_PARAMETERS": "'core.worktree=" + str(tmp_path / "foreign") + "'"},
+        {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.worktree", "GIT_CONFIG_VALUE_0": str(tmp_path / "foreign")},
+        {"GIT_CONFIG": str(tmp_path / "foreign/.git/config")},
+    )
+    for binding in cases:
+        with monkeypatch.context() as context:
+            for key, value in binding.items():
+                context.setenv(key, value)
+            environment = impact.preventive_environment()
+            actual = subprocess.check_output(
+                ["git", "rev-parse", "--show-toplevel"], cwd=tmp_path / "candidate", env=environment, text=True
+            ).strip()
+            assert os.path.realpath(actual) == os.path.realpath(tmp_path / "candidate"), binding
+            marker = subprocess.check_output(
+                ["git", "config", "marker.binding"], cwd=tmp_path / "candidate", env=environment, text=True
+            ).strip()
+            assert marker == "candidate", binding
+            assert not (set(binding) & set(environment))
+
+
+def test_preventive_evidence_rejects_candidate_mutation_during_execution(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    selector = "tests/test_mutation.py::test_mutation"
+    (tmp_path / "tests/test_mutation.py").write_text(
+        "from pathlib import Path\nimport subprocess\n"
+        "def test_mutation():\n"
+        '    Path("changed.txt").write_text("changed")\n'
+        '    subprocess.run(["git", "add", "."], check=True)\n'
+        '    subprocess.run(["git", "-c", "user.name=Fixture", "-c", '
+        '"user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", '
+        '"commit", "-qm", "mutation"], check=True)\n'
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "base",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    record, code = impact.execute_obligations(tmp_path, ({"id": "PO-MUTATION", "selectors": (selector,)},))
+    assert code == 2
+    assert record["outcome"] == "blocked"
+    assert "changed" in record["error"]
+
+
+def test_read_only_preventive_selector_does_not_dirty_candidate(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_clean.py").write_text("def test_clean(): pass\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "base",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    record, code = impact.execute_obligations(
+        tmp_path, ({"id": "PO-CLEAN", "selectors": ("tests/test_clean.py::test_clean",)},)
+    )
+    assert code == 0, record
+    assert not list((tmp_path / "tests").rglob("*.pyc"))
