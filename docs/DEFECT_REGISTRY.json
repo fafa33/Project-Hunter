@@ -3581,7 +3581,8 @@
           "scripts/hunter_workflow_state.py",
           "scripts/hunter_pre_ready_review.py",
           "scripts/hunter_canonicalization_candidate_pr.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          "tests/test_hunter_canonicalization_candidate_pr.py"
         ],
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
@@ -3623,7 +3624,8 @@
         "Issue #794 takeover canonical push at signed 27f3c1f094828acab13345d96944d71d3a558703 was blocked before network mutation: the mapped-test subprocess path scrubbed Git hook repository variables, but direct preventive execution did not. A nested consumer fixture inherited GIT_DIR and wrote one synthetic local commit into the writer checkout. The synthetic commit was bundled and the exact signed candidate restored. Preventive execution now shares the existing repository-variable denylist and rechecks clean content identity after selectors; focused paired tests prove foreign-repository isolation and rejection of candidate mutation.",
         "Issue #794 adversarial registry-evolution proof: the production loader accepted a second valid obligation in DFF-086 with distinct committed selectors, while the schema fixture incorrectly equated each obligation with the entire per-family selector union. That rejected legitimate canonicalization before publication. The fixture now checks each obligation is included in that union while retaining baseline PO-575 completeness, family evidence and scope checks; a real producer consumer regression exercises the shared-family extension through committed evidence and Writer Finalizer.",
         "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged.",
-        "Issue #794 permanent-prevention execution: actual DPM GREEN rejected successful parameterized behavioral selectors because JUnit records concrete [case] children rather than the parent function node. The same canonical matcher now accepts concrete children only for an unparameterized parent with identical module/class/function; explicit parameter IDs remain exact, and skipped/failed/foreign evidence remains rejected."
+        "Issue #794 permanent-prevention execution: actual DPM GREEN rejected successful parameterized behavioral selectors because JUnit records concrete [case] children rather than the parent function node. The same canonical matcher now accepts concrete children only for an unparameterized parent with identical module/class/function; explicit parameter IDs remain exact, and skipped/failed/foreign evidence remains rejected.",
+        "Issue #794 canonical push at signed3ce47cf8: existing DPM automatically blocked both real canonicalization producer consumers because the synthetic seed copied only two historical selector files. Registry evolution selected PO-794-CODEQL-LIFECYCLE, whose committed tests and workflow configuration were absent from the seed. The fixture now copies actual registered primary/consumer selector files plus workflow configuration, without mocking execution or relaxing missing-evidence rejection. Both producer integration tests then passed through the real executor (2 passed100.91s). The consumer fixture file itself is explicitly bound to PO-794-REGISTRY-EXTENSION for future edits."
       ]
     },
     {
@@ -4046,7 +4048,8 @@
         "scripts/hunter_workflow_state.py",
         "scripts/hunter_pre_ready_review.py",
         "scripts/hunter_ci_impact.py",
-        "scripts/hunter_canonicalization_candidate_pr.py"
+        "scripts/hunter_canonicalization_candidate_pr.py",
+        "tests/test_hunter_canonicalization_candidate_pr.py"
       ],
       "selectors": [
         "tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",

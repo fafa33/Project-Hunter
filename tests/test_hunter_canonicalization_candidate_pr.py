@@ -89,8 +89,21 @@ def origin_repo(tmp_path: Path) -> Path:
     # Registry-only seeds cannot prove executable preventive obligations.
     shutil.copytree(Path("scripts"), seed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     (seed / "tests").mkdir()
-    shutil.copy2("tests/test_issue_575_preventive_obligations.py", seed / "tests")
-    shutil.copy2("tests/test_hunter_ci_impact.py", seed / "tests")
+    # Registry evolution can add a primary obligation to any applicable family.
+    # Seed its real committed selectors rather than a version-specific file list;
+    # missing assets must remain a genuine production failure, not a fixture gap.
+    registry = json.loads(REGISTRY.read_text())
+    selector_files = {
+        selector.partition("::")[0]
+        for obligation in registry["preventive_obligations"]
+        for field in ("selectors", "consumer_selectors")
+        for selector in obligation.get(field, [])
+    }
+    for relative in sorted(selector_files):
+        target = seed / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(relative, target)
+    shutil.copytree(Path(".github/workflows"), seed / ".github/workflows")
     shutil.copy2("pyproject.toml", seed)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
