@@ -3417,11 +3417,14 @@
         "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
         "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record",
-        "tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record"
+        "tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record",
+        "tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
+        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575"
       ],
       "lifecycle": "regression-tested",
       "sources": [
-        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays."
+        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
+        "Issue #794 / PR #795 hosted run 46810596937 job 143219528333, 2026-12-02: the completeness check asserted the global preventive-obligation set equals exactly the PO-575 set, so legitimately registering a later issue's obligation (PO-794-RED-TO-NORMAL / DFF-092) failed the test instead of being validated. The check is now a subset completeness assertion (every PO-575 obligation must remain, extensions are tolerated) plus a generic per-obligation family/selector/scope validation applied to present and future obligations alike, with a focused regression proving an extension is accepted while dropping a PO-575 obligation still fails closed."
       ]
     },
     {

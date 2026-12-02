@@ -2,33 +2,39 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Eliminate redundant all-open-PR readiness sweeps on Governance Reconcile and Issue Agent Knowledge completion via authoritative workflow_run.pull_requests association.",
-        "evidence": "scripts/hunter_merge_readiness_v2.py candidate_prs() uses authoritative association, returns () with no sweep; tests/test_governance_api_budget.py and tests/test_hunter_merge_readiness_v2.py pass.",
+        "criterion": "Eliminate redundant all-open-PR readiness sweeps via authoritative workflow_run.pull_requests association.",
+        "evidence": "scripts/hunter_merge_readiness_v2.py candidate_prs(); tests/test_governance_api_budget.py and tests/test_hunter_merge_readiness_v2.py pass.",
         "id": "AC1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Bound transport API consumption by failing fast on prolonged rate-limit cooldown past MAX_SERVER_COOLDOWN_SECONDS.",
-        "evidence": "scripts/hunter_github_transport.py execute_with_retry() fails fast when Retry-After exceeds MAX_SERVER_COOLDOWN_SECONDS=300; tests/test_hunter_github_transport.py pass.",
+        "criterion": "Bound transport API consumption by failing fast past MAX_SERVER_COOLDOWN_SECONDS.",
+        "evidence": "scripts/hunter_github_transport.py execute_with_retry(); tests/test_hunter_github_transport.py pass.",
         "id": "AC2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Register a permanent RED-to-normal execution-budget rule in AGENTS.md and EXECUTION_DISCIPLINE_RULES, enforced by a focused regression, and transition out of tests-first-red.",
-        "evidence": "AGENTS.md execution-budget section, EXECUTION_DISCIPLINE_RULES, removed .hunter-preflight-mode, enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "criterion": "Register permanent RED-to-normal execution-budget rule and transition out of tests-first-red.",
+        "evidence": "AGENTS.md, EXECUTION_DISCIPLINE_RULES, removed .hunter-preflight-mode; tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
         "id": "AC3",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Preserve DFF-046 exact-head security, resolution wakeups, bounded scheduled recovery, and the independent owner merge guard.",
+        "criterion": "Preserve DFF-046 exact-head security, resolution wakeups, bounded scheduled recovery, owner merge guard.",
         "evidence": "No changes to merge guard or exact-head verification; scheduled-recovery control and merge-readiness suites pass.",
         "id": "AC4",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Align the CI Black constraint with pyproject to the secure 26.10.1 release (Issue #790), excluding vulnerable 26.3.1, with dependency-resolution and toolchain parity.",
-        "evidence": "requirements/ci-constraints.txt pins black==26.10.1 matching pyproject black>=26.10.1,<27; enforced by tests/test_black_toolchain_parity.py (4 passed); pip dry-run resolves black 26.10.1.",
+        "criterion": "Align CI Black constraint to secure 26.10.1 (Issue #790) excluding vulnerable 26.3.1 with parity.",
+        "evidence": "requirements/ci-constraints.txt black==26.10.1 matches pyproject; tests/test_black_toolchain_parity.py (4 passed); pip dry-run resolves 26.10.1.",
         "id": "AC5",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Fix preventive-obligation completeness to preserve strict PO-575 coverage while supporting legitimate registry extensions, validating every obligation family and executable selector.",
+        "evidence": "tests/test_issue_575_preventive_obligations.py subset completeness + generic validation; tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575; DFF-086 updated.",
+        "id": "AC6",
         "verdict": "satisfied"
       }
     ],
@@ -50,213 +56,228 @@
     "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-034",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport scoping and CI toolchain parity (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport scoping, CI toolchain parity and preventive-registry extension-safety (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black 26.10.1 constraint parity, subset-based PO-575 completeness with generic per-obligation validation) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-086",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-087 selector tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision remains registered and executed (file 27 passed).",
+        "family": "DFF-087",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-088 selector tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue remains registered and executed (file 27 passed).",
+        "family": "DFF-088",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "PO-575 completeness is now a subset assertion plus generic per-obligation validation; DFF-089 selector tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget remains registered and executed (file 27 passed).",
+        "family": "DFF-089",
         "outcome": "clear"
       },
       {
@@ -287,7 +308,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "205b1b768047bec7f1fefca5207083e9c083a784",
+        "blob_sha": "ac4c7a1f274a4c60cb1bd6a7762bb6383046e4e1",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -339,13 +360,19 @@
         "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "c3bd512985d5dc825ee6a28db33d75b13edd6e9a",
+        "path": "tests/test_issue_575_preventive_obligations.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "65602e0421d7547e4ac68d4d89a0771ce73d6421730bcd369a5e7dd95acf85f9"
+    "review_target_digest": "8eb13b0fe356ef038fed3fc4b0bdc003e044b9531ba38dcaf1b80b37cac6d946"
   },
-  "review_id": "60274805346f744bbd44c1f3821fd160641941c054a91e668096d0ac7bdd2743",
+  "review_id": "c3aa7bd75f7e2fb64d7a89c0c469da2b745436cd0d08c9dc1a141a97f8b34c24",
   "review_request": {
-    "claims_id": "60274805346f744bbd44c1f3821fd160641941c054a91e668096d0ac7bdd2743",
+    "claims_id": "c3aa7bd75f7e2fb64d7a89c0c469da2b745436cd0d08c9dc1a141a97f8b34c24",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
