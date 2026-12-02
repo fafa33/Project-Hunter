@@ -631,7 +631,9 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     mode = _select_preflight_mode(before_head)
 
     if mode == TESTS_FIRST_RED_MODE:
-        returncode = subprocess.run(_preflight_command(mode), check=False, env=_test_subprocess_environment()).returncode
+        returncode = subprocess.run(
+            _preflight_command(mode), check=False, env=_test_subprocess_environment()
+        ).returncode
     else:
         returncode = _run_push_safety_lane()
     if returncode != 0:
