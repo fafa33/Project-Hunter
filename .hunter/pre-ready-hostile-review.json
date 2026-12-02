@@ -2,21 +2,21 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Find a matching owner reply beyond the first full page in the existing manual-adoption path.",
-        "evidence": "The 113-comment fixture placed the valid reply last on page two and verified the exact returned reply ID.",
-        "id": "AC-575-PAGINATION",
+        "criterion": "Limit the bootstrap to approved DFF036 applicability and rationale, necessary contract assertion and canonical writer request.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority.",
+        "id": "SCOPE",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Fail closed when review comment pagination cannot prove absence.",
-        "evidence": "The corrected missing-page and limit tests both failed on the unfinished candidate and passed after the change. Observed short and empty terminal pages returned None.",
-        "id": "AC-575-OBSERVATION",
+        "criterion": "Enable existing receipt promotion without candidate self-authorization or weakening L7/L11.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority.",
+        "id": "TRUST",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Bind PRH-172 to executable recurring-defect coverage.",
-        "evidence": "All six PRH-172 regressions, the DFF-060 registry mapping test and the mutation-anchor test passed in the 38-test focused GREEN run.",
-        "id": "AC-575-PREVENTION",
+        "criterion": "Preserve PR795 exact HEAD, successful proof and exclusive writer ownership; no merge or manual thread resolution.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority.",
+        "id": "PRESERVE",
         "verdict": "satisfied"
       }
     ],
@@ -28,197 +28,97 @@
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
+      "registry-applicability-evolution",
       "replay",
       "restart-crash-retry",
       "tamper-resistance",
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "cc4dad92933b72f2dae59669412c1542bb3f2df8",
+    "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "The page number and loop limit are derived locally. The lookup adds no timestamp, caller-supplied clock, expiry or cutoff.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The page loop only queries GitHub. It makes no ledger writes and passes through the existing exact-head and thread re-read before mutation.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Reply selection still requires the exact thread, configured owner, confirmation, head, family and selector set, and returns only the observed positive integer comment ID.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The missing-page and page-limit regressions observed RED on the unfinished code and GREEN on the candidate. A short observed list is the only negative lookup result.",
-        "family": "DFF-004",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "The diff adds no artifact preparation or persistence path. Comment content is read by the existing disposition parser and the lookup returns a comment ID.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The bounded scan has no durable pagination state. A retry re-reads from page one and the focused interrupted-resolve test verifies reuse of the reply.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The diff does not create or consume execution grants. The signed, same-head Knowledge Receipt and live owner comment remain prerequisites on the manual adoption path.",
-        "family": "DFF-007",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No contributor or writer identity validation code changes. Publication uses the existing signed-commit and pre-push checks.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: Every authorized human/writer is one canonical principal. Mutable GitHub login, Git name and explicitly policy-bound emails are aliases of that principal; author and committer independently resolve to the same principal. No consumer may invent its own owner-email equality rule.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The staged review request binds the three content blobs for one signed candidate commit. The diff introduces no receipt or publication protocol.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A valid multi-commit candidate cannot strand an intermediate commit without admissible evidence, and no manual rewind or force-push is ever required solely to manufacture per-commit evidence.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Manual adoption still validates the live PR head against the signed receipt and requires hosted preflight at that same head. The focused moved-head and preflight regressions passed.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A receipt is the final mutation of the candidate that writes it: any later content change invalidates it, a stale receipt never reaches the remote, and a receipt inherited unchanged from the base branch is never read as a claim about a later candidate.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "The diff changes neither Ready admission nor evidence interpretation in the readiness controller. The refreshed content-bound artifact is a writer request.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A candidate is admitted for review only when exact-head-bound repository-owned state proves the complete base->HEAD range was hostile-reviewed against the governing Issue acceptance criteria and every applicable recurring-defect family, with no unresolved blocking finding.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "An absent list or a cap hit raises FactsUnavailable. The resolver does not infer a terminal absence from an unobservable page.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A hosted prerequisite that is still running publishes pending; only an invalid, absent, untrusted or wrongly-bound proof publishes failure. 'Still running' is decided from observable run state for the exact candidate head, never from the presence of a published status, because a proof that publishes its status last has no status for the whole time it is being produced. A head left pending is re-evaluated when the proof lands, and pending never satisfies admission, readiness or merge. Every trusted proof completion that can move admission from pending to eligible must wake the privileged orchestrator; a status-only refresh is not sufficient. Within a trusted proof publisher, dependency success is not terminal API evidence: bounded observation must obtain a unique terminal job for the exact run and attempt before publication; stale, ambiguous or contradictory evidence never authorizes success.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "PRH-172 identifies the runtime lookup and names six executable regressions. The registration test verified that the DFF-060 obligation maps to committed selectors.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A defect family may claim an enforcement stage only when the evidence for that stage exists: a resolvable regression test above 'recorded', a resolvable machine guard above 'regression-tested', and a merge-gate boundary with explicit lifecycle enforcement evidence for 'prevented'.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The page loop does not acquire, release or change execution leases or instance ownership.",
-        "family": "DFF-020",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No issuer worker, signal or shutdown loop is changed. The new read loop has a fixed limit.",
-        "family": "DFF-021",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The exact-head review and merge authority checks are outside the changed path. The correction carries fresh content-bound review claims without reviewer credentials or authority.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: The final Merge Readiness controller must itself fail closed unless a complete exact-head review exists at the current PR head and verifies against trusted PR evidence -- a missing, stale, incomplete, or still-contested review is a hard merge blocker, never a warning. The review authority is an ordered reviewer pool declared by the trusted default branch, and that declaration is what names its members: authority-eligible reviewers are attempted in strict priority order, a reviewer the pool marks triage-only (authority_eligible false) is never review authority however substantive its output, and the deterministic hostile-review guard the pool declares as its last_resort is the last resort. Any reviewer below the primary is admissible only when it records, in machine-checkable fields (reviewer_attempts), that every higher-priority authority-eligible reviewer was actually attempted and exhausted with a recorded reason and recorded budgets within the bounded timeout policy -- acknowledgement and review are separately budgeted, so an attempt proves exhaustion only when both recorded budgets are within policy and the review budget was actually spent; the guard is admissible only when the whole enabled pool is exhausted AND it records why the pool reviewers could not review and that Governance, trusted Preflight, a zero unresolved-thread count, and complete structured evidence were all green at review time. A review that silently skips an enabled reviewer while it is available, a guard review whose exhaustion cannot be proven (missing, skipped, duplicated, malformed, unknown-agent, or out-of-bounds attempts), a review whose recorded exact head differs from the candidate head, or a new commit after the review all invalidate the review and force reviewer selection to restart. A resolved review finding counts as satisfied only when its structured evidence names the exact-head correction commit and a regression test committed in the change set. The pool declaration must also be executable by the collector that consumes it: a reviewer may not be enabled with a trigger method the trusted collector cannot actually perform, because ordered collection fails closed -- an unperformable trigger does not skip its own reviewer, it aborts the walk before every lower-priority reviewer behind it is attempted -- and the budgets recorded on an attempt must be exactly the budgets the pool declares for that reviewer, so a retired budget field can never remain the one the collector or the receipt verifier reads. No other controller's earlier word, and no resolved review thread without that evidence, can stand in for this prerequisite; failover is a deterministic machine decision, never a human-noticed skip.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "The lookup does not claim or start executions. Manual adoption still requires successful hosted preflight at the receipt head.",
-        "family": "DFF-023",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No readiness probe, execution preflight or admission endpoint is changed.",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The added behavior is a bounded GitHub comments GET loop in the existing resolver, with no candidate execution or new credential flow.",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The existing signed push and hosted preflight remain required. The lookup itself also preserves the exact-head preflight prerequisite.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A candidate may be pushed only through the repository pre-push safety boundary; the full canonical pytest proof runs exactly once in the hosted exact-HEAD Pre-PR stage, and a Draft PR may be opened only after that hosted proof succeeds. Focused tests are diagnostic evidence and never substitute for the hosted canonical proof.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The canonical registry JSON parses, has exactly one PRH-172 in this candidate and the registry obligation mapping test passed at its normal path.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: Every tracked governance asset resolves to a path its declared consumer can actually load, and no tracked path carries characters that the consumer's own path grammar rejects. A tracked asset its consumer cannot load contributes no enforcement, and its absence must be a machine-detected condition rather than a silent one.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Pagination tests use the in-process GitHub adapter to exercise resolved, short, absent and capped fixtures without live network dependencies.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: The deterministic validation lane asserts only on repository-owned state. A precondition owned outside the repository -- an Issue body, a remote API response, a live network endpoint -- is validated on the runtime path that actually consumes it and reported as its own attributable signal, never as a deterministic-lane assertion whose failure is indistinguishable from a defect in the change under test.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "The registry diff adds one historical entry and references selectors in the existing DFF-060 family. Context selection and prompt assembly are untouched.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: Canonical knowledge growth (docs/DEFECT_REGISTRY.json) must not produce linear per-task prompt growth. Smart Prompt Machine must retrieve, deduplicate, compact, and bound trusted prevention context by task relevance before compilation, rather than inlining the full prose of every registry family whose applicability merely intersects a broad authorized-path root. Applicability (whether a family may ever be selected) stays a pure, unweakened structural path match; only the *rendering* of an applicable family -- full detail, compact summary, or omission -- may be bounded, and only by deterministic, offline, reproducible structural signals already present in canonical registry metadata and the owner-authored TaskScopeContract, never by caller-controlled task prose (preserving the PR #507 trust boundary) and never by an external LLM/API/network call. When even the most compact rendering of every genuinely applicable family cannot fit the governed budget, the compiler fails closed with a precise, structured reason naming the overflow and its largest contributors; it never silently truncates arbitrary JSON or text.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "The change adds no process, runner, broker, workspace or credential-holding boundary.",
-        "family": "DFF-047",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The code adds no terminal ledger state or publication transition. Its only successful lookup result is a validated existing comment ID.",
-        "family": "DFF-049",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The trusted resolve-finding writer identity regression passed. The pagination loop neither creates nor alters a writer identity.",
-        "family": "DFF-059",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments, test_unavailable_owner_reply_page_raises_facts_unavailable and test_pagination_limit_exhaustion_raises_facts_unavailable passed. The registry binds these and the short-page and mismatch cases to the existing executable obligation.",
-        "family": "DFF-060",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed on the candidate with the pagination changes.",
-        "family": "DFF-061",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The focused test_manual_adoption_runs_without_any_active_issue_ledger passed. DFF-083 now points to the observed-terminal-page and unavailable-page regressions, both of which executed through manual adoption in the same suite.",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing bounded owner selector parsing is unchanged. The focused later-page mismatch regression rejected a reply with the wrong head.",
-        "family": "DFF-085",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The registry obligation fixture resolved the committed selectors, and the six added pagination cases executed against the current source through the normal manual adoption entry point.",
+        "evidence": "Issue794 owner-authorized limited trusted registry bootstrap; staged tree 4187793b2e1957f44bc703b6349aadac8b90ad21, base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Semantic comparison proves only DFF036 applicability and rationale changed; existing scope test now requires active constraints to select DFF036 and retains poetry.lock exclusion. 185 tests passed in452.74s; session cleanliness guard detected writer staging during that run, not content mutation. Stable-index confirmation:9 passed in44.24s, exit0, log SHA256 d7385bdf048f5fef4db75455edb2ee7b8583cb4d66e3de220a96e6c79018607f. Actual signed receipt494 simulation: old trusted scope plans no writes; proposed scope plans promotion and classification bound to original receipt evidence; unchanged manual_adoption_proof accepts live exact head90062, thread, owner reply4770871299 and hosted preflight46894582600. Simulation made zero production writes. Independent read-only review found no actionable issue. No runtime, receipt, resolver, signature, workflow or other family contract changed. This is writer judgement only, not external reviewer authority. Applicable invariant reviewed: A registered preventive selector is proof only when it executes real product APIs with positive test counts and zero skips, failures and errors on every overlapping product version it claims to cover. Fixtures may not depend on helper names present in only one version and then skip on the other; skips, missing selectors, missing product modules and malformed overlays must fail closed.",
         "family": "DFF-086",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "575",
+    "issue": "794",
     "review_target": [
       {
-        "blob_sha": "9c2926fcd5f720bd7b2d6ae747259dfe1cc01204",
+        "blob_sha": "e7bee9fa017cb1cfd9d7ff344d710629a40c828f",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6d4e2f5958f130606d03083431a2bc65326e7250",
-        "path": "src/hunter/automation/issue_agent_control.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "dfbf57543b3f67ceaf2682c9e3ec270511eb3ddb",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
+        "blob_sha": "ba24900648902563c97315e96d1a699a393c0834",
+        "path": "tests/test_issue_412_prevention_gate.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "8600ee2646f5e42abbc07352e84e6dc841d07368848618cc30e8d8686a642f10"
+    "review_target_digest": "95734e29fabb5bc2567ccccae01818d870816a62d1cf1874c5d93cc2ee2dcd90"
   },
-  "review_id": "4ab15404cedbf6e03d76e3f4f85ec04c8f2e9a9209668250b2560da3ba812850",
+  "review_id": "287c7c86f23828cb1015aae4214907a24587a417658e2c848eb3d59dda01f83a",
   "review_request": {
-    "claims_id": "4ab15404cedbf6e03d76e3f4f85ec04c8f2e9a9209668250b2560da3ba812850",
+    "claims_id": "287c7c86f23828cb1015aae4214907a24587a417658e2c848eb3d59dda01f83a",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

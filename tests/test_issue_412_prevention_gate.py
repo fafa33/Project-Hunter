@@ -3141,11 +3141,15 @@ def test_a_review_must_name_the_governing_issue_number() -> None:
 
 
 def test_dependency_manifests_are_deliberately_outside_the_review_scope() -> None:
-    """Pinned in a test so widening it back is a deliberate, reviewed decision."""
+    """Issue #794 explicitly admits active CI constraints for cross-consumer parity.
+
+    Unused lock formats remain excluded; active provisioning inputs must select
+    their dependency family rather than silently bypassing prevention.
+    """
     families, error = review.load_families()
     assert not error
-    for path in ("requirements/ci-constraints.txt", "poetry.lock"):
-        assert review.applicable_family_ids(families, (path,)) == ()
+    assert review.applicable_family_ids(families, ("requirements/ci-constraints.txt",)) == ("DFF-036",)
+    assert review.applicable_family_ids(families, ("poetry.lock",)) == ()
     assert "DFF-013" in review.applicable_family_ids(families, ("src/hunter/cli.py",))
 
 
