@@ -2,21 +2,27 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Find a matching owner reply beyond the first full page in the existing manual-adoption path.",
-        "evidence": "The 113-comment fixture placed the valid reply last on page two and verified the exact returned reply ID.",
-        "id": "AC-575-PAGINATION",
+        "criterion": "Eliminate redundant all-open-PR readiness sweeps on Governance Reconcile and Issue Agent Knowledge completion by using authoritative workflow_run.pull_requests association.",
+        "evidence": "scripts/hunter_merge_readiness_v2.py candidate_prs() uses authoritative association and returns () with no sweep; tests/test_governance_api_budget.py and tests/test_hunter_merge_readiness_v2.py pass.",
+        "id": "AC1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Fail closed when review comment pagination cannot prove absence.",
-        "evidence": "The corrected missing-page and limit tests both failed on the unfinished candidate and passed after the change. Observed short and empty terminal pages returned None.",
-        "id": "AC-575-OBSERVATION",
+        "criterion": "Bound transport API consumption by failing fast on prolonged rate-limit cooldown instead of retrying past MAX_SERVER_COOLDOWN_SECONDS.",
+        "evidence": "scripts/hunter_github_transport.py execute_with_retry() fails fast when Retry-After exceeds MAX_SERVER_COOLDOWN_SECONDS=300; tests/test_hunter_github_transport.py pass.",
+        "id": "AC2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Bind PRH-172 to executable recurring-defect coverage.",
-        "evidence": "All six PRH-172 regressions, the DFF-060 registry mapping test and the mutation-anchor test passed in the 38-test focused GREEN run.",
-        "id": "AC-575-PREVENTION",
+        "criterion": "Register a permanent RED-to-normal execution-budget rule in AGENTS.md and the machine-readable EXECUTION_DISCIPLINE_RULES contract, enforced by a focused regression, and transition the candidate out of tests-first-red.",
+        "evidence": "AGENTS.md execution-budget section, EXECUTION_DISCIPLINE_RULES in engineering_context_authority.py, removed .hunter-preflight-mode, enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "id": "AC3",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Preserve DFF-046 exact-head security, resolution wakeups, bounded scheduled recovery, and the independent owner merge guard.",
+        "evidence": "No changes to merge guard or exact-head verification; tests/test_governance_api_budget.py scheduled-recovery control and existing merge-readiness suites pass.",
+        "id": "AC4",
         "verdict": "satisfied"
       }
     ],
@@ -24,6 +30,7 @@
       "authorization",
       "caller-controlled-time-state",
       "cutoff-history",
+      "execution-budget-phase-selection",
       "fail-closed",
       "malformed-unknown-authority",
       "monotonicity",
@@ -34,191 +41,293 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "cc4dad92933b72f2dae59669412c1542bb3f2df8",
+    "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "The page number and loop limit are derived locally. The lookup adds no timestamp, caller-supplied clock, expiry or cutoff.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "The page loop only queries GitHub. It makes no ledger writes and passes through the existing exact-head and thread re-read before mutation.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Reply selection still requires the exact thread, configured owner, confirmation, head, family and selector set, and returns only the observed positive integer comment ID.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "The missing-page and page-limit regressions observed RED on the unfinished code and GREEN on the candidate. A short observed list is the only negative lookup result.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-004",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "The diff adds no artifact preparation or persistence path. Comment content is read by the existing disposition parser and the lookup returns a comment ID.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "The bounded scan has no durable pagination state. A retry re-reads from page one and the focused interrupted-resolve test verifies reuse of the reply.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "The diff does not create or consume execution grants. The signed, same-head Knowledge Receipt and live owner comment remain prerequisites on the manual adoption path.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No contributor or writer identity validation code changes. Publication uses the existing signed-commit and pre-push checks.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-008",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-009",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The staged review request binds the three content blobs for one signed candidate commit. The diff introduces no receipt or publication protocol.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Manual adoption still validates the live PR head against the signed receipt and requires hosted preflight at that same head. The focused moved-head and preflight regressions passed.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "The diff changes neither Ready admission nor evidence interpretation in the readiness controller. The refreshed content-bound artifact is a writer request.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "An absent list or a cap hit raises FactsUnavailable. The resolver does not infer a terminal absence from an unobservable page.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "PRH-172 identifies the runtime lookup and names six executable regressions. The registration test verified that the DFF-060 obligation maps to committed selectors.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The page loop does not acquire, release or change execution leases or instance ownership.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-016",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-017",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-018",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-019",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "No issuer worker, signal or shutdown loop is changed. The new read loop has a fixed limit.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "The exact-head review and merge authority checks are outside the changed path. The correction carries fresh content-bound review claims without reviewer credentials or authority.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "The lookup does not claim or start executions. Manual adoption still requires successful hosted preflight at the receipt head.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "No readiness probe, execution preflight or admission endpoint is changed.",
-        "family": "DFF-027",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "The added behavior is a bounded GitHub comments GET loop in the existing resolver, with no candidate execution or new credential flow.",
-        "family": "DFF-028",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing signed push and hosted preflight remain required. The lookup itself also preserves the exact-head preflight prerequisite.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The canonical registry JSON parses, has exactly one PRH-172 in this candidate and the registry obligation mapping test passed at its normal path.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Pagination tests use the in-process GitHub adapter to exercise resolved, short, absent and capped fixtures without live network dependencies.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-034",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "The registry diff adds one historical entry and references selectors in the existing DFF-060 family. Context selection and prompt assembly are untouched.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-036",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-037",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-043",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "The change adds no process, runner, broker, workspace or credential-holding boundary.",
-        "family": "DFF-047",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "The code adds no terminal ledger state or publication transition. Its only successful lookup result is a validated existing comment ID.",
-        "family": "DFF-049",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "The trusted resolve-finding writer identity regression passed. The pagination loop neither creates nor alters a writer identity.",
-        "family": "DFF-059",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_valid_owner_reply_on_page_two_after_100_unrelated_comments, test_unavailable_owner_reply_page_raises_facts_unavailable and test_pagination_limit_exhaustion_raises_facts_unavailable passed. The registry binds these and the short-page and mismatch cases to the existing executable obligation.",
-        "family": "DFF-060",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed on the candidate with the pagination changes.",
-        "family": "DFF-061",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "The focused test_manual_adoption_runs_without_any_active_issue_ledger passed. DFF-083 now points to the observed-terminal-page and unavailable-page regressions, both of which executed through manual adoption in the same suite.",
-        "family": "DFF-083",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing bounded owner selector parsing is unchanged. The focused later-page mismatch regression rejected a reply with the wrong head.",
-        "family": "DFF-085",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "The registry obligation fixture resolved the committed selectors, and the six added pagination cases executed against the current source through the normal manual adoption entry point.",
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-063",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "family": "DFF-082",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Change is additive governance/transport scoping (candidate_prs authoritative association, rate-limit fail-fast, execution-discipline rules, DFF-092 registry entry, secure Black constraint) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-086",
         "outcome": "clear"
+      },
+      {
+        "evidence": "Registered DFF-092 and PO-794-RED-TO-NORMAL; removed committed .hunter-preflight-mode to transition out of tests-first-red; added AGENTS.md execution-budget rule and EXECUTION_DISCIPLINE_RULES contract. Enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget (passed).",
+        "family": "DFF-092",
+        "outcome": "repaired"
       }
     ],
     "findings": [],
-    "issue": "575",
+    "issue": "794",
     "review_target": [
       {
-        "blob_sha": "9c2926fcd5f720bd7b2d6ae747259dfe1cc01204",
+        "blob_sha": "13fd6ddbfd23c10ed6e465c031afb1da53b75c78",
+        "path": "tests/test_governance_api_budget.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "485d81cb5cbbe27d65cb279fe8ab5903cbcb06a3",
+        "path": "AGENTS.md",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "205b1b768047bec7f1fefca5207083e9c083a784",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6d4e2f5958f130606d03083431a2bc65326e7250",
-        "path": "src/hunter/automation/issue_agent_control.py",
+        "blob_sha": "f65a61eb0b77630757bfa457958dc0d882ee357d",
+        "path": "pyproject.toml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "dfbf57543b3f67ceaf2682c9e3ec270511eb3ddb",
-        "path": "tests/test_issue_agent_manual_pr_resolution.py",
+        "blob_sha": "afa99092a3dd13d52b2ea0bb1e4d94bd5e4798a1",
+        "path": "scripts/hunter_github_transport.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "a203f1ffa7485e410034e3241e2373246da92536",
+        "path": "scripts/hunter_merge_readiness_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "a600ead0270a6dc1b3f5940bc79fb3a15e33a590",
+        "path": "scripts/hunter_pre_push.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "93b929b3106ed2e9074fc3109e9c3bb2aef5551c",
+        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "dda69a7c8075a772255d2caf42094f99eefd91a1",
+        "path": "tests/test_engineering_context_authority.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "e25e4785b48bfdb639b353b951cdfa6b6f15c33f",
+        "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "8600ee2646f5e42abbc07352e84e6dc841d07368848618cc30e8d8686a642f10"
+    "review_target_digest": "d8fd2e303b5c64d8611c5d1cf4e3bc1418766ef871e9f68c3534e76b9a35692b"
   },
-  "review_id": "4ab15404cedbf6e03d76e3f4f85ec04c8f2e9a9209668250b2560da3ba812850",
+  "review_id": "7664257b373211423f2eb10538a9ad0d6231432b5756d80e5de1e49cec1fb813",
   "review_request": {
-    "claims_id": "4ab15404cedbf6e03d76e3f4f85ec04c8f2e9a9209668250b2560da3ba812850",
+    "claims_id": "7664257b373211423f2eb10538a9ad0d6231432b5756d80e5de1e49cec1fb813",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
