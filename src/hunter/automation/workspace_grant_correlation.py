@@ -43,7 +43,8 @@ class WorkspaceGrantCorrelationStore:
         conn = sqlite3.connect(str(self.path), timeout=10, isolation_level=None)
         conn.execute("PRAGMA busy_timeout=10000")
         conn.execute("PRAGMA synchronous=FULL")
-        conn.execute("""
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS grant_correlations (
                 correlation_key TEXT PRIMARY KEY,
                 repository TEXT NOT NULL,
@@ -65,7 +66,8 @@ class WorkspaceGrantCorrelationStore:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
-            """)
+            """
+        )
         return conn
 
     @staticmethod
