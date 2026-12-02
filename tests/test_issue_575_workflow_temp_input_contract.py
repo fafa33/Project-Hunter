@@ -67,12 +67,12 @@ esac
 
     python = directory / "python"
     python.write_text(
-        """#!/bin/sh
-case "${1:-}" in
-  */hunter_resolution_reconcile_ingress.py) exec "$REAL_PYTHON" "$@" ;;
-  *) exit 0 ;;
-esac
-""",
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "with open(os.environ['PYTHON_CALL_LOG'], 'a', encoding='utf-8') as handle:\n"
+        "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if len(sys.argv) > 1 and sys.argv[1].endswith('/hunter_resolution_reconcile_ingress.py'):\n"
+        "    os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *sys.argv[1:]])\n",
         encoding="utf-8",
     )
     python.chmod(0o755)
@@ -139,6 +139,7 @@ def _run_step(
             "PATH": str(source_root) + os.pathsep + env["PATH"],
             "PYTHONPATH": str(ROOT / "scripts"),
             "REAL_PYTHON": sys.executable,
+            "PYTHON_CALL_LOG": str(tmp_path / "python-calls.jsonl"),
             "GITHUB_WORKSPACE": str(workspace),
             "GITHUB_REPOSITORY": rr.REPOSITORY,
             "GITHUB_EVENT_PATH": str(event_path),

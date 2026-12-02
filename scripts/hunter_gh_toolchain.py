@@ -13,6 +13,8 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
+from hunter_resolution_reconcile_ingress import _workflow_input_path
+
 CAPABILITIES = (
     (("pr", "view", "--help"), ("--repo", "--json", "--jq")),
     (("pr", "list", "--help"), ("--json", "--head")),
@@ -70,17 +72,24 @@ def resolve_cli(*, env: Mapping[str, str] | None = None, system: str | None = No
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--github-path", type=Path)
+    parser.add_argument("--github-path", action="store_true")
     args = parser.parse_args(argv)
     try:
         executable = resolve_cli()
         if args.github_path:
-            with args.github_path.open("a", encoding="utf-8") as handle:
+            output = os.environ.get("GITHUB_PATH")
+            if not output:
+                raise ProvisioningFailure("INFRA_PROVISIONING_FAILURE: GITHUB_PATH is required")
+            target = _workflow_input_path(output, "GITHUB_PATH")
+            with target.open("a", encoding="utf-8") as handle:
                 handle.write(str(executable.parent) + "\n")
         print(executable)
         return 0
-    except (ProvisioningFailure, OSError) as error:
-        print(str(error), file=sys.stderr)
+    except (ProvisioningFailure, OSError, ValueError) as error:
+        detail = str(error)
+        if not detail.startswith("INFRA_PROVISIONING_FAILURE:"):
+            detail = "INFRA_PROVISIONING_FAILURE: " + detail
+        print(detail, file=sys.stderr)
         return 86
 
 

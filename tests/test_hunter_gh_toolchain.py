@@ -74,8 +74,11 @@ def test_cli_activation_uses_github_path_without_global_shim_mutation(tmp_path, 
     m = module()
     installed = cli(tmp_path / "managed" / "gh")
     target = tmp_path / "github-path"
+    target.touch()
+    monkeypatch.setenv("GITHUB_PATH", str(target))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     monkeypatch.setattr(m, "resolve_cli", lambda **_kwargs: installed)
-    assert m.main(["--github-path", str(target)]) == 0
+    assert m.main(["--github-path"]) == 0
     assert target.read_text().splitlines() == [str(installed.parent)]
     assert os.access(installed, os.X_OK)
 
@@ -99,10 +102,12 @@ def test_workflow_executes_capability_contract_before_identity_consumer(tmp_path
     brew.write_text(f'#!/bin/sh\nprintf "%s\\n" "{installed.parent.parent}"\n')
     brew.chmod(0o755)
     github_path = tmp_path / "github-path"
+    github_path.touch()
     env = {
         **os.environ,
         "PATH": str(installed.parent) + os.pathsep + os.environ["PATH"],
         "GITHUB_PATH": str(github_path),
+        "RUNNER_TEMP": str(tmp_path),
         "GH_TOKEN": "read-only-workflow-token",
     }
     command = step["run"].replace("python3 ", f'"{sys.executable}" ')
@@ -177,3 +182,38 @@ def test_bootstrap_executes_capable_cli_with_original_scoped_auth(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert trace.read_text().splitlines() == ["auth", "api"]
+
+
+def test_cli_cannot_choose_arbitrary_github_path_file(tmp_path, monkeypatch):
+    m = module()
+    installed = cli(tmp_path / "managed/gh")
+    victim = tmp_path / "victim"
+    victim.write_text("unchanged")
+    monkeypatch.setattr(m, "resolve_cli", lambda **_kwargs: installed)
+    with pytest.raises(SystemExit) as stopped:
+        m.main(["--github-path", str(victim)])
+    assert stopped.value.code == 2
+    assert victim.read_text() == "unchanged"
+
+
+@pytest.mark.parametrize("kind", ["outside", "symlink", "missing-root"])
+def test_github_path_environment_rejects_escape_as_provisioning_failure(tmp_path, monkeypatch, capsys, kind):
+    m = module()
+    installed = cli(tmp_path / "managed/gh")
+    root = tmp_path / "runner-temp"
+    root.mkdir()
+    victim = tmp_path / "outside-output"
+    victim.write_text("unchanged")
+    target = victim
+    if kind == "symlink":
+        target = root / "path-link"
+        target.symlink_to(victim)
+    monkeypatch.setattr(m, "resolve_cli", lambda **_kwargs: installed)
+    monkeypatch.setenv("GITHUB_PATH", str(target))
+    monkeypatch.setenv("RUNNER_TEMP", str(root))
+    monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
+    if kind == "missing-root":
+        monkeypatch.delenv("RUNNER_TEMP")
+    assert m.main(["--github-path"]) == 86
+    assert "INFRA_PROVISIONING_FAILURE" in capsys.readouterr().err
+    assert victim.read_text() == "unchanged"

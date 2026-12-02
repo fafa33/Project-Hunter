@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from urllib.parse import urlencode
 
 import hunter_github_transport as transport
+from hunter_resolution_reconcile_ingress import _workflow_input_path
 
 ACTIONS_APP = 15368
 NATIVE_APP = 57789
@@ -427,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head")
     parser.add_argument("--recover", action="store_true")
-    parser.add_argument("--github-output")
+    parser.add_argument("--github-output", action="store_true")
     args = parser.parse_args(argv)
     if not args.repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository) or args.pr <= 0:
         parser.error("canonical repository and positive PR identity required")
@@ -457,8 +458,15 @@ def main(argv: list[str] | None = None) -> int:
     result = observe(api, args.pr, repository=args.repository, expected_head=args.head)
     print(f"CodeQL {result.state}: {result.detail}")
     if args.github_output:
-        with open(args.github_output, "a", encoding="utf-8") as handle:
-            handle.write(f"state={result.state}\n")
+        try:
+            output = os.environ.get("GITHUB_OUTPUT")
+            if not output:
+                raise ValueError("GITHUB_OUTPUT is required")
+            target = _workflow_input_path(output, "GITHUB_OUTPUT")
+            with target.open("a", encoding="utf-8") as handle:
+                handle.write(f"state={result.state}\n")
+        except (ValueError, OSError) as error:
+            parser.error(f"INFRA_PROVISIONING_FAILURE: invalid runner output boundary ({error})")
         return 0
     return {"success": 0, "pending": 75, "failure": 1}[result.state]
 

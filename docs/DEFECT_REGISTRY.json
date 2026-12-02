@@ -1638,7 +1638,13 @@
           "scripts/hunter_merge_readiness_v2.py",
           "tests/test_codeql_bridge_resilience.py",
           "tests/test_hunter_merge_readiness_v2.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "scripts/hunter_resolution_reconcile_ingress.py",
+          "tests/test_hma1_trusted_gate.py",
+          "tests/test_hunter_review_orchestrator.py",
+          "tests/test_issue_575_workflow_temp_input_contract.py",
+          "tests/test_issue_agent_resolution_reconcile.py"
         ],
         "rationale": "Admission and readiness controllers are where a transient state can be published as a defect."
       },
@@ -1688,7 +1694,11 @@
         "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
         "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
         "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
-        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
+        "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ],
       "lifecycle": "hosted-enforced",
       "sources": [
@@ -1752,7 +1762,13 @@
           "scripts/hunter_merge_readiness_v2.py",
           "tests/test_codeql_bridge_resilience.py",
           "tests/test_hunter_merge_readiness_v2.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "scripts/hunter_resolution_reconcile_ingress.py",
+          "tests/test_hma1_trusted_gate.py",
+          "tests/test_hunter_review_orchestrator.py",
+          "tests/test_issue_575_workflow_temp_input_contract.py",
+          "tests/test_issue_agent_resolution_reconcile.py"
         ],
         "rationale": "The validation boundaries and the reuse authority are where a proof made for one candidate can be re-aimed at another, and where removing duplicate proof can quietly become removing proof. The historical evidence reconstruction module is named explicitly for the same reason: it caches an expensive per-PR disposition and reuses it, so it is a reuse authority, and its post-passes revisit only CONFIRMED findings -- a wrongly reused non-CONFIRMED disposition can never be rolled back. The file is named rather than its directory, so the family is required where proof reuse actually happens instead of across every unrelated module beside it."
       },
@@ -1808,7 +1824,11 @@
         "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
         "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
         "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
-        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
+        "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ],
       "lifecycle": "hosted-enforced",
       "sources": [
@@ -2433,7 +2453,8 @@
           "scripts/hunter_gh_toolchain.py",
           ".github/workflows/hunter-canonicalization-auto.yml",
           "tests/test_hunter_gh_toolchain.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          "scripts/hunter_resolution_reconcile_ingress.py"
         ],
         "rationale": "Active dependency declarations, CI constraints and broker provisioning are review surfaces under the explicit Issue #794 cross-consumer parity requirement. Unused lock formats remain outside this family; provisioning closure and secure toolchain parity must hold across consumers."
       },
@@ -2455,7 +2476,9 @@
         "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
         "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
         "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
-        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable"
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
+        "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
       ],
       "lifecycle": "recorded",
       "sources": [
@@ -2758,7 +2781,13 @@
           ".github/workflows/hunter-governance-reconcile.yml",
           "tests/test_codeql_bridge_resilience.py",
           "tests/test_hunter_merge_readiness_v2.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "scripts/hunter_resolution_reconcile_ingress.py",
+          "tests/test_hma1_trusted_gate.py",
+          "tests/test_hunter_review_orchestrator.py",
+          "tests/test_issue_575_workflow_temp_input_contract.py",
+          "tests/test_issue_agent_resolution_reconcile.py"
         ],
         "rationale": "This is a wiring property between a repository's governance workflows and the trusted scripts they run: which lifecycle events each workflow's `on:` block reacts to, whether the code that reacts to an event is actually capable of producing what a downstream consumer requires, and whether that consumer recognizes every state its producer can legitimately report. A gap can be introduced or reintroduced by editing workflow trigger configuration, by editing what a triggered script actually does on that event, by a comment asserting a producer responsibility that no code fulfills, or by a consumer-side classifier (such as Hunter Merge Readiness's review-authority resolver) that only enumerates terminal states and silently defaults an unrecognized in-progress state to failure."
       },
@@ -2815,7 +2844,10 @@
         "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
         "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
         "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
-        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
+        "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -2825,7 +2857,8 @@
         "Issue #534 root cause 3, live evidence: after root causes 1 and 2 were fixed and pushed (PR #535 exact HEAD c05da168545c5fa95fe300706eccaac2228fc391), hosted `Hunter Governance Review Reconcile` run 36338855130 (workflow_run trigger, path .github/workflows/hunter-governance-reconcile.yml, head_branch main) completed SUCCESS and published commit status `Hunter Review Orchestration / PR #535` = pending, description `WAITING_FOR_REVIEWER||36338855130|<config-digest>|`, at 2026-09-27T17:58:22Z -- proving the orchestration cycle genuinely existed. Twenty-six seconds later, run 36338905562 (`Hunter Merge Readiness`) still published `Independent-review authority failed: MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`, a hard `failure` state. Traced to `hunter_merge_readiness_v2.resolve_review_authority` never handling a `pending` verification status from `hunter_governance_review_v2.verify_pre_ready_hostile_review`.",
         "Issue #534 root cause 4, live evidence on PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795: a pull_request_target `synchronize` at 2026-09-28T07:40:33Z triggered `Hunter / Merge Readiness`, `Hunter / Trusted Preflight Upgrade` and `Hunter Governance Agent Preflight` but not `Hunter Governance Review Reconcile`, the only workflow that runs the privileged `hunter_review_orchestrator.py ensure`, and not `Hunter Reviewer Collector` for that exact HEAD. The reconcile runs that did occur (36393517015, 36393716517) were `workflow_run`-triggered recoveries that depend on a different workflow completing first, and no trusted exact-head orchestration cycle was published for 51108333821ab42d1ab7aa0b812a72d890f73795; Merge Readiness run 36393772215 therefore correctly published `MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`. Same defect as root cause 1 (missing trusted trigger) and root cause 3 (consumer not recognizing a legitimate producer state), on the second transition class this family binds.",
         "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
-        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
+        "Issue #794 real hosted Pre-PR at4da12684: old HMA adapter omitted new CodeQL observation and a whole-workflow text assertion rejected an unrelated recovery --head argument. HMA smoke now consumes canonical StaticReadinessObservation and verifies success/pending/failure; the pushed-head test executes the real trusted shell with argv capture and distinguishes head-free orchestrator admission from independently rebound CodeQL expected-head recovery. Both consumers and their fixture dependencies are mandatory selectors/paths."
       ]
     },
     {
@@ -3076,7 +3109,8 @@
           "scripts/bootstrap_hunter_review_runner.sh",
           "scripts/hunter_gh_toolchain.py",
           "tests/test_hunter_gh_toolchain.py",
-          "tests/test_hunter_ci_impact.py"
+          "tests/test_hunter_ci_impact.py",
+          "scripts/hunter_resolution_reconcile_ingress.py"
         ],
         "rationale": "Any future change to this job's Python, Git, or SSH provisioning on the self-hosted fleet can reintroduce an ambient-path or ambient-credential assumption that one runner account happens to satisfy by coincidence and another does not."
       },
@@ -3097,7 +3131,9 @@
         "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
         "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
         "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
-        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable"
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
+        "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3326,7 +3362,9 @@
           "scripts/hunter_resolution_reconcile_ingress.py",
           "scripts/hunter_merge_readiness_v2.py",
           "docs/CODE_WRITE_POLICY.json",
-          "scripts/hunter_readiness_handoff.py"
+          "scripts/hunter_readiness_handoff.py",
+          "tests/test_issue_575_workflow_temp_input_contract.py",
+          "tests/test_issue_agent_resolution_reconcile.py"
         ],
         "rationale": "The resolver's durable-write boundary, its workflow completion event, the trusted privileged reconciler's trigger/scope gate, and the readiness consumer are one lifecycle unit. A change to any one can leave a stale BLOCKING_FINDINGS status after resolution or let an untrusted/ambiguous event publish false readiness."
       },
@@ -3529,7 +3567,20 @@
           "scripts/hunter_resolution_reconcile_ingress.py",
           "tests/test_issue_agent_resolution_reconcile.py",
           "tests/test_issue_575_workflow_temp_input_contract.py",
-          "scripts/hunter_ci_impact.py"
+          "scripts/hunter_ci_impact.py",
+          "scripts/bootstrap_hunter_review_runner.sh",
+          "scripts/hunter_gh_toolchain.py",
+          ".github/workflows/hunter-canonicalization-auto.yml",
+          "tests/test_hunter_gh_toolchain.py",
+          "tests/test_hunter_ci_impact.py",
+          "scripts/hunter_codeql_bridge.py",
+          ".github/workflows/codeql-default-setup-bridge.yml",
+          "scripts/hunter_merge_readiness_v2.py",
+          "tests/test_codeql_bridge_resilience.py",
+          "tests/test_hunter_merge_readiness_v2.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "tests/test_hma1_trusted_gate.py",
+          "tests/test_hunter_review_orchestrator.py"
         ],
         "rationale": "The producer's temp-file creation and the CLI path are the two halves of this ingress boundary. Payload validation cannot repair evidence read from a caller-chosen or host-default external file, so the workflow producer, ingress validator and their executable regressions are one enforcement unit."
       },
@@ -3546,13 +3597,59 @@
         "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_traversal_and_symlink_inputs_still_fail_closed",
-        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
+        "tests/test_hunter_gh_toolchain.py::test_incompatible_shim_is_a_provisioning_failure",
+        "tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected",
+        "tests/test_hunter_gh_toolchain.py::test_trusted_provisioning_selects_capable_cli_and_preserves_auth",
+        "tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
+        "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
+        "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
+        "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure",
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
+        "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success",
+        "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry",
+        "tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority",
+        "tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit",
+        "tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
+        "tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history",
+        "tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch",
+        "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure",
+        "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
+        "tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot",
+        "tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof",
+        "tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered",
+        "tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict",
+        "tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence",
+        "tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning",
+        "tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
+        "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
+        "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
+        "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "SonarCloud issue AaIfCc_g6-O7kMFOyZhr, 2026-11-28: DFF-080/081 validated what the ingress believed but not where its four CLI inputs came from. This family closes that missing provenance step without weakening the real artifact path used by hunter-governance-reconcile.yml.",
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots.",
-        "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation."
+        "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation.",
+        "Issue #794 / Sonar AaI4oj0SSB6Hhts3XHkw pythonsecurity:S8707 on4da12684: CodeQL main accepted an arbitrary output filepath from CLI. Actual RED also confirmed the same callable path-file surface in CLI provisioning. Both switches are now boolean and consume only precreated GITHUB_OUTPUT/GITHUB_PATH from runner environment through unchanged canonical _workflow_input_path containment/symlink guard. Positive real workflow consumers and negative CLI/outside-root/symlink/missing-root cases execute under existing CLI/CodeQL obligations; no vulnerability suppression or arbitrary filesystem write authority remains."
       ]
     },
     {
@@ -4046,7 +4143,9 @@
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
         ".github/workflows/hunter-governance-reconcile.yml",
-        "scripts/hunter_resolution_reconcile_ingress.py"
+        "scripts/hunter_resolution_reconcile_ingress.py",
+        "tests/test_issue_575_workflow_temp_input_contract.py",
+        "tests/test_issue_agent_resolution_reconcile.py"
       ],
       "selectors": [
         "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
@@ -4098,14 +4197,16 @@
       ],
       "families": [
         "DFF-056",
-        "DFF-036"
+        "DFF-036",
+        "DFF-084"
       ],
       "changed_paths": [
         "scripts/bootstrap_hunter_review_runner.sh",
         "scripts/hunter_gh_toolchain.py",
         ".github/workflows/hunter-canonicalization-auto.yml",
         "tests/test_hunter_gh_toolchain.py",
-        "tests/test_hunter_ci_impact.py"
+        "tests/test_hunter_ci_impact.py",
+        "scripts/hunter_resolution_reconcile_ingress.py"
       ],
       "selectors": [
         "tests/test_hunter_gh_toolchain.py::test_incompatible_shim_is_a_provisioning_failure",
@@ -4115,7 +4216,9 @@
         "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
         "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
         "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
-        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth"
+        "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
       ],
       "consumer_selectors": [
         "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
@@ -4131,7 +4234,8 @@
       "families": [
         "DFF-014",
         "DFF-046",
-        "DFF-016"
+        "DFF-016",
+        "DFF-084"
       ],
       "changed_paths": [
         "scripts/hunter_codeql_bridge.py",
@@ -4141,7 +4245,12 @@
         "tests/test_codeql_bridge_resilience.py",
         "tests/test_hunter_merge_readiness_v2.py",
         "tests/test_hunter_ci_impact.py",
-        ".github/workflows/hunter-merge-readiness.yml"
+        ".github/workflows/hunter-merge-readiness.yml",
+        "scripts/hunter_resolution_reconcile_ingress.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_hunter_review_orchestrator.py",
+        "tests/test_issue_575_workflow_temp_input_contract.py",
+        "tests/test_issue_agent_resolution_reconcile.py"
       ],
       "selectors": [
         "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
@@ -4173,13 +4282,17 @@
         "tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof",
         "tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt",
         "tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration",
-        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata"
+        "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
+        "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root"
       ],
       "consumer_selectors": [
         "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
         "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",
-        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations"
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ]
     }
   ]

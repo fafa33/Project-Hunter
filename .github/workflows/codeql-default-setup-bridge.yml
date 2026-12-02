@@ -33,7 +33,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: >-
           python3 scripts/hunter_codeql_bridge.py --pr "$PR_NUMBER"
-          --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
+          --head "$HEAD_SHA" --github-output
       - name: 'CodeQL evidence: pending'
         if: steps.evidence.outputs.state == 'pending'
         run: exit 75

@@ -290,14 +290,17 @@ def test_workflow_pending_is_non_success_and_verified_state_is_required(tmp_path
     monkeypatch.setattr(m.transport, "request_rest_json", request)
     monkeypatch.setenv("GITHUB_TOKEN", "scoped-workflow-token")
     output = tmp_path / "output"
-    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output", str(output)]) == 0
+    output.touch()
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output"]) == 0
     assert output.read_text() == "state=pending\n"
     pending = next((s for s in steps if s.get("name") == m.PENDING_STEP), None)
     assert pending is not None and "steps.evidence.outputs.state" in pending["if"]
     assert subprocess.run(["bash", "-c", pending["run"]], env=os.environ.copy()).returncode != 0
     api.ready()
-    output.unlink()
-    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output", str(output)]) == 0
+    output.write_text("")
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--github-output"]) == 0
     assert output.read_text() == "state=success\n"
 
 
@@ -614,3 +617,39 @@ def test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata(k
     else:
         api.incomplete_jobs = True
     assert observe(api).state == "pending"
+
+
+def test_cli_cannot_choose_arbitrary_workflow_output_path(tmp_path, monkeypatch):
+    m = module()
+    victim = tmp_path / "outside-output"
+    victim.write_text("unchanged")
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-only")
+    monkeypatch.setattr(m, "observe", lambda *_a, **_kw: m.Observation("success", "fixture proof"))
+    with pytest.raises(SystemExit) as stopped:
+        m.main(["--repository", REPO, "--pr", "796", "--github-output", str(victim)])
+    assert stopped.value.code == 2
+    assert victim.read_text() == "unchanged"
+
+
+@pytest.mark.parametrize("kind", ["outside", "symlink", "missing-root"])
+def test_output_environment_must_be_contained_in_trusted_runner_root(tmp_path, monkeypatch, kind):
+    m = module()
+    root = tmp_path / "runner-temp"
+    root.mkdir()
+    victim = tmp_path / "outside-output"
+    victim.write_text("unchanged")
+    target = victim
+    if kind == "symlink":
+        target = root / "output-link"
+        target.symlink_to(victim)
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-only")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(target))
+    monkeypatch.setenv("RUNNER_TEMP", str(root))
+    monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
+    if kind == "missing-root":
+        monkeypatch.delenv("RUNNER_TEMP")
+    monkeypatch.setattr(m, "observe", lambda *_a, **_kw: m.Observation("success", "fixture proof"))
+    with pytest.raises(SystemExit) as stopped:
+        m.main(["--repository", REPO, "--pr", "796", "--github-output"])
+    assert stopped.value.code == 2
+    assert victim.read_text() == "unchanged"

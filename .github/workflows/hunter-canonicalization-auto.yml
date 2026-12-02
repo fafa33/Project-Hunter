@@ -92,7 +92,7 @@ jobs:
           PYTOOLS
       - name: Provision and verify GitHub CLI capabilities
         if: steps.engine.outputs.available == 'true'
-        run: python3 scripts/hunter_gh_toolchain.py --github-path "$GITHUB_PATH"
+        run: python3 scripts/hunter_gh_toolchain.py --github-path
       - name: Resolve exact PR identity
         if: steps.engine.outputs.available == 'true'
         env:

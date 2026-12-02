@@ -486,6 +486,11 @@ def test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_o
         ],
         "PO-794-CODEQL-LIFECYCLE": [
             "scripts/hunter_codeql_bridge.py",
+            "scripts/hunter_resolution_reconcile_ingress.py",
+            "tests/test_hma1_trusted_gate.py",
+            "tests/test_hunter_review_orchestrator.py",
+            "tests/test_issue_575_workflow_temp_input_contract.py",
+            "tests/test_issue_agent_resolution_reconcile.py",
             ".github/workflows/hunter-merge-readiness.yml",
             ".github/workflows/codeql-default-setup-bridge.yml",
             ".github/workflows/hunter-governance-reconcile.yml",
