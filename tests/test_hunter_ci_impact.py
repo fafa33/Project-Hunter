@@ -420,3 +420,43 @@ def test_read_only_preventive_selector_does_not_dirty_candidate(tmp_path):
     )
     assert code == 0, record
     assert not list((tmp_path / "tests").rglob("*.pyc"))
+
+
+def test_registry_history_rejects_git_options_before_any_file_write(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+    import pytest
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_bytes((impact.ROOT / "docs/DEFECT_REGISTRY.json").read_bytes())
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "base",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    assert impact.registry_contract_obligations(tmp_path, "HEAD", "HEAD") == ()
+    # git show otherwise treats this caller-supplied revision as --output and
+    # writes outside its intended read path before JSON parsing can reject it.
+    output = tmp_path / "injected:docs/DEFECT_REGISTRY.json"
+    output.parent.mkdir()
+    with pytest.raises(ValueError):
+        impact.registry_contract_obligations(tmp_path, "--output=" + str(tmp_path / "injected"), head)
+    assert not output.exists()
+    diff_output = tmp_path / "injected-diff.txt"
+    assert impact.enforce_preventive_obligations(head, "--output=" + str(diff_output), cwd=tmp_path) == 2
+    assert not diff_output.exists()

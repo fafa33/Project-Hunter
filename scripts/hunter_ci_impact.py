@@ -369,6 +369,15 @@ def execute_obligations(
     return _finalize_evidence(record), code
 
 
+def _exact_commit_id(workspace: Path, revision: str) -> str:
+    """Admit only immutable object IDs or the documented, fixed HEAD shorthand."""
+    if revision == "HEAD":
+        revision = receipts.resolve_head_sha(workspace)
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("registry contract evidence requires an exact commit SHA or HEAD")
+    return revision
+
+
 def registry_contract_obligations(
     workspace: Path,
     base: str,
@@ -383,9 +392,8 @@ def registry_contract_obligations(
     documents = []
     versions = []
     for revision in (base, head):
-        raw = subprocess.check_output(
-            ("git", "show", f"{revision}:docs/DEFECT_REGISTRY.json"), cwd=workspace, text=True
-        )
+        commit = _exact_commit_id(workspace, revision)
+        raw = subprocess.check_output(("git", "show", f"{commit}:docs/DEFECT_REGISTRY.json"), cwd=workspace, text=True)
         document = json.loads(raw)
         with tempfile.TemporaryDirectory(prefix="hunter-registry-contract-") as directory:
             root = Path(directory)
@@ -425,6 +433,11 @@ def registry_contract_obligations(
 def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:
     """Existing push-boundary seam: derive and execute exact-content obligations."""
     workspace = cwd or ROOT
+    try:
+        base, head = (_exact_commit_id(workspace, revision) for revision in (base, head))
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"[Hunter Preventive Obligations] BLOCKED: exact commit evidence unavailable ({exc})", file=sys.stderr)
+        return 2
     obligations, error = load_obligations(workspace)
     if error:
         print(f"[Hunter Preventive Obligations] BLOCKED: {error}", file=sys.stderr)

@@ -144,6 +144,8 @@ def _run_step(
             "GITHUB_EVENT_PATH": str(event_path),
             "GITHUB_RUN_ID": "46000000000",
             "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_SHA": rr.HEAD,
+            "GITHUB_OUTPUT": str(tmp_path / "github-output.txt"),
             "EVENT_WORKFLOW_RUN_NAME": rr.WORKFLOW_NAME,
             "EVENT_WORKFLOW_RUN_TITLE": "",
             "EVENT_WORKFLOW_RUN_HEAD_SHA": rr.HEAD,

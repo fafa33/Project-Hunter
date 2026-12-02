@@ -22,12 +22,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import io
-import json
 import re
-import zipfile
 from collections.abc import Mapping, Sequence
 from typing import Any
+
+from hunter_resolution_reconcile_ingress import _evidence_document, _parse_pr_numbers, _positive_int
 
 HANDOFF_SCHEMA = "hunter-readiness-handoff-v1"
 HANDOFF_FILE = "readiness-handoff.json"
@@ -42,7 +41,6 @@ PRODUCER_WORKFLOWS = {
 MAX_PULL_REQUEST_NUMBER = 1_000_000
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
-_PR_NUMBER = re.compile(r"^[1-9][0-9]*$")
 
 
 def handoff_artifact_name(run_id: int, attempt: int) -> str:
@@ -136,34 +134,4 @@ def select_handoff_pull_requests(
 
 
 def _handoff_document(archive: bytes) -> dict[str, Any] | None:
-    try:
-        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-            members = [item for item in bundle.infolist() if not item.is_dir()]
-            if len(members) != 1 or members[0].filename != HANDOFF_FILE:
-                return None
-            document = json.loads(bundle.read(HANDOFF_FILE).decode("utf-8"))
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-        return None
-    return document if isinstance(document, dict) else None
-
-
-def _parse_pr_numbers(value: object) -> tuple[int, ...]:
-    if isinstance(value, str):
-        tokens: Sequence[object] = re.split(r"[\n,]+", value)
-    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, Mapping)):
-        tokens = value
-    else:
-        return ()
-    numbers: set[int] = set()
-    for token in tokens:
-        if not isinstance(token, int) or isinstance(token, bool) or not _PR_NUMBER.fullmatch(str(token)):
-            return ()
-        number = int(token)
-        if number > MAX_PULL_REQUEST_NUMBER:
-            return ()
-        numbers.add(number)
-    return tuple(sorted(numbers))
-
-
-def _positive_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return _evidence_document(archive, expected_file=HANDOFF_FILE)

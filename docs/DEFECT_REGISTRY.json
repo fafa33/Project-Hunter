@@ -3181,12 +3181,15 @@
         "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
         "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
         "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
-        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association"
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed.",
-        "Issue #794 / PR #795 hosted review (Codex Finding C, comment 4765201101), 2026-12-02: the no-global-sweep correction returned an empty set for default-branch Governance Reconcile completions, dropping the event-driven readiness refresh for the affected PR until scheduled recovery. DPM escape root cause: DFF-063 selected on the change but its committed selectors covered only the resolver->reconcile ingress, not the reconcile->readiness handoff, so a regression in candidate_prs escaped. The scoped authenticated handoff (scripts/hunter_readiness_handoff.py) and its candidate_prs integration tests are now committed regression evidence, and PO-794-READINESS-HANDOFF executes them before publication; the global sweep is never restored."
+        "Issue #794 / PR #795 hosted review (Codex Finding C, comment 4765201101), 2026-12-02: the no-global-sweep correction returned an empty set for default-branch Governance Reconcile completions, dropping the event-driven readiness refresh for the affected PR until scheduled recovery. DPM escape root cause: DFF-063 selected on the change but its committed selectors covered only the resolver->reconcile ingress, not the reconcile->readiness handoff, so a regression in candidate_prs escaped. The scoped authenticated handoff (scripts/hunter_readiness_handoff.py) and its candidate_prs integration tests are now committed regression evidence, and PO-794-READINESS-HANDOFF executes them before publication; the global sweep is never restored.",
+        "Issue #794 local direct consumer verification: the existing workflow shell fixture omitted GitHub-provided GITHUB_SHA and GITHUB_OUTPUT, so hosted ambient variables masked an incomplete synthetic producer context. The fixture now binds both explicitly, with a private temporary output file. These real shell/ingress consumer selectors run through the existing readiness obligation, whose applicability includes the shared resolution ingress primitive; empty or invalid evidence still cannot wake reconciliation."
       ]
     },
     {
@@ -3356,7 +3359,8 @@
           ".github/workflows/hunter-governance-reconcile.yml",
           "scripts/hunter_resolution_reconcile_ingress.py",
           "tests/test_issue_agent_resolution_reconcile.py",
-          "tests/test_issue_575_workflow_temp_input_contract.py"
+          "tests/test_issue_575_workflow_temp_input_contract.py",
+          "scripts/hunter_ci_impact.py"
         ],
         "rationale": "The producer's temp-file creation and the CLI path are the two halves of this ingress boundary. Payload validation cannot repair evidence read from a caller-chosen or host-default external file, so the workflow producer, ingress validator and their executable regressions are one enforcement unit."
       },
@@ -3372,12 +3376,14 @@
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs",
-        "tests/test_issue_575_workflow_temp_input_contract.py::test_traversal_and_symlink_inputs_still_fail_closed"
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_traversal_and_symlink_inputs_still_fail_closed",
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "SonarCloud issue AaIfCc_g6-O7kMFOyZhr, 2026-11-28: DFF-080/081 validated what the ingress believed but not where its four CLI inputs came from. This family closes that missing provenance step without weakening the real artifact path used by hunter-governance-reconcile.yml.",
-        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots."
+        "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots.",
+        "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation."
       ]
     },
     {
@@ -3452,7 +3458,8 @@
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding",
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
         "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family",
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -3460,7 +3467,8 @@
         "Issue #794 / PR #795 hosted run 46810596937 job 143219528333, 2026-12-02: the completeness check asserted the global preventive-obligation set equals exactly the PO-575 set, so legitimately registering a later issue's obligation (PO-794-RED-TO-NORMAL / DFF-092) failed the test instead of being validated. The check is now a subset completeness assertion (every PO-575 obligation must remain, extensions are tolerated) plus a generic per-obligation family/selector/scope validation applied to present and future obligations alike, with a focused regression proving an extension is accepted while dropping a PO-575 obligation still fails closed.",
         "Issue #794 takeover: hosted exact HEAD e85e8b2690533c35959a68fa557f43ae93a1cf08 escaped 15 consumer failures. Path-only obligation selection missed edits to family applicability and obligation contracts; schema-only selectors omitted writer/canonicalization consumers. The existing executor now compares registry contract deltas and runs declared consumer_selectors with the same fail-closed JUnit evidence. The producer executes committed primary selectors before supplying judgement; synthetic repos carry their real implementations.",
         "Issue #794 takeover canonical push at signed 27f3c1f094828acab13345d96944d71d3a558703 was blocked before network mutation: the mapped-test subprocess path scrubbed Git hook repository variables, but direct preventive execution did not. A nested consumer fixture inherited GIT_DIR and wrote one synthetic local commit into the writer checkout. The synthetic commit was bundled and the exact signed candidate restored. Preventive execution now shares the existing repository-variable denylist and rechecks clean content identity after selectors; focused paired tests prove foreign-repository isolation and rejection of candidate mutation.",
-        "Issue #794 adversarial registry-evolution proof: the production loader accepted a second valid obligation in DFF-086 with distinct committed selectors, while the schema fixture incorrectly equated each obligation with the entire per-family selector union. That rejected legitimate canonicalization before publication. The fixture now checks each obligation is included in that union while retaining baseline PO-575 completeness, family evidence and scope checks; a real producer consumer regression exercises the shared-family extension through committed evidence and Writer Finalizer."
+        "Issue #794 adversarial registry-evolution proof: the production loader accepted a second valid obligation in DFF-086 with distinct committed selectors, while the schema fixture incorrectly equated each obligation with the entire per-family selector union. That rejected legitimate canonicalization before publication. The fixture now checks each obligation is included in that union while retaining baseline PO-575 completeness, family evidence and scope checks; a real producer consumer regression exercises the shared-family extension through committed evidence and Writer Finalizer.",
+        "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged."
       ]
     },
     {
@@ -3856,13 +3864,18 @@
       "changed_paths": [
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
-        ".github/workflows/hunter-governance-reconcile.yml"
+        ".github/workflows/hunter-governance-reconcile.yml",
+        "scripts/hunter_resolution_reconcile_ingress.py"
       ],
       "selectors": [
         "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
         "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
         "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
         "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association"
+      ],
+      "consumer_selectors": [
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
       ]
     },
     {
@@ -3886,7 +3899,8 @@
         "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding",
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
-        "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate"
+        "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
+        "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write"
       ],
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",

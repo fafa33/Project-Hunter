@@ -202,13 +202,13 @@ def select_resolved_pull_requests(
     return _parse_pr_numbers(parsed.get("pr_numbers"))
 
 
-def _evidence_document(archive: bytes) -> dict[str, Any] | None:
+def _evidence_document(archive: bytes, *, expected_file: str = EVIDENCE_FILE) -> dict[str, Any] | None:
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
             members = [item for item in bundle.infolist() if not item.is_dir()]
-            if len(members) != 1 or members[0].filename != EVIDENCE_FILE:
+            if len(members) != 1 or members[0].filename != expected_file:
                 return None
-            document = json.loads(bundle.read(EVIDENCE_FILE).decode("utf-8"))
+            document = json.loads(bundle.read(expected_file).decode("utf-8"))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         return None
     return document if isinstance(document, dict) else None
