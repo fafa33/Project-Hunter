@@ -267,9 +267,15 @@ def execute_obligations(
     obligations: tuple[dict[str, Any], ...],
     *,
     cwd: Path | None = None,
+    include_consumers: bool = True,
 ) -> tuple[dict[str, Any], int]:
     """Run applicable selectors against exact content and bind the outcome."""
     workspace = cwd or root
+    if include_consumers:
+        obligations = tuple(
+            {**item, "selectors": tuple(dict.fromkeys((*item["selectors"], *item.get("consumer_selectors", ()))))}
+            for item in obligations
+        )
     try:
         content_identity = receipts.content_identity(workspace)
         toolchain = receipts.measured_toolchain()
@@ -327,6 +333,59 @@ def execute_obligations(
     return _finalize_evidence(record), code
 
 
+def registry_contract_obligations(
+    workspace: Path,
+    base: str,
+    head: str,
+) -> tuple[dict[str, Any], ...]:
+    """Select changed obligation/family contracts, including their prior consumers.
+
+    Path applicability alone cannot notice an edit to applicability itself.
+    Compare the immutable registry blobs, ignoring unrelated source/prose churn.
+    Retain prior selectors so removing an obligation cannot erase its own check.
+    """
+    documents = []
+    versions = []
+    for revision in (base, head):
+        raw = subprocess.check_output(
+            ("git", "show", f"{revision}:docs/DEFECT_REGISTRY.json"), cwd=workspace, text=True
+        )
+        document = json.loads(raw)
+        with tempfile.TemporaryDirectory(prefix="hunter-registry-contract-") as directory:
+            root = Path(directory)
+            (root / "docs").mkdir()
+            (root / "docs/DEFECT_REGISTRY.json").write_text(raw, encoding="utf-8")
+            loaded, error = load_obligations(root)
+        if error:
+            raise ValueError(error)
+        documents.append({family["id"]: family for family in document["families"]})
+        versions.append({item["id"]: item for item in loaded})
+    selected = []
+    for ident in sorted(versions[0].keys() | versions[1].keys()):
+        old, new = versions[0].get(ident), versions[1].get(ident)
+        entries = [item for item in (old, new) if item is not None]
+        families = {family for item in entries for family in item["families"]}
+        family_changed = any(
+            any(
+                documents[0].get(family, {}).get(field) != documents[1].get(family, {}).get(field)
+                for field in ("applicability", "regression_evidence")
+            )
+            for family in families
+        )
+        if old == new and not family_changed:
+            continue
+        selected.append(
+            {
+                **entries[-1],
+                "selectors": tuple(dict.fromkeys(s for item in entries for s in item["selectors"])),
+                "consumer_selectors": tuple(
+                    dict.fromkeys(s for item in entries for s in item.get("consumer_selectors", ()))
+                ),
+            }
+        )
+    return tuple(selected)
+
+
 def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:
     """Existing push-boundary seam: derive and execute exact-content obligations."""
     workspace = cwd or ROOT
@@ -342,7 +401,17 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     changed_paths = tuple(
         sorted({path for change in review.target_changes(changes) for path in change.affected_paths()})
     )
-    applicable = applicable_obligations(obligations, changed_paths)
+    selected = {item["id"]: item for item in applicable_obligations(obligations, changed_paths)}
+    if "docs/DEFECT_REGISTRY.json" in changed_paths:
+        try:
+            selected.update({item["id"]: item for item in registry_contract_obligations(workspace, base, head)})
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print(
+                f"[Hunter Preventive Obligations] BLOCKED: registry contract evidence unavailable ({exc})",
+                file=sys.stderr,
+            )
+            return 2
+    applicable = tuple(selected.values())
     if not applicable:
         print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
         return 0

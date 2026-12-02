@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -84,6 +85,13 @@ def origin_repo(tmp_path: Path) -> Path:
     (seed / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json").write_bytes(
         Path("docs/REVIEWER_FINDING_DISPOSITIONS.json").read_bytes()
     )
+    # Real committed selector implementations and their import/config surface.
+    # Registry-only seeds cannot prove executable preventive obligations.
+    shutil.copytree(Path("scripts"), seed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    (seed / "tests").mkdir()
+    shutil.copy2("tests/test_issue_575_preventive_obligations.py", seed / "tests")
+    shutil.copy2("tests/test_hunter_ci_impact.py", seed / "tests")
+    shutil.copy2("pyproject.toml", seed)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
     _git(["remote", "add", "origin", str(origin)], cwd=seed)
@@ -1162,3 +1170,24 @@ def test_existing_pr_lookup_excludes_fork_owned_collision() -> None:
     assert "headRepositoryOwner" in command[command.index("--json") + 1]
     assert ".isCrossRepository == false" in command[command.index("--jq") + 1]
     assert '.headRepositoryOwner.login == "fafa33"' in command[command.index("--jq") + 1]
+
+
+def test_candidate_refuses_missing_committed_preventive_selector(origin_repo, tmp_path):
+    """A selector name in registry data is not executable evidence."""
+    seed = tmp_path / "seed"
+    _git(["rm", "tests/test_issue_575_preventive_obligations.py"], cwd=seed)
+    _git(["commit", "-qm", "remove mandatory committed selector"], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    recorder = RecordingRun()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive.*(missing|failed|blocked)"):
+        candidate_pr.propose(
+            pr=990,
+            head=HEAD,
+            base=BASE,
+            observations=[_observation(990)],
+            repo=str(origin_repo),
+            repo_root=tmp_path / "seed",
+            run=recorder,
+        )
+    assert not any("push" in call for call in recorder.calls)
+    assert recorder.pr_create_calls == 0

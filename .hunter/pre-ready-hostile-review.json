@@ -2,32 +2,32 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Finding A: eliminate incompatible broker Black pin, preserve secure 26.10.1, cover Dockerfile consumers, verify resolution.",
-        "evidence": "Dockerfile.broker-canary black==26.10.1; tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release; tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release; tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree; tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum; tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere (5 passed); pip dry-run resolves 26.10.1.",
+        "criterion": "Reconcile active dependency applicability with explicit Issue 794 parity requirement while preserving unused lock exclusion.",
+        "evidence": "Issue #794 explicitly supersedes blanket active-CI-manifest exclusion. Secure Black 26.10.1 remains aligned across pyproject, constraints and broker Dockerfile; unused poetry.lock stays excluded. tests/test_issue_412_prevention_gate.py and tests/test_black_toolchain_parity.py passed.",
         "id": "AC1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Finding B: stop retries early but raise typed GitHubUnavailable preserving attempt count and original error; no extra API calls.",
-        "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable; tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable (passed); consumers catch GitHubUnavailable.",
+        "criterion": "Legitimate canonicalization production executes required committed regressions before supplying Writer Finalizer judgement; missing evidence blocks.",
+        "evidence": "Registry-only applicability edits auto-select old/current contracts; consumer deletion retains prior selectors. Real producer automatic RED/GREEN demonstrated; primary selectors and consumers execute through existing JUnit boundary. tests/test_hunter_canonicalization_candidate_pr.py full module passed; missing-selector test rejects before remote write.",
         "id": "AC2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Finding C: retain no-global-sweep; authenticated scoped handoff refreshes affected PR event-driven; unrelated PRs untouched.",
-        "evidence": "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association; tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff; tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed; tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs (passed); global sweep never restored.",
+        "criterion": "Registry applicability, evidence and obligation edits automatically select affected primary and consumer contracts using existing DPM execution.",
+        "evidence": "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers proves failing consumer blocks, corrected consumer passes, unrelated docs select none, and removing consumer cannot erase check. Real producer isolated automatic RED=2/GREEN=0 log preserved.",
         "id": "AC3",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Repair existing DPM so registry/dependency/transport/readiness changes auto-select and enforce regressions before publication; failing selector blocks; class-qualified selectors resolve.",
-        "evidence": "PO-794-BLACK-PARITY/TRANSPORT-UNAVAILABLE/READINESS-HANDOFF/REGISTRY-EXTENSION; tests/test_dpm_escape_prevention.py (4 passed); tests/test_hunter_ci_impact.py class-qualified JUnit matching (passed).",
+        "criterion": "Preserve typed API unavailability, scoped event readiness and cross-consumer secure toolchain corrections for all three Codex findings.",
+        "evidence": "Full transport, handoff, readiness, Black parity and governance API budget tests passed. No code change to those valid corrections.",
         "id": "AC4",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Preserve DFF-046 exact-head security, signed provenance, fail-closed, owner merge guard, bounded scheduled recovery.",
-        "evidence": "Handoff mirrors canonical ingress digest+lineage; new module in connector root-of-trust; no merge-guard/exact-head change; scheduled sweep retained.",
+        "criterion": "Preserve exclusive owner worktree, canonical signing and publication, fail-closed proof and owner Ready/merge boundaries.",
+        "evidence": "Kilo idle/suspended, clean initial exact HEAD e85e8b2690533c35959a68fa557f43ae93a1cf08, original commits retained; Writer Finalizer unchanged. Hosted proof and canonical finding receipts remain external requirements after publication.",
         "id": "AC5",
         "verdict": "satisfied"
       }
@@ -35,12 +35,14 @@
     "adversarial_dimensions": [
       "authorization",
       "caller-controlled-time-state",
+      "consumer-contract-removal",
       "cutoff-history",
       "execution-budget-phase-selection",
       "fail-closed",
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
+      "registry-applicability-evolution",
       "replay",
       "restart-crash-retry",
       "tamper-resistance",
@@ -50,292 +52,297 @@
     "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No caller clock is introduced as authority; authenticated run/attempt and exact commit lineage remain required.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Scoped handoff binds one producer run, repository and PR set; registry comparisons read immutable base/head blobs.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No new business identity scheme. Handoff retains exact repository/run/attempt identity and digest.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Unknown/malformed registry entries, unsafe consumer selectors and absent/failed JUnit evidence block the existing boundary.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No nested product metadata persistence path was changed; registry additions pass existing schema validation.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No product persistence or restart state mutation. Existing candidate-generation accumulation/idempotence contracts pass.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Run/attempt authentication and existing signed publication authority are preserved; no grant fabricated.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Required selectors are actually executed on clean committed content; record digest and content identity are included in producer evidence.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No connector authorizer or receipt exemption added; local signed pre-push remains mandatory.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Owner-bound Git identity and signing key are retained. No history rewrite or attribution-based authority.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing 16 signed commits are retained; remediation is an append-only signed commit.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Writer finalization binds staged content and the current base; connector receipt policy is unchanged.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Writer Finalizer remains unchanged. Producer supplies executed committed selectors instead of generic prose.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Typed API unavailability remains infrastructure-pending; no candidate success inferred from pending proof.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Registry remains regression-tested, not represented as globally prevented from local evidence alone.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Execution records bind clean Git trees and measured toolchain. No cross-head full-proof reuse introduced.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Actual canonicalization workflow installs .[dev]; synthetic origins now commit actual selector sources and import/config surfaces.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No prompt-budget authority change; bounded focused selectors use existing executor.",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No runtime bootstrap or volume behavior changed.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Idle Kilo session was verified complete and suspended; existing owner worktree exclusively used, no new branch/worktree.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No accepted-execution shutdown/drain behavior changed.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No Ready or merge action or reviewer authority is minted by this writer.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Normal pre-push still invokes mapped regressions and mandatory preventive enforcement; consumers use that same executor.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Fresh request prepared from staged content; no stale authority or inherited review judgement reused.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No authority cutover dependency or new gate introduced.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No reviewer availability policy changed; optional review does not grant publication or merge authority.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Real producer mutation proof invoked enforce_preventive_obligations: defective producer selected real integration and blocked (2); corrected producer same selectors passed (0).",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No privileged workflow execution authority changed. Producer runs committed repository selectors in its already-authorized local validation environment.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Canonical hunter_push.py and unchanged repository pre-push boundary remain required before network publication.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Registry and actual tests are committed at declared paths; missing committed selector producer regression fails before push.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Rate-limit exhaustion raises typed GitHubUnavailable (attempt count + original transient error preserved, no extra sleep/requests); enforced by tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable; tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable (passed) and PO-794-TRANSPORT-UNAVAILABLE.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Early exhausted API retries raise GitHubUnavailable with original error/attempt count; full transport regression module passed. Executed committed regressions: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable, tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
         "family": "DFF-034",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Tests use isolated repositories and fake GitHub transport; live hosted proof remains a separate required check.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Secure Black 26.10.1 across requirements/ci-constraints.txt, pyproject.toml and scripts/issue_agent/Dockerfile.broker-canary; enforced by tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release; tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release; tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree; tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum; tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere (5 passed) and PO-794-BLACK-PARITY pre-publication.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Issue #794 explicitly supersedes blanket active-CI-manifest exclusion. Secure Black 26.10.1 remains aligned across pyproject, constraints and broker Dockerfile; unused poetry.lock stays excluded. Executed committed regressions: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release, tests/test_black_toolchain_parity.py::test_every_dockerfile_black_pin_matches_the_secure_release, tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree, tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum, tests/test_black_toolchain_parity.py::test_vulnerable_black_release_is_excluded_everywhere",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No readiness output schema change in this remediation; existing structured handoff validated.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Missing registry/contracts/JUnit evidence fails closed, never best-effort.",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No trusted controller policy widening or credential grant; candidate hooks still require hosted exact-HEAD proof.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Scoped resolution handoff remains digest- and lineage-bound; no global PR sweep restored.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No reviewer timeout budget changed.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing readiness/orchestrator idempotence behavior retained; producer generation idempotence module passed.",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No all-registry prompt expansion; semantic registry delta selection targets affected obligation contracts.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Immediate synchronize/ready transitions and bounded schedule retained; scoped completion wakeup tests passed.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Final local/remote/PR equality and verified signature are still required after canonical push; not claimed yet.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing handoff CLI workflow arguments retained; no workflow command edited in this remediation.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No unresolved thread bypass; findings remain for canonical resolution and Knowledge Receipt lifecycle.",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No hosted registry checkout authority changed.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Producer reads current candidate registry and executes primary selectors before preparing the finalizer request; no stale generic claim reused.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing portable Python/SSH known-hosts/identity workflow contract assertions passed in the full canonicalization module.",
+        "family": "DFF-056",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No manual thread resolution or fabricated Knowledge Receipt; canonical signed lifecycle remains required.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. No production binding changed; synthetic repositories carry real committed code rather than bypassing obligations.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "No-global-sweep retained; affected PRs carried via authenticated digest-bound handoff (scripts/hunter_readiness_handoff.py) consumed by candidate_prs; enforced by tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association; tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff; tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed; tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs (passed) and PO-794-READINESS-HANDOFF.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Authenticated scoped PR handoff tests and full readiness module passed; no empty-association global sweep. Executed committed regressions: tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association, tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff, tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed, tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing immutable digest-bound artifact handoff retained; unsupported step-output authority is not introduced.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Existing producer/consumer PR-set format retained and tested.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Registry contracts are reloaded from current committed candidate; no cached daemon context introduced.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Consumer selectors use the existing safe-relative-path and family-evidence validator; unsafe and unregistered inputs reject.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Registry completeness subset-based + generic per-obligation family/selector/scope validation; enforced by tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575; tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required (passed) and PO-794-REGISTRY-EXTENSION.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Registry-only applicability edits auto-select old/current contracts; consumer deletion retains prior selectors. Real producer automatic RED/GREEN demonstrated; primary selectors and consumers execute through existing JUnit boundary. Executed committed regressions: tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers, tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575, tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness preserved; selector tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision registered and passed.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Full Issue 575 preventive module passed real surface-signature collision regression; no onchain product changes. Executed committed regressions: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness preserved; selector tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue registered and passed.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Full Issue 575 preventive module passed pagination catalogue-retention regression; no discovery product changes. Executed committed regressions: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "PO-575 completeness preserved; selector tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget registered and passed.",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Full Issue 575 preventive module passed explicit-limit request-budget regression; no discovery product changes. Executed committed regressions: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-092/PO-794-RED-TO-NORMAL unchanged; enforced by tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget (passed).",
+        "evidence": "Writer review of the exact staged candidate 696f07e77aa0334601335cb3bf9346960b772ba3 against base 4c38dc58e3f05ac68e44b429b116391ae43c7ef8. Focused verification: 570 passed (271.24s); final producer/executor/readiness/context run 193 passed (249.75s); final Issue 412/API-budget/registry contracts 261 passed (53.78s). Independent read-only review found no actionable issue. No external reviewer approval or hosted final-HEAD success is asserted. Committed candidate is normal with no RED marker; permanent execution-budget contract and enforcement regression passed. Executed committed regressions: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
         "family": "DFF-092",
         "outcome": "clear"
       }
@@ -392,7 +399,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "6c693aea26da587e005fbd4952e808e528c12769",
+        "blob_sha": "611b39fb5f76c95f17800cb00fae141a1fb74ae6",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -410,7 +417,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "576ccfe9dfa9f8df6ccd930dbd4af72613d06c95",
+        "blob_sha": "588dd16fc3c3cdfefd8f195c2d5e89c71ad852ec",
+        "path": "scripts/hunter_canonicalization_candidate_pr.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "684c3debcbcf2683561005ad1526789ab41d6571",
         "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
@@ -434,6 +447,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "6f72acf2fc9cf3f9bf99247c429d44dd0ad443a8",
+        "path": "scripts/hunter_workflow_state.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "58153e0e00d8dc6607fedb085c0f731f63b18d33",
         "path": "scripts/issue_agent/Dockerfile.broker-canary",
         "previous_path": "",
@@ -452,7 +471,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "c424ab1fbd8c28fcfb5885e70f0a15d58feaa469",
+        "blob_sha": "e144fbb53b322eb95409814bf9d6e8218152faa0",
+        "path": "tests/test_hunter_canonicalization_candidate_pr.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "572544e893317e29dd05031bdadffedcc33697f5",
         "path": "tests/test_hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
@@ -470,17 +495,23 @@
         "status": "modified"
       },
       {
+        "blob_sha": "ba24900648902563c97315e96d1a699a393c0834",
+        "path": "tests/test_issue_412_prevention_gate.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "c3bd512985d5dc825ee6a28db33d75b13edd6e9a",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "e70ad4c960e15ab71041892351f772ea29597b319f1ba9999fd58ca0633b2777"
+    "review_target_digest": "6c66e1f98dce425b996407db98ac74986310fb6d56e6f16ec47313c5ea01593b"
   },
-  "review_id": "de96bb714bc0d84638852a526ef5b0747bfa4780641ec90efa756f029fcc85ae",
+  "review_id": "5b6b0623e423dfbcbbec46b4ea559cee1a072eb3988b051203a0c170ad8e50c5",
   "review_request": {
-    "claims_id": "de96bb714bc0d84638852a526ef5b0747bfa4780641ec90efa756f029fcc85ae",
+    "claims_id": "5b6b0623e423dfbcbbec46b4ea559cee1a072eb3988b051203a0c170ad8e50c5",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

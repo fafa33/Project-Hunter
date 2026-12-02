@@ -188,3 +188,129 @@ def test_cli_rejects_divergent_base_before_diff_or_tests(monkeypatch, tmp_path):
     monkeypatch.setattr(impact.subprocess, "run", fake_run)
     assert impact.main() == 2
     assert len(calls) == 1
+
+
+def test_registry_contract_delta_selects_and_enforces_consumers(tmp_path, capsys):
+    """Registry-only applicability edits must execute consumer contracts before push."""
+    import json
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text(
+        "from pathlib import Path\ndef test_primary(): pass\n"
+        'def test_consumer(): assert Path("value.txt").read_text() == "good"\n'
+    )
+    (tmp_path / "value.txt").write_text("bad")
+    primary = "tests/test_contract.py::test_primary"
+    consumer = "tests/test_contract.py::test_consumer"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TEST",
+                "applicability": {"changed_paths": ["old.py"]},
+                "regression_evidence": [primary, consumer],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TEST",
+                "finding_ids": ["finding"],
+                "families": ["DFF-TEST"],
+                "changed_paths": ["old.py"],
+                "selectors": [primary],
+                "consumer_selectors": [consumer],
+            }
+        ],
+    }
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps(registry))
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    registry["families"][0]["applicability"]["changed_paths"].append("new.py")
+    path.write_text(json.dumps(registry))
+    git("add", ".")
+    git("commit", "-qm", "applicability change only")
+    assert impact.enforce_preventive_obligations(base, git("rev-parse", "HEAD"), cwd=tmp_path) == 2
+    blocked = capsys.readouterr().out
+    assert consumer in blocked and '"outcome": "blocked"' in blocked
+
+    (tmp_path / "value.txt").write_text("good")
+    git("add", ".")
+    git("commit", "-qm", "correct consumer")
+    assert impact.enforce_preventive_obligations(base, git("rev-parse", "HEAD"), cwd=tmp_path) == 0
+    assert consumer in capsys.readouterr().out
+    green = git("rev-parse", "HEAD")
+    (tmp_path / "unrelated.md").write_text("unrelated")
+    git("add", ".")
+    git("commit", "-qm", "unrelated")
+    assert impact.enforce_preventive_obligations(green, git("rev-parse", "HEAD"), cwd=tmp_path) == 0
+    assert "no applicable" in capsys.readouterr().out
+
+    # Removing a declared consumer cannot remove the check from this publication.
+    before_removal = git("rev-parse", "HEAD")
+    registry["preventive_obligations"][0]["consumer_selectors"] = []
+    path.write_text(json.dumps(registry))
+    (tmp_path / "value.txt").write_text("bad")
+    git("add", ".")
+    git("commit", "-qm", "attempt to drop consumer while breaking it")
+    assert impact.enforce_preventive_obligations(before_removal, git("rev-parse", "HEAD"), cwd=tmp_path) == 2
+    assert consumer in capsys.readouterr().out
+
+
+def test_registry_obligations_cover_real_applicability_and_producer_contracts():
+    import hunter_ci_impact as impact
+
+    obligations, error = impact.load_obligations()
+    assert not error, error
+    selected = impact.applicable_obligations(obligations, ("docs/DEFECT_REGISTRY.json",))
+    consumers = {selector for item in selected for selector in item.get("consumer_selectors", ())}
+    assert (
+        "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope"
+        in consumers
+    )
+    assert (
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding"
+        in consumers
+    )
+
+
+def test_consumer_selectors_require_safe_committed_family_evidence(tmp_path):
+    import json
+
+    import hunter_ci_impact as impact
+
+    original = json.loads((impact.ROOT / "docs/DEFECT_REGISTRY.json").read_text())
+    (tmp_path / "docs").mkdir()
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    for invalid in (
+        "not-a-list",
+        ["../escape.py::test_case"],
+        ["/absolute.py::test_case"],
+        ["tests/test_unregistered.py::test_case"],
+    ):
+        payload = json.loads(json.dumps(original))
+        payload["preventive_obligations"][0]["consumer_selectors"] = invalid
+        path.write_text(json.dumps(payload))
+        loaded, error = impact.load_obligations(tmp_path)
+        assert loaded == () and error, invalid

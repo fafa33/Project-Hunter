@@ -2344,7 +2344,7 @@
           "requirements/",
           "scripts/issue_agent/"
         ],
-        "rationale": "Workflow definitions, declared project dependencies, reachable persistence imports, and the two observed knowledge entrypoints can affect whether a required workflow provisions its import closure. Dependency lock/constraint manifests remain deliberately outside review-family selection; they are evidence for diagnosis, not an implementation surface for this recorded family."
+        "rationale": "Active dependency declarations, CI constraints and broker provisioning are review surfaces under the explicit Issue #794 cross-consumer parity requirement. Unused lock formats remain outside this family; provisioning closure and secure toolchain parity must hold across consumers."
       },
       "prevention": {
         "mechanism": "Recorded finding only. A correcting contribution must derive each required workflow's import closure and compare it against that workflow's provisioned requirements, failing loudly at verification time rather than at first import, before this family can advance. The precise provisioning step that omitted the dependency in the recorded instance was not established by the completed mining and must be diagnosed before this mechanism is treated as the fix.",
@@ -3418,12 +3418,16 @@
           "scripts/hunter_ci_impact.py",
           "scripts/hunter_preventive_obligations.py",
           "tests/test_issue_575_preventive_obligations.py",
-          "docs/DEFECT_REGISTRY.json"
+          "docs/DEFECT_REGISTRY.json",
+          "scripts/hunter_workflow_state.py",
+          "scripts/hunter_pre_ready_review.py",
+          "scripts/hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_ci_impact.py"
         ],
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
       "prevention": {
-        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and an isolated deterministic PR #788 product fixture, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. A verified repository-owned manifest replaces dependence on an ambient PR #788 Git object. The preventive boundary scrubs inherited pytest and product-overlay environment so foreign code cannot redirect evidence away from the candidate tree identity, and a paired regression proves the scrubbed gate still executes the candidate's own selectors.",
+        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and an isolated deterministic PR #788 product fixture, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. A verified repository-owned manifest replaces dependence on an ambient PR #788 Git object. The preventive boundary scrubs inherited pytest and product-overlay environment so foreign code cannot redirect evidence away from the candidate tree identity, and a paired regression proves the scrubbed gate still executes the candidate's own selectors. Registry contract deltas select both prior and current obligations, and consumer_selectors run through the same executor at pre-push; canonicalization executes primary selectors before writer judgement.",
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
       },
@@ -3438,12 +3442,19 @@
         "tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record",
         "tests/test_issue_575_preventive_obligations.py::test_skipped_focused_test_is_blocked_in_bound_record",
         "tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
-        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575"
+        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575",
+        "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding",
+        "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers",
+        "tests/test_hunter_ci_impact.py::test_registry_obligations_cover_real_applicability_and_producer_contracts",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_refuses_missing_committed_preventive_selector",
+        "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
-        "Issue #794 / PR #795 hosted run 46810596937 job 143219528333, 2026-12-02: the completeness check asserted the global preventive-obligation set equals exactly the PO-575 set, so legitimately registering a later issue's obligation (PO-794-RED-TO-NORMAL / DFF-092) failed the test instead of being validated. The check is now a subset completeness assertion (every PO-575 obligation must remain, extensions are tolerated) plus a generic per-obligation family/selector/scope validation applied to present and future obligations alike, with a focused regression proving an extension is accepted while dropping a PO-575 obligation still fails closed."
+        "Issue #794 / PR #795 hosted run 46810596937 job 143219528333, 2026-12-02: the completeness check asserted the global preventive-obligation set equals exactly the PO-575 set, so legitimately registering a later issue's obligation (PO-794-RED-TO-NORMAL / DFF-092) failed the test instead of being validated. The check is now a subset completeness assertion (every PO-575 obligation must remain, extensions are tolerated) plus a generic per-obligation family/selector/scope validation applied to present and future obligations alike, with a focused regression proving an extension is accepted while dropping a PO-575 obligation still fails closed.",
+        "Issue #794 takeover: hosted exact HEAD e85e8b2690533c35959a68fa557f43ae93a1cf08 escaped 15 consumer failures. Path-only obligation selection missed edits to family applicability and obligation contracts; schema-only selectors omitted writer/canonicalization consumers. The existing executor now compares registry contract deltas and runs declared consumer_selectors with the same fail-closed JUnit evidence. The producer executes committed primary selectors before supplying judgement; synthetic repos carry their real implementations."
       ]
     },
     {
@@ -3857,11 +3868,20 @@
         "DFF-086"
       ],
       "changed_paths": [
-        "docs/DEFECT_REGISTRY.json"
+        "docs/DEFECT_REGISTRY.json",
+        "scripts/hunter_workflow_state.py",
+        "scripts/hunter_pre_ready_review.py",
+        "scripts/hunter_ci_impact.py",
+        "scripts/hunter_canonicalization_candidate_pr.py"
       ],
       "selectors": [
         "tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
-        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575"
+        "tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575",
+        "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers"
+      ],
+      "consumer_selectors": [
+        "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding"
       ]
     }
   ]
