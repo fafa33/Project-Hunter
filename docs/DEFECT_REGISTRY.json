@@ -3571,6 +3571,33 @@
       "sources": [
         "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration."
       ]
+    },
+    {
+      "id": "DFF-092",
+      "title": "red-to-normal-transition-required-once-correction-implemented",
+      "invariant": "A candidate that declared a tests-first-red checkpoint must transition to the canonical normal targeted local lane once its correction is implemented. A retained committed .hunter-preflight-mode=tests-first-red marker, a full local suite run, or an interrupted/restarted suite is never completion evidence; the normal mapped/preventive selectors must execute and the authoritative hosted full proof governs the candidate before publication.",
+      "applicability": {
+        "changed_paths": [
+          "AGENTS.md",
+          "src/hunter/evidence_intelligence/engineering_context_authority.py",
+          "scripts/hunter_pre_push.py",
+          "tests/test_engineering_context_authority.py"
+        ],
+        "rationale": "The candidate-phase marker, the machine-readable SPM/DPM execution contract, the push boundary that selects the preflight lane, and the focused enforcement regression are one enforcement unit. A correction that leaves tests-first-red committed selects the expensive full local RED preflight instead of the normal targeted lane and can consume the execution budget without producing completion evidence."
+      },
+      "prevention": {
+        "mechanism": "EXECUTION_DISCIPLINE_RULES in the machine-readable SPM/DPM execution contract and AGENTS.md require verifying candidate phase, exact HEAD, canonical toolchain and applicable selectors before any expensive run, transitioning out of tests-first-red with the governed marker-removal mechanism once the correction is implemented, restricting full local suite runs to a mandatory contract or documented necessity, and never retrying an unchanged failure or restarting a running suite. A focused regression asserts the contract carries these rules. No gate is bypassed.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pre_push.py::enforce_pre_push"
+      },
+      "regression_evidence": [
+        "tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #794 owner comment issuecomment-7333839645: candidate b09ba3c3 retained committed .hunter-preflight-mode=tests-first-red after implementation 72a1e1d4, selecting the full local RED preflight (scripts/hunter_pre_push.py:630-660) instead of normal push safety, workflow contracts, mapped regressions and preventive obligations; full suite reported 57% after ~38 minutes.",
+        "Issue #794 owner comment issuecomment-7333852070: permanent Agent Execution rule requires incorporating this RED-to-normal / execution-budget prevention into authoritative AGENTS.md and the existing machine-readable SPM/DPM agent execution contract, enforced by a focused regression through the existing agent execution path."
+      ]
     }
   ],
   "preventive_obligations": [
@@ -3721,6 +3748,25 @@
       ],
       "selectors": [
         "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique"
+      ]
+    },
+    {
+      "id": "PO-794-RED-TO-NORMAL",
+      "finding_ids": [
+        "issuecomment-7333839645",
+        "issuecomment-7333852070"
+      ],
+      "families": [
+        "DFF-092"
+      ],
+      "changed_paths": [
+        "AGENTS.md",
+        "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "scripts/hunter_pre_push.py",
+        "tests/test_engineering_context_authority.py"
+      ],
+      "selectors": [
+        "tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget"
       ]
     }
   ]

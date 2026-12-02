@@ -34,6 +34,14 @@ review results. Repeat only if content changes; never rerun reviewers solely
 because the same valid request is encountered again. Reconcile remains a
 read-only consumer and must not receive write or signing privileges.
 
+## Execution budget and candidate phase (Issue #794)
+
+Before any expensive test run or publication, verify the current candidate phase (the committed `.hunter-preflight-mode`), the exact HEAD, the canonical toolchain, and the applicable mapped/preventive selectors. Prefer focused local verification and reuse valid exact-HEAD proof where it is authorized.
+
+A `tests-first-red` candidate proves only a declared RED result and is never completion evidence. Once the correction is implemented, transition out of `tests-first-red` with the existing governed mechanism (remove the committed `.hunter-preflight-mode` marker) so the canonical normal targeted local lane (push-safety, workflow contracts, mapped regressions, preventive obligations) and the authoritative hosted full proof govern the candidate.
+
+Running the full local suite requires an existing mandatory contract or documented, evidence-based necessity; never bypass a required gate to avoid it. Do not retry an unchanged failure or restart an already-running suite: preserve the checkpoint and diagnose the first failure before acting again. This rule is registered in the machine-readable SPM/DPM execution contract (`EXECUTION_DISCIPLINE_RULES` in `src/hunter/evidence_intelligence/engineering_context_authority.py`) and enforced by a focused regression, not merely this document.
+
 ## HGCC-1: GitHub contract compliance (Issue #603)
 
 Every agent (Jules, Hermes, OpenCode, and future providers) must use the existing
