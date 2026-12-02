@@ -2296,8 +2296,8 @@
         "boundary": "review"
       },
       "regression_evidence": [
-        "tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
-        "tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
       ],
       "lifecycle": "recorded",
       "sources": [
@@ -3824,8 +3824,8 @@
         "scripts/hunter_github_transport.py"
       ],
       "selectors": [
-        "tests/test_hunter_github_transport.py::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
-        "tests/test_hunter_github_transport.py::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
       ]
     },
     {
