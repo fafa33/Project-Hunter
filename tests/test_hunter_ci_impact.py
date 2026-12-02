@@ -1,6 +1,41 @@
 from hunter_ci_impact import classify_review_metadata_only, select_tests
 
 
+def test_class_qualified_selector_matches_junit_classname():
+    """A ``file.py::Class::test`` selector must resolve to pytest's dotted classname.
+
+    Regression (Issue #794 DPM effectiveness): the JUnit matcher only handled
+    module-level selectors, so a valid class-based preventive selector executed
+    green yet was rejected as "did not execute", blocking publication.
+    """
+    import hunter_ci_impact as impact
+
+    selector = "tests/test_x.py::TestGroup::test_case"
+    counts = {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": ["tests.test_x.TestGroup::test_case"],
+    }
+    ok, reason = impact.junit_success(counts, selectors=(selector,), returncode=0)
+    assert ok, reason
+
+
+def test_module_level_selector_still_matches_junit():
+    import hunter_ci_impact as impact
+
+    counts = {
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": ["tests.test_x::test_case"],
+    }
+    ok, reason = impact.junit_success(counts, selectors=("tests/test_x.py::test_case",), returncode=0)
+    assert ok, reason
+
+
 def test_changed_test_maps_to_itself():
     assert select_tests(["tests/test_foo.py"], {"tests/test_foo.py"})[1] == ("tests/test_foo.py",)
 

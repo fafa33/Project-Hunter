@@ -8,26 +8,26 @@
         "verdict": "satisfied"
       },
       {
-        "criterion": "Finding B: stop retries early on excessive Retry-After but raise typed GitHubUnavailable preserving attempt count and original error; no extra API calls.",
+        "criterion": "Finding B: stop retries early but raise typed GitHubUnavailable preserving attempt count and original error; no extra API calls.",
         "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable; tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable (passed); consumers catch GitHubUnavailable.",
         "id": "AC2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Finding C: retain no-global-sweep; carry authenticated affected PR identities via scoped handoff; refresh affected PR event-driven; unrelated PRs untouched.",
+        "criterion": "Finding C: retain no-global-sweep; authenticated scoped handoff refreshes affected PR event-driven; unrelated PRs untouched.",
         "evidence": "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association; tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff; tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed; tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs (passed); global sweep never restored.",
         "id": "AC3",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Repair existing DPM so registry/dependency/transport/readiness changes auto-select and enforce their regressions before publication; failing selector blocks.",
-        "evidence": "PO-794-BLACK-PARITY/TRANSPORT-UNAVAILABLE/READINESS-HANDOFF/REGISTRY-EXTENSION added; tests/test_dpm_escape_prevention.py (selection+efficiency+enforcement RED/GREEN, 4 passed).",
+        "criterion": "Repair existing DPM so registry/dependency/transport/readiness changes auto-select and enforce regressions before publication; failing selector blocks; class-qualified selectors resolve.",
+        "evidence": "PO-794-BLACK-PARITY/TRANSPORT-UNAVAILABLE/READINESS-HANDOFF/REGISTRY-EXTENSION; tests/test_dpm_escape_prevention.py (4 passed); tests/test_hunter_ci_impact.py class-qualified JUnit matching (passed).",
         "id": "AC4",
         "verdict": "satisfied"
       },
       {
         "criterion": "Preserve DFF-046 exact-head security, signed provenance, fail-closed, owner merge guard, bounded scheduled recovery.",
-        "evidence": "Handoff mirrors canonical ingress digest+lineage authentication; new module added to connector root-of-trust; no merge-guard/exact-head change; scheduled sweep retained.",
+        "evidence": "Handoff mirrors canonical ingress digest+lineage; new module in connector root-of-trust; no merge-guard/exact-head change; scheduled sweep retained.",
         "id": "AC5",
         "verdict": "satisfied"
       }
@@ -50,152 +50,152 @@
     "base_sha": "4c38dc58e3f05ac68e44b429b116391ae43c7ef8",
     "defect_families": [
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-033",
         "outcome": "clear"
       },
@@ -205,7 +205,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-035",
         "outcome": "clear"
       },
@@ -215,77 +215,77 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-058",
         "outcome": "clear"
       },
@@ -295,22 +295,22 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure for the new handoff module) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
+        "evidence": "Change is additive governance/transport/readiness and DPM-effectiveness remediation (typed GitHubUnavailable on rate-limit exhaustion, digest-bound reconcile->readiness handoff, secure Black 26.10.1 parity across pyproject/constraints/Dockerfile, extension-safe preventive registry with generic per-obligation validation, root-of-trust closure and class-qualified JUnit selector matching in the enforcement boundary) with focused regressions; it does not weaken this family invariant and introduces no new authority, clock, or persistence surface.",
         "family": "DFF-084",
         "outcome": "clear"
       },
@@ -410,6 +410,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "576ccfe9dfa9f8df6ccd930dbd4af72613d06c95",
+        "path": "scripts/hunter_ci_impact.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "fe1f56044356a023f46feefc20c29b711efe92ee",
         "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
@@ -446,6 +452,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "c424ab1fbd8c28fcfb5885e70f0a15d58feaa469",
+        "path": "tests/test_hunter_ci_impact.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "6d93dcc4c57fc77edeab3db4d9c2709893f96dd3",
         "path": "tests/test_hunter_github_transport.py",
         "previous_path": "",
@@ -464,11 +476,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "df1c7ad167559351b831a4e3a7226c80ffb6e8f24297fefb3f503023acdfe65d"
+    "review_target_digest": "e70ad4c960e15ab71041892351f772ea29597b319f1ba9999fd58ca0633b2777"
   },
-  "review_id": "681af22099cc7d1844977429c12351e766838bd9d7f22e00bd32e8f8d522d305",
+  "review_id": "de96bb714bc0d84638852a526ef5b0747bfa4780641ec90efa756f029fcc85ae",
   "review_request": {
-    "claims_id": "681af22099cc7d1844977429c12351e766838bd9d7f22e00bd32e8f8d522d305",
+    "claims_id": "de96bb714bc0d84638852a526ef5b0747bfa4780641ec90efa756f029fcc85ae",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

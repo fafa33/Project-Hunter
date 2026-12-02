@@ -180,11 +180,22 @@ def _junit_case_identity(case: str) -> tuple[str, str] | None:
 
 
 def _junit_selector_identity(selector: str) -> tuple[str, str] | None:
-    path, separator, name = selector.rpartition("::")
-    if not separator or not name:
+    """Resolve a pytest node id to the (dotted module, test name) JUnit reports.
+
+    Supports both module-level (``file.py::test``) and class-qualified
+    (``file.py::Class::test``) selectors: pytest's JUnit ``classname`` is the
+    dotted module plus the class, so the class segment must be folded into the
+    module identity or a valid class-based selector is rejected as "not run".
+    """
+    parts = selector.split("::")
+    if len(parts) < 2 or not parts[-1]:
         return None
-    module = path[:-3] if path.endswith(".py") else path
+    file_part, name = parts[0], parts[-1]
+    module = file_part[:-3] if file_part.endswith(".py") else file_part
     module = module.replace("/", ".").removeprefix("./")
+    class_parts = [segment for segment in parts[1:-1] if segment]
+    if class_parts:
+        module = ".".join([module, *class_parts]) if module else ".".join(class_parts)
     return (module, name) if module else None
 
 
