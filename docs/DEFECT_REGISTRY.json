@@ -2336,9 +2336,11 @@
           "pyproject.toml",
           "src/hunter/persistence/",
           "scripts/hunter_incremental_knowledge.py",
-          "scripts/hunter_integrate_learning_ledger.py"
+          "scripts/hunter_integrate_learning_ledger.py",
+          "requirements/",
+          "scripts/issue_agent/"
         ],
-        "rationale": "Workflow definitions, declared project dependencies, reachable persistence imports, and the two observed knowledge entrypoints can affect whether a required workflow provisions its import closure. Dependency lock/constraint manifests remain deliberately outside review-family selection; they are evidence for diagnosis, not an implementation surface for this recorded family."
+        "rationale": "Active dependency declarations, CI constraints and broker provisioning are review surfaces under the explicit Issue #794 cross-consumer parity requirement. Unused lock formats remain outside this family; provisioning closure and secure toolchain parity must hold across consumers."
       },
       "prevention": {
         "mechanism": "Recorded finding only. A correcting contribution must derive each required workflow's import closure and compare it against that workflow's provisioned requirements, failing loudly at verification time rather than at first import, before this family can advance. The precise provisioning step that omitted the dependency in the recorded instance was not established by the completed mining and must be diagnosed before this mechanism is treated as the fix.",
