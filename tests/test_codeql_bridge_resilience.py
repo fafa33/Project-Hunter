@@ -141,7 +141,10 @@ class API:
 
                 ref = parse_qs(path.split("?", 1)[1])["ref"][0]
                 return copy.deepcopy(self.by_ref.get(ref, []))
-            return copy.deepcopy(self.analyses)
+            from urllib.parse import parse_qs
+
+            page = int(parse_qs(path.split("?", 1)[1]).get("page", ["1"])[0])
+            return copy.deepcopy(self.analyses[(page - 1) * 100 : page * 100])
         if path == "code-scanning/default-setup":
             raise module().transport.GitHubRequestError(
                 "workflow token has no Administration read", category="permanent", status_code=403
@@ -241,7 +244,7 @@ def test_api_budget_for_available_evidence_is_explicit():
     api = API()
     api.ready()
     assert observe(api).state == "success"
-    assert len(api.calls) == 5
+    assert len(api.calls) == 6
 
 
 def test_head_race_blocks_recovery_mutation():
@@ -512,7 +515,7 @@ def test_partial_head_does_not_hide_complete_current_merge_evidence():
     partial = copy.deepcopy(api.analyses[:1])
     complete = copy.deepcopy(api.analyses)
     for record in complete:
-        record.update(commit_sha=MERGE, ref="refs/pull/796/merge")
+        record.update(commit_sha=MERGE, ref="refs/pull/796/merge", id=record["id"] + 100)
     api.by_ref = {"refs/pull/796/head": partial, "refs/pull/796/merge": complete}
     assert observe(api).state == "success"
     assert len(api.calls) == 6
@@ -686,3 +689,30 @@ def test_generated_category_closure_with_knowledge_receipt(kind):
     elif kind == "unknown-job":
         job["name"] = "Unknown"
     assert observe(api).state == ("success" if kind == "valid" else "pending")
+
+
+def test_full_history_page_does_not_hide_current_category_closure():
+    api = API()
+    api.ready()
+    api.analyses.extend(dict(api.analyses[0], id=1000 + i, commit_sha="c" * 40) for i in range(98))
+    assert observe(api).state == "success"
+
+
+def test_obsolete_head_error_does_not_veto_complete_merge():
+    api = API()
+    api.ready()
+    complete = [dict(r, commit_sha=MERGE, id=r["id"] + 100) for r in api.analyses]
+    api.analyses[0]["error"] = "obsolete failure"
+    api.by_ref = {"refs/pull/796/head": api.analyses, "refs/pull/796/merge": complete}
+    assert observe(api).state == "success"
+
+
+def test_bridge_only_real_failure_is_not_pending(monkeypatch):
+    import hunter_merge_readiness_v2 as readiness
+
+    api = API()
+    api.checks = [api.bridge]
+    api.job["steps"] = [{"name": "Unexpected application failure", "conclusion": "failure"}]
+    monkeypatch.setattr(readiness, "request_json", api)
+    monkeypatch.setattr(readiness, "REPO", REPO)
+    assert readiness.LiveReadinessObservation(796, api.pr, HEAD).codeql_evidence is None

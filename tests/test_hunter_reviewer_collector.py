@@ -3097,3 +3097,15 @@ def test_newer_blocking_codex_review_supersedes_clean_summary(monkeypatch):
     )
     trigger = {"id": 42, "created_at": "2026-11-17T01:41:00Z", "collector_run_id": 123}
     assert backend.response_state(dict(CODEX_REQUEST_AGENT), trigger) == "blocking"
+
+
+def test_completion_without_authority_proves_fallback_not_approval(monkeypatch):
+    pool = _install_receipt(monkeypatch, response_state="completed_without_authority", retries=1)
+    result = collector.load_exhaustion("owner/repo", "token", 469, HEAD, pool, 123, "alternate")
+    attempt = result["reviewer_attempts"][0]
+    assert attempt["attempt_count"] == 1
+    assert attempt["failure_class"] == "permanent"
+    assert "completed without" in attempt["reason"]
+    monkeypatch.setattr(collector.GitHubBackend, "response_state", lambda *a: "waiting")
+    with pytest.raises(ValueError, match="completion"):
+        collector.load_exhaustion("owner/repo", "token", 469, HEAD, pool, 123, "alternate")

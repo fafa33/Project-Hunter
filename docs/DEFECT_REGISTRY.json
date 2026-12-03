@@ -2850,7 +2850,10 @@
         "tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
-        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke"
+        "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
+        "tests/test_codeql_bridge_resilience.py::test_full_history_page_does_not_hide_current_category_closure",
+        "tests/test_codeql_bridge_resilience.py::test_obsolete_head_error_does_not_veto_complete_merge",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending"
       ],
       "lifecycle": "regression-tested",
       "sources": [
@@ -2861,7 +2864,8 @@
         "Issue #534 root cause 4, live evidence on PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795: a pull_request_target `synchronize` at 2026-09-28T07:40:33Z triggered `Hunter / Merge Readiness`, `Hunter / Trusted Preflight Upgrade` and `Hunter Governance Agent Preflight` but not `Hunter Governance Review Reconcile`, the only workflow that runs the privileged `hunter_review_orchestrator.py ensure`, and not `Hunter Reviewer Collector` for that exact HEAD. The reconcile runs that did occur (36393517015, 36393716517) were `workflow_run`-triggered recoveries that depend on a different workflow completing first, and no trusted exact-head orchestration cycle was published for 51108333821ab42d1ab7aa0b812a72d890f73795; Merge Readiness run 36393772215 therefore correctly published `MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published`. Same defect as root cause 1 (missing trusted trigger) and root cause 3 (consumer not recognizing a legitimate producer state), on the second transition class this family binds.",
         "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
         "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
-        "Issue #794 real hosted Pre-PR at4da12684: old HMA adapter omitted new CodeQL observation and a whole-workflow text assertion rejected an unrelated recovery --head argument. HMA smoke now consumes canonical StaticReadinessObservation and verifies success/pending/failure; the pushed-head test executes the real trusted shell with argv capture and distinguishes head-free orchestrator admission from independently rebound CodeQL expected-head recovery. Both consumers and their fixture dependencies are mandatory selectors/paths."
+        "Issue #794 real hosted Pre-PR at4da12684: old HMA adapter omitted new CodeQL observation and a whole-workflow text assertion rejected an unrelated recovery --head argument. HMA smoke now consumes canonical StaticReadinessObservation and verifies success/pending/failure; the pushed-head test executes the real trusted shell with argv capture and distinguishes head-free orchestrator admission from independently rebound CodeQL expected-head recovery. Both consumers and their fixture dependencies are mandatory selectors/paths.",
+        "PR #795 exact HEAD 027cb30c: CodeQL history pagination, stale head error and bridge-only failure findings; bounded pagination and current evidence selection, four RED regressions then 389 passing tests."
       ]
     },
     {
@@ -3250,12 +3254,14 @@
         "tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_never_overwrites_real_terminal_authority",
         "tests/test_hunter_reviewer_collector.py::test_codex_exact_head_summary_ends_wait_without_forging_review_authority",
         "tests/test_review_after_remediation_generation.py::test_a_changed_head_starts_an_ordinary_new_exact_head_cycle",
-        "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority"
+        "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "tests/test_hunter_reviewer_collector.py::test_completion_without_authority_proves_fallback_not_approval"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "PR #795 collector run 47094496723: authenticated Codex exact-head summary completed at 11:19:29Z before false quota outcome; preserve completion without approval authority and truthful readiness projection.",
-        "Issue #588 / PR #757; stuck collector run 44354491426 despite exact-head Codex completion; Hosted Pre-PR run 44362780632 and Trusted Preflight run 44362790081 exposed GITHUB_ACTIONS-only context leakage; fixed on signed PR #757 lineage after repository binding was added."
+        "Issue #588 / PR #757; stuck collector run 44354491426 despite exact-head Codex completion; Hosted Pre-PR run 44362780632 and Trusted Preflight run 44362790081 exposed GITHUB_ACTIONS-only context leakage; fixed on signed PR #757 lineage after repository binding was added.",
+        "PR #795 exact HEAD 027cb30c: collector completion outcome must be recognized by the trusted exhaustion verifier with live evidence, without granting approval."
       ]
     },
     {

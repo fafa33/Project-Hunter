@@ -213,27 +213,29 @@ def observe(api: API, number: int, *, repository: str, expected_head: str | None
         languages: list[str] | None = None
         configuration: dict[str, Any] | None = None
         for ref in (f"refs/pull/{number}/head", f"refs/pull/{number}/merge"):
-            query = urlencode({"ref": ref, "tool_name": "CodeQL", "per_page": 100})
-            batch = api("GET", f"code-scanning/analyses?{query}")
-            if not isinstance(batch, list) or len(batch) >= 100:
-                return Observation(
-                    "pending", "CodeQL analysis snapshot is malformed or incomplete", head, bridge=bridge
+            for page in range(1, 6):
+                query = urlencode({"ref": ref, "tool_name": "CodeQL", "per_page": 100, "page": page})
+                batch = api("GET", f"code-scanning/analyses?{query}")
+                if not isinstance(batch, list) or len(batch) > 100:
+                    return Observation("pending", "Malformed CodeQL analysis snapshot", head, bridge=bridge)
+                records.extend(
+                    r
+                    for r in batch
+                    if isinstance(r, dict)
+                    and r.get("commit_sha") in commits
+                    and (r.get("tool") or {}).get("name") == "CodeQL"
+                    and _positive(r.get("id"))
                 )
-            records.extend(
-                r
-                for r in batch
-                if isinstance(r, dict)
-                and r.get("commit_sha") in commits
-                and (r.get("tool") or {}).get("name") == "CodeQL"
-                and _positive(r.get("id"))
-            )
-            if not records:
-                continue
-            if languages is None:
-                state, detail, configuration = generated_configuration(api, repository, checks, commits, number)
-                if state != "success" or configuration is None:
-                    return Observation(state, detail, head, bridge=bridge)
-                languages = configuration["languages"]
+                if len(batch) < 100:
+                    break
+            else:
+                return Observation("pending", "CodeQL analysis history exceeds bounded pagination", head, bridge=bridge)
+        if records:
+            state, detail, configuration = generated_configuration(api, repository, checks, commits, number)
+            if state != "success" or configuration is None:
+                return Observation(state, detail, head, bridge=bridge)
+            languages = configuration["languages"]
+            candidates = []
             for commit in commits:
                 selected: dict[str, dict[str, Any]] = {}
                 for record in records:
@@ -243,6 +245,10 @@ def observe(api: API, number: int, *, repository: str, expected_head: str | None
                     language = match[1]
                     if language not in selected or record["id"] > selected[language]["id"]:
                         selected[language] = record
+                if selected:
+                    candidates.append((max(r["id"] for r in selected.values()), commit, selected))
+            if candidates:
+                _, commit, selected = max(candidates, key=lambda item: item[0])
                 if any(r.get("error") for r in selected.values()):
                     return Observation("failure", "CodeQL analysis reported an execution error", head, bridge=bridge)
                 if set(selected) == set(languages) and all(_positive(r.get("rules_count")) for r in selected.values()):

@@ -1866,9 +1866,9 @@ def load_exhaustion(
             # A triage-only reviewer may legitimately have answered; only an
             # authority-eligible reviewer has to have been exhausted.
             allowed_outcomes = (
-                {"timed_out", "unavailable", "unacknowledged"}
+                {"timed_out", "unavailable", "unacknowledged", "completed_without_authority"}
                 if authority_eligible
-                else {"timed_out", "unavailable", "unacknowledged", "clear", "blocking"}
+                else {"timed_out", "unavailable", "unacknowledged", "completed_without_authority", "clear", "blocking"}
             )
             elapsed_valid = (
                 type(elapsed) in (int, float)
@@ -1956,6 +1956,8 @@ def load_exhaustion(
             ).response_state(agent, trigger)
             if live_state in {"clear", "blocking"}:
                 raise ValueError("higher-priority reviewer is available; exhaustion cannot be reused")
+            if outcome == "completed_without_authority" and (agent["id"] != "codex" or live_state != outcome):
+                raise ValueError("recorded reviewer completion is no longer verifiable")
             if outcome == "unavailable" and live_state != "unavailable":
                 raise ValueError("recorded reviewer unavailability is no longer verifiable")
             if outcome == "timed_out" and live_state == "unavailable":
@@ -1991,11 +1993,17 @@ def load_exhaustion(
                 "reason": (
                     "trusted reviewer reported explicit unavailability"
                     if terminal == "unavailable"
-                    else "trusted collector timed out every configured invocation"
+                    else (
+                        "trusted reviewer completed without approval authority"
+                        if terminal == "completed_without_authority"
+                        else "trusted collector timed out every configured invocation"
+                    )
                 ),
                 "ack_timeout_seconds": agent["ack_timeout_seconds"],
                 "review_timeout_seconds": agent["review_timeout_seconds"],
-                "failure_class": "permanent" if terminal == "unavailable" else "transient",
+                "failure_class": (
+                    "permanent" if terminal in {"unavailable", "completed_without_authority"} else "transient"
+                ),
                 "attempt_count": spent,
                 "invocation_reference": f"actions/runs/{run_id}",
             }

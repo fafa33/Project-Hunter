@@ -826,7 +826,7 @@ class LiveReadinessObservation:
         checks = list(self.check_runs)
         native = codeql_bridge._latest(checks, codeql_bridge.NATIVE_APP, self._head_sha)
         bridge = codeql_bridge._latest(checks, codeql_bridge.ACTIONS_APP, self._head_sha)
-        if native or bridge:
+        if native:
             state, detail = codeql_bridge.native_verdict(native)
             if state != "success":
                 return state, detail
