@@ -68,7 +68,7 @@ def native_verdict(check: dict[str, Any] | None) -> tuple[str, str]:
 
 
 def generated_configuration(
-    api: API, repository: str, checks: list[Any], commits: list[str]
+    api: API, repository: str, checks: list[Any], commits: list[str], number: int
 ) -> tuple[str, str, dict[str, Any] | None]:
     """Read the GitHub-generated producer with workflow-token Actions read.
 
@@ -131,12 +131,32 @@ def generated_configuration(
             return "pending", "Malformed generated CodeQL job", None
         match = re.fullmatch(r"Analyze \(([a-z0-9-]+)\)", str(job.get("name") or ""))
         if (
-            not match
-            or not _positive(job.get("id"))
+            not _positive(job.get("id"))
             or job.get("run_id") != run["id"]
             or job.get("run_attempt") != run["run_attempt"]
             or job.get("head_sha") != run["head_sha"]
         ):
+            return "pending", "Generated CodeQL category/job identity is unavailable", None
+        if not match:
+            # GitHub includes externally published check runs in the generated
+            # attempt's jobs list. Only the exact PR-bound knowledge receipt
+            # is auxiliary; it cannot contribute a security category.
+            receipt_name = f"Hunter Knowledge Receipt / PR #{number}"
+            if (
+                job.get("name") == receipt_name
+                and job.get("steps") == []
+                and any(
+                    isinstance(check, dict)
+                    and check.get("id") == job["id"]
+                    and check.get("name") == receipt_name
+                    and check.get("head_sha") == job["head_sha"] == commits[0]
+                    and (check.get("app") or {}).get("id") == ACTIONS_APP
+                    and check.get("external_id") == f"knowledge-receipt:v1:{number}:{commits[0]}"
+                    and check.get("details_url") == f"https://github.com/{repository}/runs/{job['id']}"
+                    for check in checks
+                )
+            ):
+                continue
             return "pending", "Generated CodeQL category/job identity is unavailable", None
         if job.get("conclusion") in {"failure", "timed_out", "action_required", "startup_failure"}:
             return "failure", "CodeQL analysis execution failed", None
@@ -210,7 +230,7 @@ def observe(api: API, number: int, *, repository: str, expected_head: str | None
             if not records:
                 continue
             if languages is None:
-                state, detail, configuration = generated_configuration(api, repository, checks, commits)
+                state, detail, configuration = generated_configuration(api, repository, checks, commits, number)
                 if state != "success" or configuration is None:
                     return Observation(state, detail, head, bridge=bridge)
                 languages = configuration["languages"]

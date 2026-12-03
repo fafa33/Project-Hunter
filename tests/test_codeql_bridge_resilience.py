@@ -653,3 +653,36 @@ def test_output_environment_must_be_contained_in_trusted_runner_root(tmp_path, m
         m.main(["--repository", REPO, "--pr", "796", "--github-output"])
     assert stopped.value.code == 2
     assert victim.read_text() == "unchanged"
+
+
+@pytest.mark.parametrize(
+    "kind", ["valid", "foreign-head", "foreign-attempt", "foreign-app", "foreign-pr", "missing-check", "unknown-job"]
+)
+def test_generated_category_closure_with_knowledge_receipt(kind):
+    api = API()
+    api.languages.append("javascript-typescript")
+    api.analysis_jobs.append({**api.analysis_jobs[0], "id": 83, "name": "Analyze (javascript-typescript)"})
+    api.ready()
+    job = {**api.analysis_jobs[0], "id": 84, "name": "Hunter Knowledge Receipt / PR #796", "steps": []}
+    check = {
+        "id": 84,
+        "name": job["name"],
+        "head_sha": HEAD,
+        "app": {"id": 15368},
+        "external_id": f"knowledge-receipt:v1:796:{HEAD}",
+        "details_url": f"https://github.com/{REPO}/runs/84",
+    }
+    api.analysis_jobs.append(job)
+    if kind != "missing-check":
+        api.checks.append(check)
+    if kind == "foreign-head":
+        job["head_sha"] = "c" * 40
+    elif kind == "foreign-attempt":
+        job["run_attempt"] = 2
+    elif kind == "foreign-app":
+        check["app"]["id"] = 1
+    elif kind == "foreign-pr":
+        check["external_id"] = f"knowledge-receipt:v1:999:{HEAD}"
+    elif kind == "unknown-job":
+        job["name"] = "Unknown"
+    assert observe(api).state == ("success" if kind == "valid" else "pending")
