@@ -4317,6 +4317,9 @@
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root"
       ],
       "consumer_selectors": [
+        "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending",
+        "tests/test_codeql_bridge_resilience.py::test_full_history_page_does_not_hide_current_category_closure",
+        "tests/test_codeql_bridge_resilience.py::test_obsolete_head_error_does_not_veto_complete_merge",
         "tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness",
         "tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule",

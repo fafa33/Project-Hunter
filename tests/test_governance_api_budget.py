@@ -48,11 +48,8 @@ def test_unscoped_control_completion_cannot_silently_sweep(monkeypatch, producer
         return []
 
     monkeypatch.setattr(readiness, "request_json", request)
-    # A missing identity may be explicitly refused, but cannot authorize a sweep.
-    try:
-        readiness.candidate_prs()
-    except ValueError:
-        pass
+    # Missing authenticated handoff yields an empty affected set, never a sweep.
+    assert readiness.candidate_prs() == ()
     assert calls == []
 
 
