@@ -291,8 +291,10 @@ jobs:
                 echo "::notice::Duplicate resolution wake-up for PR #${pr_number}; already reconciled at ${invocation_head}."
                 continue
               fi
+              # This is a terminal consumption receipt, not a governance verdict.
+              # The actual refresh and orchestration publish their own outcomes.
               if ! gh api "repos/${GITHUB_REPOSITORY}/statuses/${invocation_head}" \
-                -f state=pending \
+                -f state=success \
                 -f context="${resolution_marker}" \
                 -f description="Resolution wake-up consumed at this exact HEAD" \
                 > /dev/null; then

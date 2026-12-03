@@ -199,7 +199,10 @@ def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(tmp_path: pa
     _assert_trusted_temp_files(tmp_path / "runner-temp", created)
     assert completed.returncode == 0, completed.stderr
     assert "Cannot read resolver jobs" not in completed.stderr
-    assert any("/statuses/" in line for line in gh_calls), gh_calls
+    markers = [line for line in gh_calls if "/statuses/" in line]
+    assert len(markers) == 1, markers
+    assert "state=success" in markers[0], markers
+    assert "Resolution wake-up consumed at this exact HEAD" in markers[0], markers
 
 
 def test_empty_and_invalid_evidence_never_wake_reconciliation(tmp_path: pathlib.Path) -> None:
