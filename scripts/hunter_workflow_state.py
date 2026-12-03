@@ -115,6 +115,7 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
             return (), "each preventive obligation must be an object"
         ident, changed, selectors = entry.get("id"), entry.get("changed_paths"), entry.get("selectors")
         finding_ids, family_ids = entry.get("finding_ids"), entry.get("families")
+        consumers = entry.get("consumer_selectors", [])
         if not isinstance(ident, str) or not ident.strip() or ident in seen:
             return (), "each preventive obligation needs a unique non-empty id"
         seen.add(ident)
@@ -123,12 +124,13 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
             ("families", family_ids),
             ("changed_paths", changed),
             ("selectors", selectors),
+            ("consumer_selectors", consumers),
         ):
             if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
                 return (), f"preventive obligation {ident} has malformed {label}"
         if not family_ids or not changed or not selectors:
             return (), f"preventive obligation {ident} must name families, changed paths and selectors"
-        if not all(_safe_selector(item) for item in selectors):
+        if not all(_safe_selector(item) for item in [*selectors, *consumers]):
             return (), f"preventive obligation {ident} has an unsafe selector"
         if any(".." in Path(item).parts or item.startswith("/") for item in changed):
             return (), f"preventive obligation {ident} has an unsafe changed path"
@@ -148,7 +150,7 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
             family_scopes = applicability.get("changed_paths", []) if isinstance(applicability, dict) else []
             if isinstance(family_scopes, list):
                 scopes.extend(item for item in family_scopes if isinstance(item, str))
-        if not set(selectors) <= evidence:
+        if not set([*selectors, *consumers]) <= evidence:
             return (), f"preventive obligation {ident} selectors are not committed family regression evidence"
         if not any(path_matches_scope_entry(path, entry) for path in changed for entry in scopes):
             return (), f"preventive obligation {ident} changed paths do not match its families' applicability"
@@ -158,6 +160,7 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
                 "finding_ids": tuple(finding_ids),
                 "families": tuple(family_ids),
                 "selectors": tuple(selectors),
+                "consumer_selectors": tuple(consumers),
                 "changed_paths": tuple(dict.fromkeys(changed)),
             }
         )

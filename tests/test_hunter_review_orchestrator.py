@@ -943,7 +943,7 @@ def test_reconcile_wakes_on_every_lifecycle_event_that_needs_or_moves_the_exact_
     assert reconcile.get("branches") == readiness.get("branches") == ["main"]
 
 
-def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypatch):
+def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypatch, tmp_path):
     """The target is trusted state, never the event payload or a stale head.
 
     ``ensure_current`` re-derives the current HEAD from the pull-request API
@@ -976,16 +976,25 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
 
     assert targets == [(535, pushed)]
 
-    # The privileged step itself must not be able to name a head at all.
-    text = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml").read_text(
-        encoding="utf-8"
-    )
-    assert re.search(
-        r"python scripts/hunter_review_orchestrator\.py ensure\s*\\\n\s*--pr \"\$\{pr_number\}\" \\\n\s*"
-        r"--repository \"\$\{GITHUB_REPOSITORY\}\"",
-        text,
-    ), "the ensure call must pass only the PR, so the orchestrator re-derives the exact head"
-    assert "--head" not in text
+    # Exercise the real workflow shell: a CodeQL expected-head argument must
+    # not be mistaken for an orchestrator-supplied admission head.
+    import json
+
+    import test_issue_575_workflow_temp_input_contract as shell_contract
+
+    payload, digest = shell_contract.rr._archive(shell_contract.rr._evidence(pr_numbers=[535]))
+    completed, gh_calls, _created = shell_contract._run_step(tmp_path, digest=digest, archive=payload)
+    assert completed.returncode == 0, completed.stderr
+    calls = [json.loads(line) for line in (tmp_path / "python-calls.jsonl").read_text().splitlines()]
+    orchestration = [args for args in calls if args and args[0].endswith("/hunter_review_orchestrator.py")]
+    assert len(orchestration) == 1, calls
+    arguments = orchestration[0]
+    assert arguments[1] == "ensure"
+    assert arguments[arguments.index("--pr") + 1] == "535"
+    assert not any(arg == "--head" or arg.startswith("--head=") for arg in arguments)
+    assert any("/pulls/535" in call for call in gh_calls), gh_calls
+    recovery = [args for args in calls if args and args[0].endswith("/hunter_codeql_bridge.py")]
+    assert len(recovery) == 1 and "--head" in recovery[0]
 
 
 def _assert_draft_pr_starts_no_review(monkeypatch, pr_number):
@@ -2707,7 +2716,7 @@ def test_exact_head_codex_completion_prevents_new_collector_dispatch(monkeypatch
 
     result = orchestrator.ensure_collector("owner/repo", "token", 757, HEAD)
 
-    assert result.state == "REVIEWER_UNAVAILABLE"
+    assert result.state == "REVIEW_COMPLETED_NO_AUTHORITY"
     assert result.provider_id == "codex"
     assert dispatched == []
     assert published == [result]
@@ -2727,7 +2736,7 @@ def test_exact_head_codex_completion_terminalizes_existing_waiting_cycle(monkeyp
 
     result = orchestrator.ensure_collector("owner/repo", "token", existing.pr_number, existing.head_sha)
 
-    assert result.state == "REVIEWER_UNAVAILABLE"
+    assert result.state == "REVIEW_COMPLETED_NO_AUTHORITY"
     assert result.provider_id == "codex"
     assert result.trigger_id == existing.trigger_id
     assert dispatched == []
@@ -2737,7 +2746,7 @@ def test_exact_head_codex_completion_terminalizes_existing_waiting_cycle(monkeyp
 def test_exact_head_codex_completion_never_overwrites_real_terminal_authority(monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    for state in ("REVIEW_CLEAR", "FINDINGS_OPEN", "REVIEWER_UNAVAILABLE"):
+    for state in ("REVIEW_CLEAR", "FINDINGS_OPEN", "REVIEW_COMPLETED_NO_AUTHORITY"):
         existing = make_cycle(state=state, trigger_id=123)
         published = []
         monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda digest=existing.config_digest: digest)

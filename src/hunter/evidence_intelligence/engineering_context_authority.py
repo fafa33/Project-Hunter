@@ -48,6 +48,19 @@ EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
     "directories, and do not reread historical ADRs, Issues, or PRs merely for "
     "general familiarity.",
     "Do not run the full test suite for reassurance; verify this task with " "focused, scoped checks.",
+    "Before any expensive test run or publication, verify the current candidate "
+    "phase (committed .hunter-preflight-mode), the exact HEAD, the canonical "
+    "toolchain, and the applicable mapped/preventive selectors; prefer focused "
+    "local verification and reuse valid exact-HEAD proof where it is authorized.",
+    "A tests-first-red candidate proves only a declared RED result and is never "
+    "completion evidence; once the correction is implemented, transition out of "
+    "tests-first-red with the existing governed mechanism (remove the committed "
+    ".hunter-preflight-mode marker) so the canonical normal targeted local lane "
+    "and the authoritative hosted full proof govern the candidate.",
+    "Running the full local suite requires an existing mandatory contract or "
+    "documented, evidence-based necessity; never bypass a required gate to avoid "
+    "it. Do not retry an unchanged failure or restart an already-running suite: "
+    "preserve the checkpoint and diagnose the first failure before acting again.",
     "Expanding scope beyond scope_allowed_paths above requires concrete "
     "evidence that the current scope is insufficient, not a preference for "
     "more context; state the evidence, the exact additional scope, and its "

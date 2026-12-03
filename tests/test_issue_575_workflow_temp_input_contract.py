@@ -67,12 +67,12 @@ esac
 
     python = directory / "python"
     python.write_text(
-        """#!/bin/sh
-case "${1:-}" in
-  */hunter_resolution_reconcile_ingress.py) exec "$REAL_PYTHON" "$@" ;;
-  *) exit 0 ;;
-esac
-""",
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "with open(os.environ['PYTHON_CALL_LOG'], 'a', encoding='utf-8') as handle:\n"
+        "    handle.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if len(sys.argv) > 1 and sys.argv[1].endswith('/hunter_resolution_reconcile_ingress.py'):\n"
+        "    os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *sys.argv[1:]])\n",
         encoding="utf-8",
     )
     python.chmod(0o755)
@@ -139,11 +139,14 @@ def _run_step(
             "PATH": str(source_root) + os.pathsep + env["PATH"],
             "PYTHONPATH": str(ROOT / "scripts"),
             "REAL_PYTHON": sys.executable,
+            "PYTHON_CALL_LOG": str(tmp_path / "python-calls.jsonl"),
             "GITHUB_WORKSPACE": str(workspace),
             "GITHUB_REPOSITORY": rr.REPOSITORY,
             "GITHUB_EVENT_PATH": str(event_path),
             "GITHUB_RUN_ID": "46000000000",
             "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_SHA": rr.HEAD,
+            "GITHUB_OUTPUT": str(tmp_path / "github-output.txt"),
             "EVENT_WORKFLOW_RUN_NAME": rr.WORKFLOW_NAME,
             "EVENT_WORKFLOW_RUN_TITLE": "",
             "EVENT_WORKFLOW_RUN_HEAD_SHA": rr.HEAD,
@@ -196,7 +199,10 @@ def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(tmp_path: pa
     _assert_trusted_temp_files(tmp_path / "runner-temp", created)
     assert completed.returncode == 0, completed.stderr
     assert "Cannot read resolver jobs" not in completed.stderr
-    assert any("/statuses/" in line for line in gh_calls), gh_calls
+    markers = [line for line in gh_calls if "/statuses/" in line]
+    assert len(markers) == 1, markers
+    assert "state=success" in markers[0], markers
+    assert "Resolution wake-up consumed at this exact HEAD" in markers[0], markers
 
 
 def test_empty_and_invalid_evidence_never_wake_reconciliation(tmp_path: pathlib.Path) -> None:

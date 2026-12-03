@@ -41,6 +41,7 @@ on:
         type: number
 
 permissions:
+  security-events: read
   actions: read
   checks: read
   contents: read

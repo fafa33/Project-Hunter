@@ -713,6 +713,36 @@ def test_bounded_merged_pr_backfill_dispatch_is_explicit_and_main_only():
     assert "HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY" in content
 
 
+def test_knowledge_producer_publishes_the_authenticated_readiness_handoff():
+    """Issue #794 / DFF-063: knowledge ingestion wakes readiness through the canonical handoff.
+
+    ``Hunter / Issue Agent Knowledge`` is a default-branch producer without a
+    ``pull_requests`` association. Without this artifact its completion always
+    yields an empty candidate set, so a freshly published Knowledge Receipt is
+    not reflected until scheduled recovery. The identities come from the
+    ingestion step's explicit output; the artifact contract is identical to the
+    one Governance Reconcile publishes and the trusted consumer authenticates.
+    """
+    import yaml
+
+    document = yaml.safe_load(Path(".github/workflows/hunter-issue-agent-knowledge.yml").read_text())
+    steps = document["jobs"]["knowledge-ingest"]["steps"]
+    ingest = next(step for step in steps if step.get("id") == "ingest")
+    assert "python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest" in ingest["run"]
+
+    handoff_step = next(step for step in steps if step.get("id") == "handoff")
+    assert "steps.ingest.outputs.affected_pr_numbers" in handoff_step["if"]
+    assert '--arg schema "hunter-readiness-handoff-v1"' in handoff_step["run"]
+    assert '--arg workflow "Hunter / Issue Agent Knowledge"' in handoff_step["run"]
+    assert "pr_numbers: $prs[0]" in handoff_step["run"]
+
+    publish = steps[steps.index(handoff_step) + 1]
+    assert publish["uses"].startswith("actions/upload-artifact@")
+    assert publish["with"]["name"] == "hunter-readiness-handoff-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert publish["with"]["path"].endswith("/hunter-readiness-handoff/readiness-handoff.json")
+    assert publish["with"]["if-no-files-found"] == "error"
+
+
 @pytest.mark.parametrize(
     ("replay", "pr", "event", "permitted"),
     [

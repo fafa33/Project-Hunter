@@ -835,32 +835,102 @@ def test_committed_regression_selector_names_satisfies_the_evidence_shape() -> N
     assert verdict.ok is True, verdict.reason
 
 
+EXPECTED_PO575 = {
+    "PO-575-A": "DFF-087",
+    "PO-575-B": "DFF-088",
+    "PO-575-C": "DFF-089",
+    "PO-575-NATIVE": "DFF-090",
+    "PO-575-RECEIPT": "DFF-075",
+    "PO-575-ORIGINAL-THREAD": "DFF-060",
+    "PO-575-MUTATION": "DFF-091",
+}
+
+
+def _assert_preventive_registry_contract(
+    obligations: tuple[dict[str, Any], ...],
+    families: tuple[dict[str, Any], ...],
+    root: Path = ROOT,
+) -> None:
+    """Every PO-575 obligation stays registered and every obligation is well-formed.
+
+    Completeness is a subset check, not an exact-set assertion: a later issue may
+    legitimately extend the registry (e.g. PO-794-RED-TO-NORMAL) without weakening
+    the PO-575 contract, while dropping any PO-575 obligation still fails closed.
+    Each obligation -- present or future -- must map to a committed family whose
+    regression evidence and changed-path scope actually cover its executable
+    selectors, so an extension cannot smuggle in unexecutable preventive proof.
+    """
+    family_by_id = {str(item["id"]): item for item in families}
+    obligation_ids = {obligation["id"] for obligation in obligations}
+    assert set(EXPECTED_PO575) <= obligation_ids, "every PO-575 obligation must remain registered"
+    for obligation in obligations:
+        family_ids = obligation["families"]
+        if obligation["id"] in EXPECTED_PO575:
+            assert family_ids == (EXPECTED_PO575[obligation["id"]],), obligation
+        requirements, requirement_error = ws.preventive_selector_requirements(family_ids, root)
+        assert not requirement_error, requirement_error
+        for family_id in family_ids:
+            family = family_by_id[family_id]
+            assert set(obligation["selectors"]) <= set(family["regression_evidence"]), obligation
+            scopes = (family["applicability"]["changed_paths"], obligation["changed_paths"])
+            assert any(
+                ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0]
+            ), obligation
+            # A family may have several obligations with distinct regressions.
+            # Each obligation must contribute its complete selector set to the union.
+            assert set(obligation["selectors"]) <= set(requirements[family_id]), obligation
+
+
 def test_real_registry_preventive_selector_evidence_is_required() -> None:
-    """Every real PO-575 obligation maps to a committed family and its executable selector."""
+    """Every real obligation maps to a committed family and its executable selector."""
     obligations, error = ci_impact.load_obligations(ROOT)
     assert not error, error
     families = _real_families()
-    family_by_id = {str(item["id"]): item for item in families}
-    expected = {
-        "PO-575-A": "DFF-087",
-        "PO-575-B": "DFF-088",
-        "PO-575-C": "DFF-089",
-        "PO-575-NATIVE": "DFF-090",
-        "PO-575-RECEIPT": "DFF-075",
-        "PO-575-ORIGINAL-THREAD": "DFF-060",
-        "PO-575-MUTATION": "DFF-091",
-    }
-    assert {obligation["id"] for obligation in obligations} == set(expected)
-    for obligation in obligations:
-        family_ids = obligation["families"]
-        assert family_ids == (expected[obligation["id"]],), obligation
-        family = family_by_id[family_ids[0]]
-        assert set(obligation["selectors"]) <= set(family["regression_evidence"])
-        scopes = (family["applicability"]["changed_paths"], obligation["changed_paths"])
-        assert any(ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0])
-        requirements, requirement_error = ws.preventive_selector_requirements(family_ids, ROOT)
-        assert not requirement_error, requirement_error
-        assert requirements[family_ids[0]] == tuple(sorted(obligation["selectors"]))
+    _assert_preventive_registry_contract(obligations, families)
+
+    required = review.applicable_family_ids(families, ("src/hunter/onchain/evidence.py",))
+    assert "DFF-087" in required
+    prose = review.verify_claims(
+        _review_for_family_evidence("manual OpenCode session swept DFF-087 and found it clear"),
+        base_sha="b" * 40,
+        changes=(ingress.ConnectorFileChange("modified", "src/hunter/onchain/evidence.py", "", "a" * 40),),
+        families=_canonical_family("DFF-087"),
+        require_authority=False,
+    )
+    assert prose.ok is False
+    assert "committed regression selector" in prose.reason
+
+
+def test_preventive_registry_supports_future_extensions_without_dropping_po575(tmp_path: Path) -> None:
+    """A legitimate registry extension is accepted; dropping a PO-575 obligation is not.
+
+    Regression for the recurring defect where the completeness check asserted the
+    global obligation set equals exactly the PO-575 set, so adding a later issue's
+    obligation (PO-794-RED-TO-NORMAL) failed the test instead of being validated.
+    """
+    payload = json.loads((ROOT / "docs" / "DEFECT_REGISTRY.json").read_text(encoding="utf-8"))
+    obligations = payload["preventive_obligations"]
+    extension = {**obligations[0], "id": "PO-900-FUTURE"}
+    (tmp_path / "docs").mkdir()
+    registry = tmp_path / "docs" / "DEFECT_REGISTRY.json"
+
+    payload["preventive_obligations"] = [*obligations, extension]
+    registry.write_text(json.dumps(payload), encoding="utf-8")
+    module = importlib.import_module("hunter_workflow_state")
+    loaded, error = module.load_preventive_obligations(tmp_path)
+    assert not error, error
+    families = _real_families()
+    ids = {obligation["id"] for obligation in loaded}
+    assert set(EXPECTED_PO575) <= ids
+    assert "PO-900-FUTURE" in ids
+    _assert_preventive_registry_contract(loaded, families, tmp_path)
+
+    payload["preventive_obligations"] = [item for item in obligations if item["id"] != "PO-575-A"]
+    registry.write_text(json.dumps(payload), encoding="utf-8")
+    reduced, reduced_error = module.load_preventive_obligations(tmp_path)
+    assert not reduced_error, reduced_error
+    with pytest.raises(AssertionError):
+        _assert_preventive_registry_contract(reduced, families, tmp_path)
 
     required = review.applicable_family_ids(families, ("src/hunter/onchain/evidence.py",))
     assert "DFF-087" in required

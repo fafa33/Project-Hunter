@@ -75,6 +75,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import hunter_ci_impact as impact
 import hunter_pre_ready_review as pre_ready
 
 from hunter.evidence_intelligence import controlled_learning_integration as learning
@@ -318,6 +319,28 @@ def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: st
     if error:
         raise CanonicalizationCandidatePrError(error)
     applicable = pre_ready.applicable_family_ids(families, tuple(change.path for change in changes))
+    obligations, obligation_error = impact.load_obligations(worktree)
+    if obligation_error:
+        raise CanonicalizationCandidatePrError("preventive registry blocked: " + obligation_error)
+    required = tuple(item for item in obligations if set(item["families"]) & set(applicable))
+    # Use the same exact-content/JUnit executor as pre-push. Consumer contracts
+    # run at pre-push; recursively invoking this producer's integration tests
+    # while producing their own fixture would not be independent evidence.
+    record, code = impact.execute_obligations(worktree, required, include_consumers=False)
+    if code:
+        raise CanonicalizationCandidatePrError(
+            "preventive selectors failed or missing: " + json.dumps(record, sort_keys=True)
+        )
+    evidence = {
+        family: "Executed committed regressions: "
+        + ", ".join(selector for item in required if family in item["families"] for selector in item["selectors"])
+        + "; content="
+        + record["content_identity"]
+        + "; evidence_digest="
+        + record["evidence_digest"]
+        for family in applicable
+        if any(family in item["families"] for item in required)
+    }
     records = [
         {
             "id": f"AC-{index:02d}",
@@ -344,7 +367,7 @@ def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: st
             {
                 "family": family,
                 "outcome": "clear",
-                "evidence": "Requested independent review; no reviewer approval asserted.",
+                "evidence": evidence.get(family, "Requested independent review; no reviewer approval asserted."),
             }
             for family in applicable
         ],

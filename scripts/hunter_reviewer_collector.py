@@ -598,7 +598,7 @@ def collect_attempts(
                         checkpoint("response", trigger)
                         state = backend.response_state(agent, trigger)
                         transport.bounded_timeout(30)
-                        if state in {"clear", "blocking", "unavailable"}:
+                        if state in {"clear", "blocking", "unavailable", "completed_without_authority"}:
                             break
                         if state != "waiting":
                             raise ValueError(f"unsupported reviewer response state: {state}")
@@ -663,6 +663,7 @@ def collect_attempts(
                                     if trigger.get("config_blocked") is True
                                     else "PROVIDER_UNAVAILABLE"
                                 ),
+                                "completed_without_authority": "PROVIDER_COMPLETED_WITHOUT_AUTHORITY",
                                 "blocking": "BLOCKING_FINDINGS",
                                 "clear": "CLEAR",
                             }[state]
@@ -677,7 +678,7 @@ def collect_attempts(
                 if agent.get("authority_eligible") is not False:
                     return records
                 break
-            if state in {"unavailable", "unacknowledged"}:
+            if state in {"unavailable", "unacknowledged", "completed_without_authority"}:
                 break
     return records
 
@@ -1533,6 +1534,7 @@ class GitHubBackend:
                 if governance._substantive_review_body(body):
                     return "blocking"
         summary_completed = False
+        unavailable = False
         for item in _pages(self.repository, self.token, f"issues/{self.pr}/comments"):
             if (item.get("user") or {}).get("login", "").lower() != login:
                 continue
@@ -1540,10 +1542,11 @@ class GitHubBackend:
             # A native Codex completion summary is genuine provider activity,
             # but NOT the claims-bound review/approval required for clear.
             # Stop waiting once the exact-head provider completed; report
-            # unavailability and let independent review authority remain separate.
+            # completion without authority and keep review authority separate.
             # A later actionable review takes precedence (handled above).
             if agent.get("id") == "codex" and governance.native_codex_summary_completed(body, self.expected_head):
                 summary_completed = True
+                continue
             if str(item.get("created_at") or "") < created:
                 continue
             ack = governance.review_acknowledgement(body)
@@ -1558,10 +1561,11 @@ class GitHubBackend:
             if agent.get("id") == "codex" and self._native_clear(body, self.expected_head):
                 return "clear"
             if self._unavailable(body):
-                return "unavailable"
+                unavailable = True
+                continue
             if governance._substantive_review_body(body):
                 return "blocking"
-        return "unavailable" if summary_completed else "waiting"
+        return "completed_without_authority" if summary_completed else "unavailable" if unavailable else "waiting"
 
     def responded(self, agent: dict[str, Any], trigger: dict[str, Any]) -> bool:
         return self.response_state(agent, trigger) in {"clear", "blocking"}
@@ -1862,9 +1866,9 @@ def load_exhaustion(
             # A triage-only reviewer may legitimately have answered; only an
             # authority-eligible reviewer has to have been exhausted.
             allowed_outcomes = (
-                {"timed_out", "unavailable", "unacknowledged"}
+                {"timed_out", "unavailable", "unacknowledged", "completed_without_authority"}
                 if authority_eligible
-                else {"timed_out", "unavailable", "unacknowledged", "clear", "blocking"}
+                else {"timed_out", "unavailable", "unacknowledged", "completed_without_authority", "clear", "blocking"}
             )
             elapsed_valid = (
                 type(elapsed) in (int, float)
@@ -1952,6 +1956,8 @@ def load_exhaustion(
             ).response_state(agent, trigger)
             if live_state in {"clear", "blocking"}:
                 raise ValueError("higher-priority reviewer is available; exhaustion cannot be reused")
+            if outcome == "completed_without_authority" and (agent["id"] != "codex" or live_state != outcome):
+                raise ValueError("recorded reviewer completion is no longer verifiable")
             if outcome == "unavailable" and live_state != "unavailable":
                 raise ValueError("recorded reviewer unavailability is no longer verifiable")
             if outcome == "timed_out" and live_state == "unavailable":
@@ -1987,11 +1993,17 @@ def load_exhaustion(
                 "reason": (
                     "trusted reviewer reported explicit unavailability"
                     if terminal == "unavailable"
-                    else "trusted collector timed out every configured invocation"
+                    else (
+                        "trusted reviewer completed without approval authority"
+                        if terminal == "completed_without_authority"
+                        else "trusted collector timed out every configured invocation"
+                    )
                 ),
                 "ack_timeout_seconds": agent["ack_timeout_seconds"],
                 "review_timeout_seconds": agent["review_timeout_seconds"],
-                "failure_class": "permanent" if terminal == "unavailable" else "transient",
+                "failure_class": (
+                    "permanent" if terminal in {"unavailable", "completed_without_authority"} else "transient"
+                ),
                 "attempt_count": spent,
                 "invocation_reference": f"actions/runs/{run_id}",
             }
