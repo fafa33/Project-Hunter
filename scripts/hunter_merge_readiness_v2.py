@@ -83,6 +83,7 @@ TERMINAL_NONBLOCKING_REVIEW_STATES = frozenset(
         "REVIEW_TIMED_OUT",
         "REVIEWER_UNAVAILABLE",
         "POOL_EXHAUSTED",
+        "REVIEW_COMPLETED_NO_AUTHORITY",
     }
 )
 
@@ -131,6 +132,8 @@ def review_disposition_phrase(authority_state: str, authority_detail: str) -> st
         completed = token_of(_COMPLETED_REVIEW_STATES)
         if completed is not None:
             return f"independent review completed ({completed})"
+        if token_of(("REVIEW_COMPLETED_NO_AUTHORITY",)) is not None:
+            return "review completed without approval authority"
         exhausted = token_of(tuple(sorted(TERMINAL_NONBLOCKING_REVIEW_STATES)))
         if exhausted is not None:
             return f"review exhausted under policy ({exhausted}), none completed"

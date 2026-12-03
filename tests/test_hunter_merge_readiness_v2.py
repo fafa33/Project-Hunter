@@ -1165,7 +1165,7 @@ def test_success_description_names_a_completed_independent_review():
 
 
 def test_success_description_says_terminal_only_for_policy_exhaustion():
-    for state in sorted(core.TERMINAL_NONBLOCKING_REVIEW_STATES):
+    for state in sorted(core.TERMINAL_NONBLOCKING_REVIEW_STATES - {"REVIEW_COMPLETED_NO_AUTHORITY"}):
         description = _success_description(("success", f"{state}: independent-review opportunity ended"))
         assert f"exhausted under policy ({state})" in description
         assert "none completed" in description
@@ -1336,3 +1336,10 @@ def test_m1_candidate_admission_unknown_or_failed_is_never_ready(monkeypatch, st
     monkeypatch.setattr(core, "candidate_admission_state", lambda *_args: (state, "exact-head evidence unavailable"))
     _, decision = core.decide(501)
     assert decision.state == state
+
+
+def test_success_description_distinguishes_completion_without_authority():
+    description = _success_description(("success", "REVIEW_COMPLETED_NO_AUTHORITY: exact-head summary"))
+    assert "review completed without approval authority" in description
+    assert "none completed" not in description
+    assert "exhausted" not in description

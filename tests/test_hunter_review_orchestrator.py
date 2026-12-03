@@ -2716,7 +2716,7 @@ def test_exact_head_codex_completion_prevents_new_collector_dispatch(monkeypatch
 
     result = orchestrator.ensure_collector("owner/repo", "token", 757, HEAD)
 
-    assert result.state == "REVIEWER_UNAVAILABLE"
+    assert result.state == "REVIEW_COMPLETED_NO_AUTHORITY"
     assert result.provider_id == "codex"
     assert dispatched == []
     assert published == [result]
@@ -2736,7 +2736,7 @@ def test_exact_head_codex_completion_terminalizes_existing_waiting_cycle(monkeyp
 
     result = orchestrator.ensure_collector("owner/repo", "token", existing.pr_number, existing.head_sha)
 
-    assert result.state == "REVIEWER_UNAVAILABLE"
+    assert result.state == "REVIEW_COMPLETED_NO_AUTHORITY"
     assert result.provider_id == "codex"
     assert result.trigger_id == existing.trigger_id
     assert dispatched == []
@@ -2746,7 +2746,7 @@ def test_exact_head_codex_completion_terminalizes_existing_waiting_cycle(monkeyp
 def test_exact_head_codex_completion_never_overwrites_real_terminal_authority(monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
-    for state in ("REVIEW_CLEAR", "FINDINGS_OPEN", "REVIEWER_UNAVAILABLE"):
+    for state in ("REVIEW_CLEAR", "FINDINGS_OPEN", "REVIEW_COMPLETED_NO_AUTHORITY"):
         existing = make_cycle(state=state, trigger_id=123)
         published = []
         monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda digest=existing.config_digest: digest)

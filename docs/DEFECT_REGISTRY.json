@@ -3222,7 +3222,7 @@
     {
       "id": "DFF-058",
       "title": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures",
-      "invariant": "Any governance, review-orchestration, or trusted-admission behavior that is intended only for a live GitHub repository must bind to authenticated production context, including exact repository identity and exact candidate HEAD. Environment flags shared by CI tests, such as GITHUB_ACTIONS=true, are never sufficient authority. Hosted/synthetic fixtures must remain isolated. Provider completion may end optional waiting, but it must never become review approval, hide unresolved findings, or overwrite an existing authoritative terminal state.",
+      "invariant": "Any governance, review-orchestration, or trusted-admission behavior that is intended only for a live GitHub repository must bind to authenticated production context, including exact repository identity and exact candidate HEAD. Environment flags shared by CI tests, such as GITHUB_ACTIONS=true, are never sufficient authority. Hosted/synthetic fixtures must remain isolated. Provider completion may end optional waiting, but it must never become review approval, hide unresolved findings, or overwrite an existing authoritative terminal state. Authenticated exact-head completion must remain distinct from quota denial regardless of comment order; completion without approval authority is not exhaustion.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_review_orchestrator.py",
@@ -3232,7 +3232,9 @@
           ".github/workflows/hunter-reviewer-collector.yml",
           "tests/test_hunter_review_orchestrator.py",
           "tests/test_hunter_reviewer_collector.py",
-          "tests/test_review_after_remediation_generation.py"
+          "tests/test_review_after_remediation_generation.py",
+          "scripts/hunter_merge_readiness_v2.py",
+          "tests/test_hunter_merge_readiness_v2.py"
         ],
         "rationale": "Changes to runtime-context detection, reviewer completion, dispatch deduplication, reconcile, or hosted test harnesses can either reintroduce indefinite WAITING_FOR_REVIEWER after Codex completed or make production-only code execute inside synthetic CI fixtures and break trusted gates."
       },
@@ -3247,10 +3249,12 @@
         "tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_terminalizes_existing_waiting_cycle",
         "tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_never_overwrites_real_terminal_authority",
         "tests/test_hunter_reviewer_collector.py::test_codex_exact_head_summary_ends_wait_without_forging_review_authority",
-        "tests/test_review_after_remediation_generation.py::test_a_changed_head_starts_an_ordinary_new_exact_head_cycle"
+        "tests/test_review_after_remediation_generation.py::test_a_changed_head_starts_an_ordinary_new_exact_head_cycle",
+        "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority"
       ],
       "lifecycle": "regression-tested",
       "sources": [
+        "PR #795 collector run 47094496723: authenticated Codex exact-head summary completed at 11:19:29Z before false quota outcome; preserve completion without approval authority and truthful readiness projection.",
         "Issue #588 / PR #757; stuck collector run 44354491426 despite exact-head Codex completion; Hosted Pre-PR run 44362780632 and Trusted Preflight run 44362790081 exposed GITHUB_ACTIONS-only context leakage; fixed on signed PR #757 lineage after repository binding was added."
       ]
     },
