@@ -1174,15 +1174,16 @@ def finalize_exhausted_pool(
 
     if open_cycle() is None:
         return "SKIPPED: no open cycle for this exact head, generation and pool configuration"
-    # Re-read immediately before publishing: a concurrent reconcile may have just ended the same opportunity, and the
-    # terminal states are all non-blocking, so the only thing to avoid is overwriting a state that is no longer open.
+    # Only a receipt claiming provider completion needs the additional live lookup.
+    # Ordinary exhaustion must not introduce another provider API dependency.
+    completed = any(r.get("outcome") == "completed_without_authority" for r in receipt["attempts"])
+    if completed and not exact_head_codex_completion(repository, token, pr_number, head_sha):
+        return "SKIPPED: provider completion is not independently verified"
+    terminal_state = "REVIEW_COMPLETED_NO_AUTHORITY" if completed else "REVIEWER_UNAVAILABLE"
+    # Re-read after the provider lookup to avoid overwriting a concurrent terminal state.
     cycle = open_cycle()
     if cycle is None:
         return "SKIPPED: the cycle ended concurrently"
-    completed = exact_head_codex_completion(repository, token, pr_number, head_sha)
-    terminal_state = "REVIEW_COMPLETED_NO_AUTHORITY" if completed else "REVIEWER_UNAVAILABLE"
-    if any(r.get("outcome") == "completed_without_authority" for r in receipt["attempts"]) and not completed:
-        return "SKIPPED: provider completion is not independently verified"
     publish_cycle(
         repository,
         token,

@@ -3238,7 +3238,8 @@
           "tests/test_hunter_reviewer_collector.py",
           "tests/test_review_after_remediation_generation.py",
           "scripts/hunter_merge_readiness_v2.py",
-          "tests/test_hunter_merge_readiness_v2.py"
+          "tests/test_hunter_merge_readiness_v2.py",
+          "tests/test_review_orchestrator_collector_finalization.py"
         ],
         "rationale": "Changes to runtime-context detection, reviewer completion, dispatch deduplication, reconcile, or hosted test harnesses can either reintroduce indefinite WAITING_FOR_REVIEWER after Codex completed or make production-only code execute inside synthetic CI fixtures and break trusted gates."
       },
@@ -3255,13 +3256,16 @@
         "tests/test_hunter_reviewer_collector.py::test_codex_exact_head_summary_ends_wait_without_forging_review_authority",
         "tests/test_review_after_remediation_generation.py::test_a_changed_head_starts_an_ordinary_new_exact_head_cycle",
         "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
-        "tests/test_hunter_reviewer_collector.py::test_completion_without_authority_proves_fallback_not_approval"
+        "tests/test_hunter_reviewer_collector.py::test_completion_without_authority_proves_fallback_not_approval",
+        "tests/test_review_orchestrator_collector_finalization.py::test_the_incident_cycle_published_by_a_target_event_reconcile_is_finalized",
+        "tests/test_review_orchestrator_collector_finalization.py::test_an_unbound_target_event_run_is_still_not_a_cycle"
       ],
       "lifecycle": "regression-tested",
       "sources": [
         "PR #795 collector run 47094496723: authenticated Codex exact-head summary completed at 11:19:29Z before false quota outcome; preserve completion without approval authority and truthful readiness projection.",
         "Issue #588 / PR #757; stuck collector run 44354491426 despite exact-head Codex completion; Hosted Pre-PR run 44362780632 and Trusted Preflight run 44362790081 exposed GITHUB_ACTIONS-only context leakage; fixed on signed PR #757 lineage after repository binding was added.",
-        "PR #795 exact HEAD 027cb30c: collector completion outcome must be recognized by the trusted exhaustion verifier with live evidence, without granting approval."
+        "PR #795 exact HEAD 027cb30c: collector completion outcome must be recognized by the trusted exhaustion verifier with live evidence, without granting approval.",
+        "PR #795 hosted run 47120182561 job 144302005230: unnecessary provider API lookup during ordinary collector exhaustion."
       ]
     },
     {
@@ -4326,6 +4330,27 @@
         "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
         "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
         "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
+      ]
+    },
+    {
+      "id": "PO-794-COLLECTOR-FINALIZATION",
+      "finding_ids": [
+        "issue-794-run-47120182561-job-144302005230"
+      ],
+      "families": [
+        "DFF-058"
+      ],
+      "changed_paths": [
+        "scripts/hunter_review_orchestrator.py",
+        "scripts/hunter_reviewer_collector.py",
+        "tests/test_review_orchestrator_collector_finalization.py"
+      ],
+      "selectors": [
+        "tests/test_review_orchestrator_collector_finalization.py::test_the_incident_cycle_published_by_a_target_event_reconcile_is_finalized",
+        "tests/test_review_orchestrator_collector_finalization.py::test_an_unbound_target_event_run_is_still_not_a_cycle"
+      ],
+      "consumer_selectors": [
+        "tests/test_hunter_reviewer_collector.py::test_completion_without_authority_proves_fallback_not_approval"
       ]
     }
   ]
