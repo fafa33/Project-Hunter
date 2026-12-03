@@ -762,7 +762,14 @@ def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
     assert core.candidate_prs() == ()
 
 
-def test_governance_reconcile_completion_uses_authenticated_handoff(monkeypatch):
+@pytest.mark.parametrize(
+    ("producer", "producer_path"),
+    [
+        ("Hunter Governance Review Reconcile", ".github/workflows/hunter-governance-reconcile.yml"),
+        ("Hunter / Issue Agent Knowledge", ".github/workflows/hunter-issue-agent-knowledge.yml"),
+    ],
+)
+def test_trusted_producer_completion_uses_authenticated_handoff(monkeypatch, producer, producer_path):
     """A digest-bound producer handoff refreshes exactly the affected PRs (DFF-063)."""
     import hashlib
     import io
@@ -776,7 +783,7 @@ def test_governance_reconcile_completion_uses_authenticated_handoff(monkeypatch)
     document = {
         "schema": handoff.HANDOFF_SCHEMA,
         "repository": core.REPO,
-        "workflow": "Hunter Governance Review Reconcile",
+        "workflow": producer,
         "run_id": run_id,
         "run_attempt": attempt,
         "head_sha": head,
@@ -793,8 +800,8 @@ def test_governance_reconcile_completion_uses_authenticated_handoff(monkeypatch)
         "event_payload",
         lambda: {
             "workflow_run": {
-                "name": "Hunter Governance Review Reconcile",
-                "path": ".github/workflows/hunter-governance-reconcile.yml",
+                "name": producer,
+                "path": producer_path,
                 "head_branch": "main",
                 "conclusion": "success",
                 "status": "completed",

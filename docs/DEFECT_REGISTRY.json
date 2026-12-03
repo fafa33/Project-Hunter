@@ -3353,10 +3353,11 @@
     {
       "id": "DFF-063",
       "title": "post-resolution-readiness-wakeup-asymmetry",
-      "invariant": "A verified thread resolution that changes the inputs to a downstream readiness gate must have an event-driven path from the trusted producer to that gate. The resolver must publish only affected PR identities after durable knowledge persistence; a trusted workflow_run completion may wake privileged reconciliation only when the resolver job succeeded and published unambiguous identities. Failed, ambiguous, duplicate or stale-head events must produce no readiness refresh, and github events that do not exist (such as an owner resolving a thread in the UI) must remain on the bounded scheduled sweep rather than being claimed as immediate.",
+      "invariant": "A verified thread resolution or Knowledge Receipt transport that changes the inputs to a downstream readiness gate must have an event-driven path from the trusted producer to that gate. The resolver must publish only affected PR identities after durable knowledge persistence, and the knowledge producer must publish only open PR identities whose receipt it successfully transported; a trusted workflow_run completion may wake privileged reconciliation only when the producer job succeeded and published unambiguous identities. Failed, ambiguous, duplicate or stale-head events must produce no readiness refresh, and github events that do not exist (such as an owner resolving a thread in the UI) must remain on the bounded scheduled sweep rather than being claimed as immediate.",
       "applicability": {
         "changed_paths": [
           ".github/workflows/hunter-governance-reconcile.yml",
+          ".github/workflows/hunter-issue-agent-knowledge.yml",
           ".github/workflows/hunter-issue-agent-reconcile.yml",
           "scripts/hunter_issue_agent_lifecycle.py",
           "scripts/hunter_resolution_reconcile_ingress.py",
@@ -3366,10 +3367,10 @@
           "tests/test_issue_575_workflow_temp_input_contract.py",
           "tests/test_issue_agent_resolution_reconcile.py"
         ],
-        "rationale": "The resolver's durable-write boundary, its workflow completion event, the trusted privileged reconciler's trigger/scope gate, and the readiness consumer are one lifecycle unit. A change to any one can leave a stale BLOCKING_FINDINGS status after resolution or let an untrusted/ambiguous event publish false readiness."
+        "rationale": "The resolver's durable-write boundary, its workflow completion event, the trusted privileged reconciler's trigger/scope gate, every default-branch producer that changes readiness inputs (Governance Reconcile and Issue Agent Knowledge), and the readiness consumer are one lifecycle unit. A change to any one can leave a stale BLOCKING_FINDINGS status after resolution or let an untrusted/ambiguous event publish false readiness."
       },
       "prevention": {
-        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only.",
+        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep.",
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::cmd_resolve"
       },
@@ -3387,8 +3388,13 @@
         "tests/test_issue_agent_resolution_reconcile.py::test_scheduled_sweep_remains_the_recovery_path_only",
         "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
         "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
-        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
+        "tests/test_hunter_readiness_handoff.py::test_knowledge_producer_name_with_a_different_workflow_path_fails_closed",
+        "tests/test_hunter_readiness_handoff.py::test_knowledge_workflow_builds_an_artifact_the_verifier_accepts",
+        "tests/test_hunter_readiness_handoff.py::test_every_trusted_producer_publishes_real_handoff",
+        "tests/test_hunter_merge_readiness_v2.py::test_trusted_producer_completion_uses_authenticated_handoff",
         "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association",
+        "tests/test_hunter_knowledge_learning_workflow.py::test_knowledge_producer_publishes_the_authenticated_readiness_handoff",
+        "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
       ],
@@ -3396,7 +3402,8 @@
       "sources": [
         "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed.",
         "Issue #794 / PR #795 hosted review (Codex Finding C, comment 4765201101), 2026-12-02: the no-global-sweep correction returned an empty set for default-branch Governance Reconcile completions, dropping the event-driven readiness refresh for the affected PR until scheduled recovery. DPM escape root cause: DFF-063 selected on the change but its committed selectors covered only the resolver->reconcile ingress, not the reconcile->readiness handoff, so a regression in candidate_prs escaped. The scoped authenticated handoff (scripts/hunter_readiness_handoff.py) and its candidate_prs integration tests are now committed regression evidence, and PO-794-READINESS-HANDOFF executes them before publication; the global sweep is never restored.",
-        "Issue #794 local direct consumer verification: the existing workflow shell fixture omitted GitHub-provided GITHUB_SHA and GITHUB_OUTPUT, so hosted ambient variables masked an incomplete synthetic producer context. The fixture now binds both explicitly, with a private temporary output file. These real shell/ingress consumer selectors run through the existing readiness obligation, whose applicability includes the shared resolution ingress primitive; empty or invalid evidence still cannot wake reconciliation."
+        "Issue #794 local direct consumer verification: the existing workflow shell fixture omitted GitHub-provided GITHUB_SHA and GITHUB_OUTPUT, so hosted ambient variables masked an incomplete synthetic producer context. The fixture now binds both explicitly, with a private temporary output file. These real shell/ingress consumer selectors run through the existing readiness obligation, whose applicability includes the shared resolution ingress primitive; empty or invalid evidence still cannot wake reconciliation.",
+        "Issue #794 / PR #795 hosted review recurrence (Codex comment 4778700538, Kilo comment 4778783206), 2026-12-03: both findings report one root cause -- the default-branch Issue Agent Knowledge producer published a new Knowledge Receipt check but never published the authenticated, digest-bound `hunter-readiness-handoff` artifact, so its completion always produced an empty candidate set and readiness waited for scheduled recovery. The correction reuses the existing handoff contract rather than adding a second orchestration path: `cmd_knowledge_ingest` emits only the PR identities whose receipt was successfully transported, and `hunter-issue-agent-knowledge.yml` publishes the same digest-bound artifact as Governance Reconcile. Prevention is extended to the knowledge producer path and to the real producer-shell -> consumer-verifier contract; empty, failed or ambiguous output still fails closed to the bounded scheduled sweep."
       ]
     },
     {
@@ -4134,7 +4141,9 @@
     {
       "id": "PO-794-READINESS-HANDOFF",
       "finding_ids": [
-        "4765201101"
+        "4765201101",
+        "4778700538",
+        "4778783206"
       ],
       "families": [
         "DFF-063"
@@ -4143,6 +4152,7 @@
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
         ".github/workflows/hunter-governance-reconcile.yml",
+        ".github/workflows/hunter-issue-agent-knowledge.yml",
         "scripts/hunter_resolution_reconcile_ingress.py",
         "tests/test_issue_575_workflow_temp_input_contract.py",
         "tests/test_issue_agent_resolution_reconcile.py"
@@ -4150,10 +4160,15 @@
       "selectors": [
         "tests/test_hunter_readiness_handoff.py::test_valid_handoff_returns_scoped_prs",
         "tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed",
-        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_uses_authenticated_handoff",
-        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association"
+        "tests/test_hunter_readiness_handoff.py::test_knowledge_producer_name_with_a_different_workflow_path_fails_closed",
+        "tests/test_hunter_merge_readiness_v2.py::test_trusted_producer_completion_uses_authenticated_handoff",
+        "tests/test_hunter_merge_readiness_v2.py::test_governance_reconcile_completion_refuses_empty_association",
+        "tests/test_hunter_knowledge_learning_workflow.py::test_knowledge_producer_publishes_the_authenticated_readiness_handoff",
+        "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported"
       ],
       "consumer_selectors": [
+        "tests/test_hunter_readiness_handoff.py::test_knowledge_workflow_builds_an_artifact_the_verifier_accepts",
+        "tests/test_hunter_readiness_handoff.py::test_every_trusted_producer_publishes_real_handoff",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
       ]

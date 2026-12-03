@@ -33,6 +33,7 @@ _ESCAPED = {
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
         ".github/workflows/hunter-governance-reconcile.yml",
+        ".github/workflows/hunter-issue-agent-knowledge.yml",
     ),
     "PO-794-REGISTRY-EXTENSION": ("docs/DEFECT_REGISTRY.json",),
 }
