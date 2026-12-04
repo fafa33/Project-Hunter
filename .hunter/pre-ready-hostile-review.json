@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
-        "evidence": "Fresh comparison of staged content 41b6a7dad350439d0f432740c35503da2b224788 against signed 805c917628a74cffc900709902ddbdd81a533193: only two defensive test definitions changed. Canonical registry reconciliation retains both baseline IDs in PO-DERIVED-DFF-022; both execute, with 3 passing cases and no skips. Canonical admission still delegates and unavailable trusted evidence produces no successful status. Ruff, Black, and git diff checks passed. This is writer judgement, not hosted or independent review.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5: reproduced hosted xdist exit 2 with the parent's test harness, then isolated only the nested pytest environment. All 24 targeted tests passed under outer xdist, the 16 registered cases passed, lint and diff checks passed, and strict child failure detection was unchanged. This is writer judgement, not hosted or external review.",
         "id": "587-prevention-slice",
         "verdict": "satisfied"
       }
@@ -25,147 +25,147 @@
     "base_sha": "ef0a11e8f889eff417bdf0296ceaa4eb0d1a29e9",
     "defect_families": [
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-007 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-007; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-008 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-008; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-009 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-009; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-010 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-010; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-011 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-011; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-012 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-012; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Two controller-state cases assert the canonical admission call receives the exact PR, HEAD, and mutation identity; denial is preserved.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Only the test subprocess environment changed; this fresh writer request explicitly claims neither hosted proof nor external review.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-014 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-014; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-015 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-015; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-016 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-016; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-019 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-019; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed passed (16 cases, no skips).",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-020 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-020; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease passed (16 cases, no skips).",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-021 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-021; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed (16 cases, no skips).",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "The exact base-to-candidate registry union selected both historic IDs under PO-DERIVED-DFF-022. They remain present and executable; 3 cases passed without skips, and the registry/selector gate was not changed by this correction. Fresh staged-delta verification executed tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-022; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed (16 cases, no skips).",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-023 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-023; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed (16 cases, no skips).",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Mocked unavailability of trusted controller evidence asserts fail-closed behavior and no publication; the test does not consult the live network. Fresh staged-delta verification executed tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Hosted exact-head preflight is still required. Focused green is not substituted for it. No workflow changed or PR was opened. Fresh registered verification on this corrective tree: tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite passed (16 cases, no skips).",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-033 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-033; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Only test coverage changes on the corrective delta. The test for unavailable evidence asserts no status publication and the candidate-path cases forbid installing retired bootstrap authority.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The child receives a copy of the environment without inherited PYTEST_ADDOPTS; the outer xdist still executed. No new external precondition was added.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-045 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-045; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-056 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-056; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation passed (16 cases, no skips).",
         "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-057 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-057; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-061 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. All 22 deliberate mutations were detected under outer xdist, with strict exit code 1 unchanged; the module also verifies unique anchors. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
         "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-084 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-084; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-086 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-086; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed (16 cases, no skips).",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-087 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-087; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision passed (16 cases, no skips).",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-088 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-088; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue passed (16 cases, no skips).",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-089 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-089; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget passed (16 cases, no skips).",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-091 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The full module, including the shared-checkout cleanliness invariant, passed under outer xdist. Isolated clone and restoration logic were unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-093 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file successfully in a 14-selector batch with no skips or failures.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-093; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file passed (16 cases, no skips).",
         "family": "DFF-093",
         "outcome": "clear"
       }
@@ -216,7 +216,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "40bd29c7bbdac00c2b8c58da6b7b4be7639794e6",
+        "blob_sha": "a6ea413bc6ea6c0716736b61f174e697d6b4c539",
         "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
@@ -228,11 +228,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "431e5436a378473214e479235a68352dd8fd847812f068385b78e995c88eca15"
+    "review_target_digest": "91ef29529ce03a3c226a88cca00bc9b88d864a278a3c5cad507178a6c806b4b8"
   },
-  "review_id": "1696b39d4fc81243f0b83179e49705957232be9b47d8b97a7b2b909e4301d8de",
+  "review_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
   "review_request": {
-    "claims_id": "1696b39d4fc81243f0b83179e49705957232be9b47d8b97a7b2b909e4301d8de",
+    "claims_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

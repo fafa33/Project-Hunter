@@ -7,6 +7,7 @@ real decision and the suite must fail. The harness restores the exact original b
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -91,6 +92,10 @@ def mutation_repo() -> Iterator[Path]:
 
 
 def run_suite(mutant: Mutant) -> subprocess.CompletedProcess[str]:
+    # The outer CI suite may use xdist. In this child, a deliberate test
+    # failure must return 1, not xdist's worker interruption status under -x.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PYTEST_ADDOPTS", None)
     return subprocess.run(
         [sys.executable, "-m", "pytest", MUTATION_SELECTORS[mutant.note], "-x", "-q", "-p", "no:randomly"],
         cwd=_MUTATION_ROOT,
@@ -98,7 +103,7 @@ def run_suite(mutant: Mutant) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
         timeout=120,
-        env={**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=env,
     )
 
 
