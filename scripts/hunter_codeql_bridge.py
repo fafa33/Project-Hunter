@@ -1,4 +1,4 @@
-"""One bounded observation of existing CodeQL proof; recovery owns no new authority.
+"""Bounded observation of existing CodeQL proof; recovery owns no new authority.
 
 The required GitHub Actions CodeQL job remains non-success until its observation
 verifies current processed evidence. Its pending step is diagnostic, not proof.
@@ -448,6 +448,19 @@ def recover(api: API, number: int, *, repository: str, expected_head: str | None
         return "waiting"
 
 
+def observe_with_wait(
+    api: API, number: int, *, repository: str, expected_head: str | None, attempts: int
+) -> Observation:
+    """Bound initial observation latency; retain fail-closed recovery on exhaustion."""
+    result = observe(api, number, repository=repository, expected_head=expected_head)
+    for _ in range(attempts - 1):
+        if result.state != "pending":
+            break
+        time.sleep(20)
+        result = observe(api, number, repository=repository, expected_head=expected_head)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", default=os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY"))
@@ -455,6 +468,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head")
     parser.add_argument("--recover", action="store_true")
     parser.add_argument("--github-output", action="store_true")
+    parser.add_argument("--wait", action="store_true", help="Bounded initial observation window")
     args = parser.parse_args(argv)
     if not args.repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository) or args.pr <= 0:
         parser.error("canonical repository and positive PR identity required")
@@ -462,7 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     if not token:
         parser.error("workflow-scoped GitHub authentication required")
 
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + (220 if args.wait and not args.recover else 60)
 
     def api(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         with transport.request_deadline(deadline):
@@ -481,7 +495,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("CodeQL recovery executes only in the trusted main reconciler")
         print(recover(api, args.pr, repository=args.repository, expected_head=args.head))
         return 0
-    result = observe(api, args.pr, repository=args.repository, expected_head=args.head)
+    result = observe_with_wait(
+        api, args.pr, repository=args.repository, expected_head=args.head, attempts=8 if args.wait else 1
+    )
     print(f"CodeQL {result.state}: {result.detail}")
     if args.github_output:
         try:

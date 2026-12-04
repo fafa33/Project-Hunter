@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,30 +37,56 @@ def _staged_review_head(root: Path) -> str:
 
     ``git write-tree`` serializes the current index -- the staged snapshot this
     pre-commit hook is about to commit -- without touching HEAD, the index, or
-    the working tree. Wrapping that tree in a ``commit-tree`` object (parented
-    at HEAD, never written to any ref) gives ``local_changes`` an exact-SHA
+    the working tree. Wrapping that tree in a commit object (parented
+    at HEAD and any pending merge parents, never written to any ref) gives ``local_changes`` an exact-SHA
     "head" to diff against, so the finalized review binds to what is actually
     about to be committed rather than to the stale pre-commit HEAD. The object
     is plumbing only -- it is never pushed, never reachable from a branch, and
-    is discarded as soon as this process exits -- so it is signed with
-    ``--no-gpg-sign`` to avoid an interactive signing prompt for a commit that
+    is eligible for garbage collection -- so it is written unsigned
+    to avoid an interactive signing prompt for a commit that
     represents no authored history and that nobody will ever read or trust.
     """
     tree = subprocess.check_output(("git", "write-tree"), cwd=root, text=True).strip()
     parent = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=root, text=True).strip()
-    return subprocess.check_output(
-        (
-            "git",
-            "commit-tree",
-            "--no-gpg-sign",
-            tree,
-            "-p",
-            parent,
-            "-m",
+    merge_path = Path(
+        subprocess.check_output(("git", "rev-parse", "--git-path", "MERGE_HEAD"), cwd=root, text=True).strip()
+    )
+    if not merge_path.is_absolute():
+        merge_path = root / merge_path
+    parents = [parent]
+    if merge_path.exists():
+        merge_parents = merge_path.read_text(encoding="ascii").splitlines()
+        if not merge_parents:
+            raise ValueError("empty MERGE_HEAD")
+        for value in merge_parents:
+            if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+                raise ValueError("invalid merge parent object ID")
+            resolved = subprocess.check_output(
+                ("git", "rev-parse", "--verify", "--end-of-options", f"{value}^{{commit}}"), cwd=root, text=True
+            ).strip()
+            if value != resolved or resolved in parents:
+                raise ValueError("invalid or duplicate merge parent")
+            parents.append(resolved)
+    # Parent IDs are commit object data, never dynamically constructed options.
+    author = subprocess.check_output(("git", "var", "GIT_AUTHOR_IDENT"), cwd=root, text=True).rstrip("\n")
+    committer = subprocess.check_output(("git", "var", "GIT_COMMITTER_IDENT"), cwd=root, text=True).rstrip("\n")
+    if any(not ident or any(c in ident for c in "\r\n\x00") for ident in (author, committer)):
+        raise ValueError("invalid snapshot identity")
+    if any(re.fullmatch(r"[0-9a-f]{40}", oid) is None for oid in (tree, *parents)):
+        raise ValueError("invalid snapshot object ID")
+    payload = "\n".join(
+        [
+            f"tree {tree}",
+            *(f"parent {oid}" for oid in parents),
+            f"author {author}",
+            f"committer {committer}",
+            "",
             "hunter-writer-finalizer: staged-content review snapshot (not a ref, never pushed)",
-        ),
-        cwd=root,
-        text=True,
+            "",
+        ]
+    )
+    return subprocess.check_output(
+        ("git", "hash-object", "-t", "commit", "-w", "--stdin"), cwd=root, input=payload, text=True
     ).strip()
 
 
@@ -104,8 +131,8 @@ def _staged_families(root: Path) -> tuple[tuple[dict[str, Any], ...], str]:
 
 def _finalize(root: Path, *, issue: str, judgement: dict[str, Any]) -> int:
     try:
-        base = subprocess.check_output(("git", "merge-base", "HEAD", "origin/main"), cwd=root, text=True).strip()
         head = _staged_review_head(root)
+        base = subprocess.check_output(("git", "merge-base", head, "origin/main"), cwd=root, text=True).strip()
         changed = review.finalize_writer_review_request(
             issue=issue, base=base, head=head, base_ref="main", judgement=judgement, cwd=root
         )
@@ -136,8 +163,8 @@ def _automatic_refresh(root: Path) -> int:
     """
 
     try:
-        base = subprocess.check_output(("git", "merge-base", "HEAD", "origin/main"), cwd=root, text=True).strip()
         head = _staged_review_head(root)
+        base = subprocess.check_output(("git", "merge-base", head, "origin/main"), cwd=root, text=True).strip()
         changes = review.local_changes(base, head, cwd=root)
     except (OSError, ValueError, subprocess.CalledProcessError, review.GitEvidenceUnavailable) as exc:
         # Optional review stays nonblocking only when no review request is in

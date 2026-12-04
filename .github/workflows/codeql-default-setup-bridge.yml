@@ -1,6 +1,6 @@
 name: CodeQL default setup bridge
 
-# Observe once. Pending is non-success; only fresh verified evidence can make
+# Observe within a bounded window. Pending is non-success; only fresh evidence can make
 # the existing trusted reconciler reevaluate this same required job.
 on:
   pull_request:
@@ -33,7 +33,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: >-
           python3 scripts/hunter_codeql_bridge.py --pr "$PR_NUMBER"
-          --head "$HEAD_SHA" --github-output
+          --head "$HEAD_SHA" --github-output --wait
       - name: 'CodeQL evidence: pending'
         if: steps.evidence.outputs.state == 'pending'
         run: exit 75
