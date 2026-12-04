@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
-        "evidence": "Staged tree 9a6693b0710eaa31a168c1c8aea3400601aa54ae; 76 focused, 10 targeted, 38 CI impact, and latest 15 historical/attribution tests passed. Earlier 11 historical tests superseded. Hosted proof pending. authorization: CI impact: test_cli_rejects_untrusted_git_revision_arguments; benchmark: test_missing_or_stale_evidence_cannot_authorize_publication. | replay: Benchmark: test_stale_content_identity_cannot_authorize_a_later_candidate; historical replay: 15 passed including four invalid-report attacks. | cutoff-history: Historical DFF-096 replay of test_swap_wallet_context_rejects_post_cutoff_prices; CI impact rejects divergent base. | persistence-restrictions: CI impact: test_read_only_preventive_selector_does_not_dirty_candidate. | transaction-snapshot-consistency: CI impact: test_preventive_evidence_rejects_candidate_mutation_during_execution. | tamper-resistance: CI impact: test_preventive_git_subprocesses_ignore_hook_repository_binding; historical foreign-case attack. | caller-controlled-time-state: Historical DFF-099 advancing-clock replay and DFF-096 post-cutoff replay. | monotonicity: Historical DFF-108 finalized-height isolation and stale candidate identity rejection; no new state transition authority. | malformed-unknown-authority: CI impact: test_cross_head_equivalence_candidate_never_accepts_unknown_inputs; benchmark malformed guard and selector attacks. | restart-crash-retry: Targeted test_preflight_failure_creates_no_ledger_row_and_allows_retry and test_shutdown_drains_an_accepted_execution_worker; no new recovery mechanism. | fail-closed: CI impact: test_uncollected_selector_fails_closed_in_a_batch and test_an_exit_code_with_no_attributable_failure_blocks_the_batch; historical error/skip/missing report attacks. | Corrective staged tree 9f3704c543dbf838e444a4272a2b0cd5f407bc8a: isolated prevention dictionary typing; focused Mypy clean, four hostile cases passed, Ruff and Black clean. Previous behavioral evidence retained because fixture values and assertions unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
+        "evidence": "Fresh comparison of staged content 41b6a7dad350439d0f432740c35503da2b224788 against signed 805c917628a74cffc900709902ddbdd81a533193: only two defensive test definitions changed. Canonical registry reconciliation retains both baseline IDs in PO-DERIVED-DFF-022; both execute, with 3 passing cases and no skips. Canonical admission still delegates and unavailable trusted evidence produces no successful status. Ruff, Black, and git diff checks passed. This is writer judgement, not hosted or independent review.",
         "id": "587-prevention-slice",
         "verdict": "satisfied"
       }
@@ -25,147 +25,147 @@
     "base_sha": "ef0a11e8f889eff417bdf0296ceaa4eb0d1a29e9",
     "defect_families": [
       {
-        "evidence": "Authorization minting and operation binding unchanged; stale candidate evidence rejected by benchmark.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-007 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate mutation during execution rejected by test_preventive_evidence_rejects_candidate_mutation_during_execution.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-008 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Connector provenance and writer authentication code unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-009 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Principal mapping and signing policy unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-010 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Commit ancestry and per-commit evidence handling unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-011 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "test_stale_content_identity_cannot_authorize_a_later_candidate; finalizer still binds staged content.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-012 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Review admission implementation unchanged; benchmark test_missing_or_stale_evidence_cannot_authorize_publication and CI impact test_preventive_evidence_rejects_candidate_mutation_during_execution passed.",
+        "evidence": "Two controller-state cases assert the canonical admission call receives the exact PR, HEAD, and mutation identity; denial is preserved.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-014 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "No family lifecycle promoted; test_every_escaped_family_is_regression_tested_knowledge passed.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-015 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-016 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-019 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-020 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-021 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
+        "evidence": "The exact base-to-candidate registry union selected both historic IDs under PO-DERIVED-DFF-022. They remain present and executable; 3 cases passed without skips, and the registry/selector gate was not changed by this correction. Fresh staged-delta verification executed tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-023 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
+        "evidence": "Mocked unavailability of trusted controller evidence asserts fail-closed behavior and no publication; the test does not consult the live network. Fresh staged-delta verification executed tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "test_registered_regression_evidence_is_actually_defined passed for benchmark scope.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-033 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Historical replay uses local git archives and pytest; no live service assertions added.",
+        "evidence": "Only test coverage changes on the corrective delta. The test for unavailable evidence asserts no status publication and the candidate-path cases forbid installing retired bootstrap authority.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "test_representative_engineering_implement_scope_fits_the_real_prevention_budget passed.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-045 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "test_canonicalization_python_setup_is_portable_across_runner_accounts and three SSH binding tests passed; fixture copies tracked candidate policy and dependencies.; full tests/test_hunter_gh_toolchain.py passed including tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-056 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "Knowledge receipt ingestion and transport unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-057 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "test_every_mutation_anchor_is_unique passed; test_a_weakened_decision_is_always_observed detected 21 mutants and corrected final selector detected remaining mutant; healthy test also passed.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-061 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed; replay JUnit report now uses isolated TemporaryDirectory, and CI impact test_registry_history_rejects_git_options_before_any_file_write passed. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-084 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-086 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-087 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-088 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-089 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "test_mutation_harness_does_not_modify_shared_repository passed; isolated clone preserved, no shared candidate mutation.; tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed in the 23-pass mutation run.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-091 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_hunter_ci_impact.py::test_compatible_selectors_execute_in_one_deterministic_batch. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Fresh scoped comparison of staged tree 41b6a7dad350439d0f432740c35503da2b224788 to verified signed 805c917628a74cffc900709902ddbdd81a533193: no file applicable to DFF-093 changed in the corrective delta. The only modified file is tests/test_pr473_trusted_bridge_bootstrap.py; no new result for this family or hosted readiness is asserted. Fresh staged-delta verification executed tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file successfully in a 14-selector batch with no skips or failures.",
         "family": "DFF-093",
         "outcome": "clear"
       }
@@ -220,13 +220,19 @@
         "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "c176f92df589c2808e7a462e8eee0830bc8b4432",
+        "path": "tests/test_pr473_trusted_bridge_bootstrap.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "6b93e215f9f0c8b262308e86248683471740dc8298e26ad969c3f20462407816"
+    "review_target_digest": "431e5436a378473214e479235a68352dd8fd847812f068385b78e995c88eca15"
   },
-  "review_id": "586f1520edea929c0719eed72217dd551957169cdd98fe88b2c54bc94bc5ba71",
+  "review_id": "1696b39d4fc81243f0b83179e49705957232be9b47d8b97a7b2b909e4301d8de",
   "review_request": {
-    "claims_id": "586f1520edea929c0719eed72217dd551957169cdd98fe88b2c54bc94bc5ba71",
+    "claims_id": "1696b39d4fc81243f0b83179e49705957232be9b47d8b97a7b2b909e4301d8de",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
