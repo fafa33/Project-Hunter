@@ -26,6 +26,7 @@ from hunter.onchain.evidence import (
     CapitalFlowEvidenceError,
     as_observation,
     configured_signing_key,
+    has_independent_corroboration,
     observation_comparison_value,
     receipt_log_digest,
     sign_observation,
@@ -64,7 +65,8 @@ class CapitalFlowEngine:
             evidence_signing_key if evidence_signing_key is not None else configured_signing_key()
         )
         self.repository = repository or OnChainRepository(
-            str(self.config.retention.get("runtime_root", "data/onchain/runtime"))
+            str(self.config.retention.get("runtime_root", "data/onchain/runtime")),
+            signing_key=self.evidence_signing_key,
         )
         self.registry = SurfaceRegistry(self.config)
         self.adapters = adapters or {
@@ -152,7 +154,9 @@ class CapitalFlowEngine:
                 gross_outflow=Decimal(0),
                 net_external_flow=Decimal(0),
             )
-            self.repository.save_acquired_evidence(evidence, signatures)
+            self.repository.save_acquired_evidence(
+                evidence, signatures, surface=surface, signing_key=self.evidence_signing_key
+            )
             self.repository.save_flows(flows)
             self.repository.save_snapshots((snapshot,))
             budget_exhausted = bool(
@@ -336,10 +340,11 @@ class CapitalFlowEngine:
                             corroborations = adapter.corroborating_receipts(
                                 tx, exclude=(log_endpoint, receipt_endpoint)
                             )
-                            if not corroborations or not all(
+                            if len(corroborations) < 2 or not all(
                                 receipt_matches_log(other, {**log, "topics": topics_raw, "data": data})
                                 for _, other in corroborations
                             ):
+                                unavailable.add("transfer_corroboration_unavailable")
                                 continue
                             verified_at = self.clock.now().astimezone(UTC)
                             timestamp = datetime.fromtimestamp(int(str(block["timestamp"]), 16), tz=UTC)
@@ -768,6 +773,8 @@ class CapitalFlowEngine:
                     "block_hash": block_hash,
                 }
             )
+            if not has_independent_corroboration(as_observation(existing)):
+                return None
             incoming = recipient == surface.address.lower()
             identity_matches = (
                 str(existing.get("event_type", "")).lower() == "erc20_transfer"
@@ -943,6 +950,8 @@ def _preserved_signed_row(row: RawOnChainObservation, existing: Mapping[str, obj
         ValueError,
         OverflowError,
     ):
+        return None
+    if previous.event_type == "erc20_transfer" and not has_independent_corroboration(previous):
         return None
     current_value = dict(observation_comparison_value(row))
     previous_value = dict(observation_comparison_value(previous))

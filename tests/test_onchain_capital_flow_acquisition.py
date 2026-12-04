@@ -871,7 +871,7 @@ def test_hostile_rpc_corroboration(tmp_path, mode, expected) -> None:
                 return {**log, "status": "0x1", "logs": [entry]}
             return super().rpc(method, params)
 
-    endpoints = ("https://first.example", "https://second.example")
+    endpoints = ("https://first.example", "https://second.example", "https://third.example")
     if mode == "same_host":
         endpoints = ("https://first.example", "https://first.example/second")
     if mode == "single":
@@ -1391,3 +1391,192 @@ def test_verified_transfer_context_serializes_for_persistence(tmp_path) -> None:
         record_to_json(record)
     assert transfer.raw_data["normalized_amount"] == str(valid.normalized_amount)
     assert transfer.raw_data["block_timestamp"] == valid.block_timestamp.isoformat()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_transfer_corroboration_recovers_after_missing_receipt(tmp_path, legacy):
+    key, _, _, trust = signing_material(tmp_path)
+    cfg = replace(config(), tracked_assets=(AssetConfig(1, "TEST", "stablecoin", 6, PROJECT_TOKEN),))
+    repo = OnChainRepository(tmp_path / "runtime")
+    base = transfer_log_transport_class()
+    blocked = [True]
+
+    class Transport(base):
+        def rpc(self, method, params):
+            if blocked[0] and self.endpoint == "https://third.example" and method == "eth_getTransactionReceipt":
+                return None
+            return super().rpc(method, params)
+
+    endpoints = ("https://first.example", "https://second.example", "https://third.example")
+
+    def engine():
+        return CapitalFlowEngine(
+            cfg,
+            repository=repo,
+            evidence_signing_key=key,
+            clock=FixedClock(VERIFIED_AT),
+            adapters={
+                1: EVMJsonRpcAdapter(
+                    replace(chain(), rpc_endpoints=endpoints, retry_limit=0), transport_factory=Transport
+                )
+            },
+        )
+
+    if legacy:
+        blocked[0] = False
+        engine().sync()
+        from hunter.onchain.evidence import as_observation
+
+        row = next(as_observation(r) for r in repo.raw() if r["event_type"] == "erc20_transfer")
+        old = replace(row, corroborating_endpoints=("second.example",))
+        repo = OnChainRepository(tmp_path / "legacy")
+        repo.save_raw((old,))
+        repo.save_evidence_signatures((sign_observation(old, surface(), key),))
+        blocked[0] = True
+    engine().sync()
+    assert len(repo.evidence_signatures()) == int(legacy)
+    assert not verified_capital_flow_rows(
+        "aave", repo.raw(), config=cfg, repository=repo, trust=trust, as_of=VERIFIED_AT
+    )
+    blocked[0] = False
+    engine().sync()
+    assert len(repo.evidence_signatures()) == 1
+    assert (
+        len(verified_capital_flow_rows("aave", repo.raw(), config=cfg, repository=repo, trust=trust, as_of=VERIFIED_AT))
+        == 1
+    )
+    before = repo.evidence_signatures()
+    engine().sync()
+    assert repo.evidence_signatures() == before
+
+
+@pytest.mark.parametrize("attack", ["foreign_key", "forged_signature", "interrupted_write"])
+def test_legacy_transfer_upgrade_security(tmp_path, attack, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    base, _, cfg, repo, trust, _, _ = signed_transfer(tmp_path, key=key)
+    old = replace(base, corroborating_endpoints=(base.corroborating_endpoints[0],))
+    repo = OnChainRepository(tmp_path / "upgrade")
+    repo.save_raw((old,))
+    old_sig = sign_observation(old, surface(), key)
+    repo.save_evidence_signatures((old_sig,))
+    new_sig = sign_observation(base, surface(), key)
+    if attack == "foreign_key":
+        new_sig = sign_observation(base, surface(), Ed25519PrivateKey.generate())
+    elif attack == "forged_signature":
+        new_sig["signature"]["value"] = "00" * 64
+    if attack != "interrupted_write":
+        with pytest.raises(ValueError):
+            repo.save_acquired_evidence((base,), (new_sig,), surface=surface(), signing_key=key)
+        assert repo.evidence_signatures() == (old_sig,)
+        return
+    original = repo._upsert
+
+    def interrupted(name, *args):
+        if name == "evidence_signatures.jsonl":
+            raise OSError("simulated interruption")
+        return original(name, *args)
+
+    monkeypatch.setattr(repo, "_upsert", interrupted)
+    with pytest.raises(OSError):
+        repo.save_acquired_evidence((base,), (new_sig,), surface=surface(), signing_key=key)
+    restarted = OnChainRepository(repo.root, signing_key=key)
+    restarted.save_acquired_evidence((base,), (new_sig,), surface=surface(), signing_key=key)
+    assert restarted.evidence_signatures() == (new_sig,)
+
+
+def test_legacy_upgrade_restart_with_advancing_clock(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    base, _, cfg, repo, trust, _, _ = signed_transfer(tmp_path, key=key)
+    old = replace(base, corroborating_endpoints=(base.corroborating_endpoints[0],))
+    repo = OnChainRepository(tmp_path / "restart")
+    repo.save_raw((old,))
+    repo.save_evidence_signatures((sign_observation(old, surface(), key),))
+
+    def interrupted(rows):
+        raise OSError("interrupted after signature write")
+
+    monkeypatch.setattr(repo, "_save_raw_unlocked", interrupted)
+    with pytest.raises(OSError):
+        repo.save_acquired_evidence(
+            (base,), (sign_observation(base, surface(), key),), surface=surface(), signing_key=key
+        )
+    restarted = OnChainRepository(repo.root, signing_key=key)
+    later = replace(
+        base,
+        acquisition_timestamp=base.acquisition_timestamp + timedelta(minutes=2),
+        receipt_verified_at=base.receipt_verified_at + timedelta(minutes=2),
+    )
+    # Restart must finish the exact committed pair, not replace it with a later signature.
+    assert restarted.evidence_signatures() == (sign_observation(base, surface(), key),)
+    with pytest.raises(ValueError):
+        restarted.save_acquired_evidence(
+            (later,), (sign_observation(later, surface(), key),), surface=surface(), signing_key=key
+        )
+    assert (
+        len(
+            verified_capital_flow_rows(
+                "aave",
+                restarted.raw(),
+                config=cfg,
+                repository=restarted,
+                trust=trust,
+                as_of=NOW + timedelta(minutes=10),
+            )
+        )
+        == 1
+    )
+
+
+def test_concurrent_acquisition_conflicting_signatures(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    key = Ed25519PrivateKey.generate()
+    base, _, _, _, _, _, _ = signed_transfer(tmp_path, key=key)
+    root = tmp_path / "concurrent"
+    repos = [OnChainRepository(root), OnChainRepository(root)]
+    barrier = Barrier(2)
+    later = replace(base, receipt_verified_at=base.receipt_verified_at + timedelta(minutes=2))
+
+    def write(pair):
+        repo, row = pair
+        barrier.wait(timeout=10)
+        try:
+            repo.save_acquired_evidence(
+                (row,), (sign_observation(row, surface(), key),), surface=surface(), signing_key=key
+            )
+            return "accepted"
+        except ValueError:
+            return "rejected"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(write, zip(repos, (base, later), strict=True)))
+    assert sorted(outcomes) == ["accepted", "rejected"]
+
+
+def test_acquisition_redo_rejects_tampering(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+
+    from hunter.automation.issue_agent_state import LedgerError
+
+    key = Ed25519PrivateKey.generate()
+    base, _, _, _, _, _, _ = signed_transfer(tmp_path, key=key)
+    repo = OnChainRepository(tmp_path / "tamper")
+
+    def interrupted(*args):
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(repo, "_upsert", interrupted)
+    with pytest.raises(OSError):
+        repo.save_acquired_evidence(
+            (base,), (sign_observation(base, surface(), key),), surface=surface(), signing_key=key
+        )
+    with sqlite3.connect(repo.root / "acquisition_redo.sqlite3") as db:
+        payload = json.loads(db.execute("SELECT payload FROM pending WHERE id=1").fetchone()[0])
+        payload["raw"][0]["raw_amount"] = "999999"
+        db.execute("UPDATE pending SET payload=? WHERE id=1", (json.dumps(payload),))
+    with pytest.raises(LedgerError):
+        OnChainRepository(repo.root, signing_key=key)
+    assert not repo.raw()
+    assert not repo.evidence_signatures()

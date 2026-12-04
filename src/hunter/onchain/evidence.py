@@ -534,6 +534,19 @@ def as_observation(value: RawOnChainObservation | Mapping[str, Any]) -> RawOnCha
     )
 
 
+def has_independent_corroboration(row: RawOnChainObservation) -> bool:
+    corroborating = {endpoint_identity(item) for item in row.corroborating_endpoints}
+    return bool(
+        row.log_endpoint
+        and row.receipt_endpoint
+        and row.receipt_validation_policy == CORROBORATION_POLICY
+        and len(corroborating) >= 2
+        and endpoint_identity(row.log_endpoint) not in corroborating
+        and endpoint_identity(row.receipt_endpoint) not in corroborating
+        and len(corroborating) == len(row.corroborating_endpoints)
+    )
+
+
 def _validate_observation(
     row: RawOnChainObservation,
     surface: Any,
@@ -617,13 +630,7 @@ def _validate_observation(
         raise CapitalFlowEvidenceError("evidence did not use the independent corroboration policy")
     if not row.log_endpoint or not row.receipt_endpoint:
         raise CapitalFlowEvidenceError("evidence is missing log or receipt endpoint provenance")
-    corroborating = {endpoint_identity(item) for item in row.corroborating_endpoints}
-    if (
-        len(corroborating) < 2
-        or endpoint_identity(row.log_endpoint) in corroborating
-        or endpoint_identity(row.receipt_endpoint) in corroborating
-        or len(corroborating) != len(row.corroborating_endpoints)
-    ):
+    if not has_independent_corroboration(row):
         raise CapitalFlowEvidenceError("evidence lacks independent RPC corroboration")
     if row.receipt_verified_at is None:
         raise CapitalFlowEvidenceError("evidence has no verification timestamp")

@@ -5062,23 +5062,31 @@
         "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover."
       },
       "id": "DFF-099",
-      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed.",
+      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed. Transfers require two independent corroborators before signing; incomplete historical transfers remain retryable without replacing valid immutable evidence. Replacement of incomplete evidence must authenticate both signatures against the configured signer; interrupted persistence must be retryable.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/engine.py::_preserved_signed_row",
-        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition."
+        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition. Require two independent transfer corroborators before signing and reject incomplete persisted rows as completed."
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
         "tests/test_onchain_capital_flow_acquisition.py::test_signed_transfer_reacquisition_preserves_original_endpoint_provenance",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_capture_actual_evidence_endpoints_after_code_failover",
         "tests/test_onchain_swap_wallet_evidence.py::test_verified_swap_rows_rejects_insufficient_independent_corroboration_after_code_failover",
-        "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution"
+        "tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "tests/test_onchain_capital_flow_acquisition.py::test_transfer_corroboration_recovers_after_missing_receipt",
+        "tests/test_onchain_capital_flow_acquisition.py::test_legacy_transfer_upgrade_security",
+        "tests/test_onchain_capital_flow_acquisition.py::test_legacy_upgrade_restart_with_advancing_clock",
+        "tests/test_onchain_capital_flow_acquisition.py::test_concurrent_acquisition_conflicting_signatures",
+        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering"
       ],
       "sources": [
         "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression.",
-        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: wallet-code failover changed adapter.endpoint_identity after log and receipt acquisition, mislabelling provenance and admitting the failed primary endpoint as corroboration."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: wallet-code failover changed adapter.endpoint_identity after log and receipt acquisition, mislabelling provenance and admitting the failed primary endpoint as corroboration.",
+        "PR #788 review thread PRRT_kwDOTRDHr86_h-8r: insufficient corroboration persisted and prevented retry; transport recovery and legacy recovery tests passed locally.",
+        "PR #788 local adversarial replay: foreign key, forged signature and interrupted write all failed before remediation; 77 acquisition tests passed after remediation. Exact-input retry tested; advancing-clock interruption remains to be verified.",
+        "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed."
       ],
       "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence"
     },
