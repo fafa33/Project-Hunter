@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,8 +59,10 @@ def _staged_review_head(root: Path) -> str:
         if not merge_parents:
             raise ValueError("empty MERGE_HEAD")
         for value in merge_parents:
+            if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+                raise ValueError("invalid merge parent object ID")
             resolved = subprocess.check_output(
-                ("git", "rev-parse", "--verify", f"{value}^{{commit}}"), cwd=root, text=True
+                ("git", "rev-parse", "--verify", "--end-of-options", f"{value}^{{commit}}"), cwd=root, text=True
             ).strip()
             if value != resolved or resolved in parents:
                 raise ValueError("invalid or duplicate merge parent")

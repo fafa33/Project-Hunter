@@ -497,3 +497,20 @@ def test_merge_snapshot_preserves_parents_and_new_base(tmp_path, monkeypatch):
     assert _git(tmp_path, "rev-parse", "HEAD") == candidate
     assert finalizer.main(tmp_path) == 0
     assert _committed_document(tmp_path)["claims"]["base_sha"] == incoming
+
+
+@pytest.mark.parametrize("invalid_parent", ["--help", "HEAD", "a" * 39, "a" * 40 + " "])
+def test_merge_snapshot_rejects_non_object_id_before_git(tmp_path, monkeypatch, invalid_parent):
+    _governed_repo(tmp_path, monkeypatch)
+    merge_path = tmp_path / ".git" / "MERGE_HEAD"
+    merge_path.write_text(invalid_parent + "\n", encoding="ascii")
+    real = subprocess.check_output
+
+    def guarded(command, **kwargs):
+        if "--verify" in command or "commit-tree" in command:
+            assert not any(invalid_parent in arg for arg in command[2:]), "unvalidated parent reached Git"
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(finalizer.subprocess, "check_output", guarded)
+    with pytest.raises(ValueError, match="merge parent"):
+        finalizer._staged_review_head(tmp_path)

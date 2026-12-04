@@ -3,19 +3,19 @@
     "acceptance_criteria": [
       {
         "criterion": "Preserve PR #788 product behavior when integrating current main.",
-        "evidence": "Prior 528 focused tests on previous signed head; current src/config diff against previous head only engineering_context_authority.py, inherited from main. Fresh DPM snapshot proof 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12.",
+        "evidence": "Prior 528 focused tests on previous signed head; current src/config diff against previous head only engineering_context_authority.py, inherited from main. Fresh DPM snapshot proof 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "id": "AC-587-PRODUCT-CONTINUITY",
         "verdict": "satisfied"
       },
       {
         "criterion": "Preserve the merged receipt lifecycle, pagination correction and historical defect references.",
-        "evidence": "Incremental registry merge retained historical records; three colliding family IDs remapped by matching title, invariant and regression selectors. DFF-012 merge snapshot incident registered. Prior signed receipts 480/481 and resolution 482/483 observed before this integration; not new-head proof.",
+        "evidence": "Incremental registry merge retained historical records; three colliding family IDs remapped by matching title, invariant and regression selectors. DFF-012 merge snapshot incident registered. Prior signed receipts 480/481 and resolution 482/483 observed before this integration; not new-head proof.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "id": "AC-587-KNOWLEDGE-CONTINUITY",
         "verdict": "satisfied"
       },
       {
         "criterion": "Verify executable preventive obligations and SPM context on the integrated candidate.",
-        "evidence": "Eight applicable DPM obligations passed on tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; digest 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12; 318 integration tests and 8 additional family regressions passed. Hosted exact-head validation remains required.",
+        "evidence": "Eight applicable DPM obligations passed on tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; digest 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12; 318 integration tests and 8 additional family regressions passed. Hosted exact-head validation remains required.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "id": "AC-587-PREVENTION",
         "verdict": "satisfied"
       }
@@ -92,12 +92,12 @@
         "outcome": "clear"
       },
       {
-        "evidence": "RED reproduced omitted MERGE_HEAD; GREEN 32 finalizer tests and 318 integration tests. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_preserves_parents_and_new_base; snapshot tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; exact new base 508cf5647871e02809e6f6f7842fd73169afa7ab",
+        "evidence": "RED reproduced omitted MERGE_HEAD; GREEN 32 finalizer tests and 318 integration tests. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_preserves_parents_and_new_base; snapshot tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; exact new base 508cf5647871e02809e6f6f7842fd73169afa7ab; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The writer request describes the post-integration diff and supplies no independent reviewer authority. Ready and merge proof are still evaluated on live GitHub state.",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The writer request describes the post-integration diff and supplies no independent reviewer authority. Ready and merge proof are still evaluated on live GitHub state.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "family": "DFF-013",
         "outcome": "clear"
       },
@@ -107,7 +107,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Registry entries keep their provenance and tests. The corrected PRH-172 is inherited from main, and PRH-173 keeps the original CLI record and its executable selector.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Registry entries keep their provenance and tests. The corrected PRH-172 is inherited from main, and PRH-173 keeps the original CLI record and its executable selector.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "family": "DFF-015",
         "outcome": "clear"
       },
@@ -147,7 +147,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The merged registry parses and both legacy records remain addressable. The actual SPM context and obligation mapping fixtures load the repository assets.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The merged registry parses and both legacy records remain addressable. The actual SPM context and obligation mapping fixtures load the repository assets.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "family": "DFF-033",
         "outcome": "clear"
       },
@@ -247,7 +247,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The real-registry obligation test verifies scopes, selectors and family mappings. The selected fixtures exercise the staged source interfaces with deterministic inputs.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; verified executed snapshot selectors: tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding, tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding, tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution, tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding, tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate, tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers, tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write, tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope, tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision, tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue, tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget, tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575, tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The real-registry obligation test verifies scopes, selectors and family mappings. The selected fixtures exercise the staged source interfaces with deterministic inputs.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; verified executed snapshot selectors: tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding, tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding, tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution, tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding, tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate, tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers, tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write, tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope, tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision, tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue, tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget, tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575, tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.",
         "family": "DFF-086",
         "outcome": "clear"
       },
@@ -391,7 +391,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "64af44fc3a62bf932dd539a9127363cd3a46bc34",
+        "blob_sha": "7e6c0680c1336e232fcb644efd99a55d2026cc8b",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -421,7 +421,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "d94bcaf971afc90aadbc98fe902a1e5026a7eb66",
+        "blob_sha": "8d8074397df591b3e83c5364467d517dd7625570",
         "path": "scripts/hunter_writer_commit_finalizer.py",
         "previous_path": "",
         "status": "modified"
@@ -565,7 +565,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "c74f0d3242f7646271b03529848d641b359186bb",
+        "blob_sha": "3bf0029557372f8655ae2380d040ebc984bdd548",
         "path": "tests/test_hunter_writer_commit_finalizer.py",
         "previous_path": "",
         "status": "modified"
@@ -601,11 +601,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "b3bb1cc133380b9918a122065c22142ac43725aeb25d91c7b379f0c6a6e3669d"
+    "review_target_digest": "a618572c68ef1c2b0a7b8175950545418e6daa3bb6920bb55939c7465450fad0"
   },
-  "review_id": "a2c28299b5bb6f9d953efd53dcb86c822a12f27998010132d2fcec2ca9c9b544",
+  "review_id": "0e5814fcb42fbd5e71ca88bf87bc53c200b1ccc4ef34ec5f500135d57c1fe49b",
   "review_request": {
-    "claims_id": "a2c28299b5bb6f9d953efd53dcb86c822a12f27998010132d2fcec2ca9c9b544",
+    "claims_id": "0e5814fcb42fbd5e71ca88bf87bc53c200b1ccc4ef34ec5f500135d57c1fe49b",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
