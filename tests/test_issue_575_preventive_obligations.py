@@ -497,9 +497,15 @@ def test_discovery_preventive_cli_executes_every_mandatory_selector(tmp_path: Pa
     # PO-575-E binds the DFF-064 recurrence: a failing network pool endpoint must
     # be deferred while the rest of the GeckoTerminal scan advances.
     # PO-575-F binds the DFF-075 identity refresh: bounded rediscovery and pagination provenance.
-    assert record["obligations"] == ["PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"]
-    # 5 test_inputs: 2 for PO-575-F selectors + 1 onchain (PO-575-E) + 1 each for PO-575-B,C
-    assert len(record["test_inputs"]) == 5
+    assert {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"} <= set(record["obligations"])
+    # Registry-guarded families add derived obligations for the same guard files;
+    # they extend execution and never replace an authored PO-575 obligation.
+    assert all(
+        item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX) or item in {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"}
+        for item in record["obligations"]
+    )
+    # 5 authored test_inputs: 2 for PO-575-F selectors + 1 onchain (PO-575-E) + 1 each for PO-575-B,C
+    assert len(record["test_inputs"]) >= 5
     assert all(item["tests"] > 0 for item in record["test_inputs"])
     assert all(item["skipped"] == 0 for item in record["test_inputs"])
     assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
@@ -520,8 +526,14 @@ def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path
     )
     assert record["outcome"] == "passed"
     # PO-575-A (DFF-087) and PO-575-D (DFF-073/DFF-076/DFF-099 recurrences) both apply.
-    assert set(record["obligations"]) == {"PO-575-A", "PO-575-D"}
-    assert len(record["test_inputs"]) == 7
+    assert {"PO-575-A", "PO-575-D"} <= set(record["obligations"])
+    # Derived proofs for the same guard files execute in addition, never instead.
+    assert all(
+        item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)
+        or item in {"PO-575-A", "PO-575-D", "PO-587-ONCHAIN-EVIDENCE-PARITY"}
+        for item in record["obligations"]
+    )
+    assert len(record["test_inputs"]) >= 7
     assert all(item["tests"] > 0 for item in record["test_inputs"])
     assert all(item["skipped"] == 0 for item in record["test_inputs"])
     assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
@@ -685,7 +697,19 @@ def test_applicable_obligations_select_all_three_cases() -> None:
         "src/hunter/discovery/providers.py",
     )
     selected = {str(item["id"]) for item in ci_impact.applicable_obligations(obligations, changed)}
-    assert selected == {"PO-575-A", "PO-575-B", "PO-575-C", "PO-575-D", "PO-575-E", "PO-575-F"}
+    authored = {item for item in selected if not item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)}
+    assert authored == {
+        "PO-575-A",
+        "PO-575-B",
+        "PO-575-C",
+        "PO-575-D",
+        "PO-575-E",
+        "PO-575-F",
+        "PO-587-ONCHAIN-EVIDENCE-PARITY",
+    }
+    # The same files are guard implementations: their registered families are
+    # enforced by derived obligations in addition to the authored PO-575 proof.
+    assert any(item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX) for item in selected)
 
 
 def test_missing_focused_test_fails_closed_in_bound_record(tmp_path: Path) -> None:

@@ -26,10 +26,13 @@ from typing import Any
 import hunter_pre_ready_review as review
 import hunter_validation_receipt as receipts
 from hunter_workflow_state import (
+    DERIVED_OBLIGATION_PREFIX as DERIVED_OBLIGATION_PREFIX,
+)
+from hunter_workflow_state import (
     PREVENTIVE_OBLIGATION_SCHEMA as OBLIGATION_SCHEMA,
 )
 from hunter_workflow_state import (
-    load_preventive_obligations as load_obligations,
+    load_preventive_obligations_with_derived as load_obligations,
 )
 from hunter_workflow_state import (
     path_matches_scope_entry,

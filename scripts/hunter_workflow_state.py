@@ -167,11 +167,98 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
     return tuple(obligations), ""
 
 
+# Derived obligations supplement authored coverage; neither can mask the other.
+DERIVED_OBLIGATION_PREFIX = "PO-DERIVED-"
+
+
+def _executable_selector(value: object) -> bool:
+    if not isinstance(value, str) or not _safe_selector(value):
+        return False
+    path, *symbols = value.split("::")
+    return (
+        path.startswith("tests/")
+        and path.endswith(".py")
+        and not any(c.isspace() for c in path)
+        and bool(symbols)
+        and all(part.isidentifier() for part in symbols)
+    )
+
+
+def load_preventive_obligations_with_derived(
+    root: Path | None = None,
+) -> tuple[tuple[dict[str, Any], ...], str]:
+    """Supplement explicit obligations across the declared family applicability."""
+    explicit, error = load_preventive_obligations(root)
+    if error:
+        return (), error
+    try:
+        registry = json.loads(
+            ((root or Path(__file__).resolve().parents[1]) / REGISTRY_RELATIVE_PATH).read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return (), f"cannot read derived obligations: {exc}"
+    derived: list[dict[str, Any]] = []
+    for family in registry["families"]:
+        ident = family["id"]
+        if family.get("lifecycle") != "regression-tested":
+            continue
+        prevention = family.get("prevention", {})
+        guard = prevention.get("guard_reference") if isinstance(prevention, dict) else None
+        if not isinstance(guard, str) or "::" not in guard:
+            continue  # Non-symbol legacy references are not auto-derived.
+        guarded_file, *symbols = guard.split("::")
+        entries = family.get("applicability", {}).get("changed_paths", [])
+        if (
+            not guarded_file.endswith(".py")
+            or not _safe_selector(guarded_file)
+            or not all(part.isidentifier() for part in symbols)
+        ):
+            return (), f"{ident}: malformed guard reference"
+        if (
+            not isinstance(entries, list)
+            or not entries
+            or not all(isinstance(entry, str) and entry.strip() and _safe_selector(entry) for entry in entries)
+        ):
+            return (), f"{ident}: malformed applicability"
+        if not any(path_matches_scope_entry(guarded_file, entry) for entry in entries):
+            continue  # Guard outside declared scope requires authored mapping.
+        evidence = family.get("regression_evidence", [])
+        if not isinstance(evidence, list) or not evidence or not all(_executable_selector(item) for item in evidence):
+            return (), f"{ident}: malformed regression selector"
+        selectors = tuple(sorted(set(evidence)))
+        missing = tuple(
+            entry
+            for entry in entries
+            if not any(
+                ident in item["families"]
+                and set(selectors) <= set(item["selectors"])
+                and any(path_matches_scope_entry(entry, scope) for scope in item["changed_paths"])
+                for item in explicit
+            )
+        )
+        if not missing:
+            continue
+        derived_id = DERIVED_OBLIGATION_PREFIX + ident
+        if any(item["id"] == derived_id for item in explicit):
+            return (), f"{ident}: derived obligation id collision"
+        derived.append(
+            {
+                "id": derived_id,
+                "finding_ids": (f"derived:{ident}",),
+                "families": (ident,),
+                "selectors": selectors,
+                "consumer_selectors": (),
+                "changed_paths": missing,
+            }
+        )
+    return explicit + tuple(derived), ""
+
+
 def preventive_selector_requirements(
     family_ids: tuple[str, ...], root: Path | None = None
 ) -> tuple[dict[str, tuple[str, ...]], str]:
     """Return registry-committed selectors required by each named family, or fail closed."""
-    obligations, error = load_preventive_obligations(root)
+    obligations, error = load_preventive_obligations_with_derived(root)
     if error:
         return {}, error
     required: dict[str, set[str]] = {}
