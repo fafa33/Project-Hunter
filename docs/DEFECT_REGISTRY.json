@@ -1904,7 +1904,7 @@
       },
       "changed_paths": [],
       "id": "DFF-012",
-      "invariant": "A receipt is the final mutation of the candidate that writes it: any later content change invalidates it, a stale receipt never reaches the remote, and a receipt inherited unchanged from the base branch is never read as a claim about a later candidate. A staged merge review must bind the actual pending merge parents and derive its base from that staged ancestry. Pending merge parent file content must be validated as a full hexadecimal object ID before any Git argument use; revision verification terminates option parsing.",
+      "invariant": "A receipt is the final mutation of the candidate that writes it: any later content change invalidates it, a stale receipt never reaches the remote, and a receipt inherited unchanged from the base branch is never read as a claim about a later candidate. A staged merge review must bind the actual pending merge parents and derive its base from that staged ancestry. Pending merge parent file content must be validated as a full hexadecimal object ID before any Git argument use; revision verification terminates option parsing. Snapshot parent IDs are structured commit object data, not dynamically constructed commit creation arguments.",
       "lifecycle": "locally-enforced",
       "prevention": {
         "boundary": "local-pre-push",
@@ -1920,14 +1920,16 @@
         "tests/test_issue_412_prevention_gate.py::test_retiring_an_inherited_receipt_is_not_a_claim_about_this_range",
         "tests/test_issue_412_prevention_gate.py::test_the_stale_issue_407_receipt_is_not_carried_into_issue_412",
         "tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_preserves_parents_and_new_base",
-        "tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git"
+        "tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git",
+        "tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments"
       ],
       "sources": [
         "Issue #412",
         "Issue #407 receipt churn",
         "PR #411 merged receipt on the default branch",
         "Issue #587 / PR #788, 2026-12-03, integration of main 508cf5647871e02809e6f6f7842fd73169afa7ab into 13e3935b25d6ab54a83d72fd0fce74cc40d4a3c1: staged writer snapshot omitted MERGE_HEAD and computed obsolete merge base. RED reproduced missing parent; corrected snapshot preserves actual parents and derives base from staged ancestry. Finalizer suite: 32 passed.",
-        "PR #788 HEAD aea6271f957e0f7716f4314cda3d136be9370d8f SonarCloud check 144717607665, two command argument injection annotations in staged review snapshot. RED reproduced unvalidated argument use; corrected focused GREEN 5 passed in 19.30s, including four malformed parent cases and valid merge ancestry."
+        "PR #788 HEAD aea6271f957e0f7716f4314cda3d136be9370d8f SonarCloud check 144717607665, two command argument injection annotations in staged review snapshot. RED reproduced unvalidated argument use; corrected focused GREEN 5 passed in 19.30s, including four malformed parent cases and valid merge ancestry.",
+        "PR #788 HEAD 0430bb52f09f0030963524baf9af9fb3cb918ef3 Sonar check 144728818142 remaining command argument injection finding AaI-dXKuk71Lwm7w5uMV. RED reproduced parent in commit-tree argv; GREEN 37 finalizer tests passed in 55.05s after fixed-argv hash-object stdin commit serialization. Hosted Sonar verification pending."
       ],
       "title": "stale-receipt-published"
     },

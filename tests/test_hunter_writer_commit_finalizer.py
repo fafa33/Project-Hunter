@@ -514,3 +514,26 @@ def test_merge_snapshot_rejects_non_object_id_before_git(tmp_path, monkeypatch, 
     monkeypatch.setattr(finalizer.subprocess, "check_output", guarded)
     with pytest.raises(ValueError, match="merge parent"):
         finalizer._staged_review_head(tmp_path)
+
+
+def test_merge_snapshot_parent_data_never_enters_commit_command_arguments(tmp_path, monkeypatch):
+    base, _ = _governed_repo(tmp_path, monkeypatch)
+    candidate = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "incoming-safe", base)
+    (tmp_path / "incoming-safe.txt").write_text("incoming\n")
+    _git(tmp_path, "add", "incoming-safe.txt")
+    _git(tmp_path, "-c", "commit.gpgsign=false", "commit", "-qm", "incoming")
+    incoming = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "--detach", candidate)
+    _git(tmp_path, "merge", "--no-commit", "--no-ff", incoming)
+    real = subprocess.check_output
+
+    def guarded(command, **kwargs):
+        if command[1] in ("commit-tree", "hash-object"):
+            assert incoming not in command, "merge parent must be object data, not a command argument"
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(finalizer.subprocess, "check_output", guarded)
+    snapshot = finalizer._staged_review_head(tmp_path)
+    assert _git(tmp_path, "show", "-s", "--format=%P", snapshot).split() == [candidate, incoming]
+    assert _git(tmp_path, "rev-parse", snapshot + "^{tree}") == _git(tmp_path, "write-tree")

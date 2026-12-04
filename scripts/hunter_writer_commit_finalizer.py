@@ -37,13 +37,13 @@ def _staged_review_head(root: Path) -> str:
 
     ``git write-tree`` serializes the current index -- the staged snapshot this
     pre-commit hook is about to commit -- without touching HEAD, the index, or
-    the working tree. Wrapping that tree in a ``commit-tree`` object (parented
+    the working tree. Wrapping that tree in a commit object (parented
     at HEAD and any pending merge parents, never written to any ref) gives ``local_changes`` an exact-SHA
     "head" to diff against, so the finalized review binds to what is actually
     about to be committed rather than to the stale pre-commit HEAD. The object
     is plumbing only -- it is never pushed, never reachable from a branch, and
-    is discarded as soon as this process exits -- so it is signed with
-    ``--no-gpg-sign`` to avoid an interactive signing prompt for a commit that
+    is eligible for garbage collection -- so it is written unsigned
+    to avoid an interactive signing prompt for a commit that
     represents no authored history and that nobody will ever read or trust.
     """
     tree = subprocess.check_output(("git", "write-tree"), cwd=root, text=True).strip()
@@ -67,18 +67,26 @@ def _staged_review_head(root: Path) -> str:
             if value != resolved or resolved in parents:
                 raise ValueError("invalid or duplicate merge parent")
             parents.append(resolved)
-    return subprocess.check_output(
-        (
-            "git",
-            "commit-tree",
-            "--no-gpg-sign",
-            tree,
-            *(arg for value in parents for arg in ("-p", value)),
-            "-m",
+    # Parent IDs are commit object data, never dynamically constructed options.
+    author = subprocess.check_output(("git", "var", "GIT_AUTHOR_IDENT"), cwd=root, text=True).rstrip("\n")
+    committer = subprocess.check_output(("git", "var", "GIT_COMMITTER_IDENT"), cwd=root, text=True).rstrip("\n")
+    if any(not ident or any(c in ident for c in "\r\n\x00") for ident in (author, committer)):
+        raise ValueError("invalid snapshot identity")
+    if any(re.fullmatch(r"[0-9a-f]{40}", oid) is None for oid in (tree, *parents)):
+        raise ValueError("invalid snapshot object ID")
+    payload = "\n".join(
+        [
+            f"tree {tree}",
+            *(f"parent {oid}" for oid in parents),
+            f"author {author}",
+            f"committer {committer}",
+            "",
             "hunter-writer-finalizer: staged-content review snapshot (not a ref, never pushed)",
-        ),
-        cwd=root,
-        text=True,
+            "",
+        ]
+    )
+    return subprocess.check_output(
+        ("git", "hash-object", "-t", "commit", "-w", "--stdin"), cwd=root, input=payload, text=True
     ).strip()
 
 
