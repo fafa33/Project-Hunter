@@ -5231,7 +5231,7 @@
       },
       "prevention": {
         "boundary": "hosted-gate",
-        "guard_reference": "src/hunter/intelligence/engines/whale/engine.py",
+        "guard_reference": "src/hunter/intelligence/engines/whale/engine.py::WhaleIntelligenceEngine::generate_intelligence",
         "mechanism": "Verified transfer evidence must be JSON compatible with exact Decimal strings and ISO timestamps before persistence."
       },
       "regression_evidence": [
@@ -5255,7 +5255,7 @@
       },
       "prevention": {
         "boundary": "hosted-gate",
-        "guard_reference": "src/hunter/discovery/engine.py",
+        "guard_reference": "src/hunter/discovery/engine.py::CandidateDiscoveryEngine::handoff_manifest",
         "mechanism": "Handoff must require latest screening exists and remains advanced regardless of stale queue eligibility."
       },
       "regression_evidence": [
