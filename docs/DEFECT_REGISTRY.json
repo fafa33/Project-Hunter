@@ -2471,9 +2471,10 @@
         "tests/test_exact_head_review_authority.py::test_review_fetch_rejects_authenticated_native_codex_clear_issue_comment",
         "tests/test_exact_head_review_authority.py::test_github_actions_ack_without_matching_result_cannot_create_api_review_authority",
         "tests/test_exact_head_review_authority.py::test_github_actions_ack_requires_matching_trusted_api_result",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_retires_with_trusted_controller",
         "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_requires_actual_authenticated_bot_login",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_candidate_bootstrap_rejects_unavailable_controller_evidence",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_exact_head_authority_resumes_once_the_controller_is_on_the_default_branch",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_fails_closed_when_head_evidence_is_unavailable",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_does_not_admit_the_candidate",
         "tests/test_pr473_trusted_bridge_bootstrap.py::test_latest_review_revokes_prior_clear_bootstrap_authority",
         "tests/test_pr473_trusted_bridge_bootstrap.py::test_later_clear_review_can_restore_bootstrap_authority",
         "tests/test_pr473_trusted_bridge_bootstrap.py::test_controller_requires_explicit_path_evidence",
@@ -5790,6 +5791,11 @@
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_refuses_missing_committed_preventive_selector",
+        "tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
+        "tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
+        "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
+        "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family"
       ],
       "families": [

@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
-        "evidence": "Staged tree 9a6693b0710eaa31a168c1c8aea3400601aa54ae; 76 focused, 10 targeted, 38 CI impact, and latest 15 historical/attribution tests passed. Earlier 11 historical tests superseded. Hosted proof pending. authorization: CI impact: test_cli_rejects_untrusted_git_revision_arguments; benchmark: test_missing_or_stale_evidence_cannot_authorize_publication. | replay: Benchmark: test_stale_content_identity_cannot_authorize_a_later_candidate; historical replay: 15 passed including four invalid-report attacks. | cutoff-history: Historical DFF-096 replay of test_swap_wallet_context_rejects_post_cutoff_prices; CI impact rejects divergent base. | persistence-restrictions: CI impact: test_read_only_preventive_selector_does_not_dirty_candidate. | transaction-snapshot-consistency: CI impact: test_preventive_evidence_rejects_candidate_mutation_during_execution. | tamper-resistance: CI impact: test_preventive_git_subprocesses_ignore_hook_repository_binding; historical foreign-case attack. | caller-controlled-time-state: Historical DFF-099 advancing-clock replay and DFF-096 post-cutoff replay. | monotonicity: Historical DFF-108 finalized-height isolation and stale candidate identity rejection; no new state transition authority. | malformed-unknown-authority: CI impact: test_cross_head_equivalence_candidate_never_accepts_unknown_inputs; benchmark malformed guard and selector attacks. | restart-crash-retry: Targeted test_preflight_failure_creates_no_ledger_row_and_allows_retry and test_shutdown_drains_an_accepted_execution_worker; no new recovery mechanism. | fail-closed: CI impact: test_uncollected_selector_fails_closed_in_a_batch and test_an_exit_code_with_no_attributable_failure_blocks_the_batch; historical error/skip/missing report attacks. | Corrective staged tree 9f3704c543dbf838e444a4272a2b0cd5f407bc8a: isolated prevention dictionary typing; focused Mypy clean, four hostile cases passed, Ruff and Black clean. Previous behavioral evidence retained because fixture values and assertions unchanged.",
+        "evidence": "Staged tree 9a6693b0710eaa31a168c1c8aea3400601aa54ae; 76 focused, 10 targeted, 38 CI impact, and latest 15 historical/attribution tests passed. Earlier 11 historical tests superseded. Hosted proof pending. authorization: CI impact: test_cli_rejects_untrusted_git_revision_arguments; benchmark: test_missing_or_stale_evidence_cannot_authorize_publication. | replay: Benchmark: test_stale_content_identity_cannot_authorize_a_later_candidate; historical replay: 15 passed including four invalid-report attacks. | cutoff-history: Historical DFF-096 replay of test_swap_wallet_context_rejects_post_cutoff_prices; CI impact rejects divergent base. | persistence-restrictions: CI impact: test_read_only_preventive_selector_does_not_dirty_candidate. | transaction-snapshot-consistency: CI impact: test_preventive_evidence_rejects_candidate_mutation_during_execution. | tamper-resistance: CI impact: test_preventive_git_subprocesses_ignore_hook_repository_binding; historical foreign-case attack. | caller-controlled-time-state: Historical DFF-099 advancing-clock replay and DFF-096 post-cutoff replay. | monotonicity: Historical DFF-108 finalized-height isolation and stale candidate identity rejection; no new state transition authority. | malformed-unknown-authority: CI impact: test_cross_head_equivalence_candidate_never_accepts_unknown_inputs; benchmark malformed guard and selector attacks. | restart-crash-retry: Targeted test_preflight_failure_creates_no_ledger_row_and_allows_retry and test_shutdown_drains_an_accepted_execution_worker; no new recovery mechanism. | fail-closed: CI impact: test_uncollected_selector_fails_closed_in_a_batch and test_an_exit_code_with_no_attributable_failure_blocks_the_batch; historical error/skip/missing report attacks. | Corrective staged tree 9f3704c543dbf838e444a4272a2b0cd5f407bc8a: isolated prevention dictionary typing; focused Mypy clean, four hostile cases passed, Ruff and Black clean. Previous behavioral evidence retained because fixture values and assertions unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
         "id": "587-prevention-slice",
         "verdict": "satisfied"
       }
@@ -90,7 +90,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Executed targeted registered regression selector: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
         "family": "DFF-022",
         "outcome": "clear"
       },
@@ -100,7 +100,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Executed targeted registered regression selector: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
         "family": "DFF-029",
         "outcome": "clear"
       },
@@ -120,17 +120,27 @@
         "outcome": "clear"
       },
       {
+        "evidence": "test_canonicalization_python_setup_is_portable_across_runner_accounts and three SSH binding tests passed; fixture copies tracked candidate policy and dependencies.; full tests/test_hunter_gh_toolchain.py passed including tests/test_hunter_gh_toolchain.py::test_missing_required_command_capability_is_rejected.",
+        "family": "DFF-056",
+        "outcome": "clear"
+      },
+      {
         "evidence": "Knowledge receipt ingestion and transport unchanged.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed; replay JUnit report now uses isolated TemporaryDirectory, and CI impact test_registry_history_rejects_git_options_before_any_file_write passed.",
+        "evidence": "test_every_mutation_anchor_is_unique passed; test_a_weakened_decision_is_always_observed detected 21 mutants and corrected final selector detected remaining mutant; healthy test also passed.",
+        "family": "DFF-061",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed; replay JUnit report now uses isolated TemporaryDirectory, and CI impact test_registry_history_rejects_git_options_before_any_file_write passed. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
+        "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_missing_focused_test_fails_closed_in_bound_record. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged. | Latest staged tree 1ccdfa49b7fb676fa5c24181602c5bfe817a0666: 80 integrated tests passed in 421.55s; 5 additional candidate/portability tests passed; 2 canonicalization proposal tests passed; 3 active bridge replacements passed; mutation run 23 passed, one selector corrected and its healthy/mutated pair passed in 28.08s. Ruff, Black and diff checks passed. Hosted proof pending.",
         "family": "DFF-086",
         "outcome": "clear"
       },
@@ -147,6 +157,11 @@
       {
         "evidence": "Executed targeted registered regression selector: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget. Exit zero in recorded focused batch; authority implementation outside the changed loader remains unchanged.",
         "family": "DFF-089",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "test_mutation_harness_does_not_modify_shared_repository passed; isolated clone preserved, no shared candidate mutation.; tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed in the 23-pass mutation run.",
+        "family": "DFF-091",
         "outcome": "clear"
       },
       {
@@ -171,7 +186,7 @@
         "status": "added"
       },
       {
-        "blob_sha": "b9a694d5a8eea98b1812849d9bd86cc64c834623",
+        "blob_sha": "4ee01e4e074f4a7da2a7f9fe66f259be337c9b30",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -183,8 +198,14 @@
         "status": "modified"
       },
       {
-        "blob_sha": "ace9e0411f09c98652694dc7127f4fc37f8cda2e",
+        "blob_sha": "590e1785b26d613ad5b1e7b9e2a50d85721c50e5",
         "path": "scripts/hunter_workflow_state.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "0df25c7d99ab0bb968a95e550b773c64dc30f789",
+        "path": "tests/test_hunter_canonicalization_candidate_pr.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -193,13 +214,19 @@
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "40bd29c7bbdac00c2b8c58da6b7b4be7639794e6",
+        "path": "tests/test_issue_agent_remediation_mutation.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "55ccd0f331da1c2ad7d6bc6d1af8fe0d6c8fd933b89b4df7af1834c6a4fef1cc"
+    "review_target_digest": "6b93e215f9f0c8b262308e86248683471740dc8298e26ad969c3f20462407816"
   },
-  "review_id": "ad92ea38fd9c2c468a49a2d2ac33c90df82fc7f5eab71a3aa0622c193f72d227",
+  "review_id": "586f1520edea929c0719eed72217dd551957169cdd98fe88b2c54bc94bc5ba71",
   "review_request": {
-    "claims_id": "ad92ea38fd9c2c468a49a2d2ac33c90df82fc7f5eab71a3aa0622c193f72d227",
+    "claims_id": "586f1520edea929c0719eed72217dd551957169cdd98fe88b2c54bc94bc5ba71",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

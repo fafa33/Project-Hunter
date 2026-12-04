@@ -197,6 +197,7 @@ def load_preventive_obligations_with_derived(
         )
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return (), f"cannot read derived obligations: {exc}"
+    consumer_selectors = {selector for item in explicit for selector in item["consumer_selectors"]}
     derived: list[dict[str, Any]] = []
     for family in registry["families"]:
         ident = family["id"]
@@ -231,7 +232,7 @@ def load_preventive_obligations_with_derived(
             for entry in entries
             if not any(
                 ident in item["families"]
-                and set(selectors) <= set(item["selectors"])
+                and set(selectors) <= set((*item["selectors"], *item["consumer_selectors"]))
                 and any(path_matches_scope_entry(entry, scope) for scope in item["changed_paths"])
                 for item in explicit
             )
@@ -246,8 +247,8 @@ def load_preventive_obligations_with_derived(
                 "id": derived_id,
                 "finding_ids": (f"derived:{ident}",),
                 "families": (ident,),
-                "selectors": selectors,
-                "consumer_selectors": (),
+                "selectors": tuple(selector for selector in selectors if selector not in consumer_selectors),
+                "consumer_selectors": tuple(selector for selector in selectors if selector in consumer_selectors),
                 "changed_paths": missing,
             }
         )
