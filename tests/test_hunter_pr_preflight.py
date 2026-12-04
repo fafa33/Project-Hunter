@@ -532,3 +532,130 @@ def test_expected_red_lane_timing_includes_pytest_duration(monkeypatch, capsys) 
     output = capsys.readouterr().out
     assert "TIMING: Pytest (expected RED) 5.00s" in output
     assert "TIMING: tests-first-red lane 10.00s" in output
+
+
+def test_parallel_aggregate_runs_independent_gates_concurrently(monkeypatch) -> None:
+    """Independent gates overlap, but the report keeps canonical gate order."""
+    import threading
+    import time
+
+    lock = threading.Lock()
+    in_flight = 0
+    peak = 0
+
+    def fake_run(command, capture_output=False, text=False, check=False, timeout=None):
+        nonlocal in_flight, peak
+        with lock:
+            in_flight += 1
+            peak = max(peak, in_flight)
+        time.sleep(0.05)
+        with lock:
+            in_flight -= 1
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real_subprocess = hunter_pr_preflight.subprocess
+    monkeypatch.setattr(
+        hunter_pr_preflight,
+        "subprocess",
+        SimpleNamespace(run=fake_run, TimeoutExpired=real_subprocess.TimeoutExpired),
+    )
+    gates = (
+        ("Ruff", ("ruff", "check", ".")),
+        ("Black", ("black", "--check", ".")),
+        ("Mypy", ("mypy",)),
+    )
+    exit_code, report = hunter_pr_preflight.run_aggregate_gates(gates=gates, dependencies={}, parallel_workers=3)
+    assert exit_code == 0
+    assert peak >= 2
+    assert [gate["name"] for gate in report["gates"]] == ["Ruff", "Black", "Mypy"]
+    assert all(gate["outcome"] == "passed" for gate in report["gates"])
+
+
+def test_parallel_aggregate_never_starts_a_dependent_gate_before_its_guard(monkeypatch) -> None:
+    import threading
+    import time
+
+    started: list[str] = []
+    guard_finished = threading.Event()
+
+    def fake_run(command, capture_output=False, text=False, check=False, timeout=None):
+        name = str(command[-1]).removesuffix(".py")
+        started.append(name)
+        if name == "guard":
+            time.sleep(0.05)
+            guard_finished.set()
+        elif name == "dependent":
+            assert guard_finished.is_set(), "dependent gate started before its guard finished"
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real_subprocess = hunter_pr_preflight.subprocess
+    monkeypatch.setattr(
+        hunter_pr_preflight,
+        "subprocess",
+        SimpleNamespace(run=fake_run, TimeoutExpired=real_subprocess.TimeoutExpired),
+    )
+    exit_code, report = hunter_pr_preflight.run_aggregate_gates(
+        gates=(
+            ("Guard", ("python", "guard.py")),
+            ("Dependent", ("python", "dependent.py")),
+            ("Independent", ("python", "independent.py")),
+        ),
+        dependencies={"Dependent": ("Guard",)},
+        parallel_workers=2,
+    )
+    assert exit_code == 0
+    assert started.count("guard") == 1 and started.count("dependent") == 1
+    outcomes = {gate["name"]: gate["outcome"] for gate in report["gates"]}
+    assert outcomes == {"Guard": "passed", "Dependent": "passed", "Independent": "passed"}
+
+
+def test_parallel_aggregate_blocks_dependent_when_its_guard_fails(monkeypatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def fake_run(command, capture_output=False, text=False, check=False, timeout=None):
+        calls.append(tuple(command))
+        if "guard.py" in command:
+            return SimpleNamespace(returncode=1, stdout="", stderr="guard failed")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real_subprocess = hunter_pr_preflight.subprocess
+    monkeypatch.setattr(
+        hunter_pr_preflight,
+        "subprocess",
+        SimpleNamespace(run=fake_run, TimeoutExpired=real_subprocess.TimeoutExpired),
+    )
+    exit_code, report = hunter_pr_preflight.run_aggregate_gates(
+        gates=(
+            ("Guard", ("python", "guard.py")),
+            ("Dependent", ("python", "dependent.py")),
+            ("Independent", ("python", "independent.py")),
+        ),
+        dependencies={"Dependent": ("Guard",)},
+        parallel_workers=3,
+    )
+    assert exit_code == 1
+    assert ("python", "dependent.py") not in calls
+    outcomes = {gate["name"]: gate["outcome"] for gate in report["gates"]}
+    assert outcomes == {"Guard": "failed", "Dependent": "blocked", "Independent": "passed"}
+
+
+def test_parallel_aggregate_preserves_sequential_semantics_with_one_worker(monkeypatch) -> None:
+    order: list[str] = []
+
+    def fake_run(command, capture_output=False, text=False, check=False, timeout=None):
+        order.append(command[0])
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real_subprocess = hunter_pr_preflight.subprocess
+    monkeypatch.setattr(
+        hunter_pr_preflight,
+        "subprocess",
+        SimpleNamespace(run=fake_run, TimeoutExpired=real_subprocess.TimeoutExpired),
+    )
+    exit_code, _report = hunter_pr_preflight.run_aggregate_gates(
+        gates=(("A", ("a",)), ("B", ("b",)), ("C", ("c",))),
+        dependencies={},
+        parallel_workers=1,
+    )
+    assert exit_code == 0
+    assert order == ["a", "b", "c"]

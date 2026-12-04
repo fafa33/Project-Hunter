@@ -1,3 +1,4 @@
+import pytest
 from hunter_ci_impact import classify_review_metadata_only, select_tests
 
 
@@ -544,3 +545,270 @@ def test_parameterized_parent_selector_accepts_executed_cases_without_cross_bind
         assert not impact.junit_success(counts, selectors=(wrong,), returncode=0)[0]
     assert not impact.junit_success({**counts, "skipped": 1}, selectors=(parent,), returncode=0)[0]
     assert not impact.junit_success(counts, selectors=(parent,), returncode=1)[0]
+
+
+def _init_obligation_repo(path):
+    """Create the minimal clean Git content identity execute_obligations binds to."""
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
+    subprocess.run(["git", "add", "."], cwd=path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "base",
+        ],
+        cwd=path,
+        check=True,
+    )
+
+
+def test_compatible_selectors_execute_in_one_deterministic_batch(tmp_path):
+    """Duplicate selectors across obligations and same-file selectors share one process."""
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_batch.py").write_text("def test_one(): pass\ndef test_two(): pass\n")
+    _init_obligation_repo(tmp_path)
+    primary = "tests/test_batch.py::test_one"
+    secondary = "tests/test_batch.py::test_two"
+    record, code = impact.execute_obligations(
+        tmp_path,
+        (
+            {"id": "PO-FIRST", "selectors": (primary,)},
+            {"id": "PO-SECOND", "selectors": (primary, secondary)},
+        ),
+    )
+    assert code == 0, record
+    assert record["execution"]["invocations"] == 1
+    assert record["execution"]["required_selectors"] == 2
+    assert record["execution"]["deduplicated_selectors"] == 1
+    assert record["execution"]["executed_selectors"] == 2
+    assert [item["selector"] for item in record["test_inputs"]] == [primary, secondary]
+    assert all(item["outcome"] == "executed" for item in record["test_inputs"])
+
+
+def test_batch_isolation_groups_one_process_per_test_file(tmp_path):
+    """File-level isolation survives batching; two files never share a process."""
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_alpha.py").write_text("def test_alpha(): pass\n")
+    (tmp_path / "tests/test_beta.py").write_text("def test_beta(): pass\n")
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        (
+            {
+                "id": "PO-ISOLATION",
+                "selectors": (
+                    "tests/test_alpha.py::test_alpha",
+                    "tests/test_beta.py::test_beta",
+                ),
+            },
+        ),
+    )
+    assert code == 0, record
+    assert record["execution"]["invocations"] == 2
+    assert {batch["selector_file"] for batch in record["execution"]["batches"]} == {
+        "tests/test_alpha.py",
+        "tests/test_beta.py",
+    }
+
+
+def test_skipped_selector_fails_closed_without_poisoning_a_passing_one(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_skip_batch.py").write_text(
+        "import pytest\n\ndef test_ok():\n    pass\n\ndef test_skipped():\n    pytest.skip('required')\n"
+    )
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        (
+            {
+                "id": "PO-SKIP",
+                "selectors": (
+                    "tests/test_skip_batch.py::test_ok",
+                    "tests/test_skip_batch.py::test_skipped",
+                ),
+            },
+        ),
+    )
+    assert code == 2
+    assert record["execution"]["invocations"] == 1
+    results = {item["selector"]: item for item in record["test_inputs"]}
+    assert results["tests/test_skip_batch.py::test_ok"]["outcome"] == "executed"
+    assert results["tests/test_skip_batch.py::test_skipped"]["outcome"] == "blocked"
+    assert results["tests/test_skip_batch.py::test_skipped"]["skipped"] == 1
+
+
+def test_failing_selector_cannot_be_hidden_by_another_passing_selector(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_fail_batch.py").write_text("def test_ok(): pass\ndef test_failing(): assert False\n")
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        (
+            {
+                "id": "PO-FAIL",
+                "selectors": (
+                    "tests/test_fail_batch.py::test_ok",
+                    "tests/test_fail_batch.py::test_failing",
+                ),
+            },
+        ),
+    )
+    assert code == 2
+    results = {item["selector"]: item for item in record["test_inputs"]}
+    assert results["tests/test_fail_batch.py::test_ok"]["outcome"] == "executed"
+    assert results["tests/test_fail_batch.py::test_failing"]["outcome"] == "blocked"
+    assert results["tests/test_fail_batch.py::test_failing"]["failures"] == 1
+    assert "test_failing" in record["error"]
+
+
+def test_parameterized_case_cannot_satisfy_an_unrequested_parameter(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_param_batch.py").write_text(
+        "import pytest\n\n@pytest.mark.parametrize('value', [1])\ndef test_param(value):\n    assert value == 1\n"
+    )
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        ({"id": "PO-PARAM", "selectors": ("tests/test_param_batch.py::test_param[2]",)},),
+    )
+    assert code == 2
+    result = record["test_inputs"][0]
+    assert result["outcome"] == "blocked"
+    assert "did not execute" in result["error"]
+
+
+def test_uncollected_selector_fails_closed_in_a_batch(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_present.py").write_text("def test_present(): pass\n")
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        ({"id": "PO-ABSENT", "selectors": ("tests/test_present.py::test_absent",)},),
+    )
+    assert code == 2
+    assert "did not execute" in record["test_inputs"][0]["error"]
+
+
+def test_evidence_digest_is_stable_across_timing_differences():
+    """Wall-clock observations never change the digest of identical evidence."""
+    import hunter_ci_impact as impact
+
+    base = {
+        "schema": "x",
+        "selectors": ["tests/test_a.py::test_a"],
+        "execution": {
+            "invocations": 1,
+            "required_selectors": 1,
+            "batches": [{"selector_file": "tests/test_a.py", "tests": 1, "duration_seconds": 1.25}],
+            "duration_seconds": 1.25,
+        },
+    }
+    slower = {
+        **base,
+        "execution": {
+            "invocations": 1,
+            "required_selectors": 1,
+            "batches": [{"selector_file": "tests/test_a.py", "tests": 1, "duration_seconds": 9.75}],
+            "duration_seconds": 9.75,
+        },
+    }
+    assert impact.evidence_digest(base) == impact.evidence_digest(slower)
+
+    changed = {**base, "execution": {**base["execution"], "invocations": 2}}
+    assert impact.evidence_digest(base) != impact.evidence_digest(changed)
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "selector"),
+    [
+        ([{"module": "tests.test_x", "name": "test_case", "status": "passed"}], "tests/test_x.py::test_case"),
+        ([{"module": "tests.test_x", "name": "test_case", "status": "failed"}], "tests/test_x.py::test_case"),
+        ([{"module": "tests.test_x", "name": "test_case", "status": "skipped"}], "tests/test_x.py::test_case"),
+        ([{"module": "tests.test_x", "name": "test_other", "status": "passed"}], "tests/test_x.py::test_case"),
+    ],
+    ids=("passed", "failed", "skipped", "uncollected"),
+)
+def test_per_selector_verdict_agrees_with_the_whole_run_decision(outcomes, selector) -> None:
+    """Batch attribution must not become a second, weaker acceptance rule.
+
+    For every single-selector outcome the two canonical decisions -- the
+    whole-run :func:`junit_success` and the per-selector
+    :func:`junit_selector_verdict` -- must reach the same verdict.
+    """
+    import hunter_ci_impact as impact
+
+    counts = {
+        "tests": len(outcomes),
+        "failures": sum(1 for item in outcomes if item["status"] == "failed"),
+        "errors": sum(1 for item in outcomes if item["status"] == "error"),
+        "skipped": sum(1 for item in outcomes if item["status"] == "skipped"),
+        "cases": [f"{item['module']}::{item['name']}" for item in outcomes],
+    }
+    whole_run_ok, _reason = impact.junit_success(counts, selectors=(selector,), returncode=0)
+    per_selector_ok, _reason, _attribution = impact.junit_selector_verdict(selector, outcomes)
+    assert per_selector_ok == whole_run_ok
+
+
+def test_a_teardown_failure_without_a_case_failure_blocks_every_selector(tmp_path):
+    """An unattributable pytest failure must not leave any selector green."""
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_teardown_batch.py").write_text(
+        "import pytest\n\n"
+        "@pytest.fixture\n"
+        "def broken():\n"
+        "    yield\n"
+        "    raise RuntimeError('teardown')\n\n"
+        "def test_ok(broken):\n"
+        "    pass\n"
+    )
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        ({"id": "PO-TEARDOWN", "selectors": ("tests/test_teardown_batch.py::test_ok",)},),
+    )
+    assert code == 2
+    assert record["test_inputs"][0]["outcome"] == "blocked"
+    assert "errors=1" in record["test_inputs"][0]["error"]
+
+
+def test_an_exit_code_with_no_attributable_failure_blocks_the_batch(tmp_path):
+    """pytest failing outside a test case (here: session finish) still fails closed."""
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_session_batch.py").write_text("def test_ok(): pass\n")
+    (tmp_path / "conftest.py").write_text(
+        "def pytest_sessionfinish(session, exitstatus):\n    raise RuntimeError('boom')\n"
+    )
+    _init_obligation_repo(tmp_path)
+    record, code = impact.execute_obligations(
+        tmp_path,
+        ({"id": "PO-SESSION", "selectors": ("tests/test_session_batch.py::test_ok",)},),
+    )
+    assert code == 2
+    result = record["test_inputs"][0]
+    assert result["outcome"] == "blocked"
+    assert "attributable" in result["error"]

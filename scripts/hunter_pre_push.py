@@ -173,7 +173,10 @@ def _run_push_safety_lane() -> int:
         (name, (*command[:-1], "--workers", "4", command[-1])) if name == "Black" else (name, command)
         for name, command in preflight.PUSH_SAFETY_GATES
     )
-    exit_code, _report = preflight.run_aggregate_gates(push_gates, timeout_seconds=180)
+    # The six push-safety gates are independent and read-only. Running them on
+    # three workers removes serial idle time without changing any command,
+    # dependency or pass/fail decision; the report keeps canonical gate order.
+    exit_code, _report = preflight.run_aggregate_gates(push_gates, timeout_seconds=180, parallel_workers=3)
     return exit_code
 
 

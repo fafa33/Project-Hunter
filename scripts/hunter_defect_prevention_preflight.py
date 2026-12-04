@@ -616,6 +616,11 @@ MACHINE_FAMILY_BINDINGS: dict[tuple[str, str, str], str] = {
         "local-pre-push",
         "scripts/hunter_defect_prevention_preflight.py::validate_review_after_remediation_boundary",
     ): "scripts/hunter_defect_prevention_preflight.py::validate_defect_prevention_lifecycle",
+    (
+        "DFF-093",
+        "local-pre-push",
+        "scripts/hunter_ci_impact.py::execute_obligations",
+    ): "scripts/hunter_ci_impact.py::enforce_preventive_obligations",
 }
 
 

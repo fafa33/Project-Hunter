@@ -8,6 +8,7 @@ import stat
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -178,124 +179,162 @@ def _extract_relevant_file_paths(text: str, root: Path) -> list[str]:
     return sorted(paths)
 
 
+def _execute_gate(name: str, command: Sequence[str], timeout_seconds: float | None, root: Path) -> dict[str, Any]:
+    """Execute one gate and return its deterministic result record."""
+    printable = " ".join(command)
+    print(f"[Hunter Pre-PR] {name}: {printable}", flush=True)
+    gate_start = time.monotonic()
+    try:
+        try:
+            completed = subprocess.run(
+                tuple(command),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout_seconds,
+            )
+        except TypeError:
+            completed = subprocess.run(tuple(command), check=False)
+
+        elapsed = time.monotonic() - gate_start
+        print(f"[Hunter Pre-PR] TIMING: {name} {elapsed:.2f}s", flush=True)
+
+        stdout_str = getattr(completed, "stdout", "") or ""
+        stderr_str = getattr(completed, "stderr", "") or ""
+        returncode = getattr(completed, "returncode", 1)
+
+        if stdout_str:
+            print(stdout_str.rstrip(), flush=True)
+        if stderr_str:
+            print(stderr_str.rstrip(), flush=True)
+
+        combined_text = stdout_str + "\n" + stderr_str
+        relevant_files = _extract_relevant_file_paths(combined_text, root)
+
+        if returncode == 0:
+            print(f"[Hunter Pre-PR] PASS: {name}", flush=True)
+            return {
+                "name": name,
+                "command": list(command),
+                "outcome": "passed",
+                "exit_code": 0,
+                "duration": round(elapsed, 2),
+                "error_details": "",
+                "relevant_file_paths": relevant_files,
+            }
+        print(f"[Hunter Pre-PR] FAIL: {name} exited {returncode}", flush=True)
+        err_detail = stderr_str.strip() or stdout_str.strip() or f"Exited {returncode}"
+        return {
+            "name": name,
+            "command": list(command),
+            "outcome": "failed",
+            "exit_code": returncode,
+            "duration": round(elapsed, 2),
+            "error_details": err_detail,
+            "relevant_file_paths": relevant_files,
+        }
+    except subprocess.TimeoutExpired:
+        elapsed = time.monotonic() - gate_start
+        print(f"[Hunter Pre-PR] TIMING: {name} {elapsed:.2f}s (TIMEOUT)", flush=True)
+        print(f"[Hunter Pre-PR] FAIL: {name} timed out after {timeout_seconds}s", flush=True)
+        return {
+            "name": name,
+            "command": list(command),
+            "outcome": "failed",
+            "exit_code": 124,
+            "duration": round(elapsed, 2),
+            "error_details": f"Gate timed out after {timeout_seconds}s",
+            "relevant_file_paths": [],
+        }
+    except Exception as exc:
+        elapsed = time.monotonic() - gate_start
+        print(f"[Hunter Pre-PR] FAIL: {name} interrupted or failed ({exc})", flush=True)
+        return {
+            "name": name,
+            "command": list(command),
+            "outcome": "failed",
+            "exit_code": 1,
+            "duration": round(elapsed, 2),
+            "error_details": f"Execution error: {exc}",
+            "relevant_file_paths": [],
+        }
+
+
+def _blocked_gate(name: str, command: Sequence[str], blocking_deps: Sequence[str]) -> dict[str, Any]:
+    print(f"[Hunter Pre-PR] BLOCKED: {name} (depends on {', '.join(blocking_deps)})", flush=True)
+    return {
+        "name": name,
+        "command": list(command),
+        "outcome": "blocked",
+        "exit_code": None,
+        "duration": 0.0,
+        "error_details": f"Blocked by failed or blocked dependent gate(s): {', '.join(blocking_deps)}",
+        "relevant_file_paths": [],
+    }
+
+
 def run_aggregate_gates(
     gates: Sequence[tuple[str, Sequence[str]]] = QUALITY_GATES,
     dependencies: Mapping[str, Sequence[str]] | None = None,
     report_path: Path | str | None = None,
     timeout_seconds: float | None = None,
+    parallel_workers: int = 1,
 ) -> tuple[int, dict[str, Any]]:
-    """Run quality gates in aggregate mode, collecting all failure outcomes."""
+    """Run quality gates in dependency-aware aggregate mode.
+
+    Independent gates can run concurrently; gates with declared dependencies
+    start only after those dependencies pass. The report is always ordered like
+    ``gates``, so execution scheduling never changes evidence ordering. The
+    default of one worker preserves the historical strictly sequential lane.
+    """
     if dependencies is None:
         dependencies = DEFAULT_GATE_DEPENDENCIES
 
     root = _repository_root()
     lane_start = time.monotonic()
-    results: list[dict[str, Any]] = []
+    ordered = list(gates)
+    results_by_name: dict[str, dict[str, Any]] = {}
+    resolved: set[str] = set()
     failed_or_blocked_gate_names: set[str] = set()
+    pending = list(ordered)
+    workers = max(1, int(parallel_workers))
 
-    for name, command in gates:
-        gate_deps = dependencies.get(name, ())
-        blocking_deps = [dep for dep in gate_deps if dep in failed_or_blocked_gate_names]
-
-        if blocking_deps:
-            failed_or_blocked_gate_names.add(name)
-            result = {
-                "name": name,
-                "command": list(command),
-                "outcome": "blocked",
-                "exit_code": None,
-                "duration": 0.0,
-                "error_details": f"Blocked by failed or blocked dependent gate(s): {', '.join(blocking_deps)}",
-                "relevant_file_paths": [],
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while pending:
+            ready: list[tuple[str, Sequence[str]]] = []
+            waiting: list[tuple[str, Sequence[str]]] = []
+            for name, command in pending:
+                gate_deps = dependencies.get(name, ())
+                blocking_deps = [dep for dep in gate_deps if dep in failed_or_blocked_gate_names]
+                if blocking_deps:
+                    results_by_name[name] = _blocked_gate(name, command, blocking_deps)
+                    failed_or_blocked_gate_names.add(name)
+                    resolved.add(name)
+                elif all(dep in resolved for dep in gate_deps):
+                    ready.append((name, command))
+                else:
+                    waiting.append((name, command))
+            if not ready:
+                # An unknown or cyclic dependency can never resolve; fail closed
+                # instead of silently dropping a declared gate.
+                for name, command in waiting:
+                    results_by_name[name] = _blocked_gate(name, command, tuple(dependencies.get(name, ())))
+                    failed_or_blocked_gate_names.add(name)
+                    resolved.add(name)
+                pending = []
+                continue
+            futures = {
+                pool.submit(_execute_gate, name, command, timeout_seconds, root): name for name, command in ready
             }
-            results.append(result)
-            print(f"[Hunter Pre-PR] BLOCKED: {name} (depends on {', '.join(blocking_deps)})", flush=True)
-            continue
+            for future in as_completed(futures):
+                result = future.result()
+                results_by_name[result["name"]] = result
+                resolved.add(result["name"])
+                if result["outcome"] != "passed":
+                    failed_or_blocked_gate_names.add(result["name"])
+            pending = waiting
 
-        printable = " ".join(command)
-        print(f"[Hunter Pre-PR] {name}: {printable}", flush=True)
-        gate_start = time.monotonic()
-
-        try:
-            try:
-                completed = subprocess.run(
-                    tuple(command),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=timeout_seconds,
-                )
-            except TypeError:
-                completed = subprocess.run(tuple(command), check=False)
-
-            elapsed = time.monotonic() - gate_start
-            print(f"[Hunter Pre-PR] TIMING: {name} {elapsed:.2f}s", flush=True)
-
-            stdout_str = getattr(completed, "stdout", "") or ""
-            stderr_str = getattr(completed, "stderr", "") or ""
-            returncode = getattr(completed, "returncode", 1)
-
-            if stdout_str:
-                print(stdout_str.rstrip(), flush=True)
-            if stderr_str:
-                print(stderr_str.rstrip(), flush=True)
-
-            combined_text = stdout_str + "\n" + stderr_str
-            relevant_files = _extract_relevant_file_paths(combined_text, root)
-
-            if returncode == 0:
-                print(f"[Hunter Pre-PR] PASS: {name}", flush=True)
-                result = {
-                    "name": name,
-                    "command": list(command),
-                    "outcome": "passed",
-                    "exit_code": 0,
-                    "duration": round(elapsed, 2),
-                    "error_details": "",
-                    "relevant_file_paths": relevant_files,
-                }
-            else:
-                failed_or_blocked_gate_names.add(name)
-                err_detail = stderr_str.strip() or stdout_str.strip() or f"Exited {returncode}"
-                print(f"[Hunter Pre-PR] FAIL: {name} exited {returncode}", flush=True)
-                result = {
-                    "name": name,
-                    "command": list(command),
-                    "outcome": "failed",
-                    "exit_code": returncode,
-                    "duration": round(elapsed, 2),
-                    "error_details": err_detail,
-                    "relevant_file_paths": relevant_files,
-                }
-        except subprocess.TimeoutExpired:
-            elapsed = time.monotonic() - gate_start
-            failed_or_blocked_gate_names.add(name)
-            print(f"[Hunter Pre-PR] TIMING: {name} {elapsed:.2f}s (TIMEOUT)", flush=True)
-            print(f"[Hunter Pre-PR] FAIL: {name} timed out after {timeout_seconds}s", flush=True)
-            result = {
-                "name": name,
-                "command": list(command),
-                "outcome": "failed",
-                "exit_code": 124,
-                "duration": round(elapsed, 2),
-                "error_details": f"Gate timed out after {timeout_seconds}s",
-                "relevant_file_paths": [],
-            }
-        except Exception as exc:
-            elapsed = time.monotonic() - gate_start
-            failed_or_blocked_gate_names.add(name)
-            print(f"[Hunter Pre-PR] FAIL: {name} interrupted or failed ({exc})", flush=True)
-            result = {
-                "name": name,
-                "command": list(command),
-                "outcome": "failed",
-                "exit_code": 1,
-                "duration": round(elapsed, 2),
-                "error_details": f"Execution error: {exc}",
-                "relevant_file_paths": [],
-            }
-
-        results.append(result)
+    results = [results_by_name[name] for name, _command in ordered]
 
     total_duration = round(time.monotonic() - lane_start, 2)
     overall_passed = all(r["outcome"] == "passed" for r in results)

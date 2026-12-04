@@ -962,7 +962,9 @@ def repository_owner(*, cwd: Path | None = None) -> str | None:
     return None
 
 
-def resolve_governed_base(head: str, *, base_ref: str = "main", remote: str = "origin", cwd: Path | None = None) -> str:
+def resolve_governed_base(
+    head: str, *, base_ref: str = "main", remote: str | None = None, cwd: Path | None = None
+) -> str:
     """The fork point of ``head`` from the trusted base branch.
 
     Only commits introduced by the candidate are governed; history already on the
@@ -970,6 +972,10 @@ def resolve_governed_base(head: str, *, base_ref: str = "main", remote: str = "o
     is not available locally the fork point is unknown, so this raises rather
     than falling back to a guess that would silently govern the wrong range.
     """
+
+    # The default remote is the canonical one, not whatever ``origin`` happens to
+    # be: a fork clone must not govern its candidate range from its own copy.
+    remote = remote or trusted_remote(cwd=cwd)
 
     # Only the remote-tracking ref is consulted. A local branch of the same name
     # can lag the remote, and a stale fork point would silently govern commits
@@ -1033,6 +1039,32 @@ def resolve_trusted_tip(*, base_ref: str = "main", remote: str = "origin", cwd: 
             "current trusted authority"
         )
     return tip
+
+
+def refresh_trusted_tip(*, base_ref: str = "main", remote: str = "origin", cwd: Path | None = None) -> str:
+    """Refresh exactly one canonical remote-tracking base ref, then verify it.
+
+    This is the bounded recovery for the stale-clone condition: fetch the
+    trusted base branch into its own remote-tracking ref and re-read the
+    server-advertised tip. It never rebases, merges, checks out or rewrites the
+    candidate, and a fetch that does not converge on the advertised tip still
+    fails closed.
+    """
+
+    try:
+        _run_git(
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            remote,
+            f"+refs/heads/{base_ref}:refs/remotes/{remote}/{base_ref}",
+            cwd=cwd,
+        )
+    except GitEvidenceUnavailable as exc:
+        raise GitEvidenceUnavailable(
+            f"the stale {remote}/{base_ref} reference could not be refreshed from the trusted server ({exc})"
+        ) from exc
+    return resolve_trusted_tip(base_ref=base_ref, remote=remote, cwd=cwd)
 
 
 def load_trusted_binding(base: str, *, cwd: Path | None = None) -> tuple[WriterIdentityBinding | None, str]:
@@ -1103,7 +1135,17 @@ def check_publish_range(
     """
     remote = remote or trusted_remote(cwd=cwd)
     try:
-        trusted = resolve_trusted_tip(base_ref=base_ref, remote=remote, cwd=cwd)
+        try:
+            trusted = resolve_trusted_tip(base_ref=base_ref, remote=remote, cwd=cwd)
+        except GitEvidenceUnavailable as stale:
+            # A stale local cache is a clone-hygiene condition, not a candidate
+            # defect. Refresh only the canonical base ref and re-verify; if the
+            # server is unreachable or the refresh does not converge, the
+            # original fail-closed diagnosis stands.
+            try:
+                trusted = refresh_trusted_tip(base_ref=base_ref, remote=remote, cwd=cwd)
+            except GitEvidenceUnavailable:
+                raise stale from None
         if remote_sha == "0" * 40:
             base = resolve_governed_base(head, base_ref=base_ref, remote=remote, cwd=cwd)
         else:
