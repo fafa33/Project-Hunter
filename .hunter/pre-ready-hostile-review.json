@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
-        "evidence": "Staged tree 9a6693b0710eaa31a168c1c8aea3400601aa54ae; 76 focused, 10 targeted, 38 CI impact, and latest 15 historical/attribution tests passed. Earlier 11 historical tests superseded. Hosted proof pending. authorization: CI impact: test_cli_rejects_untrusted_git_revision_arguments; benchmark: test_missing_or_stale_evidence_cannot_authorize_publication. | replay: Benchmark: test_stale_content_identity_cannot_authorize_a_later_candidate; historical replay: 15 passed including four invalid-report attacks. | cutoff-history: Historical DFF-096 replay of test_swap_wallet_context_rejects_post_cutoff_prices; CI impact rejects divergent base. | persistence-restrictions: CI impact: test_read_only_preventive_selector_does_not_dirty_candidate. | transaction-snapshot-consistency: CI impact: test_preventive_evidence_rejects_candidate_mutation_during_execution. | tamper-resistance: CI impact: test_preventive_git_subprocesses_ignore_hook_repository_binding; historical foreign-case attack. | caller-controlled-time-state: Historical DFF-099 advancing-clock replay and DFF-096 post-cutoff replay. | monotonicity: Historical DFF-108 finalized-height isolation and stale candidate identity rejection; no new state transition authority. | malformed-unknown-authority: CI impact: test_cross_head_equivalence_candidate_never_accepts_unknown_inputs; benchmark malformed guard and selector attacks. | restart-crash-retry: Targeted test_preflight_failure_creates_no_ledger_row_and_allows_retry and test_shutdown_drains_an_accepted_execution_worker; no new recovery mechanism. | fail-closed: CI impact: test_uncollected_selector_fails_closed_in_a_batch and test_an_exit_code_with_no_attributable_failure_blocks_the_batch; historical error/skip/missing report attacks.",
+        "evidence": "Staged tree 9a6693b0710eaa31a168c1c8aea3400601aa54ae; 76 focused, 10 targeted, 38 CI impact, and latest 15 historical/attribution tests passed. Earlier 11 historical tests superseded. Hosted proof pending. authorization: CI impact: test_cli_rejects_untrusted_git_revision_arguments; benchmark: test_missing_or_stale_evidence_cannot_authorize_publication. | replay: Benchmark: test_stale_content_identity_cannot_authorize_a_later_candidate; historical replay: 15 passed including four invalid-report attacks. | cutoff-history: Historical DFF-096 replay of test_swap_wallet_context_rejects_post_cutoff_prices; CI impact rejects divergent base. | persistence-restrictions: CI impact: test_read_only_preventive_selector_does_not_dirty_candidate. | transaction-snapshot-consistency: CI impact: test_preventive_evidence_rejects_candidate_mutation_during_execution. | tamper-resistance: CI impact: test_preventive_git_subprocesses_ignore_hook_repository_binding; historical foreign-case attack. | caller-controlled-time-state: Historical DFF-099 advancing-clock replay and DFF-096 post-cutoff replay. | monotonicity: Historical DFF-108 finalized-height isolation and stale candidate identity rejection; no new state transition authority. | malformed-unknown-authority: CI impact: test_cross_head_equivalence_candidate_never_accepts_unknown_inputs; benchmark malformed guard and selector attacks. | restart-crash-retry: Targeted test_preflight_failure_creates_no_ledger_row_and_allows_retry and test_shutdown_drains_an_accepted_execution_worker; no new recovery mechanism. | fail-closed: CI impact: test_uncollected_selector_fails_closed_in_a_batch and test_an_exit_code_with_no_attributable_failure_blocks_the_batch; historical error/skip/missing report attacks. | Corrective staged tree 9f3704c543dbf838e444a4272a2b0cd5f407bc8a: isolated prevention dictionary typing; focused Mypy clean, four hostile cases passed, Ruff and Black clean. Previous behavioral evidence retained because fixture values and assertions unchanged.",
         "id": "587-prevention-slice",
         "verdict": "satisfied"
       }
@@ -159,7 +159,7 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "2a045f144c98c2dacf9aa13b3f9a4b73b7e45cc1",
+        "blob_sha": "8dddb9eb0e1a591864396428263e97943627865d",
         "path": "tests/test_prevention_replay_benchmark.py",
         "previous_path": "",
         "status": "added"
@@ -195,11 +195,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "86842dca3f66c0a6b1ff811d21858f091b38b421cdfd633a3ce8b5bcc0855071"
+    "review_target_digest": "55ccd0f331da1c2ad7d6bc6d1af8fe0d6c8fd933b89b4df7af1834c6a4fef1cc"
   },
-  "review_id": "594693cb502103137c06821a822f2de3b09ba31ed58423bd0d0a14dc7654e544",
+  "review_id": "ad92ea38fd9c2c468a49a2d2ac33c90df82fc7f5eab71a3aa0622c193f72d227",
   "review_request": {
-    "claims_id": "594693cb502103137c06821a822f2de3b09ba31ed58423bd0d0a14dc7654e544",
+    "claims_id": "ad92ea38fd9c2c468a49a2d2ac33c90df82fc7f5eab71a3aa0622c193f72d227",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

@@ -366,11 +366,12 @@ def test_stale_content_identity_cannot_authorize_a_later_candidate(tmp_path: Pat
 @pytest.mark.parametrize("attack", ["alternate", "mask", "selector", "guard"])
 def test_derived_obligation_hostile_inputs(tmp_path: Path, attack: str) -> None:
     (tmp_path / "docs").mkdir()
+    prevention = {"guard_reference": "src/a.py::guard"}
     family = {
         "id": "DFF-X",
         "lifecycle": "regression-tested",
         "applicability": {"changed_paths": ["src/a.py", "src/b.py"]},
-        "prevention": {"guard_reference": "src/a.py::guard"},
+        "prevention": prevention,
         "regression_evidence": ["tests/test_x.py::test_real"],
     }
     registry = {"families": [family], "preventive_obligations": []}
@@ -387,7 +388,7 @@ def test_derived_obligation_hostile_inputs(tmp_path: Path, attack: str) -> None:
     elif attack == "selector":
         family["regression_evidence"] = ["garbage::fake"]
     elif attack == "guard":
-        family["prevention"]["guard_reference"] = "src/a.py::"
+        prevention["guard_reference"] = "src/a.py::"
     (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text(json.dumps(registry))
     obligations, error = ci.load_obligations(tmp_path)
     if attack in {"selector", "guard"}:
