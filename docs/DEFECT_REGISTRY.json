@@ -3250,7 +3250,9 @@
         "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
         "tests/test_codeql_bridge_resilience.py::test_full_history_page_does_not_hide_current_category_closure",
         "tests/test_codeql_bridge_resilience.py::test_obsolete_head_error_does_not_veto_complete_merge",
-        "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending"
+        "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
       ],
       "sources": [
         "PR #576 (Issue #574) exact head cabe151: the dispatched reviewer collector completed with Codex and Copilot silent and Gemini/Groq unavailable, yet no reconcile followed -- none of 17 recorded collector completions (2026-10-02 to 2026-10-08) was followed by a collector-triggered Reconcile run, and the declared */30 and */5 schedules ran only every 3-7 hours -- so the exact-head cycle stayed WAITING_FOR_REVIEWER past its 2820 s budget until a manual re-run published REVIEW_TIMED_OUT. A configured workflow_run trigger is not a delivered wake-up. collector-complete now ends an exhausted pool itself (REVIEWER_UNAVAILABLE, non-blocking, authority-free). Remaining gap: a collector that dies before collector-complete still depends on a later reconcile pass (PR event, schedule or manual re-run) to publish REVIEW_TIMED_OUT.",
@@ -3261,7 +3263,8 @@
         "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
         "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
         "Issue #794 real hosted Pre-PR at4da12684: old HMA adapter omitted new CodeQL observation and a whole-workflow text assertion rejected an unrelated recovery --head argument. HMA smoke now consumes canonical StaticReadinessObservation and verifies success/pending/failure; the pushed-head test executes the real trusted shell with argv capture and distinguishes head-free orchestrator admission from independently rebound CodeQL expected-head recovery. Both consumers and their fixture dependencies are mandatory selectors/paths.",
-        "PR #795 exact HEAD 027cb30c: CodeQL history pagination, stale head error and bridge-only failure findings; bounded pagination and current evidence selection, four RED regressions then 389 passing tests."
+        "PR #795 exact HEAD 027cb30c: CodeQL history pagination, stale head error and bridge-only failure findings; bounded pagination and current evidence selection, four RED regressions then 389 passing tests.",
+        "PR #788 run 47263352486 job 144807963819: d9bbd81b replaced bounded waiting with one observation, causing immediate exit 75 before native analysis completion. Native run 47263346694 succeeded and trusted recovery run 47263722092 restored the same-head bridge. Local remediation adds eight bounded observations at 20-second intervals, retains fail-closed exhaustion and immediate real failure; two RED regressions then 67 passing tests. Hosted validation pending."
       ],
       "title": "lifecycle-event-wiring-asymmetry"
     },
@@ -5622,7 +5625,8 @@
         "DFF-084"
       ],
       "finding_ids": [
-        "issue-794-run-46929632343-job-143634244470"
+        "issue-794-run-46929632343-job-143634244470",
+        "pr-788-run-47263352486-job-144807963819"
       ],
       "id": "PO-794-CODEQL-LIFECYCLE",
       "selectors": [
@@ -5658,7 +5662,9 @@
         "tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata",
         "tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
-        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root"
+        "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
       ]
     },
     {

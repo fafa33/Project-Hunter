@@ -716,3 +716,24 @@ def test_bridge_only_real_failure_is_not_pending(monkeypatch):
     monkeypatch.setattr(readiness, "request_json", api)
     monkeypatch.setattr(readiness, "REPO", REPO)
     assert readiness.LiveReadinessObservation(796, api.pr, HEAD).codeql_evidence is None
+
+
+def test_bridge_bounded_wait_converges_without_false_failure(monkeypatch):
+    m = module()
+    states = iter([m.Observation("pending", "processing"), m.Observation("success", "verified")])
+    monkeypatch.setattr(m, "observe", lambda *a, **k: next(states))
+    sleeps = []
+    monkeypatch.setattr(m.time, "sleep", sleeps.append)
+    result = m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3)
+    assert result.state == "success"
+    assert sleeps == [20]
+
+
+def test_bridge_bounded_wait_never_masks_failure_or_exhaustion(monkeypatch):
+    m = module()
+    for state, expected_calls in [("failure", 1), ("pending", 3)]:
+        calls = []
+        monkeypatch.setattr(m, "observe", lambda *a, **k: calls.append(1) or m.Observation(state, state))
+        monkeypatch.setattr(m.time, "sleep", lambda _: None)
+        assert m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3).state == state
+        assert len(calls) == expected_calls
