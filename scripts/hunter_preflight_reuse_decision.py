@@ -132,6 +132,9 @@ def emit(
     execution_mode: str = reuse.PROOF_MODE_FULL,
     proof_digest: str = "",
 ) -> None:
+    # Diagnostics may contain untrusted API bodies/paths. They must never add
+    # records to the machine channel that decides whether gates can be skipped.
+    reason = " ".join(reason.splitlines())
     print(f"[Preflight Reuse Decision] {'REUSE' if reusable else 'RUN-FRESH'}: {reason}")
     output = os.environ.get("GITHUB_OUTPUT")
     if not output:

@@ -476,3 +476,24 @@ def test_unstaged_review_corruption_does_not_change_staged_freshness(tmp_path, m
     monkeypatch.delenv("HUNTER_GOVERNING_ISSUE", raising=False)
     (tmp_path / review.REVIEW_RELATIVE_PATH).write_text("{ corrupt only in worktree")
     assert finalizer.main(tmp_path) == 0
+
+
+def test_merge_snapshot_preserves_parents_and_new_base(tmp_path, monkeypatch):
+    base, _ = _governed_repo(tmp_path, monkeypatch)
+    candidate = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "incoming", base)
+    (tmp_path / "incoming.txt").write_text("trusted main update\n")
+    _git(tmp_path, "add", "incoming.txt")
+    _git(tmp_path, "-c", "commit.gpgsign=false", "commit", "-qm", "main update")
+    incoming = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", incoming)
+    _git(tmp_path, "checkout", "--detach", candidate)
+    _git(tmp_path, "merge", "--no-commit", "--no-ff", incoming)
+    tree = _git(tmp_path, "write-tree")
+    snapshot = finalizer._staged_review_head(tmp_path)
+    assert _git(tmp_path, "show", "-s", "--format=%P", snapshot).split() == [candidate, incoming]
+    assert _git(tmp_path, "merge-base", snapshot, "origin/main") == incoming
+    assert _git(tmp_path, "write-tree") == tree
+    assert _git(tmp_path, "rev-parse", "HEAD") == candidate
+    assert finalizer.main(tmp_path) == 0
+    assert _committed_document(tmp_path)["claims"]["base_sha"] == incoming

@@ -263,25 +263,25 @@ def test_hma1_canonical_readiness_evaluate_smoke():
     readiness_script = REPO_ROOT / "scripts" / "hunter_merge_readiness_v2.py"
     assert readiness_script.exists()
 
-    class DummyObs:
-        draft = False
-        mergeable = True
-        unresolved_review_threads = ()
-        changes_requested = ()
-        knowledge_receipt = ("success", "no verified applicable receipt obligation")
-        review_authority = ("VALID_AGENT_REVIEW", "approved")
-        candidate_admission = ("success", "preflight passed")
-        issue_acceptance = ("success", "ACCEPTANCE_NOT_GOVERNED: no Issue is registered.")
-        check_runs = (
+    from dataclasses import replace
+
+    observation = readiness.StaticReadinessObservation(
+        knowledge_receipt=("success", "no verified applicable receipt obligation"),
+        review_authority=("VALID_AGENT_REVIEW", "approved"),
+        candidate_admission=("success", "preflight passed"),
+        issue_acceptance=("success", "ACCEPTANCE_NOT_GOVERNED: no Issue is registered."),
+        codeql_evidence=("success", "verified fixture security evidence"),
+        check_runs=(
             {"name": "Quality Gates", "status": "completed", "conclusion": "success"},
             {"name": "dependency-review", "status": "completed", "conclusion": "success"},
             {"name": "CodeQL", "status": "completed", "conclusion": "success"},
-        )
-        shared_open_prs = ()
-
-    decision = readiness.evaluate(DummyObs())
-    assert decision.state == "success"
-    assert "Ready to merge" in decision.description
+        ),
+    )
+    result = readiness.evaluate(observation)
+    assert result.state == "success"
+    assert "Ready to merge" in result.description
+    assert readiness.evaluate(replace(observation, codeql_evidence=("pending", "processing"))).state == "pending"
+    assert readiness.evaluate(replace(observation, codeql_evidence=("failure", "security finding"))).state == "failure"
 
 
 def test_trusted_gate_runner_does_not_execute_candidate_script_paths(monkeypatch, tmp_path):

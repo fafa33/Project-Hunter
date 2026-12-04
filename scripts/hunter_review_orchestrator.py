@@ -54,10 +54,12 @@ COLLECTOR_LIVENESS_GRACE_SECONDS = 180
 #: unconditionally, so the wait stays bounded at twice that budget whether the
 #: liveness evidence reads active, dead, or cannot be read at all.
 ACTIVE_COLLECTOR_GRACE_MULTIPLIER = 2
-TERMINAL_NONBLOCKING_STATES = frozenset({"REVIEW_TIMED_OUT", "REVIEWER_UNAVAILABLE", "POOL_EXHAUSTED"})
+TERMINAL_NONBLOCKING_STATES = frozenset(
+    {"REVIEW_TIMED_OUT", "REVIEWER_UNAVAILABLE", "POOL_EXHAUSTED", "REVIEW_COMPLETED_NO_AUTHORITY"}
+)
 #: Issue #574 / PR #576: the only terminal state a *collector* run may publish, from its own `collector-complete` step.
 #: Every other cycle state is only believed when a governance/reconcile run published it (``TRUSTED_WORKFLOWS``).
-COLLECTOR_PUBLISHABLE_STATES = frozenset({"REVIEWER_UNAVAILABLE"})
+COLLECTOR_PUBLISHABLE_STATES = frozenset({"REVIEWER_UNAVAILABLE", "REVIEW_COMPLETED_NO_AUTHORITY"})
 #: Cycle states in which the exact-head opportunity is still open and may be finalized by the collector.
 OPEN_CYCLE_STATES = frozenset({"WAITING_FOR_REVIEWER", "REVIEW_IN_PROGRESS", "FAILOVER_IN_PROGRESS"})
 #: Identity of the collector receipt this module reads. Kept equal to ``hunter_reviewer_collector.SCHEMA`` by a test; it
@@ -66,7 +68,7 @@ COLLECTOR_RESULTS_SCHEMA = "hunter.reviewer-collection.v1"
 COLLECTOR_RESULTS_FILE = "reviewer-results.json"
 COLLECTOR_RESULTS_MAX_BYTES = 1_048_576
 #: Outcomes of an invocation that gave no review: the only ones that can exhaust a reviewer.
-EXHAUSTED_OUTCOMES = frozenset({"timed_out", "unavailable", "unacknowledged"})
+EXHAUSTED_OUTCOMES = frozenset({"timed_out", "unavailable", "unacknowledged", "completed_without_authority"})
 _RECORD_POOL_FIELDS = (
     "priority",
     "ack_timeout_seconds",
@@ -1172,8 +1174,13 @@ def finalize_exhausted_pool(
 
     if open_cycle() is None:
         return "SKIPPED: no open cycle for this exact head, generation and pool configuration"
-    # Re-read immediately before publishing: a concurrent reconcile may have just ended the same opportunity, and the
-    # terminal states are all non-blocking, so the only thing to avoid is overwriting a state that is no longer open.
+    # Only a receipt claiming provider completion needs the additional live lookup.
+    # Ordinary exhaustion must not introduce another provider API dependency.
+    completed = any(r.get("outcome") == "completed_without_authority" for r in receipt["attempts"])
+    if completed and not exact_head_codex_completion(repository, token, pr_number, head_sha):
+        return "SKIPPED: provider completion is not independently verified"
+    terminal_state = "REVIEW_COMPLETED_NO_AUTHORITY" if completed else "REVIEWER_UNAVAILABLE"
+    # Re-read after the provider lookup to avoid overwriting a concurrent terminal state.
     cycle = open_cycle()
     if cycle is None:
         return "SKIPPED: the cycle ended concurrently"
@@ -1184,7 +1191,7 @@ def finalize_exhausted_pool(
         cycle=ReviewCycle(
             pr_number=cycle.pr_number,
             head_sha=cycle.head_sha,
-            state="REVIEWER_UNAVAILABLE",
+            state=terminal_state,
             provider_id=cycle.provider_id,
             trigger_id=cycle.trigger_id,
             started_at=cycle.started_at,
@@ -1192,7 +1199,7 @@ def finalize_exhausted_pool(
             generation_id=cycle.generation_id,
         ),
     )
-    return "PUBLISHED: REVIEWER_UNAVAILABLE"
+    return f"PUBLISHED: {terminal_state}"
 
 
 def exact_head_codex_completion(repository: str, token: str, pr_number: int, head_sha: str) -> bool:
@@ -1243,7 +1250,7 @@ def _completed_codex_terminal(
     return ReviewCycle(
         pr_number=pr_number,
         head_sha=head_sha,
-        state="REVIEWER_UNAVAILABLE",
+        state="REVIEW_COMPLETED_NO_AUTHORITY",
         provider_id="codex",
         trigger_id=trigger_id,
         started_at=started_at,
@@ -1272,7 +1279,7 @@ def ensure_collector(
             and existing.config_digest == digest
             and existing.generation_id == generation_id
         ):
-            if existing.state in {"REVIEW_CLEAR", "FINDINGS_OPEN"} | TERMINAL_NONBLOCKING_STATES:
+            if existing.state in {"REVIEW_CLEAR", "FINDINGS_OPEN", "REVIEW_COMPLETED_NO_AUTHORITY"}:
                 return existing
             terminal = _completed_codex_terminal(
                 pr_number, head_sha, digest, generation_id, int(existing.trigger_id or 0), existing.started_at

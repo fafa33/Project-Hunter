@@ -150,6 +150,25 @@ def test_compiled_context_forbids_self_declared_completion(tmp_path: Path) -> No
     assert "evaluate_completion_claim" in joined
 
 
+def test_execution_discipline_requires_red_to_normal_transition_and_execution_budget(tmp_path: Path) -> None:
+    """Issue #794 / DFF-092: the machine-readable SPM/DPM execution contract must
+    carry the execution-budget and RED-to-normal transition rules, reachable from a
+    fresh agent session through the existing compile path before any expensive run."""
+
+    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-018")]))
+    context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("src/hunter/", "scripts/"))
+
+    joined = " ".join(cast(list[str], context["execution_discipline"])).lower()
+    # Verify candidate phase / exact HEAD / toolchain / selectors before expensive runs.
+    assert "candidate phase" in joined and "exact head" in joined and "toolchain" in joined
+    # A tests-first-red candidate is never completion evidence; transition with the governed mechanism.
+    assert "tests-first-red" in joined and "never completion evidence" in joined
+    assert ".hunter-preflight-mode" in joined
+    # Full local suite requires a mandatory contract; never retry unchanged failure or restart a running suite.
+    assert "full local suite" in joined and "mandatory contract" in joined
+    assert "restart an already-running suite" in joined
+
+
 def test_execution_discipline_is_fixed_and_does_not_vary_with_scope_or_families(tmp_path: Path) -> None:
     path = _registry(tmp_path, [_family("DFF-001", "src/hunter/"), _family("DFF-002", "scripts/")])
     authority = EngineeringContextAuthority(registry_path=path)
@@ -498,7 +517,7 @@ def test_onchain_execution_budget_family_reaches_spm_context() -> None:
         budget_bytes=1_000_000,
     )
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
-    family = next((item for item in families if item.get("id") == "DFF-090"), None)
+    family = next((item for item in families if item.get("id") == "DFF-103"), None)
     assert family is not None
     invariant = str(family.get("invariant", ""))
     for token in ("REQUEST_LIMIT", "TIMEOUT_SECONDS", "retry_limit", "DEADLINE_SECONDS", "max_block_range"):
@@ -516,8 +535,8 @@ def test_onchain_range_and_provenance_families_reach_spm_context() -> None:
         budget_bytes=1_000_000,
     )
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
-    range_family = next((item for item in families if item.get("id") == "DFF-091"), None)
-    provenance_family = next((item for item in families if item.get("id") == "DFF-092"), None)
+    range_family = next((item for item in families if item.get("id") == "DFF-104"), None)
+    provenance_family = next((item for item in families if item.get("id") == "DFF-105"), None)
 
     assert range_family is not None
     assert provenance_family is not None

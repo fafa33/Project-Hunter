@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -84,6 +85,26 @@ def origin_repo(tmp_path: Path) -> Path:
     (seed / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json").write_bytes(
         Path("docs/REVIEWER_FINDING_DISPOSITIONS.json").read_bytes()
     )
+    # Real committed selector implementations and their import/config surface.
+    # Registry-only seeds cannot prove executable preventive obligations.
+    shutil.copytree(Path("scripts"), seed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    (seed / "tests").mkdir()
+    # Registry evolution can add a primary obligation to any applicable family.
+    # Seed its real committed selectors rather than a version-specific file list;
+    # missing assets must remain a genuine production failure, not a fixture gap.
+    registry = json.loads(REGISTRY.read_text())
+    selector_files = {
+        selector.partition("::")[0]
+        for obligation in registry["preventive_obligations"]
+        for field in ("selectors", "consumer_selectors")
+        for selector in obligation.get(field, [])
+    }
+    for relative in sorted(selector_files):
+        target = seed / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(relative, target)
+    shutil.copytree(Path(".github/workflows"), seed / ".github/workflows")
+    shutil.copy2("pyproject.toml", seed)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
     _git(["remote", "add", "origin", str(origin)], cwd=seed)
@@ -1162,3 +1183,57 @@ def test_existing_pr_lookup_excludes_fork_owned_collision() -> None:
     assert "headRepositoryOwner" in command[command.index("--json") + 1]
     assert ".isCrossRepository == false" in command[command.index("--jq") + 1]
     assert '.headRepositoryOwner.login == "fafa33"' in command[command.index("--jq") + 1]
+
+
+def test_candidate_refuses_missing_committed_preventive_selector(origin_repo, tmp_path):
+    """A selector name in registry data is not executable evidence."""
+    seed = tmp_path / "seed"
+    _git(["rm", "tests/test_issue_575_preventive_obligations.py"], cwd=seed)
+    _git(["commit", "-qm", "remove mandatory committed selector"], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    recorder = RecordingRun()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive.*(missing|failed|blocked)"):
+        candidate_pr.propose(
+            pr=990,
+            head=HEAD,
+            base=BASE,
+            observations=[_observation(990)],
+            repo=str(origin_repo),
+            repo_root=tmp_path / "seed",
+            run=recorder,
+        )
+    assert not any("push" in call for call in recorder.calls)
+    assert recorder.pr_create_calls == 0
+
+
+def test_propose_accepts_registry_extension_sharing_preventive_family(origin_repo, tmp_path):
+    """A second valid obligation in one family must not break candidate production."""
+    seed = tmp_path / "seed"
+    path = seed / "docs/DEFECT_REGISTRY.json"
+    registry = json.loads(path.read_text())
+    original = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-794-REGISTRY-EXTENSION")
+    registry["preventive_obligations"].append(
+        {
+            **original,
+            "id": "PO-900-SHARED-FAMILY",
+            "selectors": [
+                "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
+            ],
+        }
+    )
+    path.write_text(json.dumps(registry))
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-qm", "valid shared-family obligation extension"], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    recorder = RecordingRun()
+    result = candidate_pr.propose(
+        pr=991,
+        head=HEAD,
+        base=BASE,
+        observations=[_observation(991)],
+        repo=str(origin_repo),
+        repo_root=seed,
+        run=recorder,
+    )
+    assert "OPENED" in result
+    assert recorder.pr_create_calls == 1

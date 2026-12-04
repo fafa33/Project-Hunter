@@ -843,48 +843,66 @@ def test_committed_regression_selector_names_satisfies_the_evidence_shape() -> N
     assert verdict.ok is True, verdict.reason
 
 
+EXPECTED_PO575 = {
+    "PO-575-D": "DFF-073",
+    "PO-575-E": "DFF-064",
+    "PO-575-F": "DFF-075",
+    "PO-575-A": "DFF-087",
+    "PO-575-B": "DFF-088",
+    "PO-575-C": "DFF-089",
+    "PO-575-NATIVE": "DFF-090",
+    "PO-575-RECEIPT": "DFF-075",
+    "PO-575-ORIGINAL-THREAD": "DFF-060",
+    "PO-575-MUTATION": "DFF-091",
+}
+
+
+def _assert_preventive_registry_contract(
+    obligations: tuple[dict[str, Any], ...],
+    families: tuple[dict[str, Any], ...],
+    root: Path = ROOT,
+) -> None:
+    """Every PO-575 obligation stays registered and every obligation is well-formed.
+
+    Completeness is a subset check, not an exact-set assertion: a later issue may
+    legitimately extend the registry (e.g. PO-794-RED-TO-NORMAL) without weakening
+    the PO-575 contract, while dropping any PO-575 obligation still fails closed.
+    Each obligation -- present or future -- must map to a committed family whose
+    regression evidence and changed-path scope actually cover its executable
+    selectors, so an extension cannot smuggle in unexecutable preventive proof.
+    """
+    family_by_id = {str(item["id"]): item for item in families}
+    obligation_ids = {obligation["id"] for obligation in obligations}
+    assert set(EXPECTED_PO575) <= obligation_ids, "every PO-575 obligation must remain registered"
+    for obligation in obligations:
+        family_ids = obligation["families"]
+        if obligation["id"] in EXPECTED_PO575:
+            assert EXPECTED_PO575[obligation["id"]] in family_ids, obligation
+        requirements, requirement_error = ws.preventive_selector_requirements(family_ids, root)
+        assert not requirement_error, requirement_error
+        union_regression = set()
+        union_scopes = set()
+        union_requirements = set()
+        for family_id in family_ids:
+            family = family_by_id[family_id]
+            union_regression.update(family["regression_evidence"])
+            union_scopes.update(family["applicability"]["changed_paths"])
+            union_requirements.update(requirements[family_id])
+        assert set(obligation["selectors"]) <= union_regression, obligation
+        assert any(
+            ci_impact.path_matches_scope_entry(path, scope)
+            for path in obligation["changed_paths"]
+            for scope in union_scopes
+        ), obligation
+        assert set(obligation["selectors"]) <= union_requirements, obligation
+
+
 def test_real_registry_preventive_selector_evidence_is_required() -> None:
-    """Every real PO-575 obligation maps to a committed family and its executable selector."""
+    """Every real obligation maps to a committed family and its executable selector."""
     obligations, error = ci_impact.load_obligations(ROOT)
     assert not error, error
     families = _real_families()
-    family_by_id = {str(item["id"]): item for item in families}
-    expected = {
-        "PO-575-A": "DFF-087",
-        "PO-575-B": "DFF-088",
-        "PO-575-C": "DFF-089",
-        "PO-575-D": "DFF-073",
-        "PO-575-E": "DFF-064",
-        "PO-575-F": "DFF-075",
-        "PO-575-NATIVE": "DFF-101",
-        "PO-575-RECEIPT": "DFF-102",
-        "PO-575-ORIGINAL-THREAD": "DFF-060",
-        "PO-575-MUTATION": "DFF-100",
-    }
-    assert {obligation["id"] for obligation in obligations} == set(expected)
-    for obligation in obligations:
-        family_ids = tuple(str(fid) for fid in obligation["families"])
-        assert family_ids, obligation
-        # All declared selectors must appear in the regression_evidence of at least one mapped family.
-        union_regression = set()
-        union_scopes = set()
-        for fid in family_ids:
-            fam = family_by_id[fid]
-            union_regression.update(fam["regression_evidence"])
-            union_scopes.update(fam["applicability"]["changed_paths"])
-        assert set(obligation["selectors"]) <= union_regression
-        # Overlap between obligation changed_paths and the union of mapped-family applicability paths.
-        scopes = (tuple(union_scopes), tuple(obligation["changed_paths"]))
-        assert any(ci_impact.path_matches_scope_entry(path, scope) for path in scopes[1] for scope in scopes[0])
-        requirements, requirement_error = ws.preventive_selector_requirements(family_ids, ROOT)
-        assert not requirement_error, requirement_error
-        for fid in family_ids:
-            assert fid in requirements
-        # The obligation's selectors are the union requirement set contribution for the mapped families.
-        flat_requirements = set()
-        for fid in family_ids:
-            flat_requirements.update(requirements[fid])
-        assert set(obligation["selectors"]).issubset(flat_requirements)
+    _assert_preventive_registry_contract(obligations, families)
 
     required = review.applicable_family_ids(families, ("src/hunter/onchain/evidence.py",))
     assert "DFF-087" in required
@@ -897,6 +915,38 @@ def test_real_registry_preventive_selector_evidence_is_required() -> None:
     )
     assert prose.ok is False
     assert "committed regression selector" in prose.reason
+
+
+def test_preventive_registry_supports_future_extensions_without_dropping_po575(tmp_path: Path) -> None:
+    """A legitimate registry extension is accepted; dropping a PO-575 obligation is not.
+
+    Regression for the recurring defect where the completeness check asserted the
+    global obligation set equals exactly the PO-575 set, so adding a later issue's
+    obligation (PO-794-RED-TO-NORMAL) failed the test instead of being validated.
+    """
+    payload = json.loads((ROOT / "docs" / "DEFECT_REGISTRY.json").read_text(encoding="utf-8"))
+    obligations = payload["preventive_obligations"]
+    extension = {**obligations[0], "id": "PO-900-FUTURE"}
+    (tmp_path / "docs").mkdir()
+    registry = tmp_path / "docs" / "DEFECT_REGISTRY.json"
+
+    payload["preventive_obligations"] = [*obligations, extension]
+    registry.write_text(json.dumps(payload), encoding="utf-8")
+    module = importlib.import_module("hunter_workflow_state")
+    loaded, error = module.load_preventive_obligations(tmp_path)
+    assert not error, error
+    families = _real_families()
+    ids = {obligation["id"] for obligation in loaded}
+    assert set(EXPECTED_PO575) <= ids
+    assert "PO-900-FUTURE" in ids
+    _assert_preventive_registry_contract(loaded, families, tmp_path)
+
+    payload["preventive_obligations"] = [item for item in obligations if item["id"] != "PO-575-A"]
+    registry.write_text(json.dumps(payload), encoding="utf-8")
+    reduced, reduced_error = module.load_preventive_obligations(tmp_path)
+    assert not reduced_error, reduced_error
+    with pytest.raises(AssertionError):
+        _assert_preventive_registry_contract(reduced, families, tmp_path)
 
 
 def test_unknown_preventive_family_mapping_fails_closed(tmp_path: Path) -> None:

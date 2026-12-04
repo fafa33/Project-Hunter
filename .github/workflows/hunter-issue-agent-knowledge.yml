@@ -74,6 +74,7 @@ jobs:
       - name: Install pinned runtime
         run: python -m pip install --disable-pip-version-check --only-binary ':all:' -c requirements/ci-constraints.txt .
       - name: Ingest reviewer findings or assess historical evidence in the anchored knowledge ledger
+        id: ingest
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
@@ -97,3 +98,44 @@ jobs:
           else
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest
           fi
+
+      # Issue #794 / DFF-063: this default-branch run has no pull_requests
+      # association, so merge readiness cannot discover the affected PRs from
+      # the workflow_run event. Publish the identities whose Knowledge Receipt
+      # was just transported through the same authenticated, digest-bound
+      # handoff contract Governance Reconcile already uses
+      # (scripts/hunter_readiness_handoff.py). No caller payload, ref or
+      # readiness authority is carried; any missing or ambiguous artifact
+      # fails closed to the bounded scheduled sweep.
+      - name: Build authenticated readiness handoff
+        id: handoff
+        if: steps.ingest.outputs.affected_pr_numbers != ''
+        env:
+          AFFECTED_PR_NUMBERS: ${{ steps.ingest.outputs.affected_pr_numbers }}
+        run: |
+          handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
+          rm -rf "${handoff_dir}"
+          mkdir -p "${handoff_dir}"
+          printf '%s\n' "${AFFECTED_PR_NUMBERS}" \
+            | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' \
+            > "${handoff_dir}/pr_numbers.json"
+          jq -n \
+            --arg schema "hunter-readiness-handoff-v1" \
+            --arg repository "${GITHUB_REPOSITORY}" \
+            --arg workflow "Hunter / Issue Agent Knowledge" \
+            --argjson run_id "${GITHUB_RUN_ID}" \
+            --argjson run_attempt "${GITHUB_RUN_ATTEMPT}" \
+            --arg head_sha "${GITHUB_SHA}" \
+            --slurpfile prs "${handoff_dir}/pr_numbers.json" \
+            '{schema: $schema, repository: $repository, workflow: $workflow, run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, pr_numbers: $prs[0]}' \
+            > "${handoff_dir}/readiness-handoff.json"
+          echo "handoff_ready=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Publish authenticated readiness handoff
+        if: steps.handoff.outputs.handoff_ready == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hunter-readiness-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hunter-readiness-handoff/readiness-handoff.json
+          if-no-files-found: error
+          retention-days: 1

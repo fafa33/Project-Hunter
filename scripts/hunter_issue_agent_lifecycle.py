@@ -488,6 +488,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
     applicability = _registry_applicability(Path(arguments.checkout))
     provenance = control.run_provenance(github, configuration)
     store = _store(configuration, authenticated=True)
+    affected: list[int] = []
     for number in numbers:
         pull = control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{number}"))
         if not isinstance(pull, Mapping):
@@ -571,6 +572,19 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             )
         except Exception as exc:
             print(f"PR #{number}: Knowledge Receipt status publish failed (non-fatal): {type(exc).__name__}: {exc}")
+        else:
+            # Only an open PR awaits a readiness verdict. Bounded historical
+            # replay/backfill may ingest a merged PR, but its identity must never
+            # wake merge readiness for a head that can no longer merge.
+            if pull.get("state") == "open":
+                affected.append(number)
+    # Issue #794 / DFF-063: a default-branch producer completion has no
+    # ``pull_requests`` association, so merge readiness cannot discover these
+    # identities from the event. Publish only the PRs whose Knowledge Receipt
+    # was just transported; the workflow turns this into the authenticated,
+    # digest-bound ``hunter-readiness-handoff`` artifact. A failed transport
+    # changes no readiness input and stays on the bounded scheduled recovery.
+    _output(affected_pr_numbers="\n".join(str(number) for number in sorted(affected)))
     return 0
 
 

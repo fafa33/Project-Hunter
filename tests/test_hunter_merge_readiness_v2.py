@@ -727,8 +727,12 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
     assert published == [("d" * 40, "success")]
 
 
-def test_governance_reconcile_completion_sweeps_open_pull_requests(monkeypatch):
-    """The reconcile run publishes PR statuses from a default-branch run."""
+def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
+    """The reconcile run with empty PR association must not sweep; it uses the handoff.
+
+    With no authenticated handoff artifact the affected set is empty (fail closed),
+    but the controller must never fall back to a global open-PR sweep.
+    """
     monkeypatch.setattr(
         core,
         "event_payload",
@@ -737,17 +741,108 @@ def test_governance_reconcile_completion_sweeps_open_pull_requests(monkeypatch):
                 "name": "Hunter Governance Review Reconcile",
                 "head_sha": "m" * 40,
                 "pull_requests": [],
+                "id": 42,
+                "run_attempt": 1,
             }
         },
     )
-    monkeypatch.setattr(core, "open_pull_requests", lambda: (466, 467))
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("must not sweep when association is empty")),
+    )
     monkeypatch.setattr(
         core,
         "open_prs_for_head",
         lambda _sha: (_ for _ in ()).throw(AssertionError("default-branch SHA is not a candidate head")),
     )
+    # No handoff artifact is listed: the scoped handoff yields no PRs, never a sweep.
+    monkeypatch.setattr(core, "request_json", lambda *a, **k: {"artifacts": []})
 
-    assert core.candidate_prs() == (466, 467)
+    assert core.candidate_prs() == ()
+
+
+@pytest.mark.parametrize(
+    ("producer", "producer_path"),
+    [
+        ("Hunter Governance Review Reconcile", ".github/workflows/hunter-governance-reconcile.yml"),
+        ("Hunter / Issue Agent Knowledge", ".github/workflows/hunter-issue-agent-knowledge.yml"),
+    ],
+)
+def test_trusted_producer_completion_uses_authenticated_handoff(monkeypatch, producer, producer_path):
+    """A digest-bound producer handoff refreshes exactly the affected PRs (DFF-063)."""
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    import hunter_readiness_handoff as handoff
+
+    head = "a" * 40
+    run_id, attempt = 42, 1
+    document = {
+        "schema": handoff.HANDOFF_SCHEMA,
+        "repository": core.REPO,
+        "workflow": producer,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "head_sha": head,
+        "pr_numbers": [705, 706],
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr(handoff.HANDOFF_FILE, json.dumps(document))
+    archive = buffer.getvalue()
+    digest = "sha256:" + hashlib.sha256(archive).hexdigest()
+
+    monkeypatch.setattr(
+        core,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": producer,
+                "path": producer_path,
+                "head_branch": "main",
+                "conclusion": "success",
+                "status": "completed",
+                "head_sha": head,
+                "pull_requests": [],
+                "id": run_id,
+                "run_attempt": attempt,
+            },
+            "repository": {"full_name": core.REPO, "id": 7, "default_branch": "main"},
+        },
+    )
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        core,
+        "request_json",
+        lambda *a, **k: {
+            "artifacts": [
+                {
+                    "name": handoff.handoff_artifact_name(run_id, attempt),
+                    "expired": False,
+                    "id": 9,
+                    "digest": digest,
+                    "workflow_run": {
+                        "id": run_id,
+                        "repository_id": 7,
+                        "head_repository_id": 7,
+                        "head_branch": "main",
+                        "head_sha": head,
+                    },
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(core.transport, "request_rest_bytes", lambda **k: archive)
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("handoff path must not sweep all PRs")),
+    )
+
+    assert core.candidate_prs() == (705, 706)
 
 
 def test_ordinary_workflow_completion_without_association_uses_exact_head(monkeypatch):
@@ -1070,7 +1165,7 @@ def test_success_description_names_a_completed_independent_review():
 
 
 def test_success_description_says_terminal_only_for_policy_exhaustion():
-    for state in sorted(core.TERMINAL_NONBLOCKING_REVIEW_STATES):
+    for state in sorted(core.TERMINAL_NONBLOCKING_REVIEW_STATES - {"REVIEW_COMPLETED_NO_AUTHORITY"}):
         description = _success_description(("success", f"{state}: independent-review opportunity ended"))
         assert f"exhausted under policy ({state})" in description
         assert "none completed" in description
@@ -1127,8 +1222,13 @@ def test_merge_readiness_reconciles_both_exact_head_preflight_completions(monkey
     monkeypatch.setattr(
         core, "event_payload", lambda: {"workflow_run": {"name": "Hunter / Issue Agent Knowledge", "pull_requests": []}}
     )
-    monkeypatch.setattr(core, "open_pull_requests", lambda: (746,))
-    assert core.candidate_prs() == (746,)
+    monkeypatch.setattr(
+        core,
+        "open_pull_requests",
+        lambda: (_ for _ in ()).throw(AssertionError("must not sweep when association is empty")),
+    )
+    # Empty authoritative association returns empty tuple
+    assert core.candidate_prs() == ()
     assert "|| 'sweep'" in workflow["concurrency"]["group"]
     for name in ("Hunter / Pre-PR Preflight", "Hunter / Trusted Preflight Upgrade"):
         monkeypatch.setattr(
@@ -1236,3 +1336,10 @@ def test_m1_candidate_admission_unknown_or_failed_is_never_ready(monkeypatch, st
     monkeypatch.setattr(core, "candidate_admission_state", lambda *_args: (state, "exact-head evidence unavailable"))
     _, decision = core.decide(501)
     assert decision.state == state
+
+
+def test_success_description_distinguishes_completion_without_authority():
+    description = _success_description(("success", "REVIEW_COMPLETED_NO_AUTHORITY: exact-head summary"))
+    assert "review completed without approval authority" in description
+    assert "none completed" not in description
+    assert "exhausted" not in description

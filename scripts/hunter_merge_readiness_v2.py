@@ -19,7 +19,9 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Protocol
 
+import hunter_codeql_bridge as codeql_bridge
 import hunter_github_transport as transport
+import hunter_readiness_handoff as readiness_handoff
 
 ROOT = Path(__file__).resolve().parents[1] if "__file__" in globals() else Path(".")
 REVIEWER_DISPOSITIONS_PATH = ROOT / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json"
@@ -81,6 +83,7 @@ TERMINAL_NONBLOCKING_REVIEW_STATES = frozenset(
         "REVIEW_TIMED_OUT",
         "REVIEWER_UNAVAILABLE",
         "POOL_EXHAUSTED",
+        "REVIEW_COMPLETED_NO_AUTHORITY",
     }
 )
 
@@ -129,6 +132,8 @@ def review_disposition_phrase(authority_state: str, authority_detail: str) -> st
         completed = token_of(_COMPLETED_REVIEW_STATES)
         if completed is not None:
             return f"independent review completed ({completed})"
+        if token_of(("REVIEW_COMPLETED_NO_AUTHORITY",)) is not None:
+            return "review completed without approval authority"
         exhausted = token_of(tuple(sorted(TERMINAL_NONBLOCKING_REVIEW_STATES)))
         if exhausted is not None:
             return f"review exhausted under policy ({exhausted}), none completed"
@@ -741,6 +746,9 @@ class ReadinessObservation(Protocol):
     def check_runs(self) -> tuple[dict[str, Any], ...]: ...
 
     @property
+    def codeql_evidence(self) -> tuple[str, str] | None: ...
+
+    @property
     def governance_status(self) -> dict[str, Any] | None: ...
 
     @property
@@ -764,6 +772,7 @@ class StaticReadinessObservation:
     candidate_admission: tuple[str, str] = ("success", "")
     issue_acceptance: tuple[str, str] = ("success", "")
     check_runs: tuple[dict[str, Any], ...] = ()
+    codeql_evidence: tuple[str, str] | None = None
     governance_status: dict[str, Any] | None = None
     shared_open_prs: tuple[int, ...] = ()
 
@@ -811,6 +820,30 @@ class LiveReadinessObservation:
     @cached_property
     def check_runs(self) -> tuple[dict[str, Any], ...]:
         return tuple(all_check_runs(self._head_sha))
+
+    @cached_property
+    def codeql_evidence(self) -> tuple[str, str] | None:
+        checks = list(self.check_runs)
+        native = codeql_bridge._latest(checks, codeql_bridge.NATIVE_APP, self._head_sha)
+        bridge = codeql_bridge._latest(checks, codeql_bridge.ACTIONS_APP, self._head_sha)
+        if native:
+            state, detail = codeql_bridge.native_verdict(native)
+            if state != "success":
+                return state, detail
+        if not bridge or bridge.get("conclusion") != "failure":
+            return None
+
+        def api(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+            if method == "GET" and path == f"commits/{self._head_sha}/check-runs?per_page=100&filter=latest":
+                return {"total_count": len(checks), "check_runs": checks}
+            return request_json(method, path, body)
+
+        evidence = codeql_bridge.observe(api, self._pr_number, repository=REPO, expected_head=self._head_sha)
+        if evidence.state == "failure":
+            return "failure", evidence.detail
+        if codeql_bridge.pending_bridge(api, REPO, evidence):
+            return "pending", "Awaiting processed CodeQL evidence or bounded bridge reconciliation"
+        return None
 
     @cached_property
     def governance_status(self) -> dict[str, Any] | None:
@@ -893,11 +926,17 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     if acceptance_state != "success":
         return Decision("failure", "Issue acceptance prerequisite not met: " + acceptance_detail)
 
+    codeql_state = observation.codeql_evidence
+    if codeql_state is not None and codeql_state[0] == "failure":
+        return Decision("failure", codeql_state[1])
     runs = list(observation.check_runs)
     missing: list[str] = []
     pending: list[str] = []
     failed: list[str] = []
     for name in REQUIRED_CHECKS:
+        if name == "CodeQL" and codeql_state is not None and codeql_state[0] == "pending":
+            pending.append(name)
+            continue
         run = latest_check(runs, name)
         if run is None:
             missing.append(name)
@@ -1077,6 +1116,47 @@ def event_payload() -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _producer_handoff_prs(event: dict[str, Any], workflow_run: dict[str, Any]) -> tuple[int, ...]:
+    """Return the affected PRs a default-branch producer run authenticated for us.
+
+    The producer (Governance Reconcile / Issue Agent Knowledge) publishes a
+    digest-bound handoff artifact naming the PRs it reconciled. We list that run's
+    artifacts, download the unique unexpired handoff, and authenticate it with the
+    canonical verifier. Any failure returns an empty set (fail closed): the bounded
+    scheduled sweep remains recovery, and no global sweep is ever performed here.
+    """
+    run_id = workflow_run.get("id")
+    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+        return ()
+    try:
+        listed = request_json("GET", f"actions/runs/{run_id}/artifacts?per_page=100")
+    except (transport.GitHubRequestError, RuntimeError, ValueError):
+        return ()
+    if not isinstance(listed, dict) or not isinstance(listed.get("artifacts"), list):
+        return ()
+    expected = readiness_handoff.handoff_artifact_name(run_id, int(workflow_run.get("run_attempt") or 0))
+    matches = [
+        item
+        for item in listed["artifacts"]
+        if isinstance(item, dict) and item.get("name") == expected and not item.get("expired") and item.get("id")
+    ]
+    if len(matches) != 1:
+        return ()
+    artifact_id = matches[0]["id"]
+    try:
+        archive = transport.request_rest_bytes(
+            url=f"https://api.github.com/repos/{REPO}/actions/artifacts/{artifact_id}/zip",
+            token=TOKEN,
+            what=f"GET artifact {artifact_id}",
+        )
+    except (transport.GitHubRequestError, ValueError):
+        return ()
+    numbers = readiness_handoff.select_handoff_pull_requests(
+        event, listed, archive, repository=REPO, event_name=os.environ.get("GITHUB_EVENT_NAME")
+    )
+    return numbers
+
+
 def candidate_prs() -> tuple[int, ...]:
     event = event_payload()
     review_event = os.environ.get("GITHUB_EVENT_NAME") in {"pull_request_review", "pull_request_review_comment"}
@@ -1093,11 +1173,17 @@ def candidate_prs() -> tuple[int, ...]:
 
     workflow_run = event.get("workflow_run") or {}
     if isinstance(workflow_run, dict):
-        if str(workflow_run.get("name") or "").strip() in {
-            GOVERNANCE_RECONCILE_WORKFLOW,
-            "Hunter / Issue Agent Knowledge",
-        }:
-            return open_pull_requests()
+        name = str(workflow_run.get("name") or "").strip()
+        if name in {GOVERNANCE_RECONCILE_WORKFLOW, "Hunter / Issue Agent Knowledge"}:
+            pull_requests = workflow_run.get("pull_requests") or []
+            numbers = [int(item["number"]) for item in pull_requests if isinstance(item, dict) and item.get("number")]
+            if numbers:
+                return tuple(sorted(set(numbers)))
+            # Authoritative workflow event with empty PR list: never sweep. Carry
+            # the affected PR identities through the producer's authenticated,
+            # digest-bound handoff instead (DFF-063 event-driven refresh). Missing,
+            # stale, forged or ambiguous handoffs fail closed to the scheduled sweep.
+            return _producer_handoff_prs(event, workflow_run)
         numbers = [
             int(item["number"])
             for item in workflow_run.get("pull_requests") or []
@@ -1116,6 +1202,7 @@ def candidate_prs() -> tuple[int, ...]:
     if isinstance(inputs, dict) and inputs.get("pr_number"):
         return (int(inputs["pr_number"]),)
 
+    # Scheduled recovery and other unbounded triggers: sweep all open PRs.
     return open_pull_requests()
 
 

@@ -121,6 +121,8 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
     from hunter.automation import issue_agent_state as state
 
     config, pull, observations = _pr737_replay_fixture()
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     key = Ed25519PrivateKey.generate()
     config.trust = state.TrustRoots({state.public_key_id(key.public_key()): key.public_key()}, 1292945327)
     for item in observations:
@@ -183,8 +185,12 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
             lifecycle.cmd_knowledge_ingest(config, args)
         assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
         assert published == []
+        assert not output.exists() or "affected_pr_numbers" not in output.read_text()
         return
     assert lifecycle.cmd_knowledge_ingest(config, args) == 0
+    # DFF-063: a bounded historical replay is not a readiness producer. The merged
+    # PR must never wake merge readiness for a head that can no longer merge.
+    assert not output.exists() or "affected_pr_numbers=737" not in output.read_text()
     first_head, view = knowledge.read(store, trust=config.trust, provenance=provenance)
     assert len(view.findings) == 8
     assert all(finding.receipt is None and finding.proven is None for finding in view.findings.values())
@@ -195,6 +201,74 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
     assert lifecycle.cmd_knowledge_ingest(config, args) == 0
     second_head, repeated = knowledge.read(store, trust=config.trust, provenance=provenance)
     assert second_head == first_head and len(repeated.findings) == 8
+
+
+@pytest.mark.parametrize(
+    ("argv", "state", "publish_fails", "expected"),
+    [
+        (["knowledge-ingest"], "open", False, "affected_pr_numbers=561"),
+        (["knowledge-ingest"], "open", True, "affected_pr_numbers="),
+        (["knowledge-ingest", "--pr", "561"], "closed", False, "affected_pr_numbers="),
+    ],
+)
+def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv, state, publish_fails, expected
+) -> None:
+    """Issue #794 / DFF-063: the producer output is exactly the readiness-relevant identities."""
+    from types import SimpleNamespace
+
+    import hunter_collect_learning_observations as collector
+    import hunter_collect_sonar_observations as sonar_collector
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    pull = {
+        "number": 561,
+        "state": state,
+        "merged_at": "2026-12-01T00:00:00Z" if state == "closed" else None,
+        "head": {"sha": "a" * 40},
+        "base": {"sha": "b" * 40},
+    }
+
+    def get(path: str):
+        if path.endswith("/pulls?state=open&per_page=100"):
+            return control.Read("ok", [{"number": 561}])
+        if path.endswith("/pulls/561"):
+            return control.Read("ok", pull)
+        raise AssertionError(f"unexpected GitHub read {path}")
+
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_args: SimpleNamespace(recorded_by=lambda: {}))
+    monkeypatch.setattr(lifecycle, "_github", lambda _cfg: SimpleNamespace(get=get))
+    monkeypatch.setattr(lifecycle, "_secret", lambda _name: "unit-test-token")
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda _name: None)
+    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
+    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
+    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
+    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
+    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
+    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: ("a" * 40, None, 0))
+    monkeypatch.setattr(knowledge, "receipt_verdict", lambda *_args, **_kwargs: ("success", "verified"))
+    monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
+
+    def publish(*_args, **_kwargs):
+        if publish_fails:
+            raise RuntimeError("transport unavailable")
+
+    monkeypatch.setattr(lifecycle, "_publish_knowledge_receipt_check", publish)
+    args = lifecycle._parser().parse_args(argv)
+    config = SimpleNamespace(repository="fafa33/Project-Hunter", repository_id=1, trust=None)
+    assert lifecycle.cmd_knowledge_ingest(config, args) == 0
+    lines = output.read_text(encoding="utf-8").splitlines()
+    assert expected in lines
 
 
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64
