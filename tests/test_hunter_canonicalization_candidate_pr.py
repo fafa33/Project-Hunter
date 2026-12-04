@@ -80,31 +80,16 @@ def origin_repo(tmp_path: Path) -> Path:
     _git(["init", "-q", "-b", "main"], cwd=seed)
     _git(["config", "user.email", "fixture@example.invalid"], cwd=seed)
     _git(["config", "user.name", "Fixture"], cwd=seed)
-    (seed / "docs").mkdir()
-    (seed / "docs" / "DEFECT_REGISTRY.json").write_bytes(REGISTRY.read_bytes())
-    (seed / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json").write_bytes(
-        Path("docs/REVIEWER_FINDING_DISPOSITIONS.json").read_bytes()
-    )
-    # Real committed selector implementations and their import/config surface.
-    # Registry-only seeds cannot prove executable preventive obligations.
-    shutil.copytree(Path("scripts"), seed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    (seed / "tests").mkdir()
-    # Registry evolution can add a primary obligation to any applicable family.
-    # Seed its real committed selectors rather than a version-specific file list;
-    # missing assets must remain a genuine production failure, not a fixture gap.
-    registry = json.loads(REGISTRY.read_text())
-    selector_files = {
-        selector.partition("::")[0]
-        for obligation in registry["preventive_obligations"]
-        for field in ("selectors", "consumer_selectors")
-        for selector in obligation.get(field, [])
-    }
-    for relative in sorted(selector_files):
+    # Use the actual tracked candidate surface, including policy and test fixtures.
+    # A hand-maintained subset cannot represent evolving preventive dependencies.
+    tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+    for relative in filter(None, tracked):
+        source = Path(relative)
+        if not source.is_file():
+            continue
         target = seed / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(relative, target)
-    shutil.copytree(Path(".github/workflows"), seed / ".github/workflows")
-    shutil.copy2("pyproject.toml", seed)
+        shutil.copy2(source, target)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
     _git(["remote", "add", "origin", str(origin)], cwd=seed)

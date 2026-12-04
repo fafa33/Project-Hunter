@@ -7,8 +7,10 @@ real decision and the suite must fail. The harness restores the exact original b
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -16,13 +18,30 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITE = [
-    "tests/test_issue_agent_remediation_roles.py",
-    "tests/test_issue_agent_remediation_promotion.py",
-    "tests/test_issue_agent_remediation_reconcile.py",
-    "tests/test_issue_agent_remediation_resolution.py",
-    "tests/test_issue_agent_remediation_acceptance.py",
-]
+MUTATION_SELECTORS = {
+    "an empty promotion rewrites the governed registry": "tests/test_issue_agent_remediation_promotion.py::test_a_delta_without_a_proven_finding_is_refused",
+    "unsorted or duplicated promotion entries": "tests/test_issue_agent_remediation_promotion.py::test_unsorted_or_duplicated_entries_are_refused",
+    "a proven family that does not exist at the reviewed head": "tests/test_issue_agent_remediation_promotion.py::test_a_family_that_does_not_exist_at_the_reviewed_head_is_refused",
+    "a proposal that names another finding": "tests/test_issue_agent_remediation_promotion.py::test_promote_refuses_a_proposal_that_names_another_finding",
+    "a finding observed on another pull request": "tests/test_issue_agent_remediation_promotion.py::test_promote_refuses_a_finding_observed_on_another_pull_request",
+    "a result that writes the canonical registry": "tests/test_issue_agent_remediation_promotion.py::test_the_model_may_not_write_the_promotion_files_even_when_the_scope_permits_them",
+    "a regression that already passed at the reviewed head": "tests/test_issue_agent_remediation_roles.py::test_a_regression_that_already_passes_is_never_a_red_proof",
+    "a fix that does not make the regression pass": "tests/test_issue_agent_remediation_roles.py::test_a_fix_that_leaves_the_regression_red_is_never_a_green_pass",
+    "a proposal naming a finding outside the authorization": "tests/test_issue_agent_remediation_promotion.py::test_the_result_contract_refuses_a_proposal_for_another_findings_authorization",
+    "a lease that is not the exact base": "tests/test_issue_agent_remediation_promotion.py::test_a_fast_forward_lease_must_be_the_exact_base",
+    "a pull request head that moved after the bind": "tests/test_issue_agent_remediation_roles.py::test_a_moved_pr_head_never_reaches_the_model",
+    "a branch that moved since completion": "tests/test_issue_agent_remediation_reconcile.py::test_a_moved_pull_request_head_is_not_eligible",
+    "an ambiguous finding treated as remediable": "tests/test_issue_agent_remediation_reconcile.py::test_an_ambiguous_finding_waits_for_a_human_disposition",
+    "an exhausted per-finding remediation budget": "tests/test_issue_agent_remediation_reconcile.py::test_the_per_finding_budget_is_exhausted_after_two_attempts",
+    "two open lifecycle pull requests guessed apart": "tests/test_issue_agent_remediation_reconcile.py::test_two_open_lifecycle_pull_requests_are_ambiguous_and_never_guessed",
+    "an outstanding or failed exact-head preflight": "tests/test_issue_agent_remediation_resolution.py::test_no_head_is_ever_proven_without_every_condition",
+    "an ambiguous published remediation resolved anyway": "tests/test_issue_agent_remediation_resolution.py::test_two_published_remediations_at_one_head_are_ambiguous_and_never_guessed",
+    "a refused resolve reported as a resolution": "tests/test_issue_agent_remediation_resolution.py::test_a_definitively_unresolved_thread_is_not_a_resolution",
+    "a repeated pass writing a second proof": "tests/test_issue_agent_remediation_resolution.py::test_a_repeated_pass_writes_no_second_proof",
+    "a proof recorded without a proven classification": "tests/test_issue_agent_remediation_resolution.py::test_a_proof_is_impossible_without_a_proven_classification",
+    "a thread resolved at a head other than the proven one": "tests/test_issue_agent_remediation_resolution.py::test_a_resolution_at_another_head_is_never_written",
+    "a classification for a finding nobody ingested": "tests/test_issue_agent_remediation_resolution.py::test_a_classification_naming_an_uningested_finding_writes_nothing",
+}
 
 _MUTATION_ROOT = ROOT
 
@@ -72,15 +91,19 @@ def mutation_repo() -> Iterator[Path]:
     shutil.rmtree(destination, ignore_errors=True)
 
 
-def run_suite() -> subprocess.CompletedProcess[str]:
+def run_suite(mutant: Mutant) -> subprocess.CompletedProcess[str]:
+    # The outer CI suite may use xdist. In this child, a deliberate test
+    # failure must return 1, not xdist's worker interruption status under -x.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PYTEST_ADDOPTS", None)
     return subprocess.run(
-        ["python", "-m", "pytest", *SUITE, "-x", "-q", "-p", "no:randomly"],
+        [sys.executable, "-m", "pytest", MUTATION_SELECTORS[mutant.note], "-x", "-q", "-p", "no:randomly"],
         cwd=_MUTATION_ROOT,
         capture_output=True,
         text=True,
         check=False,
-        timeout=3600,
-        env={**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=120,
+        env=env,
     )
 
 
@@ -252,6 +275,7 @@ MUTANTS: list[Mutant] = [
 def test_every_mutation_anchor_is_unique() -> None:
     """A drifted exact-text anchor must fail before any expensive mutant is applied."""
 
+    assert set(MUTATION_SELECTORS) == {mutant.note for mutant in MUTANTS}
     for mutant in MUTANTS:
         count = mutant.path.read_bytes().count(mutant.old.encode())
         assert count == 1, f"{mutant.note}: expected exactly one anchor in {mutant.path.name}, found {count}"
@@ -264,11 +288,13 @@ def test_a_weakened_decision_is_always_observed(mutant: Mutant, mutation_repo: P
     assert mutant.mutation_path != mutant.path
     original = mutant.apply()
     try:
-        completed = run_suite()
+        completed = run_suite(mutant)
     finally:
         Mutant.restore(mutant.mutation_path, original)
         _MUTATION_ROOT = ROOT
-    assert completed.returncode != 0, f"the suite passed with {mutant.note} weakened"
+    assert (
+        completed.returncode == 1
+    ), f"expected a test failure for {mutant.note}, got {completed.returncode}: {completed.stdout[-2000:]} {completed.stderr[-1000:]}"
 
 
 def test_mutation_harness_does_not_modify_shared_repository(mutation_repo: Path) -> None:

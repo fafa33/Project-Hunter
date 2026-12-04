@@ -2,21 +2,9 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Preserve PR #788 product behavior when integrating current main.",
-        "evidence": "Prior 528 focused tests on previous signed head; current src/config diff against previous head only engineering_context_authority.py, inherited from main. Fresh DPM snapshot proof 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.; Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Final integrated regression: 441 passed in 100.76s, including test_transfer_corroboration_recovers_after_missing_receipt, test_legacy_transfer_upgrade_security, test_legacy_upgrade_restart_with_advancing_clock, test_concurrent_acquisition_conflicting_signatures, test_acquisition_redo_rejects_tampering in tests/test_onchain_capital_flow_acquisition.py. Signed redo verification precedes projection writes; shared lock serializes writers. Hosted verification pending.",
-        "id": "AC-587-PRODUCT-CONTINUITY",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Preserve the merged receipt lifecycle, pagination correction and historical defect references.",
-        "evidence": "Incremental registry merge retained historical records; three colliding family IDs remapped by matching title, invariant and regression selectors. DFF-012 merge snapshot incident registered. Prior signed receipts 480/481 and resolution 482/483 observed before this integration; not new-head proof.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.; Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Final integrated regression: 441 passed in 100.76s, including test_transfer_corroboration_recovers_after_missing_receipt, test_legacy_transfer_upgrade_security, test_legacy_upgrade_restart_with_advancing_clock, test_concurrent_acquisition_conflicting_signatures, test_acquisition_redo_rejects_tampering in tests/test_onchain_capital_flow_acquisition.py. Signed redo verification precedes projection writes; shared lock serializes writers. Hosted verification pending.",
-        "id": "AC-587-KNOWLEDGE-CONTINUITY",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "Verify executable preventive obligations and SPM context on the integrated candidate.",
-        "evidence": "Eight applicable DPM obligations passed on tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; digest 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12; 318 integration tests and 8 additional family regressions passed. Hosted exact-head validation remains required.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.; Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Final integrated regression: 441 passed in 100.76s, including test_transfer_corroboration_recovers_after_missing_receipt, test_legacy_transfer_upgrade_security, test_legacy_upgrade_restart_with_advancing_clock, test_concurrent_acquisition_conflicting_signatures, test_acquisition_redo_rejects_tampering in tests/test_onchain_capital_flow_acquisition.py. Signed redo verification precedes projection writes; shared lock serializes writers. Hosted verification pending.",
-        "id": "AC-587-PREVENTION",
+        "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5: reproduced hosted xdist exit 2 with the parent's test harness, then isolated only the nested pytest environment. All 24 targeted tests passed under outer xdist, the 16 registered cases passed, lint and diff checks passed, and strict child failure detection was unchanged. This is writer judgement, not hosted or external review.",
+        "id": "587-prevention-slice",
         "verdict": "satisfied"
       }
     ],
@@ -34,341 +22,151 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "f7195183e5e9ee5044310cc8b7d1ee9de853a22d",
+    "base_sha": "ef0a11e8f889eff417bdf0296ceaa4eb0d1a29e9",
     "defect_families": [
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The integrated on-chain evidence timestamps distinguish chain observation time from acquisition and verification time. Historical price selection uses the observed event cutoff.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Receipt supersession and the reconciler files are byte-identical to current main. Product persistence uses the existing repository transaction boundary, exercised by repeated sync and signed replay tests.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Surface-bound signed evidence identity and exact chain/contract matching pass their regression cases. A pair refresh retains accepted identity on bounded rediscovery.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The focused tests exercise unavailable enrichment, contradictory corroboration, malformed evidence and unknown values without silently manufacturing measurements.",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Discovery measurements retain provider provenance and unavailable branches. Verified on-chain reads continue to reject malformed stored evidence.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The bounded discovery and on-chain tests exercise persisted cursors across restarts. A failed page or exhausted budget cannot advance past unprocessed work.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The integration changes no connector grant, writer-binding or execution authorization path relative to main. The inherited receipt fold checks the signed predecessor and role on supersession.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-007; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_connector_admission_channel.py::test_forged_receipt_fails; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-008; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_connector_admission_channel.py::test_connector_candidate_is_admitted_without_a_local_commit_signature; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-009; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The old PR head is the first parent, trusted main is the second parent, and the same configured SSH writer signs the integration. No attribution or writer-policy change is included.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-010; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The candidate is published fast-forward on the existing PR branch. The refreshed writer request covers the complete post-integration range.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-011; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "RED reproduced omitted MERGE_HEAD; GREEN 32 finalizer tests and 318 integration tests. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_preserves_parents_and_new_base; snapshot tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; exact new base 508cf5647871e02809e6f6f7842fd73169afa7ab; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-012; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The writer request describes the post-integration diff and supplies no independent reviewer authority. Ready and merge proof are still evaluated on live GitHub state.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Only the test subprocess environment changed; this fresh writer request explicitly claims neither hosted proof nor external review.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The local reconciliation preserves the main pagination and governance code byte-for-byte. The existing distinction between pending and failed proof remains in the trusted controller.; isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness passed; entire module 65 passed.; verified executed snapshot selectors: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness, tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata, tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path, tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history, tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded, tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch, tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt, tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation, tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt, tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof, tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt, tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness, tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered, tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root, tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence, tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success, tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict, tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once, tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure, tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule, tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure, tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof, tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot, tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning, tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt, tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation, tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry, tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority, tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required, tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration, tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-014; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Registry entries keep their provenance and tests. The corrected PRH-172 is inherited from main, and PRH-173 keeps the original CLI record and its executable selector.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-015; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree; passed (8/8 additional tests).; verified executed snapshot selectors: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness, tests/test_codeql_bridge_resilience.py::test_category_closure_rejects_foreign_or_incomplete_generated_job_metadata, tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path, tests/test_codeql_bridge_resilience.py::test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history, tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded, tests/test_codeql_bridge_resilience.py::test_foreign_recovery_identity_cannot_dispatch, tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt, tests/test_codeql_bridge_resilience.py::test_head_race_blocks_recovery_mutation, tests/test_codeql_bridge_resilience.py::test_interrupted_intent_accepts_refreshed_proof_on_original_unexecuted_attempt, tests/test_codeql_bridge_resilience.py::test_interruption_before_dispatch_does_not_permanently_consume_proof, tests/test_codeql_bridge_resilience.py::test_missing_consumption_status_cannot_retry_an_executed_attempt, tests/test_codeql_bridge_resilience.py::test_native_security_failure_vetoes_successful_bridge_in_readiness, tests/test_codeql_bridge_resilience.py::test_only_authenticated_pending_observation_can_be_recovered, tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root, tests/test_codeql_bridge_resilience.py::test_partial_head_does_not_hide_complete_current_merge_evidence, tests/test_codeql_bridge_resilience.py::test_partial_processing_does_not_authorize_success, tests/test_codeql_bridge_resilience.py::test_processed_sarif_cannot_bypass_native_security_verdict, tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once, tests/test_codeql_bridge_resilience.py::test_readiness_does_not_hide_unrelated_bridge_failure, tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule, tests/test_codeql_bridge_resilience.py::test_same_proof_does_not_retry_an_unchanged_failure, tests/test_codeql_bridge_resilience.py::test_stale_prior_proof_marker_cannot_repeat_newer_consumed_proof, tests/test_codeql_bridge_resilience.py::test_status_history_does_not_exhaust_recovery_snapshot, tests/test_codeql_bridge_resilience.py::test_trusted_recovery_has_read_permission_for_code_scanning, tests/test_codeql_bridge_resilience.py::test_unacknowledged_recovery_intent_can_resume_without_repeating_executed_attempt, tests/test_codeql_bridge_resilience.py::test_unavailable_evidence_fails_closed_without_retry_or_mutation, tests/test_codeql_bridge_resilience.py::test_unavailable_infrastructure_is_pending_without_retry, tests/test_codeql_bridge_resilience.py::test_untrusted_native_check_is_not_security_authority, tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required, tests/test_codeql_bridge_resilience.py::test_workflow_token_uses_authenticated_generated_jobs_without_administration, tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-016; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_railway_issuer_startup.py::test_fresh_volume_bootstrap_succeeds_and_issuer_launch_is_allowed; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-019; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed passed (16 cases, no skips).",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-020; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease passed (16 cases, no skips).",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-021; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed (16 cases, no skips).",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The exact-head readiness implementation, policy, and required status gates match main. Signed publication and later Ready evidence remain separate.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-022; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed (16 cases, no skips).",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry; passed (8/8 additional tests).",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-023; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed (16 cases, no skips).",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "No authority transfer: recovery remains trusted-main-only; governance cutover authority suite passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_governance_cutover_authority.py::test_forward_cutover_and_single_owner",
-        "family": "DFF-025",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Each retry invokes the existing exact-head observer; no self-probe or new admission authority; issuer fail-closed regression passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_issue_agent_issuer.py::test_default_issuer_admission_fails_closed_before_claim_or_provider",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Workflow permissions remain read-only and checkout persist-credentials false; publication-credential rehearsal regression passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_issue_agent_replacement_executor.py::test_rehearsal_structurally_rejects_publication_credentials",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Canonical hosted proof remains required for this PR. No preflight mode, workflow, or trusted-proof definition is changed by the candidate.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Hosted exact-head preflight is still required. Focused green is not substituted for it. No workflow changed or PR was opened. Fresh registered verification on this corrective tree: tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite passed (16 cases, no skips).",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The merged registry parses and both legacy records remain addressable. The actual SPM context and obligation mapping fixtures load the repository assets.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-033; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Focused tests used deterministic provider fixtures. The finite automation CLI test exercised a single iteration.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The child receives a copy of the environment without inherited PYTEST_ADDOPTS; the outer xdist still executed. No new external precondition was added.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Only existing time module used; no new dependencies; toolchain suite and bridge imports passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The SPM requirement selection and bounded prompt tests exercised the reconciled registry and the Issue #587 family scopes.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-045; the earlier candidate surface for this family is unchanged.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Pending retries bounded to eight observations, immediate terminal failure, exhaustion non-success; two new regression tests and registry obligation passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
-        "family": "DFF-046",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-056; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation passed (16 cases, no skips).",
+        "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "YAML folded scalar retains --head and --wait in same invocation; multiline command regression passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_issue_agent_workflows.py::test_authorize_prepare_multiline_commands_preserve_cli_arguments",
-        "family": "DFF-052",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-057; the earlier candidate surface for this family is unchanged.",
+        "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Repeated sync with an advancing clock preserves the immutable signed pair. Surface-bound acquisition tests cover distinct identities.",
-        "family": "DFF-062",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. All 22 deliberate mutations were detected under outer xdist, with strict exit code 1 unchanged; the module also verifies unique anchors. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
+        "family": "DFF-061",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_geckoterminal_advances_past_unavailable_network_pool_endpoint and the cursor/budget regressions exercise resumed progress without dropping completed rows.; verified executed snapshot selectors: tests/test_global_discovery_candidate_registry.py::test_geckoterminal_advances_past_unavailable_network_pool_endpoint",
-        "family": "DFF-064",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_global_network_coverage_uses_persisted_catalogue_not_current_page checks that the coverage denominator reflects persisted candidates.",
-        "family": "DFF-065",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): On-chain replay tests check strict pre-cutoff selection and reject malformed stored rows without dropping valid sibling rows.",
-        "family": "DFF-066",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The exact high-precision amount test exercises acquisition and storage without rounding.",
-        "family": "DFF-067",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_V_partial_discovery_automation_fails_closed and the finite CLI regression exercise the existing automation entry point.",
-        "family": "DFF-068",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Historical acquisition tests reject stale, wrong-chain and future USD observations and preserve exact causal valuation.; Replay cutoff must bound price retrieval time for target and signed FIFO consideration valuation. tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices: RED reproduced, GREEN in 160 passing focused tests (115.69s). Hosted exact-head verification pending.",
-        "family": "DFF-069",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The swap suite covers decoded directions, recognized pools, failed transactions, complete receipts and bounded RPC use.",
-        "family": "DFF-070",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Wallet performance tests exercise FIFO realized results, partial inventory, fee separation and cross-chain refusal.",
-        "family": "DFF-071",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Per-log block-evidence tests verify that signed observations use each log's own block hash and timestamp.",
-        "family": "DFF-072",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart and test_swap_verification_uses_configured_rpc_allowance_boundaries cover the shared attempt meter, resumability and verification allowance.; verified executed snapshot selectors: tests/test_onchain_capital_flow_acquisition.py::test_bounded_transfer_scan_resumes_past_persisted_events_and_survives_restart, tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts, tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance, tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_does_not_trust_unsigned_count_metadata, tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries",
-        "family": "DFF-073",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_wallet_performance_isolates_fifo_by_exact_target_asset verifies that each target has separate lots.",
-        "family": "DFF-074",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_bounded_rediscovery_preserves_accepted_lifecycle and test_paginated_source_refresh_preserves_identity cover the product changes. test_pr788_engine_receipt_promotes_for_trusted_family and the provider counterpart cover the signed evidence binding inherited from main.; verified executed snapshot selectors: tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle, tests/test_discovery_identity_handoff.py::test_paginated_source_refresh_preserves_identity",
-        "family": "DFF-075",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_contradictory_corroborating_receipt_senders_fail_attribution exercises agreement across trusted receipt inputs, alongside the multi-hop and recipient ownership tests.; verified executed snapshot selectors: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
-        "family": "DFF-076",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Swap context tests verify decreasing normalized freshness and the bounds for future or stale input.",
-        "family": "DFF-077",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Overlapping replay preserves signed metadata only when row-backed evidence agrees. The on-chain regressions cover unchanged replay and genuine conflicts.",
-        "family": "DFF-078",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): CoinGecko resume tests preserve the last completed page and retry a failed or budget-exhausted page.",
-        "family": "DFF-079",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing validated GITHUB_OUTPUT boundary unchanged; bridge output-path and trusted runner-root regressions passed. Current staged CodeQL change: 322 registry/bridge tests passed (75.95s), 99 additional focused family tests passed (10.40s); previous evidence historical; hosted exact-head review pending. Executed PASS: tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-084; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The real-registry obligation test verifies scopes, selectors and family mappings. The selected fixtures exercise the staged source interfaces with deterministic inputs.; fresh registry and context validation: 318 integration tests passed; 86 focused obligation/context/impact tests passed.; verified executed snapshot selectors: tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding, tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding, tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution, tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding, tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate, tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers, tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write, tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope, tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision, tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue, tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget, tests/test_issue_575_preventive_obligations.py::test_preventive_registry_supports_future_extensions_without_dropping_po575, tests/test_issue_575_preventive_obligations.py::test_real_registry_preventive_selector_evidence_is_required; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-086; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed (16 cases, no skips).",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_case_a_surface_bound_signature_identity_collision executes the separate surface identity regression.; verified executed snapshot selectors: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-087; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision passed (16 cases, no skips).",
         "family": "DFF-087",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_case_b_pagination_budget_does_not_discard_acquired_catalogue executes the durable partial acquisition regression.; verified executed snapshot selectors: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-088; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue passed (16 cases, no skips).",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_case_c_explicit_limit_still_obeys_request_budget executes the shared budget regression.; verified executed snapshot selectors: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-089; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget passed (16 cases, no skips).",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Executed on isolated snapshot dbea3e791a0fa16a6e64b27b48b14a7c7e95af7e: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget; passed (8/8 additional tests).; verified executed snapshot selectors: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
-        "family": "DFF-092",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The full module, including the shared-checkout cleanliness invariant, passed under outer xdist. Isolated clone and restoration logic were unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
+        "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_dexscreener_retry_attempts_consume_batch_budget verifies failed and retried attempts are charged.",
-        "family": "DFF-094",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Chain alias canonicalization tests preserve the exact non-EVM address and resume scope through batching.; Current regression tests test_chain_metadata_alias_refresh_preserves_identity_conflicts and test_gecko_polygon_pos_alias_reaches_dex_batch passed; distinct chains still conflict and polygon_pos reaches Polygon transport.",
-        "family": "DFF-095",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The causal USD and swap market-context tests check exact identity and binding to supported consideration evidence.; FIFO consideration must exclude price evidence retrieved after replay cutoff. tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices: RED reproduced, GREEN in 160 passing focused tests (115.69s). Hosted exact-head verification pending.",
-        "family": "DFF-096",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The GeckoTerminal shared quota regression covers network pool and token requests in one allowance.",
-        "family": "DFF-097",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The CoinGecko partial-page tests cover the fetched suffix across cursor advancement and restart.",
-        "family": "DFF-098",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_corroboration_stops_after_sufficient_validated_receipts and signed reacquisition tests verify bounded independent observation and immutable evidence replay.; verified executed snapshot selectors: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution Final integrated regression: 441 passed in 100.76s, including test_transfer_corroboration_recovers_after_missing_receipt, test_legacy_transfer_upgrade_security, test_legacy_upgrade_restart_with_advancing_clock, test_concurrent_acquisition_conflicting_signatures, test_acquisition_redo_rejects_tampering in tests/test_onchain_capital_flow_acquisition.py. Signed redo verification precedes projection writes; shared lock serializes writers. Hosted verification pending.",
-        "family": "DFF-099",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_pr788_provider_receipt_promotes_for_trusted_family and test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession execute the original and new receipt guards. Both registry family references point to executable evidence.",
-        "family": "DFF-102",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): On-chain configuration and acquisition tests exercise retry limits and the total allowance. The SPM budget family reaches the scoped context.",
-        "family": "DFF-103",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The on-chain suite tests the inclusive block range in the adapter and the maximum legal window constructed by the engine.",
-        "family": "DFF-104",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Acquisition tests exercise distinct acquired and verified timestamps, separate from the historical event time.",
-        "family": "DFF-105",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Verified transfer evidence must be JSON compatible with exact Decimal strings and ISO timestamps before persistence. tests/test_onchain_capital_flow_acquisition.py::test_verified_transfer_context_serializes_for_persistence: RED reproduced, GREEN in 160 passing focused tests (115.69s). Hosted exact-head verification pending.; Corrected explicit guard selector src/hunter/intelligence/engines/whale/engine.py::WhaleIntelligenceEngine::generate_intelligence after local prepush rejected path-only metadata on unpublished fa62d2ff. Product code unchanged.",
-        "family": "DFF-106",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Handoff must require latest screening exists and remains advanced regardless of stale queue eligibility. tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh: RED reproduced, GREEN in 160 passing focused tests (115.69s). Hosted exact-head verification pending.; Corrected explicit guard selector src/hunter/discovery/engine.py::CandidateDiscoveryEngine::handoff_manifest after local prepush rejected path-only metadata on unpublished fa62d2ff. Product code unchanged.",
-        "family": "DFF-107",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_sync_keeps_each_chain_on_its_own_finalized_height covers per-surface selection.; Renumbered finalized-block family to preserve canonical main DFF-093; engineering context regression passed.",
-        "family": "DFF-108",
+        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-093; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file passed (16 cases, no skips).",
+        "family": "DFF-093",
         "outcome": "clear"
       }
     ],
@@ -376,299 +174,65 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "e8e8965fb007886039ac85ff6ae61feff62f5cfa",
-        "path": "configs/discovery_capacity.yaml",
+        "blob_sha": "8dddb9eb0e1a591864396428263e97943627865d",
+        "path": "tests/test_prevention_replay_benchmark.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "f0a2c5321cbc8d1558388a14c7f752f5b68eec4a",
-        "path": "src/hunter/discovery/capacity.py",
+        "blob_sha": "6e7cd70edd7057484806a676ec18c81b38038609",
+        "path": "tests/test_prevention_replay_historical.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "259b44bc25bad6951108c27fb99a296604b777f1",
-        "path": "src/hunter/historical_acquisition/usd_valuation.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "2825a1e30703b643bb2beaf8358c06612a024ba9",
-        "path": "src/hunter/onchain/dex.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "ba9ba6962eda61ae1d0482ed7a6b35a26434024e",
-        "path": "src/hunter/onchain/evidence.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "8f6c764989f66464872529a540be20de9bbe4a02",
-        "path": "src/hunter/onchain/wallet_performance.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "32cbca516726c95690454dac79577861377cd5a2",
-        "path": "tests/test_discovery_identity_handoff.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "ecd42df8459331eb7e31827bb6b7491acd35f2ee",
-        "path": "tests/test_onchain_swap_wallet_evidence.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "6bbd1ddcb19b9a14a4ab57b5492242ecee8c1f40",
-        "path": ".github/workflows/codeql-default-setup-bridge.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "02410793bb1257bbf3ce195380c3fa6b7b7bf124",
-        "path": "configs/automation.yaml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "13aa1ba9e72b13ac1045ec378179fece4b6aafd9",
-        "path": "configs/onchain.yaml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "7f710af58747ba425d0092ec2dd3552d94138bf5",
+        "blob_sha": "4ee01e4e074f4a7da2a7f9fe66f259be337c9b30",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "49495a64d41e78a35652c1ab9a3cbbc199731cbb",
-        "path": "docs/GLOBAL_DISCOVERY_AND_CANDIDATE_REGISTRY.md",
+        "blob_sha": "562f89c4f20e4e873d9694c863cb606cd5127499",
+        "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a06574df62aae6aff161ff8ac1ecb95369fd387b",
-        "path": "docs/ISSUE_AGENT_REVIEW_KNOWLEDGE_LOOP.md",
+        "blob_sha": "590e1785b26d613ad5b1e7b9e2a50d85721c50e5",
+        "path": "scripts/hunter_workflow_state.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "1250a54d6588885526f3242719182db1e1a60c53",
-        "path": "docs/ONCHAIN_CAPITAL_FLOW.md",
+        "blob_sha": "0df25c7d99ab0bb968a95e550b773c64dc30f789",
+        "path": "tests/test_hunter_canonicalization_candidate_pr.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "828c61fd3fa85c3c264d9a222aff715b0b14e32b",
-        "path": "docs/REVIEWER_FINDING_DISPOSITIONS.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "12c2bee32780fd22ba0a1bf4ced8bb80bda302c6",
-        "path": "scripts/hunter_codeql_bridge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "d015b403fa9d041031dd1e2536f8e8353409605b",
-        "path": "scripts/hunter_writer_commit_finalizer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "93031c1af407d054b53ba878b2d923b6c959577c",
-        "path": "src/hunter/cli.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "75513c9c6d9a8b4bc0cc6f65c8e567d0c1fe7242",
-        "path": "src/hunter/data_ops.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "d1ceadf731b8426066bce6010472239b832c505e",
-        "path": "src/hunter/discovery/__init__.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "258ee4898259f67b25e781f5b99c6ce3a8ec2024",
-        "path": "src/hunter/discovery/automation.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0a9f3563e7fe90b3b025c0fd9f8724c617cc2280",
-        "path": "src/hunter/discovery/configuration.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "9da98cc0014f9a5501b6978b2a1f9c1ca0765a6c",
-        "path": "src/hunter/discovery/engine.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ccc761884ffc06949d1612196d692cffe00d1e51",
-        "path": "src/hunter/discovery/identity.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "7a8f1ff1b504aa74acb1f43a11f6d1bcc25fe590",
-        "path": "src/hunter/discovery/models.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "f5fdc46ab566a53e9cd3c2210b49cf0c30829dd1",
-        "path": "src/hunter/discovery/providers.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "af354598b8e3ce671aa05ab6dc46fcd8418b2521",
-        "path": "src/hunter/discovery/repository.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ff372326c7132c582c2c4a1a451703a0d03003ed",
-        "path": "src/hunter/historical_acquisition/providers.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "edd5421e4b2bb4268b357c514624824c8ff78dac",
-        "path": "src/hunter/intelligence/engines/whale/engine.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "1d30e4ea4dfd02f766ede5e2db9e6e72d24867e7",
-        "path": "src/hunter/market_validation/acquisition_sources.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "87d6a205778df14892920a913b8d2da94b29d85e",
-        "path": "src/hunter/onchain/adapters.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "6f34117f08fb7064684551e07f5be54e12904ec8",
-        "path": "src/hunter/onchain/configuration.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0484aac7a738e4f2b479cf5e9255a02a3c41067c",
-        "path": "src/hunter/onchain/engine.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "347090029e0eff95f4a9d918a40eae2ea0e246ef",
-        "path": "src/hunter/onchain/models.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4f98bbfd3a390c70905d980d43e3775d59c87e83",
-        "path": "src/hunter/onchain/repository.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ae5ef28389c3a0340c4ea717cb35beae2a97e9e1",
-        "path": "tests/test_automation.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "33ccae43cecb938a4cbf66d885cd270fed7cad0d",
-        "path": "tests/test_codeql_bridge_resilience.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a96ca23dac4665d01225429c9790dc3bda246071",
-        "path": "tests/test_data_ops.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3ef6737768281440b7917a8b5ef72763bcac1f39",
-        "path": "tests/test_engineering_context_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "ae002aad6f63d0eb4537d45f1654e23e01563658",
-        "path": "tests/test_global_discovery_candidate_registry.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "9d5a1edee98de7b9b4058369091ae22a057d3309",
-        "path": "tests/test_historical_acquisition.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "84750e9bd43a3882114711171f80cae12a2832fb",
-        "path": "tests/test_hunter_writer_commit_finalizer.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "73e48dfea0aa71a1ce9f518095be1c0e3acc0663",
+        "blob_sha": "c2f9998a417ba55e2a36c0b4528dd4c2087cfc90",
         "path": "tests/test_issue_575_preventive_obligations.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "410969bf3dd49e6b6cf8a01b134d1fda95a72955",
-        "path": "tests/test_issue_agent_hgcc_publication.py",
+        "blob_sha": "a6ea413bc6ea6c0716736b61f174e697d6b4c539",
+        "path": "tests/test_issue_agent_remediation_mutation.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b75007c0f9f78c9e49d4ff48b7308d049c9c6b91",
-        "path": "tests/test_market_validation_input_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "f5150c0aaf374fd54d50effad2e4a81fa14f4693",
-        "path": "tests/test_onchain_capital_flow_acquisition.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "919a99af0f0d56f7c3b824ed6f7cc2d934940af6",
-        "path": "tests/test_whale_acquisition.py",
+        "blob_sha": "c176f92df589c2808e7a462e8eee0830bc8b4432",
+        "path": "tests/test_pr473_trusted_bridge_bootstrap.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "5d781c8b243cce5700bdafe49f550bdb2d5c0df34bd3d617982a8935e2d71258"
+    "review_target_digest": "91ef29529ce03a3c226a88cca00bc9b88d864a278a3c5cad507178a6c806b4b8"
   },
-  "review_id": "13dff9b3c384a838c826e51469c12a2a47019fe59f0dd2e2f63d1522cd7545bf",
+  "review_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
   "review_request": {
-    "claims_id": "13dff9b3c384a838c826e51469c12a2a47019fe59f0dd2e2f63d1522cd7545bf",
+    "claims_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

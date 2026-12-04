@@ -350,16 +350,27 @@ def test_bootstrap_patch_self_retires_when_trusted_controller_exists(
     assert legacy_review == [bridge.BOOTSTRAP_CONTROLLER_PR]
 
 
-@pytest.mark.skip(reason="retired external-review-authority bootstrap contract")
 @pytest.mark.parametrize("controller_present", [True, False])
-def test_candidate_bootstrap_retires_with_trusted_controller(monkeypatch, controller_present):
-    _mergeability(monkeypatch, _pull_request())
+def test_candidate_bootstrap_retires_with_trusted_controller(
+    monkeypatch: pytest.MonkeyPatch, controller_present: bool
+) -> None:
+    """The candidate path cannot install legacy authority in either controller state."""
     monkeypatch.setattr(bridge, "_trusted_controller_on_default_branch", lambda *_args: controller_present)
-    installed = []
-    monkeypatch.setattr(bridge, "_install_bootstrap_patch", lambda *args: installed.append(args))
-    monkeypatch.setattr(candidate, "enforce_candidate_admission", lambda *_args: 1)
-    assert bridge.candidate_mode(REPOSITORY, "token", 473, HEAD) == 1
-    assert len(installed) == (0 if controller_present else 1)
+    monkeypatch.setattr(
+        bridge,
+        "_install_bootstrap_patch",
+        lambda *_args, **_kwargs: pytest.fail("candidate admission must not install legacy authority"),
+    )
+    calls = []
+
+    def enforce(*args):
+        calls.append(args)
+        return 1
+
+    monkeypatch.setattr(candidate, "enforce_candidate_admission", enforce)
+    pr = bridge.BOOTSTRAP_CONTROLLER_PR
+    assert bridge.candidate_mode(REPOSITORY, "token", pr, HEAD, "mutation-token") == 1
+    assert calls == [(REPOSITORY, "token", pr, HEAD, "mutation-token")]
 
 
 @pytest.mark.parametrize(
@@ -377,17 +388,22 @@ def test_bootstrap_requires_actual_authenticated_bot_login(monkeypatch, login, a
     assert (bridge._exact_head_codex_review(REPOSITORY, "token", 473, HEAD) is not None) is accepted
 
 
-@pytest.mark.skip(reason="retired external-review-authority bootstrap contract")
-def test_candidate_bootstrap_rejects_unavailable_controller_evidence(monkeypatch):
+def test_candidate_bootstrap_rejects_unavailable_controller_evidence(
+    monkeypatch: pytest.MonkeyPatch, published: list[tuple[str, str, str]]
+) -> None:
+    """Unavailable trusted evidence cannot publish a successful migration verdict."""
     _mergeability(monkeypatch, _pull_request())
 
     def unavailable(*_args):
         raise RuntimeError("GitHub API 503")
 
     monkeypatch.setattr(bridge, "_trusted_controller_on_default_branch", unavailable)
-    monkeypatch.setattr(bridge, "_install_bootstrap_patch", lambda *_args: pytest.fail("must not install authority"))
+    monkeypatch.setattr(
+        bridge, "_install_bootstrap_patch", lambda *_args, **_kwargs: pytest.fail("must not install authority")
+    )
     with pytest.raises(RuntimeError, match="503"):
-        bridge.candidate_mode(REPOSITORY, "token", 473, HEAD)
+        bridge.bootstrap_pending_mode(REPOSITORY, bridge.BOOTSTRAP_CONTROLLER_PR, "token")
+    assert published == []
 
 
 @pytest.mark.parametrize(
