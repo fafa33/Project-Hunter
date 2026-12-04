@@ -3282,3 +3282,43 @@ def test_fresh_quote_side_observation_clears_stale_base_market_measurements(tmp_
         "market_or_protocol_measurement"
         in engine._screen_candidate(no_current_measure, screened_at=observed_at).missing_evidence
     )
+
+
+def test_chain_metadata_alias_refresh_preserves_identity_conflicts() -> None:
+    from hunter.discovery.repository import _merge_metadata
+
+    previous = {"chain": "ethereum"}
+    merged = _merge_metadata(previous, {"chain": "eth"})
+    assert not merged.get("provider_disagreements")
+    assert not _merge_metadata(merged, previous).get("provider_disagreements")
+    assert "chain" in _merge_metadata(merged, {"chain": "polygon"})["provider_disagreements"]
+
+
+def test_gecko_polygon_pos_alias_reaches_dex_batch(monkeypatch) -> None:
+    from hunter.discovery.providers import canonical_registry_chain
+
+    address = "0x" + "a" * 40
+    paths = []
+
+    def opener(request, timeout):
+        paths.append(urllib.parse.urlparse(request.full_url).path)
+        return _JsonResponse(
+            [
+                {
+                    "chainId": "polygon",
+                    "pairAddress": "pair",
+                    "baseToken": {"address": address, "name": "Token", "symbol": "TKN"},
+                    "liquidity": {"usd": 1000},
+                }
+            ]
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", opener)
+    result = DexScreenerDiscoveryProvider(backoff_seconds=0).enrich_contracts(
+        (("polygon_pos", address),), budget=ScanBudget(max_requests=1)
+    )
+    assert paths == [f"/tokens/v1/polygon/{address}"]
+    assert result.assets == 1
+    assert len(result.candidates) == 1
+    assert result.candidates[0].primary_chain == "polygon"
+    assert canonical_registry_chain("polygon_pos") == canonical_registry_chain("polygon-pos") == "polygon"

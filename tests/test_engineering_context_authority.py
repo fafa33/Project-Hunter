@@ -559,10 +559,10 @@ def test_issue_587_review_remediation_families_reach_spm_context() -> None:
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
     by_id = {str(item.get("id")): item for item in families}
 
-    for family_id in ("DFF-062", "DFF-093", "DFF-064", "DFF-065", "DFF-066", "DFF-067"):
+    for family_id in ("DFF-062", "DFF-108", "DFF-064", "DFF-065", "DFF-066", "DFF-067"):
         assert family_id in by_id
     assert "signature" in str(by_id["DFF-062"].get("invariant", "")).lower()
-    assert "finalized" in str(by_id["DFF-093"].get("invariant", "")).lower()
+    assert "finalized" in str(by_id["DFF-108"].get("invariant", "")).lower()
     assert "cursor" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "catalogue" in str(by_id["DFF-065"].get("invariant", "")).lower()
     assert "replay" in str(by_id["DFF-066"].get("invariant", "")).lower()

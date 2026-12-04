@@ -4891,7 +4891,7 @@
         ],
         "rationale": "These paths select finalized heights and construct per-surface acquisition windows. Mutating the shared requested height leaks one chain's finality to later chains and produces snapshots that do not describe the blocks they claim."
       },
-      "id": "DFF-093",
+      "id": "DFF-108",
       "invariant": "A caller's requested end block is immutable, and each active on-chain surface binds its own finalized height to its log window, observation, snapshot, and checkpoint.",
       "lifecycle": "regression-tested",
       "prevention": {
@@ -5263,6 +5263,47 @@
       ],
       "sources": [
         "PR #788 Codex comment 4794206996 at ffa2b3809d5f4f711ccf0177a02a494b015040ed; RED reproduced; GREEN focused suite 160 passed in 115.69s; hosted verification pending."
+      ]
+    },
+    {
+      "id": "DFF-093",
+      "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
+      "invariant": "Required preventive selectors execute once per exact candidate content: selector identity is deduplicated across obligations, selectors sharing a test file share one deterministic pytest invocation, and each selector is still accepted or blocked from its own JUnit cases. Independent read-only push-safety gates may overlap in wall time but keep their exact commands, declared dependencies, fail-closed blocking and canonical report order. A trusted base ref is verified as current before expensive work; a stale cache is refreshed only for the canonical remote and the candidate is then judged by the refreshed authority.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_ci_impact.py",
+          "scripts/hunter_pr_preflight.py",
+          "scripts/hunter_pre_push.py",
+          "scripts/hunter_writer_provenance.py",
+          "tests/test_hunter_ci_impact.py",
+          "tests/test_hunter_pr_preflight.py",
+          "tests/test_issue_412_prevention_gate.py"
+        ],
+        "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
+      },
+      "prevention": {
+        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip.",
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
+      },
+      "regression_evidence": [
+        "tests/test_hunter_ci_impact.py::test_compatible_selectors_execute_in_one_deterministic_batch",
+        "tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file",
+        "tests/test_hunter_ci_impact.py::test_skipped_selector_fails_closed_without_poisoning_a_passing_one",
+        "tests/test_hunter_ci_impact.py::test_failing_selector_cannot_be_hidden_by_another_passing_selector",
+        "tests/test_hunter_ci_impact.py::test_parameterized_case_cannot_satisfy_an_unrequested_parameter",
+        "tests/test_hunter_ci_impact.py::test_uncollected_selector_fails_closed_in_a_batch",
+        "tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch",
+        "tests/test_hunter_ci_impact.py::test_evidence_digest_is_stable_across_timing_differences",
+        "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_blocks_dependent_when_its_guard_fails",
+        "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
+        "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
+        "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
+      ],
+      "lifecycle": "locally-enforced",
+      "sources": [
+        "Issue #797 owner authorization (2026-12-04) under the #587 master execution plan: the PR #788 incident executed 10 preventive obligations / 37 selectors as 37 pytest subprocesses (146.67s reproduced, evidence_digest 085ba347a8a0715856eb20f335880f73056fc163a159411cb239b2dea78c433b) and serialized six independent push-safety gates (112.30s on the incident host).",
+        "Measured on identical content at aea6271f: 37 -> 11 invocations (-70.3%) and 145.28s -> 105.72s with per-selector attribution intact; the six push-safety gates measured 58.3s sequential versus 27.4s on three workers with every gate still executed."
       ]
     }
   ],
@@ -5749,6 +5790,35 @@
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
         "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record"
+      ]
+    },
+    {
+      "id": "PO-797-PUBLICATION-LATENCY",
+      "finding_ids": [
+        "797"
+      ],
+      "families": [
+        "DFF-093"
+      ],
+      "changed_paths": [
+        "scripts/hunter_ci_impact.py",
+        "scripts/hunter_pr_preflight.py",
+        "scripts/hunter_pre_push.py",
+        "scripts/hunter_writer_provenance.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_ci_impact.py::test_compatible_selectors_execute_in_one_deterministic_batch",
+        "tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file",
+        "tests/test_hunter_ci_impact.py::test_skipped_selector_fails_closed_without_poisoning_a_passing_one",
+        "tests/test_hunter_ci_impact.py::test_failing_selector_cannot_be_hidden_by_another_passing_selector",
+        "tests/test_hunter_ci_impact.py::test_parameterized_case_cannot_satisfy_an_unrequested_parameter",
+        "tests/test_hunter_ci_impact.py::test_uncollected_selector_fails_closed_in_a_batch",
+        "tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch",
+        "tests/test_hunter_ci_impact.py::test_evidence_digest_is_stable_across_timing_differences",
+        "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_blocks_dependent_when_its_guard_fails",
+        "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
+        "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
+        "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
       ]
     }
   ],

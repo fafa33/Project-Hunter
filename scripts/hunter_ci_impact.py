@@ -17,6 +17,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -148,8 +149,34 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
+    """The record with observational wall-clock timing removed.
+
+    Timing is measured for operators, not for proof. Two runs of identical
+    content and identical outcomes must produce the same digest, so durations
+    never enter the hashed payload.
+    """
+    view = dict(record)
+    execution = view.get("execution")
+    if isinstance(execution, dict):
+        execution = dict(execution)
+        execution.pop("duration_seconds", None)
+        batches = execution.get("batches")
+        if isinstance(batches, list):
+            execution["batches"] = [
+                (
+                    {key: value for key, value in batch.items() if key != "duration_seconds"}
+                    if isinstance(batch, dict)
+                    else batch
+                )
+                for batch in batches
+            ]
+        view["execution"] = execution
+    return view
+
+
 def evidence_digest(record: dict[str, Any]) -> str:
-    return hashlib.sha256(_canonical(record).encode("utf-8")).hexdigest()
+    return hashlib.sha256(_canonical(_digest_view(record)).encode("utf-8")).hexdigest()
 
 
 def _evidence_record(
@@ -160,6 +187,7 @@ def _evidence_record(
     selectors: tuple[str, ...],
     exit_code: int,
     error: str = "",
+    execution: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     record: dict[str, Any] = {
         "schema": OBLIGATION_SCHEMA,
@@ -172,6 +200,15 @@ def _evidence_record(
         "outcome": "passed" if exit_code == 0 else "blocked",
         "exit_code": exit_code,
         "trusted_proof": False,
+        "execution": execution
+        or {
+            "invocations": 0,
+            "required_selectors": len(selectors),
+            "executed_selectors": 0,
+            "reused_selectors": 0,
+            "deduplicated_selectors": 0,
+            "batches": [],
+        },
     }
     if error:
         record["error"] = error
@@ -195,8 +232,23 @@ def _junit_counts(report: Path) -> dict[str, Any]:
         counts: dict[str, Any] = {
             name: int(suite.attrib.get(name, "0")) for name in ("tests", "failures", "errors", "skipped")
         }
-        counts["cases"] = [
-            f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}" for case in suite.findall("testcase")
+        cases = suite.findall("testcase")
+        counts["cases"] = [f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}" for case in cases]
+        counts["outcomes"] = [
+            {
+                "module": case.attrib.get("classname", ""),
+                "name": case.attrib.get("name", ""),
+                "status": (
+                    "failed"
+                    if case.find("failure") is not None
+                    else (
+                        "error"
+                        if case.find("error") is not None
+                        else "skipped" if case.find("skipped") is not None else "passed"
+                    )
+                ),
+            }
+            for case in cases
         ]
         return counts
     except (OSError, ET.ParseError, TypeError, ValueError) as exc:
@@ -270,12 +322,101 @@ def junit_success(
     return True, ""
 
 
-def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> dict[str, Any]:
-    """Run one selector and prove its assertions actually executed."""
+def junit_selector_verdict(selector: str, outcomes: Sequence[Mapping[str, Any]]) -> tuple[bool, str, dict[str, Any]]:
+    """Attribute one selector's own evidence inside a shared pytest run.
+
+    :func:`junit_success` decides a whole invocation: it may reject because of a
+    failure that belongs to some other selector in the same batch. This is its
+    per-selector counterpart, used only when several selectors share one
+    invocation. It applies the same identity binding and refuses any selector
+    whose own cases are absent or not all passing, so a shared run can never
+    turn one selector's failure into another selector's success.
+    """
+    matched = _selector_case_outcomes(selector, outcomes)
+    counts: dict[str, Any] = {
+        "tests": len(matched or ()),
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [f"{item.get('module', '')}::{item.get('name', '')}" for item in matched or ()],
+    }
+    if matched is None or not matched:
+        return False, "required selector did not execute (uncollected or missing case)", counts
+    failures = sum(1 for item in matched if item.get("status") == "failed")
+    errors = sum(1 for item in matched if item.get("status") == "error")
+    skipped = sum(1 for item in matched if item.get("status") == "skipped")
+    counts.update(failures=failures, errors=errors, skipped=skipped)
+    if failures or errors or skipped:
+        return (
+            False,
+            f"selector cases did not all pass (failures={failures}, errors={errors}, skipped={skipped})",
+            counts,
+        )
+    return True, "", counts
+
+
+def _selector_case_outcomes(selector: str, outcomes: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]] | None:
+    """The JUnit cases one selector owns, or ``None`` for an unparseable selector.
+
+    Module/class/function binding is exact. An unparameterized function selector
+    also owns its concrete parameter children, because that is what pytest
+    executes; an explicitly parameterized selector owns only that exact case.
+    """
+    identity = _junit_selector_identity(selector)
+    if identity is None:
+        return None
+    module, name = identity
+    matched = [item for item in outcomes if item.get("module") == module and item.get("name") == name]
+    if not matched and "[" not in name:
+        matched = [
+            item
+            for item in outcomes
+            if item.get("module") == module
+            and str(item.get("name", "")).startswith(name + "[")
+            and str(item.get("name", "")).endswith("]")
+        ]
+    return matched
+
+
+def _execute_selector_batch(
+    workspace: Path, selectors: Sequence[str], env: dict[str, str]
+) -> tuple[tuple[dict[str, Any], ...], dict[str, Any]]:
+    """Execute one deterministic pytest batch and attribute evidence per selector.
+
+    Every selector in ``selectors`` is a node id belonging to the same test
+    file. One pytest invocation is enough for all of them, but success is still
+    decided per selector from its own JUnit cases: a passing selector can never
+    cover a skipped, failed or uncollected one.
+    """
+    ordered = tuple(selectors)
+    started = time.monotonic()
+    if any(selector.startswith("-") for selector in ordered):
+        rejected = tuple(
+            {
+                "selector": selector,
+                "exists": True,
+                "pytest_returncode": None,
+                "outcome": "blocked",
+                "tests": 0,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "cases": [],
+                "error": "selector may not be interpreted as a pytest option",
+            }
+            for selector in ordered
+        )
+        return rejected, {
+            "selector_file": _selector_file(ordered[0]) if ordered else "",
+            "selectors": len(ordered),
+            "pytest_returncode": None,
+            "tests": 0,
+            "duration_seconds": round(time.monotonic() - started, 2),
+        }
     with tempfile.TemporaryDirectory(prefix="hunter-obligation-") as directory:
         report = Path(directory) / "junit.xml"
         completed = subprocess.run(
-            (sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", selector),
+            (sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *ordered),
             cwd=workspace,
             env=env,
             check=False,
@@ -287,21 +428,80 @@ def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> di
             counts = _junit_counts(report)
             error = ""
         except RuntimeError as exc:
-            counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": []}
+            counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": [], "outcomes": []}
             error = str(exc)
-    executed, problem = junit_success(counts, selectors=(selector,), returncode=completed.returncode)
-    result: dict[str, Any] = {
-        "selector": selector,
-        "exists": True,
+    outcomes = counts.get("outcomes") if isinstance(counts.get("outcomes"), list) else []
+    results: list[dict[str, Any]] = []
+    for selector in ordered:
+        if error:
+            results.append(
+                {
+                    "selector": selector,
+                    "exists": True,
+                    "pytest_returncode": completed.returncode,
+                    "outcome": "blocked",
+                    "tests": 0,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0,
+                    "cases": [],
+                    "error": error,
+                }
+            )
+            continue
+        passed, reason, attribution = junit_selector_verdict(selector, outcomes)
+        result: dict[str, Any] = {
+            "selector": selector,
+            "exists": True,
+            "pytest_returncode": completed.returncode,
+            "outcome": "executed" if passed else "blocked",
+            **attribution,
+        }
+        if not passed:
+            result["error"] = reason
+        results.append(result)
+    if completed.returncode != 0 and not error and all(item["outcome"] == "executed" for item in results):
+        # pytest failed without attaching the failure to a selected case (for
+        # example a collection or teardown error). No selector may claim
+        # success when the invoked run cannot attribute what failed.
+        for item in results:
+            item["outcome"] = "blocked"
+            item["error"] = f"pytest exited {completed.returncode} without an attributable selector failure"
+    return tuple(results), {
+        "selector_file": _selector_file(ordered[0]) if ordered else "",
+        "selectors": len(ordered),
         "pytest_returncode": completed.returncode,
-        "outcome": "executed" if executed else "blocked",
-        **counts,
+        "tests": counts.get("tests", 0),
+        "duration_seconds": round(time.monotonic() - started, 2),
     }
-    if error:
-        result["error"] = error
-    elif problem:
-        result["error"] = f"JUnit evidence rejected: {problem}"
-    return result
+
+
+def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> dict[str, Any]:
+    """Run one selector through the same batched executor for compatibility."""
+    results, _batch = _execute_selector_batch(workspace, (selector,), env)
+    return results[0]
+
+
+def _execute_selectors(
+    workspace: Path, selectors: Sequence[str], env: dict[str, str]
+) -> tuple[tuple[dict[str, Any], ...], list[dict[str, Any]]]:
+    """Group selectors by test file and execute one deterministic batch per file.
+
+    Per-file grouping preserves the canonical suite's own file-level isolation
+    (``--dist loadfile`` keeps a file on one worker) while removing the repeated
+    interpreter boot and collection cost of one process per selector.
+    """
+    groups: dict[str, list[str]] = {}
+    for selector in selectors:
+        groups.setdefault(_selector_file(selector), []).append(selector)
+    by_selector: dict[str, dict[str, Any]] = {}
+    batches: list[dict[str, Any]] = []
+    for selector_file in sorted(groups):
+        results, batch = _execute_selector_batch(workspace, tuple(groups[selector_file]), env)
+        batches.append(batch)
+        for result in results:
+            by_selector[result["selector"]] = result
+    return tuple(by_selector[selector] for selector in selectors), batches
 
 
 def execute_obligations(
@@ -336,7 +536,16 @@ def execute_obligations(
             ),
             2,
         )
-    selectors = tuple(sorted({selector for item in obligations for selector in item["selectors"]}))
+    requested_selectors = [selector for item in obligations for selector in item["selectors"]]
+    selectors = tuple(sorted(set(requested_selectors)))
+    execution: dict[str, Any] = {
+        "invocations": 0,
+        "required_selectors": len(selectors),
+        "executed_selectors": 0,
+        "reused_selectors": 0,
+        "deduplicated_selectors": len(requested_selectors) - len(selectors),
+        "batches": [],
+    }
     missing = [selector for selector in selectors if not (workspace / _selector_file(selector)).is_file()]
     if missing:
         return (
@@ -348,12 +557,16 @@ def execute_obligations(
                     selectors=selectors,
                     exit_code=2,
                     error="focused test selectors are missing: " + ", ".join(missing),
+                    execution=execution,
                 )
             ),
             2,
         )
     env = preventive_environment()
-    test_inputs = tuple(_execute_selector(workspace, selector, env) for selector in selectors)
+    test_inputs, batches = _execute_selectors(workspace, selectors, env)
+    execution["invocations"] = len(batches)
+    execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")
+    execution["batches"] = batches
     blocked = [item for item in test_inputs if item["outcome"] != "executed"]
     error = ""
     if blocked:
@@ -377,6 +590,7 @@ def execute_obligations(
         selectors=selectors,
         exit_code=code,
         error=error,
+        execution=execution,
     )
     record["test_inputs"] = list(test_inputs)
     return _finalize_evidence(record), code

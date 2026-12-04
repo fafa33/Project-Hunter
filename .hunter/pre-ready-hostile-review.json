@@ -3,19 +3,19 @@
     "acceptance_criteria": [
       {
         "criterion": "Preserve PR #788 product behavior when integrating current main.",
-        "evidence": "Prior 528 focused tests on previous signed head; current src/config diff against previous head only engineering_context_authority.py, inherited from main. Fresh DPM snapshot proof 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.",
+        "evidence": "Prior 528 focused tests on previous signed head; current src/config diff against previous head only engineering_context_authority.py, inherited from main. Fresh DPM snapshot proof 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.",
         "id": "AC-587-PRODUCT-CONTINUITY",
         "verdict": "satisfied"
       },
       {
         "criterion": "Preserve the merged receipt lifecycle, pagination correction and historical defect references.",
-        "evidence": "Incremental registry merge retained historical records; three colliding family IDs remapped by matching title, invariant and regression selectors. DFF-012 merge snapshot incident registered. Prior signed receipts 480/481 and resolution 482/483 observed before this integration; not new-head proof.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.",
+        "evidence": "Incremental registry merge retained historical records; three colliding family IDs remapped by matching title, invariant and regression selectors. DFF-012 merge snapshot incident registered. Prior signed receipts 480/481 and resolution 482/483 observed before this integration; not new-head proof.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.",
         "id": "AC-587-KNOWLEDGE-CONTINUITY",
         "verdict": "satisfied"
       },
       {
         "criterion": "Verify executable preventive obligations and SPM context on the integrated candidate.",
-        "evidence": "Eight applicable DPM obligations passed on tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; digest 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12; 318 integration tests and 8 additional family regressions passed. Hosted exact-head validation remains required.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.",
+        "evidence": "Eight applicable DPM obligations passed on tree 471442d80890b0ab969d3e5fc043f39d5a186fd2; digest 4c1b499c2a4f94d196ed50edc9df63e7d169e2d9ce69d9abe40daf8c2976db12; 318 integration tests and 8 additional family regressions passed. Hosted exact-head validation remains required.; Incremental remediation of signed published aea6271f: strict 40 lowercase hex parent validation before subprocess, --end-of-options on revision verification, equality and duplicate checks retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_rejects_non_object_id_before_git and test_merge_snapshot_preserves_parents_and_new_base: 5 passed in 19.30s after correcting test spy to exclude ordinary HEAD lookup. Prior evidence is historical, not fresh execution. Sonar and hosted exact-head verification pending.; Incremental remediation of signed 0430bb52: prior Sonar correction removed one finding, remaining parent argv flow removed using fixed hash-object stdin command, validated tree/parent IDs and single-line Git identities, exact ancestry retained. tests/test_hunter_writer_commit_finalizer.py::test_merge_snapshot_parent_data_never_enters_commit_command_arguments RED failed then GREEN; full focused finalizer suite 37 passed in 55.05s. Earlier evidence remains historical; hosted exact-head Sonar and CodeQL bridge proof pending.; Incremental three Codex remediations on ffa2b3809d5f4f711ccf0177a02a494b015040ed; 160 focused tests passed; prior evidence historical, hosted verification pending.; Registry-only correction to explicit guard selectors; previous 160 product tests retained as historical evidence.; Current staged remediation: 500 passed in 152.55s across issue_412_prevention_gate, engineering_context_authority, global_discovery_candidate_registry, hunter_ci_impact, hunter_pr_preflight and hunter_pre_push. Prior evidence is historical; independent hosted review pending.",
         "id": "AC-587-PREVENTION",
         "verdict": "satisfied"
       }
@@ -34,7 +34,7 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "508cf5647871e02809e6f6f7842fd73169afa7ab",
+    "base_sha": "f7195183e5e9ee5044310cc8b7d1ee9de853a22d",
     "defect_families": [
       {
         "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): The integrated on-chain evidence timestamps distinguish chain observation time from acquisition and verification time. Historical price selection uses the observed event cutoff.",
@@ -272,8 +272,8 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_sync_keeps_each_chain_on_its_own_finalized_height covers per-surface selection.",
-        "family": "DFF-093",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): test_sync_keeps_each_chain_on_its_own_finalized_height covers per-surface selection.; Renumbered finalized-block family to preserve canonical main DFF-093; engineering context regression passed.",
+        "family": "DFF-108",
         "outcome": "clear"
       },
       {
@@ -282,7 +282,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Chain alias canonicalization tests preserve the exact non-EVM address and resume scope through batching.",
+        "evidence": "Prior signed HEAD 13e3935b incremental evidence (not a fresh full review): Chain alias canonicalization tests preserve the exact non-EVM address and resume scope through batching.; Current regression tests test_chain_metadata_alias_refresh_preserves_identity_conflicts and test_gecko_polygon_pos_alias_reaches_dex_batch passed; distinct chains still conflict and polygon_pos reaches Polygon transport.",
         "family": "DFF-095",
         "outcome": "clear"
       },
@@ -401,7 +401,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "7f101f7731cad64c47d9321a9606ae2f9454d9dc",
+        "blob_sha": "e4da4f9fa597518e6afc06181f5ab5b1fc9e52c3",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -485,13 +485,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "c2912246213906212cf874dd0122a2a0903920d1",
+        "blob_sha": "f5fdc46ab566a53e9cd3c2210b49cf0c30829dd1",
         "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "591343291882f18e72bb64e8b601bc9e54f928ce",
+        "blob_sha": "af354598b8e3ce671aa05ab6dc46fcd8418b2521",
         "path": "src/hunter/discovery/repository.py",
         "previous_path": "",
         "status": "modified"
@@ -557,13 +557,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "cd31a6587aaa00fbb260aa87959ec0716759a634",
+        "blob_sha": "3ef6737768281440b7917a8b5ef72763bcac1f39",
         "path": "tests/test_engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "1fe5271fac51a92f7c240fcb699aba01f8565e28",
+        "blob_sha": "ae002aad6f63d0eb4537d45f1654e23e01563658",
         "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
@@ -611,11 +611,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "84af18af302cf2b4b8e5af8d2e99125c973d6ca3d87060122db59aad13406510"
+    "review_target_digest": "a0170fa09ec178945a72f916224f479b5239e050765bc8a0a77c19c38b13985d"
   },
-  "review_id": "64ecbd6338f333be60ea588ed368244eacdc180c8c08e331405efa466f8cde80",
+  "review_id": "d2cbb219300ecbd835b78a10bb2b13adb7de35a3b0b3fe4e9511b893143ad4b6",
   "review_request": {
-    "claims_id": "64ecbd6338f333be60ea588ed368244eacdc180c8c08e331405efa466f8cde80",
+    "claims_id": "d2cbb219300ecbd835b78a10bb2b13adb7de35a3b0b3fe4e9511b893143ad4b6",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

@@ -31,6 +31,7 @@ from hunter.discovery.models import (
     has_fresh_market_observation,
     normalize_identity_disagreements,
 )
+from hunter.discovery.providers import canonical_registry_chain
 from hunter.execution.identity import identity
 
 DEFAULT_DISCOVERY_DB = Path("data/discovery/runtime/candidates.sqlite")
@@ -1688,6 +1689,8 @@ def _merge_metadata(previous: dict[str, Any], current: dict[str, Any]) -> dict[s
             continue
         if key not in merged or merged[key] in (None, "", (), []):
             merged[key] = value
+        elif key == "chain" and canonical_registry_chain(merged[key]) == canonical_registry_chain(value):
+            continue
         elif merged[key] != value:
             conflicts = dict(merged.get("provider_disagreements", {}))
             values = tuple(sorted({str(merged[key]), str(value)}))

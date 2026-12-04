@@ -3256,7 +3256,10 @@ def test_a_stale_local_base_branch_cannot_widen_the_governed_range(monkeypatch) 
     with pytest.raises(provenance.GitEvidenceUnavailable, match="git fetch"):
         provenance.resolve_governed_base(HEAD)
 
-    assert consulted == ["origin/main", "refs/remotes/origin/main"]
+    # The canonical remote is resolved first; only its remote-tracking refs may
+    # then decide the fork point. No local branch of either name is consulted.
+    assert consulted[0] == "remote.upstream.url"
+    assert consulted[1:] == ["origin/main", "refs/remotes/origin/main"]
 
 
 def test_local_blob_digests_are_full_length_and_comparable_with_github() -> None:
@@ -4103,3 +4106,64 @@ def test_issue_545_publish_range_excludes_trusted_main_after_sync(tmp_path, _hos
     # committer, belongs to the newly published feature range.
     assert provenance.check_publish_range("HEAD", previous_tip, cwd=repo) is None
     assert provenance.check_publish_range("HEAD", "f" * 40, cwd=repo) is not None
+
+
+def test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check(tmp_path, _hosted_git) -> None:
+    """A clone that has not fetched is repaired by refreshing the base ref only.
+
+    This is the bounded recovery for the stale-clone condition the pre-push
+    boundary used to report as a hard failure: the canonical remote-tracking
+    ref is updated to the advertised tip and the range is then judged against
+    that tip. Nothing about the candidate is rewritten.
+    """
+    repo, _fingerprint = _trusted_base_repository(tmp_path, {"claude": ["FRESH"], "fafa33": [OWNER_KEY]})
+    git = _git_in(repo)
+    stale = git("rev-parse", "origin/main")
+    candidate = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "advance", stale)
+    git("commit", "-q", "--allow-empty", "-S", "-m", "unrelated main advance")
+    git("push", "-q", "origin", "HEAD:refs/heads/main")
+    advanced = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", stale)  # this clone never fetched the advance
+    git("checkout", "-q", candidate)
+
+    assert provenance.check_publish_range(candidate, "0" * 40, cwd=repo) is None
+
+    assert git("rev-parse", "refs/remotes/origin/main") == advanced
+    # Deterministic: a second check finds a fresh ref and performs no recovery.
+    assert provenance.check_publish_range(candidate, "0" * 40, cwd=repo) is None
+
+
+def test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy(tmp_path, _hosted_git) -> None:
+    """Recovery must not launder a genuine authority mismatch.
+
+    The stale clone cached a base that still bound the candidate's key; the
+    server has since rotated that key away. Refresh updates the cache and the
+    range is then rejected by the refreshed policy, exactly as hosted
+    governance would reject it.
+    """
+    repo, fingerprint = _trusted_base_repository(tmp_path, {"claude": ["FRESH"], "fafa33": [OWNER_KEY]})
+    git = _git_in(repo)
+    stale = git("rev-parse", "origin/main")
+    candidate = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "rotation", stale)
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    (repo / provenance.CODE_WRITE_POLICY_RELATIVE_PATH).write_text(json.dumps(policy), encoding="utf-8")
+    git("commit", "-q", "-a", "-S", "-m", "main rotates claude's key away from the candidate's")
+    git("push", "-q", "origin", "HEAD:refs/heads/main")
+    git("update-ref", "refs/remotes/origin/main", stale)
+    git("checkout", "-q", candidate)
+
+    problem = provenance.check_publish_range(candidate, "0" * 40, cwd=repo)
+
+    assert problem is not None
+    assert fingerprint in problem and "not bound" in problem
+
+
+def test_a_publish_check_still_fails_closed_when_the_trusted_ref_cannot_be_refreshed(tmp_path, _hosted_git) -> None:
+    repo, _fingerprint = _trusted_base_repository(tmp_path, {"claude": ["FRESH"], "fafa33": [OWNER_KEY]})
+    _git_in(repo)("remote", "set-url", "origin", str(tmp_path / "gone.git"))
+
+    problem = provenance.check_publish_range("HEAD", "0" * 40, cwd=repo)
+
+    assert problem is not None and "freshness" in problem
