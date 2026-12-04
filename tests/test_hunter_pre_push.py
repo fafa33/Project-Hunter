@@ -417,6 +417,7 @@ def test_push_safety_gates_are_bounded_and_black_matches_trusted_contract(monkey
     def capture(gates, **kwargs):
         observed["gates"] = gates
         observed["timeout"] = kwargs.get("timeout_seconds")
+        observed["parallel_workers"] = kwargs.get("parallel_workers")
         return 0, {"overall_outcome": "passed", "gates": []}
 
     monkeypatch.setattr(hunter_pr_preflight, "run_aggregate_gates", capture)
