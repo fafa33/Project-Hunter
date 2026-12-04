@@ -4039,7 +4039,7 @@
         "rationale": "These paths map assets, select historical prices, compute economic values, and expose market-validation context. Future prices, fuzzy identifiers, rounded arithmetic, or wallet inference would fabricate point-in-time economic evidence."
       },
       "id": "DFF-069",
-      "invariant": "Historical USD context must use exact chain/contract provider mapping, at-or-before causal price availability, a freshness ceiling, exact Decimal multiplication, and persisted source provenance, and must never be represented as canonical valuation, wallet attribution, or wallet performance.",
+      "invariant": "Historical USD context must use exact chain/contract provider mapping, at-or-before causal price availability, a freshness ceiling, exact Decimal multiplication, and persisted source provenance, and must never be represented as canonical valuation, wallet attribution, or wallet performance. Replay cutoff must bound price retrieval time for target and signed FIFO consideration valuation.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -4051,10 +4051,12 @@
         "tests/test_historical_acquisition.py::test_historical_usd_valuation_is_exact_and_evidence_bound",
         "tests/test_historical_acquisition.py::test_historical_usd_valuation_fails_closed_for_wrong_chain_stale_and_future_points",
         "tests/test_market_validation_input_authority.py::test_capital_flow_usd_metrics_preserve_evidence_and_never_infer_wallet_performance",
-        "tests/test_engineering_context_authority.py::test_issue_587_identity_and_usd_evidence_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_identity_and_usd_evidence_families_reach_spm_context",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices"
       ],
       "sources": [
-        "Issue #587 market-validation checkpoint at head a1a81a106396992e05b275ae77512231ad9e696a: point-in-time USD value was unavailable and the existing closest-point behavior was mischaracterized as future-selecting; live CoinGecko history supplied an at-or-before point with source provenance."
+        "Issue #587 market-validation checkpoint at head a1a81a106396992e05b275ae77512231ad9e696a: point-in-time USD value was unavailable and the existing closest-point behavior was mischaracterized as future-selecting; live CoinGecko history supplied an at-or-before point with source provenance.",
+        "PR #788 Codex comment 4794206980 at ffa2b3809d5f4f711ccf0177a02a494b015040ed; RED reproduced; GREEN focused suite 160 passed in 115.69s; hosted verification pending."
       ],
       "title": "historical-usd-evidence-must-be-causal-exact-and-non-inferential"
     },
@@ -4971,7 +4973,7 @@
         "rationale": "Cost basis is paid or received in the consideration asset. Using target notional manufactures realized P&L and breaks causal valuation."
       },
       "id": "DFF-096",
-      "invariant": "Wallet performance FIFO must value the signed buy input or sell output consideration from configured tracked assets, never substitute target notional, and remain unavailable when consideration valuation cannot be proven.",
+      "invariant": "Wallet performance FIFO must value the signed buy input or sell output consideration from configured tracked assets, never substitute target notional, and remain unavailable when consideration valuation cannot be proven. FIFO consideration must exclude price evidence retrieved after replay cutoff.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -4982,10 +4984,12 @@
         "tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_does_not_substitute_target_notional_for_consideration",
         "tests/test_market_validation.py::test_market_validation_boundaries",
-        "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices"
       ],
       "sources": [
-        "PR #788 Codex review thread PRRT_kwDOTRDHr868OoQZ comment 4704219828 (KF-f0962d81e187)."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr868OoQZ comment 4704219828 (KF-f0962d81e187).",
+        "PR #788 Codex comment 4794206980 at ffa2b3809d5f4f711ccf0177a02a494b015040ed; RED reproduced; GREEN focused suite 160 passed in 115.69s; hosted verification pending."
       ],
       "title": "consideration-side-causal-usd-valuation"
     },
@@ -5212,6 +5216,54 @@
         "Issue #587 / PR #788 independent review at head 4d9e0a1fb351bd28655db3d97c2ff76dca833305: CapitalFlowEngine._observations set both acquisition_timestamp and receipt_verified_at to the historical block timestamp."
       ],
       "title": "historical-timestamp-reused-as-provenance"
+    },
+    {
+      "id": "DFF-106",
+      "title": "verified-transfer-evidence-json-serialization",
+      "invariant": "Verified transfer evidence must be JSON compatible with exact Decimal strings and ISO timestamps before persistence.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/intelligence/engines/whale/engine.py",
+          "tests/test_onchain_capital_flow_acquisition.py"
+        ],
+        "rationale": "Verified transfer evidence must be JSON compatible with exact Decimal strings and ISO timestamps before persistence."
+      },
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/intelligence/engines/whale/engine.py",
+        "mechanism": "Verified transfer evidence must be JSON compatible with exact Decimal strings and ISO timestamps before persistence."
+      },
+      "regression_evidence": [
+        "tests/test_onchain_capital_flow_acquisition.py::test_verified_transfer_context_serializes_for_persistence"
+      ],
+      "sources": [
+        "PR #788 Codex comment 4794206993 at ffa2b3809d5f4f711ccf0177a02a494b015040ed; RED reproduced; GREEN focused suite 160 passed in 115.69s; hosted verification pending."
+      ]
+    },
+    {
+      "id": "DFF-107",
+      "title": "handoff-requires-current-advanced-screening",
+      "invariant": "Handoff must require latest screening exists and remains advanced regardless of stale queue eligibility.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/engine.py",
+          "tests/test_discovery_identity_handoff.py"
+        ],
+        "rationale": "Handoff must require latest screening exists and remains advanced regardless of stale queue eligibility."
+      },
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/discovery/engine.py",
+        "mechanism": "Handoff must require latest screening exists and remains advanced regardless of stale queue eligibility."
+      },
+      "regression_evidence": [
+        "tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh"
+      ],
+      "sources": [
+        "PR #788 Codex comment 4794206996 at ffa2b3809d5f4f711ccf0177a02a494b015040ed; RED reproduced; GREEN focused suite 160 passed in 115.69s; hosted verification pending."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",

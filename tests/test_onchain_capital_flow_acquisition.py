@@ -1344,3 +1344,50 @@ def test_signed_transfer_reacquisition_preserves_original_endpoint_provenance(tm
     assert repository.evidence_signatures() == (signature,)
     assert _preserved_signed_row(replace(changed_endpoint, raw_amount="9999999"), repository.raw()[0]) is None
     assert _preserved_signed_row(replace(changed_endpoint, block_hash="0x" + "01" * 32), repository.raw()[0]) is None
+
+
+def test_verified_transfer_context_serializes_for_persistence(tmp_path) -> None:
+    from hunter.execution import FixedClock
+    from hunter.intelligence.engines.whale import WhaleIntelligenceEngine
+    from hunter.intelligence.engines.whale.configuration import WhaleEngineConfiguration
+    from hunter.plugins.contracts import PipelineContext
+
+    key, _key_path, _trust_path, trust = signing_material(tmp_path)
+    valid, _signed, cfg, repo, _same_trust, _, _ = signed_transfer(tmp_path, key=key)
+    hostile = (
+        valid,
+        replace(valid, evidence_id="stale", block_timestamp=NOW - timedelta(days=2)),
+        replace(valid, evidence_id="future", block_timestamp=NOW + timedelta(days=1)),
+        replace(valid, evidence_id="unfinalized", finality_status="pending"),
+        replace(valid, evidence_id="nan", normalized_amount=Decimal("NaN")),
+        replace(valid, evidence_id="forged", transaction_hash="fake"),
+    )
+    for row in hostile:
+        store_signed_transfer(repo, row, key)
+    from test_whale_intelligence_engine import whale_events
+
+    context = PipelineContext(
+        values={
+            "whale_events": tuple(replace(e, timestamp=NOW) for e in whale_events()),
+            "capital_flow_observations": hostile,
+        },
+        clock=FixedClock(NOW),
+    )
+    engine = WhaleIntelligenceEngine(
+        configuration=WhaleEngineConfiguration(project="aave"),
+        capital_flow_trust=trust,
+        onchain_config=cfg,
+        onchain_repository=repo,
+    )
+    result = engine.generate_intelligence(context, engine.analyze(context, engine.collect(context)))
+    assert result.signals
+    transfer = next(item for item in result.evidence if item.id == f"capital-context-{valid.evidence_id}")
+
+    from hunter.persistence.integration.artifacts import records_for_intelligence
+    from hunter.persistence.serialization import record_to_json
+
+    records = records_for_intelligence(result, pipeline_run_id="test", created_at=NOW, effective_at=NOW)
+    for record in records:
+        record_to_json(record)
+    assert transfer.raw_data["normalized_amount"] == str(valid.normalized_amount)
+    assert transfer.raw_data["block_timestamp"] == valid.block_timestamp.isoformat()

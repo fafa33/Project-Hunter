@@ -79,7 +79,7 @@ def acquisition_engine_sources(
     repository: InMemoryAcquisitionRepository,
     *,
     as_of: datetime | None = None,
-    usd_valuator: Callable[[RawOnChainObservation], UsdValuation] | None = None,
+    usd_valuator: Callable[..., UsdValuation] | None = None,
 ) -> dict[str, tuple[EngineValidationSource, ...]]:
     resolved_usd_valuator = usd_valuator or _default_usd_valuator()
     evidence_by_project = _latest_valid_evidence(repository)
@@ -232,7 +232,7 @@ def _capital_whale_context(
     config: OnChainConfig | None = None,
     repository: Any | None = None,
     trust: EvidenceTrust | None = None,
-    usd_valuator: Callable[[RawOnChainObservation], UsdValuation] | None = None,
+    usd_valuator: Callable[..., UsdValuation] | None = None,
 ) -> EngineValidationSource | None:
     cutoff = as_of or datetime.now(UTC)
     verified = verified_capital_flow_rows(
@@ -247,7 +247,7 @@ def _capital_whale_context(
     if not accepted:
         return None
     ids = tuple(sorted(accepted))
-    valuations = tuple(usd_valuator(row) for row in verified) if usd_valuator is not None else ()
+    valuations = tuple(usd_valuator(row, as_of=cutoff) for row in verified) if usd_valuator is not None else ()
     usd_metrics = capital_flow_usd_metrics(valuations)
     missing_fields = ["wallet_attribution", "trade_direction"]
     if not usd_metrics:
@@ -339,7 +339,7 @@ def _swap_wallet_context(
     config: OnChainConfig | None = None,
     repository: Any | None = None,
     trust: EvidenceTrust | None = None,
-    usd_valuator: Callable[[RawOnChainObservation], UsdValuation] | None = None,
+    usd_valuator: Callable[..., UsdValuation] | None = None,
 ) -> EngineValidationSource | None:
     cutoff = as_of or datetime.now(UTC)
     resolved_config = config or load_onchain_config()
@@ -353,10 +353,12 @@ def _swap_wallet_context(
     )
     if not verified:
         return None
-    valuations = tuple(usd_valuator(row) for row in verified) if usd_valuator is not None else ()
+    valuations = tuple(usd_valuator(row, as_of=cutoff) for row in verified) if usd_valuator is not None else ()
     consideration_by_id = (
         {
-            row.evidence_id: signed_consideration_valuation(row, usd_valuator, config or load_onchain_config())
+            row.evidence_id: signed_consideration_valuation(
+                row, lambda observation: usd_valuator(observation, as_of=cutoff), resolved_config
+            )
             for row in verified
         }
         if usd_valuator is not None
@@ -433,7 +435,7 @@ def capital_flow_usd_metrics(valuations: tuple[UsdValuation, ...]) -> dict[str, 
     }
 
 
-def _default_usd_valuator() -> Callable[[RawOnChainObservation], UsdValuation] | None:
+def _default_usd_valuator() -> Callable[..., UsdValuation] | None:
     path = Path("data/historical_acquisition/raw.jsonl")
     if not path.exists():
         return None

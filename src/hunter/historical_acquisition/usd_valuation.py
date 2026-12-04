@@ -47,7 +47,7 @@ class HistoricalUsdValuator:
         self.repository = repository
         self.max_price_age = max_price_age
 
-    def value(self, observation: RawOnChainObservation) -> UsdValuation:
+    def value(self, observation: RawOnChainObservation, *, as_of: datetime | None = None) -> UsdValuation:
         contract = (observation.asset_contract or "").lower()
         asset = next(
             (
@@ -105,6 +105,8 @@ class HistoricalUsdValuator:
         for row in sorted(
             self.repository.raw(), key=lambda item: (item.data_availability_timestamp, item.repository_id)
         ):
+            if as_of is not None and row.retrieval_timestamp > as_of:
+                continue
             if row.metric != "historical_market":
                 continue
             if row.payload.get("coingecko_id") != asset.coingecko_id:

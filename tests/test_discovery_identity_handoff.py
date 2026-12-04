@@ -831,3 +831,26 @@ def test_paginated_source_refresh_preserves_identity(tmp_path) -> None:
     assert candidate is not None
     assert identity_is_accepted(repository.identity_result_for(candidate_id), candidate=candidate)
     assert _identity_conflicts(candidate, ()) == ()
+
+
+def test_handoff_rejects_new_deferred_screening_before_queue_refresh(tmp_path) -> None:
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    candidate_id = "candidate:handoff"
+    identifiers, sources = _contract_candidate(candidate_id, "handoff", "source-handoff")
+    _add(repository, candidate_id=candidate_id, slug="handoff", identifiers=identifiers, sources=sources)
+    engine = _engine(repository)
+    CandidateIdentityResolutionEngine(repository).resolve_batch(limit=10)
+    engine.refresh_queue(limit=10)
+
+    assert engine.handoff_manifest()["shortlist_size"] == 1
+    repository.save_screening_result(
+        replace(
+            repository.latest_screening_by_candidate()[candidate_id],
+            screening_id="new-deferred",
+            screened_at=_now(),
+            status="deferred",
+            advanced=False,
+        )
+    )
+    assert any(e.eligible_for_deep_analysis for e in repository.all_queue_entries())
+    assert engine.handoff_manifest()["shortlist_size"] == 0

@@ -605,6 +605,8 @@ class CandidateDiscoveryEngine:
             ):
                 continue
             screening = screenings.get(entry.candidate_id)
+            if screening is None or screening.status != "advanced" or not screening.advanced:
+                continue
             shortlist.append(
                 {
                     "candidate_id": entry.candidate_id,

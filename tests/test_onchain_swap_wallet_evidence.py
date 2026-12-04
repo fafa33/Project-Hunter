@@ -1550,3 +1550,40 @@ def test_retry_inflated_swap_is_consumed_at_the_configured_allowance(tmp_path: P
     )
     assert source is not None
     assert source.evidence_ids == (rows[0].evidence_id,)
+
+
+def test_swap_wallet_context_rejects_post_cutoff_prices(tmp_path: Path) -> None:
+    key = Ed25519PrivateKey.generate()
+    buy, buy_signed, cfg, repo, trust = signed_swap(tmp_path, key=key, side="buy", log_index=1)
+    sell, sell_signed, cfg, repo, trust = signed_swap(
+        tmp_path / "sell", key=key, side="sell", log_index=2, usdc_raw=8_000_000_000, weth_raw=2 * 10**18
+    )
+    combined = OnChainRepository(tmp_path / "runtime-combined")
+    combined.save_raw((buy, sell))
+    combined.save_evidence_signatures((buy_signed, sell_signed))
+    historical = HistoricalEvidenceRepository(tmp_path / "historical")
+    historical.save_raw(
+        (
+            replace(price_evidence(), retrieval_timestamp=NOW + timedelta(days=1)),
+            replace(
+                price_evidence(coingecko_id="ethereum", asset="weth", price="2500"),
+                retrieval_timestamp=NOW + timedelta(days=1),
+            ),
+        )
+    )
+
+    source = _swap_wallet_context(
+        "uniswap",
+        (buy, sell),
+        as_of=NOW + timedelta(minutes=2),
+        config=cfg,
+        repository=combined,
+        trust=trust,
+        usd_valuator=HistoricalUsdValuator(cfg, historical).value,
+    )
+
+    assert source is not None
+    assert source.engine == "whale_intelligence"
+    assert source.status == "UNAVAILABLE"
+    assert source.raw_input_metrics["realized_pnl_usd"] is None
+    assert "usd_provenance" not in source.raw_input_metrics

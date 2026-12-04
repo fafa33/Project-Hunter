@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import UTC
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from hunter.intelligence import Evidence, Insight, Intelligence, Observation, Signal
@@ -104,7 +105,14 @@ class WhaleIntelligenceEngine(BaseIntelligenceEngine):
                 reliability=0.5,
                 freshness=max(0.0, 1.0 - (generated_at - row.block_timestamp).total_seconds() / 86400),
                 reference=row.source_reference,
-                raw_data=row,
+                raw_data={
+                    key: (
+                        value.isoformat()
+                        if isinstance(value, datetime)
+                        else str(value) if isinstance(value, Decimal) else value
+                    )
+                    for key, value in asdict(row).items()
+                },
                 metadata={"classification": "unattributed_transfer", "asset": row.asset_contract},
             )
         observations = tuple(
