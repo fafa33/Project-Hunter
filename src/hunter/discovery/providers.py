@@ -436,6 +436,46 @@ def _slug(value: str) -> str:
     return "-".join(part for part in normalized.split("-") if part)
 
 
+_CHAIN_ALIASES: dict[str, str] = {
+    "ethereum": "eth",
+    "eth": "eth",
+    "polygon_pos": "polygon-pos",
+    "polygon-pos": "polygon-pos",
+    "polygon": "polygon-pos",
+}
+
+_DEX_CHAIN_IDS: dict[str, str] = {
+    "eth": "ethereum",
+    "polygon-pos": "polygon",
+    "base": "base",
+    "solana": "solana",
+}
+
+
+def canonical_registry_chain(chain: str) -> str:
+    """Return the canonical chain identity for a provider-native chain string.
+
+    Legacy persisted metadata may use chain="ethereum" while new observations
+    use chain="eth".  Both resolve to the same canonical identity so that
+    _merge_metadata() does not record a false provider_metadata_disagreement.
+
+    Unknown or already-canonical values pass through unchanged so that
+    provider-native transport identifiers and raw evidence are preserved.
+    """
+    return _CHAIN_ALIASES.get(chain.strip().lower(), chain.strip().lower())
+
+
+def _dex_chain_id(chain: str) -> str:
+    """Resolve a canonical chain identity to the DexScreener endpoint identifier.
+
+    GeckoTerminal emits polygon_pos while DexScreener expects polygon.  This
+    mapping preserves the transport contract without creating a second
+    normalization authority.
+    """
+    canonical = canonical_registry_chain(chain)
+    return _DEX_CHAIN_IDS.get(canonical, canonical)
+
+
 def normalize_contract_address(value: object, chain: str) -> str:
     address = str(value or "").strip()
     # Hex EVM addresses are case-insensitive; other identifiers are not assumed to be.

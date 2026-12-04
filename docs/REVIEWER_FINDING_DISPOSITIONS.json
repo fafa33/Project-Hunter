@@ -79,6 +79,86 @@
       "permanent_disposition_evidence": "Confirmed on the reviewed head: hunter_pr_preflight._reuse_blocker() called receipts.reuse_blocker(root) without a head, reuse_blocker defaulted head_sha to None, and verify() skipped the head comparison entirely -- so a receipt recorded for commit A could be reused on a different commit B carrying the same tree, definition and toolchain. The push boundary passed the head and the local reuse path did not, and nothing detected the divergence. Repaired by removing the default: verify() now requires head_sha, so no caller can drop the binding by omitting a keyword, and reuse_blocker resolves the head from the repository when a caller has not already established one. The regression drives the production caller with two real commits that resolve to the same tree, and was confirmed to fail against the pre-fix code and pass against the repair.",
       "guard_reference": "scripts/hunter_validation_receipt.py::verify",
       "test_reference": "tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree"
+    },
+    {
+      "id": "RFD-788-001",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PR #788 review comment 4794429065, thread PRRT_kwDOTRDHr86_fyZl"
+      },
+      "validation_state": "validated",
+      "classification": "new_systemic_defect",
+      "mapped_defect_id": "DFF-094",
+      "mapped_defect_class": "canonical-chain-alias-identity-and-resume",
+      "resolution_state": "unresolved",
+      "permanent_disposition_evidence": "Persisted chain='ethereum' refreshed with chain='eth' produced false provider_metadata_disagreement via literal string comparison in _merge_metadata(). Corrected by canonical_registry_chain() normalization in _merge_metadata() comparison. Awaiting hosted exact-head proof before resolution.",
+      "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata",
+      "test_reference": "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_chain_alias_does_not_create_false_disagreement"
+    },
+    {
+      "id": "RFD-788-002",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PR #788 review comment 4794429070, thread PRRT_kwDOTRDHr86_fyZq"
+      },
+      "validation_state": "validated",
+      "classification": "new_systemic_defect",
+      "mapped_defect_id": "DFF-094",
+      "mapped_defect_class": "canonical-chain-alias-identity-and-resume",
+      "resolution_state": "unresolved",
+      "permanent_disposition_evidence": "GeckoTerminal polygon_pos omitted from registry and DexScreener transport mappings, causing Polygon candidates to be silently skipped by enrichment. Corrected by adding polygon_pos alias to canonical_registry_chain() and _dex_chain_id(). Awaiting hosted exact-head proof before resolution.",
+      "guard_reference": "src/hunter/discovery/providers.py::canonical_registry_chain",
+      "test_reference": "tests/test_global_discovery_candidate_registry.py::test_dex_chain_id_resolves_to_endpoint_identifier"
+    },
+    {
+      "id": "RFD-788-003",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PR #788 review comment 4794206980, thread PRRT_kwDOTRDHr86_fR9v"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-069",
+      "mapped_defect_class": "historical-usd-valuation-post-cutoff-price-evidence",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Historical USD valuation now rejects price evidence retrieved after the observation cutoff. Regression: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices. Evidence replies posted: 4794552032.",
+      "guard_reference": "scripts/hunter_validation_receipt.py::verify",
+      "test_reference": "tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices"
+    },
+    {
+      "id": "RFD-788-004",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PR #788 review comment 4794206993, thread PRRT_kwDOTRDHr86_fR90"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-106",
+      "mapped_defect_class": "verified-transfer-evidence-json-serializable",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Verified transfer evidence is JSON serializable without losing Decimal precision or timestamp semantics. Regression: tests/test_onchain_capital_flow_acquisition.py::test_verified_transfer_context_serializes_for_persistence. Evidence replies posted: 4794552275.",
+      "guard_reference": "scripts/hunter_validation_receipt.py::verify",
+      "test_reference": "tests/test_onchain_capital_flow_acquisition.py::test_verified_transfer_context_serializes_for_persistence"
+    },
+    {
+      "id": "RFD-788-005",
+      "source_provenance": {
+        "reviewer": "Codex",
+        "pr_number": 788,
+        "reference": "PR #788 review comment 4794206996, thread PRRT_kwDOTRDHr86_fR91"
+      },
+      "validation_state": "validated",
+      "classification": "recurrence",
+      "mapped_defect_id": "DFF-107",
+      "mapped_defect_class": "handoff-rejects-stale-queue-eligibility",
+      "resolution_state": "resolved",
+      "permanent_disposition_evidence": "Handoff rejects stale queue eligibility when the latest screening is deferred or no longer advanced. Regression: tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh. Evidence replies posted: 4794552503.",
+      "guard_reference": "scripts/hunter_validation_receipt.py::verify",
+      "test_reference": "tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh"
     }
   ]
 }

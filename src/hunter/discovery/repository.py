@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from hunter.discovery.canonical_history import CanonicalEntityRecord, digest_payload, replay_canonical_entities
+from hunter.discovery.providers import canonical_registry_chain
 from hunter.discovery.models import (
     CandidateAlias,
     CandidateIdentifier,
@@ -1003,6 +1004,18 @@ def _merge_metadata(previous: dict[str, Any], current: dict[str, Any]) -> dict[s
             continue
         if key not in merged or merged[key] in (None, "", (), []):
             merged[key] = value
+        elif key == "chain":
+            # Normalize chain metadata through the canonical chain identity
+            # authority so legacy persisted values (e.g. "ethereum") and new
+            # observations (e.g. "eth") are recognized as equivalent instead of
+            # producing a false provider_metadata_disagreement.  Genuinely
+            # different chains still produce a disagreement.
+            if canonical_registry_chain(str(merged[key])) == canonical_registry_chain(str(value)):
+                continue
+            conflicts = dict(merged.get("provider_disagreements", {}))
+            values = tuple(sorted({str(merged[key]), str(value)}))
+            conflicts[str(key)] = values
+            merged["provider_disagreements"] = conflicts
         elif merged[key] != value:
             conflicts = dict(merged.get("provider_disagreements", {}))
             values = tuple(sorted({str(merged[key]), str(value)}))

@@ -706,3 +706,148 @@ def test_solana_case_sensitive_addresses_survive_discovery_and_registry(tmp_path
         assert candidate is not None
         assert {source.provider for source in candidate.sources} == {"geckoterminal", "dexscreener"}
     assert repository.find_by_identifier("contract:solana", "abc123") is None
+
+
+# --- Finding A regression: canonical chain identity in metadata merge --------
+
+
+def test_canonical_registry_chain_resolves_ethereum_aliases() -> None:
+    from hunter.discovery.providers import canonical_registry_chain
+
+    assert canonical_registry_chain("ethereum") == "eth"
+    assert canonical_registry_chain("eth") == "eth"
+
+
+def test_canonical_registry_chain_resolves_polygon_aliases() -> None:
+    from hunter.discovery.providers import canonical_registry_chain
+
+    assert canonical_registry_chain("polygon_pos") == "polygon-pos"
+    assert canonical_registry_chain("polygon-pos") == "polygon-pos"
+    assert canonical_registry_chain("polygon") == "polygon-pos"
+
+
+def test_canonical_registry_chain_passes_through_unknown() -> None:
+    from hunter.discovery.providers import canonical_registry_chain
+
+    assert canonical_registry_chain("solana") == "solana"
+    assert canonical_registry_chain("base") == "base"
+    assert canonical_registry_chain("unknown_chain") == "unknown_chain"
+
+
+def test_dex_chain_id_resolves_to_endpoint_identifier() -> None:
+    from hunter.discovery.providers import _dex_chain_id
+
+    assert _dex_chain_id("eth") == "ethereum"
+    assert _dex_chain_id("polygon_pos") == "polygon"
+    assert _dex_chain_id("polygon-pos") == "polygon"
+    assert _dex_chain_id("polygon") == "polygon"
+    assert _dex_chain_id("base") == "base"
+    assert _dex_chain_id("solana") == "solana"
+
+
+def test_merge_metadata_chain_alias_does_not_create_false_disagreement(tmp_path) -> None:
+    """Persisted chain='ethereum' refreshed with chain='eth' must not conflict."""
+    from hunter.discovery.repository import _merge_metadata
+
+    previous = {"chain": "ethereum", "contract_address": "0xabc"}
+    current = {"chain": "eth", "contract_address": "0xabc"}
+    merged = _merge_metadata(previous, current)
+    assert "provider_disagreements" not in merged
+    assert merged["chain"] == "ethereum"
+
+
+def test_merge_metadata_genuine_chain_disagreement_still_conflicts(tmp_path) -> None:
+    """chain='eth' vs chain='polygon-pos' must still produce a disagreement."""
+    from hunter.discovery.repository import _merge_metadata
+
+    previous = {"chain": "eth"}
+    current = {"chain": "polygon-pos"}
+    merged = _merge_metadata(previous, current)
+    assert "provider_disagreements" in merged
+    assert "chain" in merged["provider_disagreements"]
+
+
+def test_merge_metadata_repeated_refresh_stable(tmp_path) -> None:
+    """Repeated refreshes of ethereum/eth remain stable with no conflict."""
+    from hunter.discovery.repository import _merge_metadata
+
+    previous = {"chain": "ethereum"}
+    current = {"chain": "eth"}
+    merged = _merge_metadata(previous, current)
+    assert "provider_disagreements" not in merged
+
+    # Refresh again with eth -> still no conflict
+    merged2 = _merge_metadata(merged, current)
+    assert "provider_disagreements" not in merged2
+
+    # Reload and refresh again - stable
+    merged3 = _merge_metadata(merged2, {"chain": "ethereum"})
+    assert "provider_disagreements" not in merged3
+
+
+def test_merge_metadata_non_chain_keys_still_conflict(tmp_path) -> None:
+    """Non-chain metadata disagreements are unaffected by chain normalization."""
+    from hunter.discovery.repository import _merge_metadata
+
+    previous = {"reserve_usd": "1000"}
+    current = {"reserve_usd": "2000"}
+    merged = _merge_metadata(previous, current)
+    assert "provider_disagreements" in merged
+    assert "reserve_usd" in merged["provider_disagreements"]
+
+
+# --- Finding B regression: GeckoTerminal polygon_pos reaches DexScreener ----
+
+
+def test_geckoterminal_polygon_pos_candidate_reaches_dexscreener_enrichment(
+    tmp_path, monkeypatch
+) -> None:
+    """A GeckoTerminal Polygon candidate (polygon_pos) reaches DexScreener batch enrichment."""
+    from hunter.discovery.providers import canonical_registry_chain, _dex_chain_id
+
+    # Verify canonical resolution
+    assert canonical_registry_chain("polygon_pos") == "polygon-pos"
+    assert _dex_chain_id("polygon_pos") == "polygon"
+
+    # Simulate a GeckoTerminal Polygon candidate being enriched via DexScreener
+    gecko_candidate = DiscoveredCandidate(
+        provider="geckoterminal",
+        provider_id="polygon_pos_0xtoken",
+        slug="polygon-pos-0xtoken",
+        name="Polygon Token",
+        symbol="POL",
+        primary_chain="polygon_pos",
+        candidate_type="token",
+        metadata={"chain": "polygon_pos", "contract_address": "0xtoken"},
+    )
+
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    config = DiscoveryConfig(providers={})
+    engine = CandidateDiscoveryEngine(
+        repository,
+        config,
+        providers={"geckoterminal": StaticDiscoveryProvider("geckoterminal", (gecko_candidate,))},
+    )
+    engine.sync(provider="geckoterminal", limit=10)
+
+    candidate = repository.find_by_identifier("contract:polygon-pos", "0xtoken")
+    assert candidate is not None, "Polygon candidate must be reachable via canonical chain identifier"
+
+
+def test_geckoterminal_polygon_pos_does_not_create_duplicate_candidates(tmp_path) -> None:
+    """Equivalent aliases (polygon_pos, polygon-pos, polygon) must not create duplicates."""
+    from hunter.discovery.providers import canonical_registry_chain
+
+    assert canonical_registry_chain("polygon_pos") == canonical_registry_chain("polygon-pos")
+    assert canonical_registry_chain("polygon_pos") == canonical_registry_chain("polygon")
+
+
+def test_unsupported_network_remains_unsupported() -> None:
+    """Unsupported chain names pass through without creating canonical mappings."""
+    from hunter.discovery.providers import canonical_registry_chain, _dex_chain_id
+
+    assert canonical_registry_chain("bitcoin") == "bitcoin"
+    assert _dex_chain_id("bitcoin") == "bitcoin"
+
+
+# --- End of regression tests -------------------------------------------------

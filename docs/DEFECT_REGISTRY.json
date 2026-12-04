@@ -3982,6 +3982,41 @@
         "Issue #797 owner authorization (2026-12-04) under the #587 master execution plan: the PR #788 incident executed 10 preventive obligations / 37 selectors as 37 pytest subprocesses (146.67s reproduced, evidence_digest 085ba347a8a0715856eb20f335880f73056fc163a159411cb239b2dea78c433b) and serialized six independent push-safety gates (112.30s on the incident host).",
         "Measured on identical content at aea6271f: 37 -> 11 invocations (-70.3%) and 145.28s -> 105.72s with per-selector attribution intact; the six push-safety gates measured 58.3s sequential versus 27.4s on three workers with every gate still executed."
       ]
+    },
+    {
+      "id": "DFF-094",
+      "title": "canonical-chain-alias-identity-and-resume",
+      "invariant": "Chain aliases that denote the same blockchain (for example ethereum/eth, polygon_pos/polygon-pos/polygon) must resolve to one canonical identity so that persisted and incoming chain metadata are compared through canonical chain identity rather than literal string comparison. Provider-native transport identifiers and raw evidence are preserved in metadata; only the comparison is canonicalized. Genuinely different chains must still produce a provider_metadata_disagreement, and existing conflict evidence must not be silently discarded without justification.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/providers.py",
+          "src/hunter/discovery/repository.py"
+        ],
+        "rationale": "canonical_registry_chain() provides the single chain normalization authority used by _merge_metadata() when comparing persisted and incoming chain metadata, preventing false provider_metadata_disagreement for equivalent chain aliases while preserving genuine cross-chain conflicts."
+      },
+      "prevention": {
+        "mechanism": "canonical_registry_chain() maps provider-native chain strings (ethereum, eth, polygon_pos, polygon-pos, polygon) to a single canonical identity. _merge_metadata() applies canonical_registry_chain() to the chain key before comparing persisted and incoming values, so equivalent aliases do not conflict while genuinely different chains still do. Unknown chains pass through unchanged to preserve transport identifiers.",
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/discovery/repository.py::_merge_metadata"
+      },
+      "regression_evidence": [
+        "tests/test_global_discovery_candidate_registry.py::test_canonical_registry_chain_resolves_ethereum_aliases",
+        "tests/test_global_discovery_candidate_registry.py::test_canonical_registry_chain_resolves_polygon_aliases",
+        "tests/test_global_discovery_candidate_registry.py::test_canonical_registry_chain_passes_through_unknown",
+        "tests/test_global_discovery_candidate_registry.py::test_dex_chain_id_resolves_to_endpoint_identifier",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_chain_alias_does_not_create_false_disagreement",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_genuine_chain_disagreement_still_conflicts",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_repeated_refresh_stable",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_non_chain_keys_still_conflict",
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_polygon_pos_candidate_reaches_dexscreener_enrichment",
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_polygon_pos_does_not_create_duplicate_candidates",
+        "tests/test_global_discovery_candidate_registry.py::test_unsupported_network_remains_unsupported"
+      ],
+      "lifecycle": "regression-tested",
+      "sources": [
+        "Issue #587 / PR #788 Codex Finding A (comment 4794429065, thread PRRT_kwDOTRDHr86_fyZl): persisted chain='ethereum' vs incoming chain='eth' produced false provider_metadata_disagreement.",
+        "Issue #587 / PR #788 Codex Finding B (comment 4794429070, thread PRRT_kwDOTRDHr86_fyZq): GeckoTerminal polygon_pos omitted from registry and DexScreener transport mappings, causing Polygon candidates to be silently skipped by enrichment."
+      ]
     }
   ],
   "preventive_obligations": [
@@ -4422,6 +4457,49 @@
         "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
         "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
         "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
+      ]
+    },
+    {
+      "id": "PO-587-CHAIN-ALIAS-A",
+      "finding_ids": [
+        "4794429065",
+        "PRRT_kwDOTRDHr86_fyZl"
+      ],
+      "families": [
+        "DFF-094"
+      ],
+      "changed_paths": [
+        "src/hunter/discovery/providers.py",
+        "src/hunter/discovery/repository.py",
+        "tests/test_global_discovery_candidate_registry.py"
+      ],
+      "selectors": [
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_chain_alias_does_not_create_false_disagreement",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_genuine_chain_disagreement_still_conflicts",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_repeated_refresh_stable",
+        "tests/test_global_discovery_candidate_registry.py::test_merge_metadata_non_chain_keys_still_conflict",
+        "tests/test_global_discovery_candidate_registry.py::test_canonical_registry_chain_resolves_ethereum_aliases"
+      ]
+    },
+    {
+      "id": "PO-587-CHAIN-ALIAS-B",
+      "finding_ids": [
+        "4794429070",
+        "PRRT_kwDOTRDHr86_fyZq"
+      ],
+      "families": [
+        "DFF-094"
+      ],
+      "changed_paths": [
+        "src/hunter/discovery/providers.py",
+        "tests/test_global_discovery_candidate_registry.py"
+      ],
+      "selectors": [
+        "tests/test_global_discovery_candidate_registry.py::test_dex_chain_id_resolves_to_endpoint_identifier",
+        "tests/test_global_discovery_candidate_registry.py::test_canonical_registry_chain_resolves_polygon_aliases",
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_polygon_pos_candidate_reaches_dexscreener_enrichment",
+        "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_polygon_pos_does_not_create_duplicate_candidates",
+        "tests/test_global_discovery_candidate_registry.py::test_unsupported_network_remains_unsupported"
       ]
     }
   ]
