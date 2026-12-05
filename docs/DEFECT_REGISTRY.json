@@ -1,6 +1,16 @@
 {
   "defects": [
     {
+      "class": "shadow-market-evidence-identity-mismatch",
+      "classification": "systemic",
+      "guard": "Shadow verifies signed Registry representation against the protected membership history and fresh exact-contract provider evidence; never join by alias or ticker",
+      "guard_boundary": "ADR 0040 Shadow configuration preparation and ADR 0020 acquisition inputs",
+      "id": "PRH-174",
+      "source": "Issue #666 real Shadow replay: 50 authorized identities, zero exact matches in the Baseline evidence store",
+      "status": "guarded",
+      "test": "tests/test_shadow_market_binding.py::test_wrong_chain_contract_and_temporal_mismatches_hold"
+    },
+    {
       "class": "import-ordering-regression",
       "classification": "systemic",
       "guard": "ruff check .",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -358,6 +359,16 @@ class CoinGeckoProvider:
                 if delay > 0:
                     self.sleeper(delay)
         raise errors[-1]
+
+    def contract_market_response(self, platform: str, address: str) -> object:
+        """Fetch public coin data by exact network and contract, never by display name."""
+        if not re.fullmatch(r"[a-z0-9-]+", platform) or not re.fullmatch(r"[A-Za-z0-9]{32,44}", address):
+            raise ValueError("invalid contract endpoint parameters")
+        return self._request(
+            f"/coins/{platform}/contract/{address}",
+            {"localization": "false", "tickers": "false", "community_data": "false", "developer_data": "false"},
+            max_attempts=1,
+        )
 
     def _raw_rows(
         self,

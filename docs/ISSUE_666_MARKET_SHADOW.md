@@ -1,0 +1,11 @@
+# Issue #666: authenticated Market Shadow contract input
+
+`hunter market-validation shadow` is an explicit Shadow-only command. It reads pinned public trust material, the protected GitHub Anchor, and read-only snapshots of Registry and Membership history. Pass the operator's existing `--membership-db`, `--registry-db`, `--shadow-trust`, `--ruleset-id`, and `--ruleset-updated-at` values. No key generation, signing, Registry writes, or baseline acquisition is required. The initial cadence is bounded by `--request-limit` and stops on a provider rate limit.
+
+ADR 0040 remains responsible for authorization and the minimum of 50. For market collection, the command joins an included candidate to an exact, uniquely signed Registry claim with the same evidence digest and observation time. For a supported chain, the CoinGecko contract endpoint must report the same platform and address. The response is accepted as the provider's coin-level snapshot, not as proof of individual venue liquidity, an issuer statement, or a chain seal. Native assets without a contract are not assigned a provider ID by name or symbol.
+
+Each response is checked against its real retrieval and observation time and passes the existing acquisition normalizer and validator. Only the canonical acquisition sources and Market Validation runner score these inputs. Other project engines are not copied from the Baseline by an alias. A contract match does not imply a Qualified decision. A provider ID resolved to multiple signed entities fails closed for all of them.
+
+A run records response data, receipt, and ranking under its own `reports/market_validation_shadow/contract-...` directory. The receipt separates signed identities, supported bindings, accepted evidence, rejected observations and incomplete provider attempts. It ties output to the verified Anchor and the exact cutoff. Replays use the same in-run snapshot, without backdating newly fetched data. The command does not subscribe or enable a schedule, merge, or activate Production.
+
+Regression boundary: DPM PRH-174 and `tests/test_shadow_market_binding.py`. Future changes must not widen allowed chains, native assets or engines by ticker/slug substitution; they require a separate identity/provenance proof for the input involved.

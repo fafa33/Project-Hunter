@@ -317,6 +317,13 @@ def main(argv: list[str] | None = None) -> int:
     market_compare.add_argument("run_a")
     market_compare.add_argument("run_b")
     market_validation_sub.add_parser("history")
+    market_shadow = market_validation_sub.add_parser("shadow", help="Run the authenticated contract Market Shadow")
+    market_shadow.add_argument("--membership-db", required=True)
+    market_shadow.add_argument("--registry-db", required=True)
+    market_shadow.add_argument("--shadow-trust", required=True)
+    market_shadow.add_argument("--ruleset-id", type=int, required=True)
+    market_shadow.add_argument("--ruleset-updated-at", required=True)
+    market_shadow.add_argument("--request-limit", type=int, default=25)
     evidence = sub.add_parser("evidence")
     evidence.add_argument("--market-validation-config", default="configs/market_validation.yaml")
     evidence_sub = evidence.add_subparsers(dest="evidence_command")
@@ -1527,6 +1534,10 @@ def _market_validation(args: object) -> int:
     repository = InMemoryMarketValidationRunRepository()
     renderer = MarketValidationRenderer()
     command = getattr(args, "market_validation_command", None)
+    if command == "shadow":
+        from hunter.market_validation.shadow_runtime import run_contract_shadow_command
+
+        return run_contract_shadow_command(args, config)
 
     def run_validation() -> MarketValidationRun:
         stale = _stale_timing_message(TimingRepository())

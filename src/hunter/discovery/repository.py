@@ -133,6 +133,15 @@ class CandidateRegistryRepository:
             self.canonical_entity_history(), repository=repository, cutoff=cutoff, verify_attestation=verify_attestation
         )
 
+    def canonical_identity_rows_as_of(
+        self, *, repository: str, cutoff: datetime, verify_attestation: Callable[[dict[str, Any]], bool]
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        from hunter.discovery.canonical_history import replay_canonical_identity_rows
+
+        return replay_canonical_identity_rows(
+            self.canonical_entity_history(), repository=repository, cutoff=cutoff, verify_attestation=verify_attestation
+        )
+
     def upsert_candidate(self, candidate: CandidateRecord) -> str:
         with self._connect() as conn:
             return self._upsert_candidate(conn, candidate)
