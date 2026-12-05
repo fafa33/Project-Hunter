@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -16,8 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from hunter.acquisition.exceptions import ProviderUnavailableError
-from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError, CoinGeckoProvider, CoinGeckoProviderConfig
+from hunter.acquisition.providers.coingecko import CoinGeckoProvider, CoinGeckoProviderConfig
 from hunter.discovery.repository import CandidateRegistryRepository
 from hunter.market_validation.configuration import MarketValidationConfig
 from hunter.market_validation.membership_history import ImmutableMembershipHistory
@@ -29,6 +29,7 @@ from hunter.market_validation.shadow_market_binding import (
     authorize_market_bindings,
     collect_contract_observation,
 )
+from hunter.market_validation.shadow_pacing import Checkpoint, collect_paced, decode_observations
 from hunter.market_validation.trusted_membership import (
     ExternalAnchorReader,
     GitHubAnchorReader,
@@ -85,6 +86,25 @@ def _snapshot(source: Path, target: Path) -> None:
             original.backup(copy)
 
 
+def _previous_snapshot(directory: Path, anchor_digest: str) -> tuple[ContractObservation, ...]:
+    # Only import an output written by the previous local Shadow path.
+    receipt = directory / "receipt.json"
+    snapshot = directory / "observations.json"
+    if (
+        any(p.is_symlink() for p in (directory, receipt, snapshot))
+        or directory.stat().st_mode & 0o077
+        or directory.stat().st_uid != os.getuid()
+    ):
+        raise ValueError("untrusted previous Shadow output")
+    doc = json.loads(receipt.read_text(encoding="utf-8"))
+    if doc["mode"] != "shadow" or doc["run_id"] != directory.name or doc["anchor_sha256"] != anchor_digest:
+        raise ValueError("previous Shadow snapshot belongs to another authorization")
+    payload = snapshot.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != doc["snapshot_sha256"]:
+        raise ValueError("previous Shadow snapshot digest mismatch")
+    return decode_observations(json.loads(payload))
+
+
 def run_contract_shadow(
     *,
     baseline: MarketValidationConfig,
@@ -96,10 +116,14 @@ def run_contract_shadow(
     run_id: str,
     output_directory: str,
     request_limit: int,
+    checkpoint: Checkpoint,
+    wait_budget_seconds: int,
+    previous_directory: Path | None = None,
 ) -> tuple[dict[str, Any], str, tuple[ContractObservation, ...]]:
     if not 1 <= request_limit <= 50:
         raise ValueError("Shadow request limit must be between 1 and 50")
     anchor = reader.read_signed_head(trust.repository)
+    anchor_digest = hashlib.sha256(anchor.encode()).hexdigest()
 
     def prepare(cutoff: datetime):
         return authorize_market_bindings(
@@ -118,22 +142,20 @@ def run_contract_shadow(
     planned, bindings = prepare(datetime.now(UTC))
     if not planned.runnable:
         raise ValueError("fewer than 50 distinct signed identities")
-    observations = []
-    errors = {}
-    for binding in bindings[:request_limit]:
-        try:
-            observations.append(collect_contract_observation(provider, binding))
-        except CoinGeckoHTTPError as exc:
-            errors[binding.entity] = f"http-{exc.status_code}"
-            if exc.status_code == 429:
-                break
-        except (ProviderUnavailableError, ValueError):
-            errors[binding.entity] = "provider-unavailable"
+    collection = collect_paced(
+        checkpoint,
+        bindings,
+        anchor_digest=anchor_digest,
+        fetch=lambda binding: collect_contract_observation(provider, binding),
+        request_limit=request_limit,
+        wait_budget_seconds=wait_budget_seconds,
+        seed=_previous_snapshot(previous_directory, anchor_digest) if previous_directory else (),
+    )
 
     universe, final_bindings = prepare(datetime.now(UTC))
     if not universe.runnable or final_bindings != bindings or universe.targets != planned.targets:
         raise ValueError("signed inputs changed during collection")
-    snapshot = tuple(observations)
+    snapshot = collection.observations
     sources, rejections = assemble_bound_market_sources(universe, final_bindings, snapshot)
     replayed, replay_rejections = assemble_bound_market_sources(universe, final_bindings, tuple(reversed(snapshot)))
     if sources != replayed or rejections != replay_rejections:
@@ -154,14 +176,17 @@ def run_contract_shadow(
         "mode": "shadow",
         "run_id": run_id,
         "cutoff": universe.cutoff.isoformat(),
-        "anchor_sha256": hashlib.sha256(anchor.encode()).hexdigest(),
+        "anchor_sha256": anchor_digest,
         "membership_manifest": universe.manifest_digest,
         "admitted": len(universe.targets),
         "eligible_contract_bindings": len(bindings),
-        "not_attempted": len(bindings) - len(observations) - len(errors),
+        "remaining_contracts": collection.remaining,
+        "requests_sent": collection.requests_sent,
+        "reused_observations": collection.reused_count,
+        "next_request_not_before": collection.next_allowed_at,
         "observations": len(snapshot),
         "connected": sorted(sources),
-        "provider_errors": errors,
+        "provider_errors": collection.errors,
         "rejected": rejections,
         "decisions": dict(Counter(row.committee_decision for row in result.project_results)),
         "missing_engine_counts": dict(Counter(k for row in result.project_results for k in row.missing_evidence)),
@@ -186,7 +211,13 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
         if shadow_output.is_relative_to(baseline_output) or baseline_output.is_relative_to(shadow_output):
             raise ValueError("Shadow output overlaps Baseline")
         directory = _ROOT / f"contract-{uuid4().hex}"
-        with tempfile.TemporaryDirectory(prefix="hunter-shadow-db-") as work:
+        if args.resume_run and not re.fullmatch(r"contract-[a-f0-9]{32}", args.resume_run):
+            raise ValueError("invalid previous Shadow run ID")
+        previous_directory = _ROOT / args.resume_run if args.resume_run else None
+        with (
+            Checkpoint.locked(_ROOT) as checkpoint,
+            tempfile.TemporaryDirectory(prefix="hunter-shadow-db-") as work,
+        ):
             temp = Path(work)
             membership_file = temp / "membership.sqlite"
             registry_file = temp / "registry.sqlite"
@@ -202,12 +233,14 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
                     CoinGeckoProviderConfig(
                         request_timeout_seconds=6,
                         max_attempts=1,
-                        min_interval_seconds=2.2,
                     )
                 ),
                 run_id=directory.name,
                 output_directory=directory.as_posix(),
                 request_limit=args.request_limit,
+                checkpoint=checkpoint,
+                wait_budget_seconds=args.wait_budget_seconds,
+                previous_directory=previous_directory,
             )
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
         snapshot = json.dumps([asdict(item) for item in observations], default=str, sort_keys=True)
