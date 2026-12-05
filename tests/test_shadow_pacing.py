@@ -424,3 +424,62 @@ def test_failed_contract_rotates_past_restart_under_single_call_budget(tmp_path,
     assert attempted[-1] == rows[0]
     assert not collect("anchor-2").observations  # New authorization discards old cursor and evidence.
     assert attempted[-1] == rows[0]
+
+
+@pytest.mark.parametrize("phase", ["connect", "read"])
+def test_transport_timeout_completes_shared_reservation_and_continues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    clock = Clock()
+    first, second = binding(1), binding(2)
+    calls = []
+
+    class Response:
+        def __init__(self, row: MarketBinding) -> None:
+            self.row = row
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read(self) -> bytes:
+            if self.row == first:
+                raise TimeoutError("read timed out")
+            return observation(self.row, clock.now()).response_json.encode("utf-8")
+
+    def open_url(request, *, timeout):
+        row = first if request.full_url.endswith(first.address) else second
+        calls.append((row, clock.now()))
+        if row == first and phase == "connect":
+            raise TimeoutError("connection timed out")
+        return Response(row)
+
+    monkeypatch.setattr("urllib.request.urlopen", open_url)
+    client = CoinGeckoClient(CoinGeckoProviderConfig())
+
+    def fetch(row: MarketBinding) -> ContractObservation:
+        payload = client.get_json(f"/coins/{row.platform}/contract/{row.address}", {})
+        return ContractObservation(row, clock.now(), json.dumps(payload))
+
+    ledger = _ledger(tmp_path, clock.now, clock.sleep)
+    with Checkpoint.locked(tmp_path) as state:
+        result = _collect_paced(
+            state,
+            (first, second),
+            anchor_digest="anchor",
+            fetch=fetch,
+            request_limit=2,
+            wait_budget_seconds=20,
+            clock=clock.now,
+            ledger=ledger,
+        )
+
+    assert result.provider_call_count == 2
+    assert result.errors == {first.entity: "provider-unavailable"}
+    assert tuple(item.binding for item in result.observations) == (second,)
+    assert result.remaining == 1
+    assert calls == [(first, START), (second, START + PACE)]
+    assert ledger.summary()["totals"]["failures"] == 1
+    assert ledger.coingecko_not_before() == START + 2 * PACE

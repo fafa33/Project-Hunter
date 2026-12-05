@@ -1622,6 +1622,33 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/acquisition/providers/coingecko.py",
+          "src/hunter/discovery/capacity.py",
+          "src/hunter/market_validation/shadow_pacing.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "tests/test_shadow_pacing.py"
+        ],
+        "rationale": "The CoinGecko transport and consumers share a reservation lifecycle; neither connection nor response-read timeouts may leave a finished call marked in flight."
+      },
+      "id": "DFF-114",
+      "invariant": "A CoinGecko call that reports a timeout is unavailable and consumes its reserved quota slot as a failed attempt. Shadow continues within quota without treating the timeout as market evidence. Uncertain process interruption remains fail-closed.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/acquisition/providers/coingecko.py::CoinGeckoClient::get_json",
+        "mechanism": "Normalize raw connection and response-read timeouts to ProviderUnavailableError at the provider boundary. The existing Shadow failure path completes the shared reservation and preserves normal pacing and partial results."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_pacing.py::test_transport_timeout_completes_shared_reservation_and_continues"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4810756351: raw transport timeout escaped the typed provider error contract and stranded a shared reservation."
+      ],
+      "title": "coingecko-transport-timeout-finalizes-shared-quota-attempt"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/market_validation/shadow_pacing.py",
           "src/hunter/market_validation/shadow_runtime.py",
           "tests/test_shadow_pacing.py"

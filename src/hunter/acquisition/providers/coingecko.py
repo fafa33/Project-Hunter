@@ -144,6 +144,8 @@ class CoinGeckoClient:
             raise CoinGeckoHTTPError(
                 exc.code, str(exc), retry_after=_retry_after(exc), quota_headers=_quota_headers(exc)
             ) from exc
+        except TimeoutError as exc:
+            raise ProviderUnavailableError("CoinGecko request timed out") from exc
         except urllib.error.URLError as exc:
             raise ProviderUnavailableError(f"CoinGecko request failed: {exc}") from exc
         return json.loads(payload)
