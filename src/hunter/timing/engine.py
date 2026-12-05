@@ -42,6 +42,32 @@ REQUIRED_TIMING_ENGINES: tuple[str, ...] = (
 )
 
 
+def shadow_timing_readiness(
+    results: tuple[ProjectValidationResult, ...], *, cutoff: datetime
+) -> dict[str, tuple[str, ...]]:
+    """Readiness diagnostic only: no Baseline reads, scores, or repository writes."""
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise ValueError("Shadow Timing cutoff must include a timezone")
+    missing: dict[str, tuple[str, ...]] = {}
+    for result in results:
+        if result.project_id in missing:
+            raise ValueError("duplicate Shadow Timing target")
+        usable = _latest_sources(
+            tuple(
+                row
+                for row in result.engine_sources
+                if row.validation_status == "VALID"
+                and row.freshness >= 0.5
+                and row.evidence_ids
+                and row.repository_ids
+                and row.source_record_ids
+            ),
+            as_of=cutoff,
+        )
+        missing[result.project_id] = tuple(engine for engine in REQUIRED_TIMING_ENGINES if engine not in usable)
+    return missing
+
+
 class OpportunityTimingEvidenceEngine:
     def __init__(self, repository: TimingRepository | None = None) -> None:
         self.repository = repository or TimingRepository()

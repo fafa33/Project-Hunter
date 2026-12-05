@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,10 +29,12 @@ from hunter.market_validation.membership_history import ImmutableMembershipHisto
 from hunter.market_validation.renderer import MarketValidationRenderer
 from hunter.market_validation.runner import EvidenceBackedProjectExecutor, MarketValidationRunner
 from hunter.market_validation.shadow_market_binding import (
+    _NATIVE_MARKETS,
     ContractObservation,
     assemble_bound_market_sources,
     authorize_market_bindings,
     collect_contract_observation,
+    collect_native_observations,
 )
 from hunter.market_validation.shadow_pacing import (
     Checkpoint,
@@ -87,6 +90,7 @@ class _OperatorInputs:
     membership_db: Path
     registry_db: Path
     discovery_config: Path
+    native_proof_directory: Path | None = None
 
 
 def _load_operator_inputs() -> _OperatorInputs:
@@ -97,7 +101,7 @@ def _load_operator_inputs() -> _OperatorInputs:
             raise ValueError("Shadow operator configuration directory must be private")
     doc = _read_operator_json(_operator_file(str(profile), private=True))
     if (
-        set(doc)
+        set(doc) - {"native_proof_directory"}
         != {
             "schema_version",
             "shadow_trust",
@@ -117,7 +121,42 @@ def _load_operator_inputs() -> _OperatorInputs:
         membership_db=_operator_file(doc["membership_db"]),
         registry_db=_operator_file(doc["registry_db"]),
         discovery_config=_operator_file(doc["discovery_config"]),
+        native_proof_directory=(
+            _operator_proof_directory(doc["native_proof_directory"]) if "native_proof_directory" in doc else None
+        ),
     )
+
+
+def _operator_proof_directory(value: object) -> Path:
+    if not isinstance(value, str):
+        raise ValueError("native proof directory must be pre-provisioned")
+    directory = Path(value)
+    if not directory.is_absolute() or str(directory.resolve(strict=True)) != value:
+        raise ValueError("native proof directory must be canonical and cannot use links")
+    info = directory.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & 0o077:
+        raise ValueError("native proof directory is not private and operator-owned")
+    return directory
+
+
+def _read_native_proof(directory: Path, digest: str) -> bytes | None:
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        return None
+    try:
+        # Resolve the selected private directory only once for this read, then open
+        # only a digest filename without following either a directory or file link.
+        folder = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(f"{digest}.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & 0o077:
+                    return None
+                return stream.read(65537)
+        finally:
+            os.close(folder)
+    except OSError:
+        return None
 
 
 @dataclass(frozen=True)
@@ -199,6 +238,7 @@ def run_contract_shadow(
     capacity_ledger: CapacityLedger,
     wait_budget_seconds: int,
     previous_directory: Path | None = None,
+    load_native_proof: Callable[[str], bytes | None] | None = None,
 ) -> tuple[dict[str, Any], str, tuple[ContractObservation, ...]]:
     if not 1 <= request_limit <= 50:
         raise ValueError("Shadow request limit must be between 1 and 50")
@@ -217,6 +257,7 @@ def run_contract_shadow(
             policy_version="adr-0040-v1",
             output_directory=output_directory,
             baseline_output_directory=baseline.output_directory,
+            load_native_proof=load_native_proof,
         )
 
     planned, bindings = prepare(datetime.now(UTC))
@@ -228,6 +269,7 @@ def run_contract_shadow(
         ledger=capacity_ledger,
         anchor_digest=anchor_digest,
         fetch=lambda binding: collect_contract_observation(provider, binding),
+        fetch_native=lambda batch: collect_native_observations(provider, batch),
         request_limit=request_limit,
         wait_budget_seconds=wait_budget_seconds,
         seed=_previous_snapshot(previous_directory, anchor_digest) if previous_directory else (),
@@ -253,6 +295,12 @@ def run_contract_shadow(
     ranking = renderer.render_json(result)
     if ranking != renderer.render_json(runner.run()) or reader.read_signed_head(trust.repository) != anchor:
         raise ValueError("Shadow replay or external Anchor changed")
+    # Report what the real Timing engine needs, without invoking its Baseline
+    # readers, historical-confidence fallbacks or assessment repository.
+    from hunter.timing.engine import shadow_timing_readiness
+
+    timing_missing = shadow_timing_readiness(result.project_results, cutoff=universe.cutoff)
+    observed_bindings = {row.binding for row in snapshot}
     receipt = {
         "mode": "shadow",
         "run_id": run_id,
@@ -260,8 +308,10 @@ def run_contract_shadow(
         "anchor_sha256": anchor_digest,
         "membership_manifest": universe.manifest_digest,
         "admitted": len(universe.targets),
-        "eligible_contract_bindings": len(bindings),
-        "remaining_contracts": collection.remaining,
+        "eligible_contract_bindings": sum(b.platform != _NATIVE_MARKETS for b in bindings),
+        "eligible_native_bindings": sum(b.platform == _NATIVE_MARKETS for b in bindings),
+        "remaining_contracts": sum(b.platform != _NATIVE_MARKETS and b not in observed_bindings for b in bindings),
+        "remaining_native": sum(b.platform == _NATIVE_MARKETS and b not in observed_bindings for b in bindings),
         "provider_call_count": collection.provider_call_count,
         "reused_observations": collection.reused_count,
         "next_request_not_before": collection.next_allowed_at,
@@ -274,6 +324,11 @@ def run_contract_shadow(
         "decisions": dict(Counter(row.committee_decision for row in result.project_results)),
         "missing_engine_counts": dict(Counter(k for row in result.project_results for k in row.missing_evidence)),
         "champion": result.champion_project_id,
+        "timing_readiness": {
+            "missing_by_target": timing_missing,
+            "missing_engine_counts": dict(Counter(key for missing in timing_missing.values() for key in missing)),
+            "assessment_published": False,
+        },
         "deterministic_replay": True,
     }
     return receipt, ranking, snapshot
@@ -328,6 +383,7 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
                     CoinGeckoProviderConfig(
                         request_timeout_seconds=6,
                         max_attempts=1,
+                        strict_shadow_transport=True,
                     )
                 ),
                 run_id=directory.name,
@@ -337,6 +393,11 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
                 capacity_ledger=shared_ledger,
                 wait_budget_seconds=args.wait_budget_seconds,
                 previous_directory=previous_directory,
+                load_native_proof=(
+                    (lambda digest: _read_native_proof(inputs.native_proof_directory, digest))
+                    if inputs.native_proof_directory is not None
+                    else None
+                ),
             )
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
         snapshot = json.dumps([asdict(item) for item in observations], default=str, sort_keys=True)

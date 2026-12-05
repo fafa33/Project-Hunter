@@ -94,3 +94,42 @@ def test_duplicate_snapshot_and_nonmember_fail_closed() -> None:
     assert assemble_bound_market_sources(UNIVERSE, (BINDING,), (replace(row, binding=wrong),)) == ({}, {})
     with pytest.raises(ValueError, match="unauthorized"):
         assemble_bound_market_sources(UNIVERSE, (wrong,), (replace(row, binding=wrong),))
+
+
+def test_native_and_contract_collision_cannot_score_twice() -> None:
+    native = MarketBinding(
+        SECOND_BINDING.entity,
+        SECOND_BINDING.candidate,
+        "a" * 64,
+        'native:{"chain_id":1,"native":"TEST"}',
+        "native-market",
+        "test-asset",
+        "b" * 64,
+    )
+    row = ContractObservation(
+        native,
+        NOW - timedelta(seconds=1),
+        json.dumps(
+            {
+                "id": native.address,
+                "symbol": "test",
+                "name": "Native",
+                "current_price": 1,
+                "market_cap": 2,
+                "total_volume": 3,
+                "market_cap_rank": 4,
+                "last_updated": (NOW - timedelta(seconds=2)).isoformat(),
+            }
+        ),
+    )
+    sources, rejected = assemble_bound_market_sources(UNIVERSE, (native,), (row,))
+    assert not rejected and set(sources) == {native.entity}
+    sources, rejected = assemble_bound_market_sources(UNIVERSE, (BINDING, native), (observation(), row))
+    assert not sources and set(rejected.values()) == {"ambiguous-provider-identity"}
+    spoof = replace(row, response_json=row.response_json.replace('"test-asset"', '"wrapped-test-asset"'))
+    assert assemble_bound_market_sources(UNIVERSE, (native,), (spoof,)) == (
+        {},
+        {native.entity: "unverifiable-market-observation"},
+    )
+    late = replace(row, received=NOW + timedelta(seconds=1))
+    assert not assemble_bound_market_sources(UNIVERSE, (native,), (late,))[0]

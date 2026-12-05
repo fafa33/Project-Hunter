@@ -3,10 +3,10 @@
     {
       "class": "shadow-market-evidence-identity-mismatch",
       "classification": "systemic",
-      "guard": "Shadow verifies signed Registry representation against the protected membership history and fresh exact-contract provider evidence; never join by alias or ticker",
+      "guard": "For each admitted subject, Shadow verifies exact contract or digest-bound native-only provider scope against signed Registry and protected Membership history. Reject wrapped/ambiguous inputs, cross-family provider collisions, and alias or ticker assignment.",
       "guard_boundary": "ADR 0040 Shadow configuration preparation and ADR 0020 acquisition inputs",
       "id": "PRH-174",
-      "source": "Issue #666 real Shadow replay: 50 authorized identities, zero exact matches in the Baseline evidence store",
+      "source": "Issue #666 real Shadow replay: 50 authorized identities, zero exact matches in the Baseline evidence store; subsequent Shadow diagnostic: 47 exact market matches and 3 indistinguishable native/multichain feeds, not counted.",
       "status": "guarded",
       "test": "tests/test_shadow_market_binding.py::test_wrong_chain_contract_and_temporal_mismatches_hold"
     },
@@ -1592,6 +1592,43 @@
     }
   ],
   "families": [
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/acquisition/providers/coingecko.py",
+          "src/hunter/market_validation/shadow_market_binding.py",
+          "src/hunter/market_validation/shadow_pacing.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "src/hunter/timing/engine.py",
+          "tests/test_signed_membership_ingress.py",
+          "tests/test_shadow_market_binding.py",
+          "tests/test_shadow_pacing.py",
+          "tests/test_timing_engine.py"
+        ],
+        "rationale": "A native listing can carry foreign contracts or collide with a signed contract feed; adding a fresh quote is not evidence that Timing prerequisites are present."
+      },
+      "id": "DFF-115",
+      "invariant": "A Shadow native feed requires exact authenticated scope and unique provider identity; batch pacing and immutable cutoff still apply. Readiness is not a Timing output.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_market_binding.py::authorize_market_bindings",
+        "mechanism": "Recheck the signed proof and referenced scope bytes; reject provider-ID collisions across both families. Reserve each provider-capped native batch on the shared quota and retain unsent candidates across resume. Report missing Timing dependencies without fabricating a canonical assessment."
+      },
+      "regression_evidence": [
+        "tests/test_signed_membership_ingress.py::test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets",
+        "tests/test_shadow_market_binding.py::test_native_and_contract_collision_cannot_score_twice",
+        "tests/test_shadow_pacing.py::test_native_batch_uses_one_attempt_and_checkpoint_with_contracts",
+        "tests/test_shadow_pacing.py::test_native_batch_limit_makes_progress_with_51_bindings",
+        "tests/test_shadow_pacing.py::test_shadow_transport_does_not_confuse_status_with_batch_size",
+        "tests/test_timing_engine.py::test_shadow_timing_readiness_is_bound_to_cutoff_and_does_not_open_history"
+      ],
+      "sources": [
+        "Issue #666 Shadow scope audit: 47 exact markets; BNB, FRAX and Mantle market provider IDs with undifferentiated native scope.",
+        "PR #806 Codex review: 51 uncached native IDs exceeded the provider limit and never reached transport."
+      ],
+      "title": "shadow-native-market-feed-scope-and-timing-readiness"
+    },
     {
       "applicability": {
         "changed_paths": [
