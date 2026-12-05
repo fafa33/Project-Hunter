@@ -24,6 +24,8 @@ from hunter.acquisition.models import (
 )
 from hunter.execution.identity import identity
 
+COINGECKO_NATIVE_MARKET_BATCH_LIMIT = 50
+
 COINGECKO_MANDATORY_FIELDS: tuple[str, ...] = (
     "id",
     "symbol",
@@ -404,7 +406,7 @@ class CoinGeckoProvider:
     def native_market_response(self, ids: tuple[str, ...]) -> object:
         """Fetch only exact authorized IDs, with one attempt and no detail or fallback requests."""
         if (
-            not 1 <= len(ids) <= 50
+            not 1 <= len(ids) <= COINGECKO_NATIVE_MARKET_BATCH_LIMIT
             or len(ids) != len(set(ids))
             or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", item) for item in ids)
         ):

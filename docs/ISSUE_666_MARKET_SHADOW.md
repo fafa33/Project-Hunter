@@ -35,9 +35,11 @@ or hand-authored ticker mapping into an accepted packet. The existing proof
 producer and signers, not this consumer, attest the semantic evidence. No
 signer, scope exception, or key is added here.
 
-Exact accepted native IDs share one `coins_markets` batch on the existing
-pacing lane and quota ledger. The same checkpoint supports contract and native
-observations. Duplicate IDs across either family, omitted responses, future
+Exact accepted native IDs use `coins_markets` batches of at most 50 on the
+existing pacing lane and quota ledger. Each batch consumes one reservation.
+If the request or wait budget runs out, unsent IDs stay eligible on resume
+without refetching fresh observations. The same checkpoint supports contract
+and native observations. Duplicate IDs across either family, omitted responses, future
 rows and changed scope proof bytes do not become evidence. A failed
 reservation is not a provider request, and the HTTP status test must not be
 substituted with a batch size. These checks extend PRH-174 and PRH-168 in the

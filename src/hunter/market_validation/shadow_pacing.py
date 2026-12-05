@@ -13,12 +13,13 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from pathlib import Path
 from typing import IO, Any
 from urllib.parse import urlencode
 
 from hunter.acquisition.exceptions import ProviderUnavailableError
-from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
+from hunter.acquisition.providers.coingecko import COINGECKO_NATIVE_MARKET_BATCH_LIMIT, CoinGeckoHTTPError
 from hunter.discovery.capacity import CapacityBudgetExhausted, CapacityLedger
 from hunter.market_validation.shadow_market_binding import (
     _MARKET_URL,
@@ -180,7 +181,8 @@ def collect_paced(
         scheduled = bindings
     checkpoint.save()
     sent = 0
-    native_group_sent = False
+    native_pending = (b for b in scheduled if b.platform == _NATIVE_MARKETS and b not in checkpoint.observations)
+    native_grouped: set[MarketBinding] = set()
     errors: dict[str, str] = {}
     rate_limit_events: list[dict[str, Any]] = []
     deferred = False
@@ -191,12 +193,13 @@ def collect_paced(
         native = binding.platform == _NATIVE_MARKETS
         group = (binding,)
         if native:
-            if native_group_sent:
+            if binding in native_grouped:
                 continue
             if fetch_native is None:
                 raise ValueError("native market collector not configured")
-            group = tuple(b for b in scheduled if b.platform == _NATIVE_MARKETS and b not in checkpoint.observations)
-            native_group_sent = True
+            group = tuple(islice(native_pending, COINGECKO_NATIVE_MARKET_BATCH_LIMIT))
+            # Do not retry omitted members later in this run; the checkpoint leaves them eligible on resume.
+            native_grouped.update(group)
         endpoint = "coins_markets" if native else "coins_contract"
         url = (
             _MARKET_URL

@@ -1595,6 +1595,7 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/acquisition/providers/coingecko.py",
           "src/hunter/market_validation/shadow_market_binding.py",
           "src/hunter/market_validation/shadow_pacing.py",
           "src/hunter/market_validation/shadow_runtime.py",
@@ -1612,17 +1613,19 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/market_validation/shadow_market_binding.py::authorize_market_bindings",
-        "mechanism": "Recheck the signed proof and referenced scope bytes; reject provider-ID collisions across both families and use one provider-wide quota batch. Report missing Timing dependencies without fabricating a canonical assessment."
+        "mechanism": "Recheck the signed proof and referenced scope bytes; reject provider-ID collisions across both families. Reserve each provider-capped native batch on the shared quota and retain unsent candidates across resume. Report missing Timing dependencies without fabricating a canonical assessment."
       },
       "regression_evidence": [
         "tests/test_signed_membership_ingress.py::test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets",
         "tests/test_shadow_market_binding.py::test_native_and_contract_collision_cannot_score_twice",
         "tests/test_shadow_pacing.py::test_native_batch_uses_one_attempt_and_checkpoint_with_contracts",
+        "tests/test_shadow_pacing.py::test_native_batch_limit_makes_progress_with_51_bindings",
         "tests/test_shadow_pacing.py::test_shadow_transport_does_not_confuse_status_with_batch_size",
         "tests/test_timing_engine.py::test_shadow_timing_readiness_is_bound_to_cutoff_and_does_not_open_history"
       ],
       "sources": [
-        "Issue #666 Shadow scope audit: 47 exact markets; BNB, FRAX and Mantle market provider IDs with undifferentiated native scope."
+        "Issue #666 Shadow scope audit: 47 exact markets; BNB, FRAX and Mantle market provider IDs with undifferentiated native scope.",
+        "PR #806 Codex review: 51 uncached native IDs exceeded the provider limit and never reached transport."
       ],
       "title": "shadow-native-market-feed-scope-and-timing-readiness"
     },

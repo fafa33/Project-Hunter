@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 
 from hunter.acquisition.exceptions import ProviderUnavailableError
-from hunter.acquisition.providers.coingecko import CoinGeckoClient, CoinGeckoHTTPError, CoinGeckoProviderConfig
+from hunter.acquisition.providers.coingecko import (
+    CoinGeckoClient,
+    CoinGeckoHTTPError,
+    CoinGeckoProvider,
+    CoinGeckoProviderConfig,
+)
 from hunter.discovery.capacity import COINGECKO_KEYLESS_MIN_SPACING_SECONDS, CapacityLedger, load_capacity_inventory
 from hunter.discovery.providers import CoinGeckoDiscoveryProvider
 from hunter.discovery.repository import CandidateRegistryRepository
@@ -551,6 +556,79 @@ def test_native_batch_uses_one_attempt_and_checkpoint_with_contracts(tmp_path):
         assert db.execute(
             "SELECT endpoint, batch_size, quota_key FROM capacity_requests ORDER BY attempted_at"
         ).fetchall() == [("coins_markets", 2, "coingecko_keyless"), ("coins_contract", None, "coingecko_keyless")]
+
+
+@pytest.mark.parametrize("request_limit", [1, 2])
+def test_native_batch_limit_makes_progress_with_51_bindings(tmp_path, request_limit):
+    clock = Clock()
+    calls = []
+
+    class Transport:
+        def get_json(self, path, params):
+            assert path == "/coins/markets"
+            ids = params["ids"].split(",")
+            assert len(ids) == params["per_page"]
+            calls.append((clock.now(), tuple(ids)))
+            return [
+                {
+                    "id": coin_id,
+                    "symbol": "test",
+                    "name": "Native",
+                    "current_price": 1,
+                    "market_cap": 9,
+                    "total_volume": 8,
+                    "market_cap_rank": 1,
+                    "last_updated": (clock.now() - timedelta(minutes=1)).isoformat(),
+                }
+                for coin_id in ids
+            ]
+
+    provider = CoinGeckoProvider(CoinGeckoProviderConfig(min_interval_seconds=0), transport=Transport())
+    bindings = tuple(
+        MarketBinding(
+            f"economic:{i}",
+            f"candidate:{i}",
+            "a" * 64,
+            'native:{"chain_id":1,"native":"TEST"}',
+            "native-market",
+            f"native-{i:02d}",
+            "b" * 64,
+        )
+        for i in range(51)
+    )
+
+    def fetch_native(rows):
+        payload = provider.native_market_response(tuple(row.address for row in rows))
+        return tuple(
+            ContractObservation(b, clock.now(), json.dumps(data)) for b, data in zip(rows, payload, strict=True)
+        )
+
+    def unexpected_contract(row):
+        pytest.fail(f"unexpected contract request: {row}")
+
+    args = dict(
+        anchor_digest="anchor-1",
+        fetch=unexpected_contract,
+        fetch_native=fetch_native,
+        request_limit=request_limit,
+        clock=clock.now,
+        sleep=clock.sleep,
+        wait_budget_seconds=20,
+    )
+    with Checkpoint.locked(tmp_path) as state:
+        result = collect_paced(state, bindings, **args)
+    assert result.provider_call_count == request_limit
+    if request_limit == 1:
+        assert result.remaining == 1
+        with Checkpoint.locked(tmp_path) as state:
+            result = collect_paced(state, bindings, **args)
+        assert result.reused_count == 50 and result.provider_call_count == 1
+    assert result.remaining == 0
+    assert tuple(item.binding for item in result.observations) == bindings
+    assert calls == [
+        (START, tuple(row.address for row in bindings[:50])),
+        (START + PACE, (bindings[50].address,)),
+    ]
 
 
 @pytest.mark.parametrize(("status", "accept"), [(200, True), (1300, False)])
