@@ -6,8 +6,10 @@ import base64
 import hashlib
 import json
 import os
+import pwd
 import re
 import sqlite3
+import stat
 import subprocess
 import tempfile
 from collections import Counter
@@ -45,6 +47,77 @@ from hunter.market_validation.trusted_membership import (
 )
 
 _ROOT = Path("reports/market_validation_shadow")
+
+
+def _operator_profile_path() -> Path:
+    return Path(pwd.getpwuid(os.getuid()).pw_dir) / ".hunter-trust/membership-v1/shadow-runtime.json"
+
+
+def _operator_file(value: object, *, private: bool = False) -> Path:
+    if not isinstance(value, str):
+        raise ValueError("Shadow input must be an operator-provisioned absolute path")
+    path = Path(value)
+    if not path.is_absolute() or str(path) != value or path.resolve(strict=True) != path:
+        raise ValueError("Shadow input must be canonical and cannot use links")
+    info = path.stat()
+    forbidden = 0o077 if private else 0o022
+    if not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & forbidden:
+        raise ValueError("Shadow input is not a protected regular operator file")
+    return path
+
+
+def _read_operator_json(path: Path) -> dict[str, Any]:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.getuid()) or info.st_mode & 0o077:
+            raise ValueError("Shadow JSON must be a private regular operator file")
+        data = stream.read(65537)
+    if len(data) > 65536:
+        raise ValueError("Shadow operator JSON exceeds its size limit")
+    document = json.loads(data)
+    if not isinstance(document, dict):
+        raise ValueError("Shadow operator JSON must be an object")
+    return document
+
+
+@dataclass(frozen=True)
+class _OperatorInputs:
+    trust: PinnedMembershipTrust
+    pin: MembershipAnchorPin
+    membership_db: Path
+    registry_db: Path
+    discovery_config: Path
+
+
+def _load_operator_inputs() -> _OperatorInputs:
+    profile = _operator_profile_path()
+    for parent in (profile.parent, profile.parent.parent):
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("Shadow operator configuration directory must be private")
+    doc = _read_operator_json(_operator_file(str(profile), private=True))
+    if (
+        set(doc)
+        != {
+            "schema_version",
+            "shadow_trust",
+            "membership_db",
+            "registry_db",
+            "discovery_config",
+            "ruleset_id",
+            "ruleset_updated_at",
+        }
+        or doc["schema_version"] != "hunter-shadow-runtime-v1"
+    ):
+        raise ValueError("invalid Shadow operator profile")
+    trust = load_pinned_membership_trust(_read_operator_json(_operator_file(doc["shadow_trust"], private=True)))
+    return _OperatorInputs(
+        trust=trust,
+        pin=MembershipAnchorPin(ruleset_id=doc["ruleset_id"], updated_at=doc["ruleset_updated_at"]),
+        membership_db=_operator_file(doc["membership_db"]),
+        registry_db=_operator_file(doc["registry_db"]),
+        discovery_config=_operator_file(doc["discovery_config"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -208,11 +281,10 @@ def run_contract_shadow(
 
 def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> int:
     try:
-        doc = json.loads(Path(args.shadow_trust).read_text(encoding="utf-8"))
-        trust: PinnedMembershipTrust = load_pinned_membership_trust(doc)
+        inputs = _load_operator_inputs()
+        trust = inputs.trust
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", trust.repository):
             raise ValueError("invalid GitHub repository")
-        pin = MembershipAnchorPin(ruleset_id=args.ruleset_id, updated_at=args.ruleset_updated_at)
         # Lexical and physical separation. Never follow a reports symlink.
         if any(path.is_symlink() for path in (_ROOT.parent, _ROOT)):
             raise ValueError("Shadow output directory cannot be a symlink")
@@ -221,19 +293,15 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
         if shadow_output.is_relative_to(baseline_output) or baseline_output.is_relative_to(shadow_output):
             raise ValueError("Shadow output overlaps Baseline")
         directory = _ROOT / f"contract-{uuid4().hex}"
-        discovery_path = Path(args.discovery_config).resolve(strict=True)
-        discovery = load_discovery_config(discovery_path)
-        inventory = Path(discovery.capacity_inventory_path)
-        ledger_db = Path(discovery.registry_path)
-        if not inventory.is_absolute() or not ledger_db.is_absolute():
-            raise ValueError("use the scheduler's discovery config with absolute inventory and Registry paths")
-        active_path = ledger_db.resolve(strict=True)
-        if active_path in (Path(args.registry_db).resolve(strict=True), Path(args.membership_db).resolve(strict=True)):
+        discovery = load_discovery_config(inputs.discovery_config)
+        inventory = _operator_file(discovery.capacity_inventory_path)
+        active_path = _operator_file(discovery.registry_path)
+        if any(active_path.samefile(path) for path in (inputs.registry_db, inputs.membership_db)):
             raise ValueError("the quota ledger cannot be the protected membership or canonical identity snapshot")
         # Only capacity rows in the scheduler's existing Registry are used by Shadow.
         shared_ledger = CapacityLedger(
             CandidateRegistryRepository.open_existing_capacity_ledger(active_path),
-            load_capacity_inventory(inventory.resolve(strict=True)),
+            load_capacity_inventory(inventory),
             max_wait_seconds=300,
             max_wait_cycles=300,
         )
@@ -248,14 +316,14 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
             temp = Path(work)
             membership_file = temp / "membership.sqlite"
             registry_file = temp / "registry.sqlite"
-            _snapshot(Path(args.membership_db), membership_file)
-            _snapshot(Path(args.registry_db), registry_file)
+            _snapshot(inputs.membership_db, membership_file)
+            _snapshot(inputs.registry_db, registry_file)
             receipt, ranking, observations = run_contract_shadow(
                 baseline=baseline,
                 history=ImmutableMembershipHistory(membership_file, repository=trust.repository),
                 registry=CandidateRegistryRepository(registry_file),
                 trust=trust,
-                reader=_LiveAnchorReader(trust.repository, pin),
+                reader=_LiveAnchorReader(trust.repository, inputs.pin),
                 provider=CoinGeckoProvider(
                     CoinGeckoProviderConfig(
                         request_timeout_seconds=6,

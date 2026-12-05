@@ -1595,6 +1595,34 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/market_validation/shadow_runtime.py",
+          "src/hunter/cli.py",
+          "tests/test_shadow_operator_inputs.py"
+        ],
+        "rationale": "An agent-supplied file input at the Shadow entry point can invalidate operator trust and filesystem isolation."
+      },
+      "id": "DFF-110",
+      "invariant": "The Shadow CLI cannot choose file locations or trust pins. Only the private operator profile binds the input files and existing Anchor pin.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_runtime.py::_load_operator_inputs",
+        "mechanism": "Accept filesystem inputs only from the fixed operator-owned profile; verify regular canonical files and fail closed on missing or unsafe provisioning."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_operator_inputs.py::test_shadow_cli_refuses_caller_selected_files",
+        "tests/test_shadow_operator_inputs.py::test_shadow_uses_only_operator_provisioned_inputs",
+        "tests/test_shadow_operator_inputs.py::test_shadow_refuses_operator_profile_without_private_permissions",
+        "tests/test_shadow_operator_inputs.py::test_shadow_requires_canonical_regular_profile_inputs"
+      ],
+      "sources": [
+        "SonarCloud issue AaJEAZ6v5FOBVOeQENRc on PR #800"
+      ],
+      "title": "shadow-operator-owned-input-binding"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/market_validation/",
           "tests/test_market_validation.py"
         ],
