@@ -18,6 +18,8 @@ from typing import Any
 from uuid import uuid4
 
 from hunter.acquisition.providers.coingecko import CoinGeckoProvider, CoinGeckoProviderConfig
+from hunter.discovery.capacity import COINGECKO_KEYLESS_CALLS_PER_MINUTE, CapacityLedger, load_capacity_inventory
+from hunter.discovery.configuration import load_discovery_config
 from hunter.discovery.repository import CandidateRegistryRepository
 from hunter.market_validation.configuration import MarketValidationConfig
 from hunter.market_validation.membership_history import ImmutableMembershipHistory
@@ -30,7 +32,6 @@ from hunter.market_validation.shadow_market_binding import (
     collect_contract_observation,
 )
 from hunter.market_validation.shadow_pacing import (
-    KEYLESS_TARGET_CALLS_PER_MINUTE,
     Checkpoint,
     collect_paced,
     decode_observations,
@@ -122,6 +123,7 @@ def run_contract_shadow(
     output_directory: str,
     request_limit: int,
     checkpoint: Checkpoint,
+    capacity_ledger: CapacityLedger,
     wait_budget_seconds: int,
     previous_directory: Path | None = None,
 ) -> tuple[dict[str, Any], str, tuple[ContractObservation, ...]]:
@@ -150,6 +152,7 @@ def run_contract_shadow(
     collection = collect_paced(
         checkpoint,
         bindings,
+        ledger=capacity_ledger,
         anchor_digest=anchor_digest,
         fetch=lambda binding: collect_contract_observation(provider, binding),
         request_limit=request_limit,
@@ -192,7 +195,7 @@ def run_contract_shadow(
         "observations": len(snapshot),
         "connected": sorted(sources),
         "provider_errors": collection.errors,
-        "keyless_target_calls_per_minute": KEYLESS_TARGET_CALLS_PER_MINUTE,
+        "keyless_target_calls_per_minute": COINGECKO_KEYLESS_CALLS_PER_MINUTE,
         "rate_limit_events": collection.rate_limit_events,
         "rejected": rejections,
         "decisions": dict(Counter(row.committee_decision for row in result.project_results)),
@@ -218,6 +221,23 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
         if shadow_output.is_relative_to(baseline_output) or baseline_output.is_relative_to(shadow_output):
             raise ValueError("Shadow output overlaps Baseline")
         directory = _ROOT / f"contract-{uuid4().hex}"
+        discovery_path = Path(args.discovery_config).resolve(strict=True)
+        discovery = load_discovery_config(discovery_path)
+        inventory = Path(discovery.capacity_inventory_path)
+        ledger_db = Path(discovery.registry_path)
+        if not inventory.is_absolute() or not ledger_db.is_absolute():
+            raise ValueError("use the scheduler's discovery config with absolute inventory and Registry paths")
+        active_path = ledger_db.resolve(strict=True)
+        if active_path in (Path(args.registry_db).resolve(strict=True), Path(args.membership_db).resolve(strict=True)):
+            raise ValueError("the quota ledger cannot be the protected membership or canonical identity snapshot")
+        # Only capacity rows in the scheduler's existing Registry are used by Shadow.
+        shared_ledger = CapacityLedger(
+            CandidateRegistryRepository.open_existing_capacity_ledger(active_path),
+            load_capacity_inventory(inventory.resolve(strict=True)),
+            max_wait_seconds=300,
+            max_wait_cycles=300,
+        )
+        shared_ledger.require_shared_coingecko_quota()
         if args.resume_run and not re.fullmatch(r"contract-[a-f0-9]{32}", args.resume_run):
             raise ValueError("invalid previous Shadow run ID")
         previous_directory = _ROOT / args.resume_run if args.resume_run else None
@@ -246,6 +266,7 @@ def run_contract_shadow_command(args: Any, baseline: MarketValidationConfig) -> 
                 output_directory=directory.as_posix(),
                 request_limit=args.request_limit,
                 checkpoint=checkpoint,
+                capacity_ledger=shared_ledger,
                 wait_budget_seconds=args.wait_budget_seconds,
                 previous_directory=previous_directory,
             )

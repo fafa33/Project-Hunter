@@ -318,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
     market_compare.add_argument("run_b")
     market_validation_sub.add_parser("history")
     market_shadow = market_validation_sub.add_parser("shadow", help="Run the authenticated contract Market Shadow")
+    market_shadow.add_argument(
+        "--discovery-config", required=True, help="Scheduler config for the shared capacity ledger"
+    )
     market_shadow.add_argument("--membership-db", required=True)
     market_shadow.add_argument("--registry-db", required=True)
     market_shadow.add_argument("--shadow-trust", required=True)

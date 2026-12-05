@@ -8,9 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from hunter.acquisition.exceptions import ProviderUnavailableError
 from hunter.acquisition.providers.coingecko import CoinGeckoClient, CoinGeckoHTTPError, CoinGeckoProviderConfig
+from hunter.discovery.capacity import COINGECKO_KEYLESS_MIN_SPACING_SECONDS, CapacityLedger, load_capacity_inventory
+from hunter.discovery.providers import CoinGeckoDiscoveryProvider
+from hunter.discovery.repository import CandidateRegistryRepository
 from hunter.market_validation.shadow_market_binding import ContractObservation, MarketBinding
-from hunter.market_validation.shadow_pacing import MIN_INTERVAL_SECONDS, Checkpoint, collect_paced
+from hunter.market_validation.shadow_pacing import Checkpoint
+from hunter.market_validation.shadow_pacing import collect_paced as _collect_paced
 
 START = datetime(2026, 12, 5, tzinfo=UTC)
 
@@ -60,7 +65,28 @@ class Clock:
         self.at += timedelta(seconds=seconds)
 
 
-PACE = timedelta(seconds=MIN_INTERVAL_SECONDS)
+def _ledger(path, clock, sleep):
+    return CapacityLedger(
+        CandidateRegistryRepository(path / "discovery.sqlite"),
+        load_capacity_inventory(),
+        clock=clock,
+        sleeper=sleep,
+        max_wait_seconds=300,
+        max_wait_cycles=300,
+    )
+
+
+def collect_paced(state, bindings, *, clock, sleep, **kwargs):
+    return _collect_paced(
+        state,
+        bindings,
+        clock=clock,
+        ledger=_ledger(state.path.parent, clock, sleep),
+        **kwargs,
+    )
+
+
+PACE = timedelta(seconds=COINGECKO_KEYLESS_MIN_SPACING_SECONDS)
 
 
 def test_pacing_is_applied_before_network_and_persists_across_run(tmp_path: Path) -> None:
@@ -202,14 +228,11 @@ def test_stale_seed_is_not_reused_and_crash_does_not_release_reserved_slot(tmp_p
     assert not result.reused_count and not result.requests_sent
 
 
-def test_uncertain_previous_send_reestablishes_full_cooldown(tmp_path: Path) -> None:
+def test_uncertain_previous_send_blocks_other_lane_until_abandoned_slot_expires(tmp_path: Path) -> None:
     clock = Clock()
     row = binding(1)
-    with Checkpoint.locked(tmp_path) as state:
-        state.anchor = "anchor"
-        state.not_before = (clock.now() + timedelta(seconds=1)).timestamp()
-        state.in_flight = True
-        state.save()
+    ledger = _ledger(tmp_path, clock.now, clock.sleep)
+    ledger.reserve("coingecko", "coins_markets", "https://api.coingecko.com/api/v3/coins/markets")
     with Checkpoint.locked(tmp_path) as state:
         result = collect_paced(
             state,
@@ -217,12 +240,24 @@ def test_uncertain_previous_send_reestablishes_full_cooldown(tmp_path: Path) -> 
             anchor_digest="anchor",
             request_limit=1,
             wait_budget_seconds=0,
-            fetch=lambda item: pytest.fail("an uncertain reservation must not allow immediate fetch"),
+            fetch=lambda item: pytest.fail("an outstanding Discovery call must block Shadow"),
             clock=clock.now,
             sleep=clock.sleep,
         )
     assert result.requests_sent == 0
-    assert result.next_allowed_at == (START + PACE).isoformat()
+    clock.sleep(61)
+    with Checkpoint.locked(tmp_path) as state:
+        recovered = collect_paced(
+            state,
+            (row,),
+            anchor_digest="anchor",
+            request_limit=1,
+            wait_budget_seconds=0,
+            fetch=lambda item: observation(item, clock.now()),
+            clock=clock.now,
+            sleep=clock.sleep,
+        )
+    assert recovered.requests_sent == 1
 
 
 def test_sixth_request_cannot_enter_any_sixty_second_window(tmp_path: Path) -> None:
@@ -263,3 +298,92 @@ def test_http_429_keeps_only_numeric_quota_headers(monkeypatch: pytest.MonkeyPat
         CoinGeckoClient(CoinGeckoProviderConfig()).get_json("/coins/ethereum/contract/unused", {})
     assert error.value.retry_after == 75
     assert error.value.quota_headers == {"x-ratelimit-limit": "5", "x-ratelimit-remaining": "0"}
+
+
+def test_discovery_429_blocks_shadow_and_shadow_429_blocks_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    discovery_ledger = CapacityLedger(
+        CandidateRegistryRepository(tmp_path / "discovery.sqlite"),
+        load_capacity_inventory(),
+        clock=clock.now,
+        sleeper=clock.sleep,
+        max_wait_seconds=60,
+    )
+    discovery = CoinGeckoDiscoveryProvider(ledger=discovery_ledger, max_attempts=1, sleeper=clock.sleep)
+    discovery_requests = []
+    shadow_requests = []
+
+    def reject_discovery(*_args: object, **_kwargs: object) -> None:
+        discovery_requests.append(clock.now())
+        headers = Message()
+        headers["Retry-After"] = "75"
+        raise urllib.error.HTTPError(
+            "https://api.coingecko.com/api/v3/coins/list", 429, "Too Many Requests", headers, None
+        )
+
+    def reject_shadow(_: MarketBinding) -> ContractObservation:
+        shadow_requests.append(clock.now())
+        raise CoinGeckoHTTPError(429, "Too Many Requests", retry_after=180)
+
+    monkeypatch.setattr("hunter.discovery.providers.urllib.request.urlopen", reject_discovery)
+    with pytest.raises(ProviderUnavailableError, match="HTTP 429"):
+        discovery.enumerate_universe()
+    with Checkpoint.locked(tmp_path) as state:
+        stopped = collect_paced(
+            state,
+            (binding(1),),
+            anchor_digest="anchor",
+            request_limit=1,
+            wait_budget_seconds=0,
+            fetch=reject_shadow,
+            clock=clock.now,
+            sleep=clock.sleep,
+        )
+        assert stopped.requests_sent == 0
+        assert stopped.next_allowed_at == (START + timedelta(seconds=75)).isoformat()
+        clock.sleep(75)
+        next_call = collect_paced(
+            state,
+            (binding(1),),
+            anchor_digest="anchor",
+            request_limit=1,
+            wait_budget_seconds=0,
+            fetch=reject_shadow,
+            clock=clock.now,
+            sleep=clock.sleep,
+        )
+    assert next_call.requests_sent == 1
+    assert next_call.next_allowed_at == (START + timedelta(seconds=255)).isoformat()
+    with pytest.raises(ProviderUnavailableError, match="capacity budget"):
+        discovery.enumerate_universe()
+    assert discovery_requests == [START]
+    assert shadow_requests == [START + timedelta(seconds=75)]
+    assert discovery_ledger.summary()["totals"]["throttles"] == 2
+
+
+def test_atomic_claim_across_distinct_repository_connections(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from hunter.discovery.capacity import CapacityBudgetExhausted
+
+    clock = Clock()
+    first = _ledger(tmp_path, clock.now, clock.sleep)
+    second = _ledger(tmp_path, clock.now, clock.sleep)
+    barrier = Barrier(2)
+
+    def try_reserve(ledger, endpoint):
+        barrier.wait()
+        try:
+            ledger.reserve("coingecko", endpoint, "https://api.coingecko.com/api/v3", wait_seconds=0)
+        except CapacityBudgetExhausted:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(try_reserve, first, "coins_markets")
+        b = pool.submit(try_reserve, second, "coins_contract")
+        assert sorted((a.result(), b.result())) == [False, True]
+    assert first.summary()["totals"]["requests"] == 1
