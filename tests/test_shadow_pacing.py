@@ -107,11 +107,11 @@ def test_pacing_is_applied_before_network_and_persists_across_run(tmp_path: Path
     bindings = (binding(1), binding(2), binding(3))
     with Checkpoint.locked(tmp_path) as state:
         first = collect_paced(state, bindings, wait_budget_seconds=13, **args)
-    assert first.requests_sent == 2 and first.remaining == 1
+    assert first.provider_call_count == 2 and first.remaining == 1
     assert first.next_allowed_at == (START + PACE * 2).isoformat()
     with Checkpoint.locked(tmp_path) as state:
         second = collect_paced(state, bindings, wait_budget_seconds=13, **args)
-    assert second.requests_sent == 1 and second.reused_count == 2 and not second.remaining
+    assert second.provider_call_count == 1 and second.reused_count == 2 and not second.remaining
     assert calls == [(b.entity, START + PACE * i) for i, b in enumerate(bindings)]
 
 
@@ -137,10 +137,10 @@ def test_retry_after_defers_only_rejected_contract_and_does_not_repeat_success(t
     assert first.rate_limit_events[0]["provider_quota_headers"] == {"x-ratelimit-remaining": "0"}
     with Checkpoint.locked(tmp_path) as state:
         early = collect_paced(state, rows, wait_budget_seconds=0, **args)
-    assert not early.requests_sent and len(calls) == 2
+    assert not early.provider_call_count and len(calls) == 2
     with Checkpoint.locked(tmp_path) as state:
         resumed = collect_paced(state, rows, wait_budget_seconds=200, **args)
-    assert resumed.reused_count == 1 and resumed.requests_sent == 1 and not resumed.errors
+    assert resumed.reused_count == 1 and resumed.provider_call_count == 1 and not resumed.errors
     assert calls == [
         (rows[0], START),
         (rows[1], START + PACE),
@@ -198,10 +198,10 @@ def test_lane_prevents_parallel_collectors_and_anchor_change_keeps_cooldown(tmp_
         with pytest.raises(ValueError, match="another Shadow"):
             with Checkpoint.locked(tmp_path):
                 pytest.fail("another collector acquired the same lane")
-        assert collect_paced(state, rows, anchor_digest="first", **args).requests_sent == 1
+        assert collect_paced(state, rows, anchor_digest="first", **args).provider_call_count == 1
     with Checkpoint.locked(tmp_path) as state:
         second = collect_paced(state, rows, anchor_digest="new", **args)
-    assert not second.observations and not second.requests_sent
+    assert not second.observations and not second.provider_call_count
 
 
 def test_stale_seed_is_not_reused_and_crash_does_not_release_reserved_slot(tmp_path: Path) -> None:
@@ -225,7 +225,7 @@ def test_stale_seed_is_not_reused_and_crash_does_not_release_reserved_slot(tmp_p
             )
     with Checkpoint.locked(tmp_path) as state:
         result = collect_paced(state, rows, fetch=interrupted, **args)
-    assert not result.reused_count and not result.requests_sent
+    assert not result.reused_count and not result.provider_call_count
 
 
 def test_uncertain_previous_send_blocks_other_lane_until_abandoned_slot_expires(tmp_path: Path) -> None:
@@ -244,7 +244,7 @@ def test_uncertain_previous_send_blocks_other_lane_until_abandoned_slot_expires(
             clock=clock.now,
             sleep=clock.sleep,
         )
-    assert result.requests_sent == 0
+    assert result.provider_call_count == 0
     clock.sleep(61)
     with Checkpoint.locked(tmp_path) as state:
         recovered = collect_paced(
@@ -257,7 +257,7 @@ def test_uncertain_previous_send_blocks_other_lane_until_abandoned_slot_expires(
             clock=clock.now,
             sleep=clock.sleep,
         )
-    assert recovered.requests_sent == 1
+    assert recovered.provider_call_count == 1
 
 
 def test_sixth_request_cannot_enter_any_sixty_second_window(tmp_path: Path) -> None:
@@ -279,7 +279,7 @@ def test_sixth_request_cannot_enter_any_sixty_second_window(tmp_path: Path) -> N
             clock=clock.now,
             sleep=clock.sleep,
         )
-    assert result.requests_sent == 7
+    assert result.provider_call_count == 7
     assert all(calls[i + 5] - calls[i] > timedelta(minutes=1) for i in range(len(calls) - 5))
 
 
@@ -341,7 +341,7 @@ def test_discovery_429_blocks_shadow_and_shadow_429_blocks_discovery(
             clock=clock.now,
             sleep=clock.sleep,
         )
-        assert stopped.requests_sent == 0
+        assert stopped.provider_call_count == 0
         assert stopped.next_allowed_at == (START + timedelta(seconds=75)).isoformat()
         clock.sleep(75)
         next_call = collect_paced(
@@ -354,7 +354,7 @@ def test_discovery_429_blocks_shadow_and_shadow_429_blocks_discovery(
             clock=clock.now,
             sleep=clock.sleep,
         )
-    assert next_call.requests_sent == 1
+    assert next_call.provider_call_count == 1
     assert next_call.next_allowed_at == (START + timedelta(seconds=255)).isoformat()
     with pytest.raises(ProviderUnavailableError, match="capacity budget"):
         discovery.enumerate_universe()

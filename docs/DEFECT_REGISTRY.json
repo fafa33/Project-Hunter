@@ -1595,6 +1595,30 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/market_validation/",
+          "tests/test_market_validation.py"
+        ],
+        "rationale": "Every Market Validation change can affect the package-wide acquisition boundary, including new Shadow modules."
+      },
+      "id": "DFF-109",
+      "invariant": "Market Validation retains its existing package-wide boundary against direct provider client dependencies; Shadow reports provider call counts without introducing client imports or changing the architecture guard.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_pacing.py::collect_paced",
+        "mechanism": "Run the existing boundary selector as an early preventive obligation for any Market Validation source change, in addition to the complete hosted proof."
+      },
+      "regression_evidence": [
+        "tests/test_market_validation.py::test_market_validation_boundaries"
+      ],
+      "sources": [
+        "Issue #666 hosted exact-head preflight run 47460203158: test_market_validation_boundaries matched the Shadow counter name rather than a client dependency."
+      ],
+      "title": "market-validation-boundary-early-prevention"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/"
         ],
         "rationale": "Runtime authority code is where caller-supplied timestamps become admission or ordering decisions."

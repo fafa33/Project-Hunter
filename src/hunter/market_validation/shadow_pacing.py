@@ -117,7 +117,7 @@ class Collection:
     observations: tuple[ContractObservation, ...]
     errors: dict[str, str]
     reused_count: int
-    requests_sent: int
+    provider_call_count: int
     remaining: int
     next_allowed_at: str | None
     rate_limit_events: tuple[dict[str, Any], ...]

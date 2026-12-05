@@ -189,7 +189,7 @@ def run_contract_shadow(
         "admitted": len(universe.targets),
         "eligible_contract_bindings": len(bindings),
         "remaining_contracts": collection.remaining,
-        "requests_sent": collection.requests_sent,
+        "provider_call_count": collection.provider_call_count,
         "reused_observations": collection.reused_count,
         "next_request_not_before": collection.next_allowed_at,
         "observations": len(snapshot),
