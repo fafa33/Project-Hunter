@@ -387,3 +387,40 @@ def test_atomic_claim_across_distinct_repository_connections(tmp_path: Path) -> 
         b = pool.submit(try_reserve, second, "coins_contract")
         assert sorted((a.result(), b.result())) == [False, True]
     assert first.summary()["totals"]["requests"] == 1
+
+
+@pytest.mark.parametrize("negative", ["http-404", "unverifiable"])
+def test_failed_contract_rotates_past_restart_under_single_call_budget(tmp_path, negative):
+    clock = Clock()
+    rows = (binding(1), binding(2))
+    attempted = []
+
+    def fetch(row):
+        attempted.append(row)
+        if row == rows[0]:
+            if negative == "http-404":
+                raise CoinGeckoHTTPError(404, "not found")
+            return observation(rows[1], clock.now())
+        return observation(row, clock.now())
+
+    def collect(anchor_digest):
+        with Checkpoint.locked(tmp_path) as state:
+            return collect_paced(
+                state,
+                rows,
+                clock=clock.now,
+                sleep=clock.sleep,
+                fetch=fetch,
+                anchor_digest=anchor_digest,
+                request_limit=1,
+                wait_budget_seconds=20,
+            )
+
+    assert not collect("anchor-1").observations
+    second = collect("anchor-1")
+    assert tuple(item.binding for item in second.observations) == (rows[1],)
+    assert attempted == list(rows)
+    assert collect("anchor-1").errors  # An unsuccessful lookup was not cached as evidence.
+    assert attempted[-1] == rows[0]
+    assert not collect("anchor-2").observations  # New authorization discards old cursor and evidence.
+    assert attempted[-1] == rows[0]

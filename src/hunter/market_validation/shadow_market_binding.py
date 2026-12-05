@@ -65,8 +65,9 @@ def authorize_market_bindings(
     output_directory: str,
     baseline_output_directory: str,
 ) -> tuple[AuthorizedUniverse, tuple[MarketBinding, ...]]:
-    universe = trust.authorize_shadow(
+    universe, registry_rows = trust.authorize_registry_shadow(
         history,
+        registry,
         signed_external_anchor=signed_external_anchor,
         cutoff=cutoff,
         run_id=run_id,
@@ -77,32 +78,11 @@ def authorize_market_bindings(
     )
     if not universe.runnable:
         return universe, ()
-    membership = {
-        row.candidate_id: row
-        for row in history.as_of(
-            universe.cutoff,
-            verify_attestation=trust.verify_evidence,
-            trusted_anchor=trust.verify_anchor(signed_external_anchor),
-        )
-    }
-    registry_rows = registry.canonical_identity_rows_as_of(
-        repository=trust.repository, cutoff=universe.cutoff, verify_attestation=trust.verify_registry_identity
-    )
     bindings = []
     for decision in universe.decisions:
         if decision.outcome != "included":
             continue
-        row = membership[decision.candidate_id]
-        record = registry_rows.get(decision.entity_id)
-        if record is None:
-            continue
-        digest, claim = record
-        if (
-            claim["candidate_id"] != decision.candidate_id
-            or claim["source_digest"] != row.source_digest
-            or datetime.fromisoformat(claim["observed_at"]) != row.observed_at
-        ):
-            continue
+        digest, claim = registry_rows[decision.entity_id]
         representation = claim["representation"]
         contract = _contract(representation)
         if contract:

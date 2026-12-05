@@ -1595,6 +1595,58 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/market_validation/trusted_membership.py",
+          "src/hunter/market_validation/shadow_market_binding.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "src/hunter/discovery/canonical_history.py",
+          "tests/test_signed_membership_ingress.py"
+        ],
+        "rationale": "An anchored historical membership is necessary but does not confer continuing eligibility when authenticated Registry state changes."
+      },
+      "id": "DFF-112",
+      "invariant": "Before building the Shadow configuration or collecting market evidence, the existing Membership Authority must recompute minimum distinct targets from a same-cutoff reconciliation of anchored membership and exact authenticated Registry identity. Market-data availability is not admission.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/trusted_membership.py::PinnedMembershipTrust::authorize_registry_shadow",
+        "mechanism": "Replay signed Registry and anchored Membership at the same cutoff, bind both digests before counting eligible identities, and forbid ineligible rows from occupying an executable slot. Preserve eligible native or unsupported markets without pricing evidence."
+      },
+      "regression_evidence": [
+        "tests/test_signed_membership_ingress.py::test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4809189925: current signed Registry eligibility was only checked in the market binding loop, not in admission."
+      ],
+      "title": "shadow-current-signed-registry-eligibility-before-minimum"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/shadow_pacing.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "tests/test_shadow_pacing.py"
+        ],
+        "rationale": "DFF-064 prevents starvation in Discovery; Shadow had a separate collection checkpoint and no negative-attempt cursor."
+      },
+      "id": "DFF-113",
+      "invariant": "Bounded Shadow collection advances a durable anchor-scoped attempt cursor after quota reservation even if the lookup has no accepted observation. A failed look-up must not starve later exact identities or become market evidence.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_pacing.py::collect_paced",
+        "mechanism": "Rotate the next bounded pass after the persisted attempted position, preserve validated observation reuse, and keep the common quota gate in force. A changed anchor invalidates the cursor."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_pacing.py::test_failed_contract_rotates_past_restart_under_single_call_budget"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4809189931; cross-surface recurrence of the DFF-064 bounded Discovery cursor starvation family."
+      ],
+      "title": "shadow-bounded-collection-cursor-survives-negative-results"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/market_validation/shadow_runtime.py",
           "src/hunter/cli.py",
           "tests/test_shadow_operator_inputs.py"

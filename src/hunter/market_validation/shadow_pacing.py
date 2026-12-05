@@ -41,6 +41,7 @@ class Checkpoint:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.anchor = ""
+        self.last_attempted: MarketBinding | None = None
         self.observations: dict[MarketBinding, ContractObservation] = {}
         try:
             stream = _local_open(path, os.O_RDONLY)
@@ -51,6 +52,8 @@ class Checkpoint:
         if doc["version"] != 1:
             raise ValueError("unexpected Shadow collection state version")
         self.anchor = str(doc["anchor"])
+        if doc.get("last_attempted") is not None:
+            self.last_attempted = MarketBinding(**doc["last_attempted"])
         rows = decode_observations(doc["observations"])
         self.observations = {item.binding: item for item in rows}
         if len(rows) != len(self.observations):
@@ -60,6 +63,7 @@ class Checkpoint:
         payload = {
             "version": 1,
             "anchor": self.anchor,
+            "last_attempted": asdict(self.last_attempted) if self.last_attempted is not None else None,
             "observations": [asdict(item) for item in self.observations.values()],
         }
         fd, name = tempfile.mkstemp(prefix=".collection-", dir=self.path.parent)
@@ -146,6 +150,7 @@ def collect_paced(
     if checkpoint.anchor != anchor_digest:
         checkpoint.anchor = anchor_digest
         checkpoint.observations.clear()
+        checkpoint.last_attempted = None
     rows = Counter(item.binding for item in seed)
     if any(n != 1 for n in rows.values()):
         raise ValueError("duplicate response in previous Shadow snapshot")
@@ -158,13 +163,20 @@ def collect_paced(
             if cached is None or cached.received < item.received:
                 checkpoint.observations[item.binding] = item
     reused_count = len(checkpoint.observations)
+    cursor = checkpoint.last_attempted
+    if cursor is not None and cursor in allowed:
+        start = bindings.index(cursor) + 1
+        scheduled = bindings[start:] + bindings[:start]
+    else:
+        checkpoint.last_attempted = None
+        scheduled = bindings
     checkpoint.save()
     sent = 0
     errors: dict[str, str] = {}
     rate_limit_events: list[dict[str, Any]] = []
     deferred = False
     retry_at = None
-    for binding in bindings:
+    for binding in scheduled:
         if binding in checkpoint.observations:
             continue
         rate_retries = 0
@@ -186,6 +198,9 @@ def collect_paced(
                 retry_at = exc.retry_at
                 break
             sent += 1
+            # A reserved attempt advances fairness even if the lookup has no usable observation.
+            checkpoint.last_attempted = binding
+            checkpoint.save()
             try:
                 item = fetch(binding)
                 ledger.complete(slot.reservation_id, status_code=200, outcome="success")
