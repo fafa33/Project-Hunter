@@ -24,6 +24,8 @@ from hunter.acquisition.models import (
 )
 from hunter.execution.identity import identity
 
+COINGECKO_NATIVE_MARKET_BATCH_LIMIT = 50
+
 COINGECKO_MANDATORY_FIELDS: tuple[str, ...] = (
     "id",
     "symbol",
@@ -75,6 +77,7 @@ class CoinGeckoProviderConfig:
     jitter_seconds: float = 0.25
     min_interval_seconds: float = 0.0
     vs_currency: str = "usd"
+    strict_shadow_transport: bool = False
 
     def __post_init__(self) -> None:
         if self.per_page < 1 or self.per_page > 250:
@@ -123,6 +126,14 @@ class CoinGeckoProviderStatistics:
         return round(self.success_count / self.request_count, 4)
 
 
+class _RejectRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_SHADOW_RESPONSE_CAP = 1_048_576
+
+
 class CoinGeckoClient:
     def __init__(self, config: CoinGeckoProviderConfig) -> None:
         self.config = config
@@ -138,8 +149,18 @@ class CoinGeckoClient:
             headers["x-cg-pro-api-key"] = self.config.api_key
         request = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.config.request_timeout_seconds) as response:
-                payload = response.read().decode("utf-8")
+            if self.config.strict_shadow_transport:
+                opener = urllib.request.build_opener(_RejectRedirect())
+                with opener.open(request, timeout=self.config.request_timeout_seconds) as response:
+                    if response.status != 200 or response.geturl() != url:
+                        raise ProviderUnavailableError("Unexpected CoinGecko Shadow response origin or status")
+                    raw = response.read(_SHADOW_RESPONSE_CAP + 1)
+                    if len(raw) > _SHADOW_RESPONSE_CAP:
+                        raise ProviderUnavailableError("CoinGecko Shadow response exceeds the read limit")
+                    payload = raw.decode("utf-8")
+            else:
+                with urllib.request.urlopen(request, timeout=self.config.request_timeout_seconds) as response:
+                    payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             raise CoinGeckoHTTPError(
                 exc.code, str(exc), retry_after=_retry_after(exc), quota_headers=_quota_headers(exc)
@@ -379,6 +400,20 @@ class CoinGeckoProvider:
         return self._request(
             f"/coins/{platform}/contract/{address}",
             {"localization": "false", "tickers": "false", "community_data": "false", "developer_data": "false"},
+            max_attempts=1,
+        )
+
+    def native_market_response(self, ids: tuple[str, ...]) -> object:
+        """Fetch only exact authorized IDs, with one attempt and no detail or fallback requests."""
+        if (
+            not 1 <= len(ids) <= COINGECKO_NATIVE_MARKET_BATCH_LIMIT
+            or len(ids) != len(set(ids))
+            or any(not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", item) for item in ids)
+        ):
+            raise ValueError("invalid native market batch")
+        return self._request(
+            "/coins/markets",
+            {"ids": ",".join(ids), "vs_currency": "usd", "per_page": len(ids), "page": 1, "sparkline": "false"},
             max_attempts=1,
         )
 

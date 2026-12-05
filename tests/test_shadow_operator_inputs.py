@@ -74,3 +74,25 @@ def test_shadow_requires_canonical_regular_profile_inputs(operator_profile):
     profile.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ValueError, match="protected regular operator file"):
         shadow_runtime._load_operator_inputs()
+
+
+def test_native_proof_paths_are_private_digest_paths(operator_profile):
+    profile, doc = operator_profile
+    directory = profile.parent / "native"
+    directory.mkdir(mode=0o700)
+    doc["native_proof_directory"] = str(directory)
+    profile.write_text(json.dumps(doc), encoding="utf-8")
+    prepared = shadow_runtime._load_operator_inputs()
+    assert prepared.native_proof_directory == directory
+    digest = "a" * 64
+    real = directory / "real.json"
+    real.write_bytes(b"fixture")
+    real.chmod(0o600)
+    (directory / (digest + ".json")).symlink_to(real)
+    assert shadow_runtime._read_native_proof(directory, digest) is None
+    assert shadow_runtime._read_native_proof(directory, "../real") is None
+    real.rename(directory / ("b" * 64 + ".json"))
+    assert shadow_runtime._read_native_proof(directory, "b" * 64) == b"fixture"
+    directory.chmod(0o755)
+    with pytest.raises(ValueError, match="not private"):
+        shadow_runtime._load_operator_inputs()

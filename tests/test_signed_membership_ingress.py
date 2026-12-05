@@ -136,13 +136,38 @@ def test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets(
             verify_attestation=trust.verify_registry_identity,
         )
 
+    proofs = {}
+
+    def add_document(content):
+        digest = hashlib.sha256(content).hexdigest()
+        proofs[digest] = content
+        return digest
+
+    first = snapshot(0)
+    native = "bitcoin:mainnet:native:btc"
+    document = {
+        "schema": "hunter-native-market-proof-v1",
+        "candidate": first.candidate_id,
+        "entity": first.canonical_entity_id,
+        "representation": native,
+        "provider": "coingecko",
+        "market_scope": "native-only",
+        "provider_id": "sample-native",
+        "identity_evidence_sha256": add_document(b"issuer evidence fixture"),
+        "market_scope_evidence_sha256": add_document(b"provider scope evidence fixture"),
+        "effective_at": NOW.isoformat(),
+        "observed_at": NOW.isoformat(),
+    }
+    source_digest = add_document(json.dumps(document, sort_keys=True).encode())
     records = []
     for i in range(50):
         s = snapshot(i)
+        if i == 0:
+            s = replace(s, source_digest=source_digest)
         item = CanonicalEntityRecord(
             candidate_id=s.candidate_id,
             canonical_entity_id=s.canonical_entity_id,
-            representation=("bitcoin:mainnet:native" if i == 0 else f"eip155:1/erc20:0x{i:040x}"),
+            representation=(native if i == 0 else f"eip155:1/erc20:0x{i:040x}"),
             outcome="exact",
             lifecycle_status="identified",
             source_digest=s.source_digest,
@@ -161,7 +186,7 @@ def test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets(
         {"payload": payload, "signature": anchor_key.sign(ANCHOR_DOMAIN + canonical_bytes(payload)).hex()}
     )
 
-    def authorize(cutoff):
+    def authorize(cutoff, loader=None):
         return authorize_market_bindings(
             history,
             registry,
@@ -173,6 +198,7 @@ def test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets(
             policy_version="v1",
             output_directory="reports/shadow",
             baseline_output_directory="reports/baseline",
+            load_native_proof=loader,
         )
 
     states = (
@@ -191,3 +217,14 @@ def test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets(
     assert historic.runnable and len(historic.targets) == 50 and len(bindings) == 49
     assert "entity-0" in {r.project_id for r in historic.targets}
     assert "entity-0" not in {r.entity for r in bindings}
+
+    universe, bindings = authorize(NOW, proofs.get)
+    assert universe.runnable and len(bindings) == 50
+    attached = next(binding for binding in bindings if binding.entity == "entity-0")
+    assert attached.address == "sample-native" and attached.native_proof_sha256 == source_digest
+
+    def corrupt_scope(key):
+        return b"tampered" if key == document["market_scope_evidence_sha256"] else proofs.get(key)
+
+    assert len(authorize(NOW, corrupt_scope)[1]) == 49
+    assert len(authorize(NOW, lambda _: b"unsigned ticker map")[1]) == 49
