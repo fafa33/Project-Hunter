@@ -3,7 +3,7 @@
 ## Metadata and status
 
 - Status: READY_FOR_REVIEW
-- Version: 1.0; governing issue #801; operational evidence history #666.
+- Version: 1.1 (proposed response to #801 independent findings P1–P3); governing issue #801; operational evidence history #666.
 - Reviewed baseline requested: `e91b4ab7e2580092d37c53c0d3ed0c597e7f1213`.
 - Related: ADPR-0004 and the Proposed ADR 0027. This record neither supersedes ADPR-0004 nor accepts or amends any ADR.
 - Authority: preparation only; owner authorized submission for independent review, not implementation, activation, merge, or change in trust.
@@ -26,15 +26,23 @@ The current alternative is explicit unavailability under ADR 0020. A real decisi
 
 No assumption of revenue-to-payment tracing, exact-token-lot continuity, USDS–USD parity, accepted policy authority, or eligibility follows from these records. The review should assess whether the diagnostic is worth preserving if complete independent receipts, proof of funding origin or a methodology cannot be obtained. Unavailable proof remains unavailable.
 
+## Exact diagnostic envelope (not canonical eligibility)
+
+- Anchor digest `87957d25bbf0aaa93c1eb4dd0af5eafa81a22d079e20dfb6a6168a2443415d6a`; membership manifest `2dff512d0694a956ee458c2992aba7dddc7757981c3f88cbca423387e1ef5a` from live receipt `contract-63f22083e416491bb0578b57dc673e3b`. Signed entity `economic:sky-protocol-governance`; exact Registry digest `1300ada5364148af6d0cad286d705ca55f15e5188e0aad9cec7320c937a26f2b`; representation `eip155:1/erc20:0x56072c95faa701256059aa122697b133aded9279`. The membership run cutoff was 2026-12-05 13:22:33 UTC; it does not pre-authorize subsequent observations as known then.
+- October accounting window: 2026-10-01 through 2026-10-31 UTC; blocks 26093738–26316188 inclusive. MSC-14 burn was a separate later event: 2026-11-23 14:11:47 UTC, block 26478347, transaction `0x4babaf4be2f91bdcf19e8c7213144ed0481d05ac468bb27aae24de272a644e29`, receipt index 120, log 357. Do not equate settlement execution with October knowledge or payment.
+- Evidence digests and observed verification coordinates: burn proof `b1b8a71d00d73dc32847699c9efce815fcad8c0c8c575d45ce1c37fe1d9d802a` (December 5, 13:39:09 UTC); indexed-cohort audit `fc7854ee8d8dac59cc9b917b9c464e83df8eb1520ce15852bca7ff74f7615e24` (December 5, retrieved pages through 13:47:32 UTC); sample proof `0dbba6ddcf324cdc0d74b21865addc9f5619446eff465118abb1f00805cd44eb` (December 5, 13:49:13 UTC). Exact timestamps and scope are in the sealed source receipts referenced in #666. Verification/retrieval times are not canonical recorded or known times; unknown per-dependency coordinates remain UNKNOWN. The proposed later diagnostic cutoff is December 5 at 13:51 UTC, for examining this packet only. Any dependency with UNKNOWN or post-cutoff coordinates is labeled ineligible for strict-known input selection or valuation; the diagnostic cannot claim these data were knowable in October.
+
 ## Options and material comparison
 
-| Option | Semantic boundary and risk | Verification, impact and rollback |
-|---|---|---|
-| A. Keep unavailable | Current ADR 0020 behavior; lowest risk. Publisher and chain evidence remain separate audit material. No new diagnostic. | No persistence or consumer changes. Reject if a concrete audit need cannot be met from existing evidence reports. |
-| B. A non-scoring Shadow accounting diagnostic | Preserve the attributed estimate and unverified assumptions as separate, typed facts. Its value is auditability, not ranking. Main risk is later misreading the estimate as observed value. | Demand exact representation/window, pinned policy version, independent sample and explicit missing cohort counts; isolate output with no live consumers and an off switch. Reject if any analytical consumer admits the diagnostic or ledger provenance cannot replay. |
-| C. Require end-to-end attribution before anything feeds valuation | Strongest evidence requirement; receipts, accounting/funding provenance, eligibility, methodology, currency and timing all remain independent gates. Expensive and potentially unprovable with fungible treasury balances. | No opening of the existing gate without independently proven evidence and accepted ADR/implementation. Reject any design that relaxes the authority boundary or fabricates a proof gap. |
+The audit task is to reproduce, at one specified reporting cutoff, the distinction between an observed burn, a policy-reported USDS allocation, an independently verified payment sample, and the missing funding linkage. Today the reader must reconcile two evidence comments and multiple receipt digests manually; the current evidence reports do not render those labels and their cutoff together. Full valuation evidence and independent governance remain common constraints under all three choices, not a pilot alternative.
 
-Carry B to independent review as a diagnostic only; keep A operative unless and until the authorized decisions change. C is the boundary for an attributable monetary valuation claim; B is not an alternate valuation or a bridge around C. Reject a legacy-weight injection, accepting the publisher amount as payment, using transfers to the same treasury as proof of unique funding, multiplying by spot, or merging ADR 0027 text as a status-only acceptance.
+| Option | Owner, storage and allowed readers | Reproducibility, exposure, cost and reversibility |
+|---|---|---|
+| A. Existing evidence reports only | Issue #801 owner maintains static audit references; no new renderer, record type or process. Owner and independent reviewers read the existing scoped packet. | Already usable manually; no new exposure or operating cost. Retain if a combined view has no material audit benefit. |
+| B. Ephemeral offline audit-only rendering | Issue #801 owner would operate a separately approved read-only rendering process over pinned copies. Only its explicit reviewer/owner output is allowed; no new durable record, service, network or market-authority credentials. No analytic or automated readers. | Deterministic reconstruction from content hashes and a declared cutoff; modest verification effort. Delete the temporary output to roll back. Reject if a retained diagnostic has a demonstrated audit requirement that cannot be met by re-rendering, or any consumer can access it. |
+| C. Isolated persistent diagnostic | Would require a separately approved audit owner, private destination and allowlisted owner/reviewers, versioned retention and append-only correction, without any production or ranking readers. No destination is authorized now. | Adds correction/history support but also a new durable access surface and migration/rollback cost. Reject without a proven requirement that cannot be met by B or proof of isolation and deletion/rollback. |
+
+Submit B as the conservative candidate, retain A as current behavior, and defer C. If B is later approved, use a read-only offline process with no evidence-store, CLI import, API, scheduler, export or valuation/ranking integration. Automation and service accounts must not have a read path to its outputs. Independently demonstrate unchanged valuation missingness, Timing, ranking, Baseline and Production for present, absent, malformed, and disabled diagnostics; validate that no write, import or export path crosses the boundary. A zero weight does not satisfy this test.
 
 ## Ownership, lifecycle, negative cases
 
@@ -46,4 +54,4 @@ Carry B to independent review as a diagnostic only; keep A operative unless and 
 
 ## Readiness and traceability
 
-Ready for independent preparation review, **not READY_FOR_ADR**. Open decisions: whether a diagnostic should exist at all; who owns its immutable records if permitted; which evidence a distinct valuation methodology would accept; and the independent review and acceptance status of ADR 0027. No reviewer verdict, runtime implementation, or activation recorded. See Issue #801 for exact review criteria; #173, #177, #178 and #179 are historical and are not an acceptance substitute.
+Ready for independent preparation review, **not READY_FOR_ADR**. Open decisions: whether a diagnostic should exist at all; who owns its immutable records if permitted; which evidence a distinct valuation methodology would accept; and the independent review and acceptance status of ADR 0027. No reviewer verdict, runtime implementation, or activation recorded. See [Issue #801's independent findings](https://github.com/fafa33/Project-Hunter/issues/801#issuecomment-7439862969) for the revision basis and targeted re-review criteria; #173, #177, #178 and #179 are historical and are not an acceptance substitute.
