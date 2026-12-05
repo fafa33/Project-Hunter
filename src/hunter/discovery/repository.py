@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from hunter.discovery.canonical_history import CanonicalEntityRecord, digest_payload, replay_canonical_entities
+from hunter.discovery.capacity import (
+    COINGECKO_KEYLESS_CALLS_PER_MINUTE,
+    COINGECKO_KEYLESS_COOLDOWN,
+    COINGECKO_KEYLESS_GROUP,
+    COINGECKO_KEYLESS_MIN_SPACING_SECONDS,
+)
 from hunter.discovery.models import (
     MARKET_MEASUREMENT_METADATA_KEYS,
     MARKET_SELECTION_METADATA_KEYS,
@@ -42,6 +49,20 @@ class CandidateRegistryRepository:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+
+    @classmethod
+    def open_existing_capacity_ledger(cls, path: Path) -> CandidateRegistryRepository:
+        """Attach Shadow to Discovery's existing ledger without running Registry migrations."""
+        repo = cls.__new__(cls)
+        repo.path = path.resolve(strict=True)
+        for table, field in (
+            ("capacity_requests", "quota_key"),
+            ("capacity_cooldowns", "cooldown_until"),
+            ("capacity_cooldown_events", "created_at"),
+        ):
+            with sqlite3.connect(repo.path.as_uri() + "?mode=ro", uri=True) as conn:
+                conn.execute(f"SELECT {field} FROM {table} LIMIT 0")
+        return repo
 
     def append_canonical_entity(
         self,
@@ -130,6 +151,15 @@ class CandidateRegistryRepository:
         self, *, repository: str, cutoff: datetime, verify_attestation: Callable[[dict[str, Any]], bool]
     ) -> dict[str, str]:
         return replay_canonical_entities(
+            self.canonical_entity_history(), repository=repository, cutoff=cutoff, verify_attestation=verify_attestation
+        )
+
+    def canonical_identity_rows_as_of(
+        self, *, repository: str, cutoff: datetime, verify_attestation: Callable[[dict[str, Any]], bool]
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        from hunter.discovery.canonical_history import replay_canonical_identity_rows
+
+        return replay_canonical_identity_rows(
             self.canonical_entity_history(), repository=repository, cutoff=cutoff, verify_attestation=verify_attestation
         )
 
@@ -960,6 +990,35 @@ class CandidateRegistryRepository:
                 rows = conn.execute("SELECT * FROM pool_observations ORDER BY network, pool_address").fetchall()
         return tuple(dict(row) for row in rows)
 
+    @staticmethod
+    def _coingecko_keyless_wait(conn: sqlite3.Connection, now: datetime) -> float:
+        cooldown = conn.execute(
+            "SELECT MAX(cooldown_until) FROM capacity_cooldowns WHERE provider = 'coingecko'"
+        ).fetchone()[0]
+        if cooldown and (until := _parse_dt(str(cooldown))) > now:
+            return (until - now).total_seconds()
+        rows = conn.execute(
+            """SELECT attempted_at, state FROM capacity_requests
+               WHERE provider = 'coingecko' AND attempted_at > ?
+               ORDER BY attempted_at DESC LIMIT ?""",
+            (_dt(now - timedelta(seconds=60)), COINGECKO_KEYLESS_CALLS_PER_MINUTE),
+        ).fetchall()
+        if not rows:
+            return 0.0
+        # While an eligible prior request can still report a 429, do not send another.
+        if any(row["state"] == "in_flight" for row in rows):
+            return 1.0
+        latest = _parse_dt(str(rows[0]["attempted_at"]))
+        next_at = latest + timedelta(seconds=COINGECKO_KEYLESS_MIN_SPACING_SECONDS)
+        if len(rows) >= COINGECKO_KEYLESS_CALLS_PER_MINUTE:
+            oldest = _parse_dt(str(rows[-1]["attempted_at"]))
+            next_at = max(next_at, oldest + timedelta(seconds=60))
+        return max(0.0, (next_at - now).total_seconds())
+
+    def coingecko_keyless_wait(self, attempted_at: str) -> float:
+        with self._connect() as conn:
+            return self._coingecko_keyless_wait(conn, _parse_dt(attempted_at))
+
     def try_reserve_capacity(
         self,
         *,
@@ -992,7 +1051,11 @@ class CandidateRegistryRepository:
                 ).fetchone()
                 if duplicate is not None:
                     return None, 0.0, True
-            if rate_limit_per_minute is not None and rate_limit_per_minute > 0:
+            if provider == "coingecko" and effective_quota == COINGECKO_KEYLESS_GROUP:
+                wait = self._coingecko_keyless_wait(conn, _parse_dt(attempted_at))
+                if wait > 0:
+                    return None, wait, False
+            elif rate_limit_per_minute is not None and rate_limit_per_minute > 0:
                 rows = conn.execute(
                     """
                     SELECT attempted_at FROM capacity_requests
@@ -1039,8 +1102,44 @@ class CandidateRegistryRepository:
         outcome: str,
         retry_after_seconds: float | None = None,
         error: str | None = None,
-    ) -> None:
+    ) -> float | None:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT provider, quota_key, state FROM capacity_requests WHERE reservation_id = ?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None or row["state"] != "in_flight":
+                return None
+            wait = None
+            if (row["provider"], row["quota_key"], status_code) == ("coingecko", COINGECKO_KEYLESS_GROUP, 429):
+                recent = conn.execute(
+                    """SELECT status_code FROM capacity_requests
+                       WHERE provider = 'coingecko' AND state = 'completed' AND completed_at > ?
+                       ORDER BY completed_at DESC LIMIT 4""",
+                    (_dt(_parse_dt(completed_at) - timedelta(minutes=30)),),
+                ).fetchall()
+                streak = 0
+                for prior in recent:
+                    if prior["status_code"] != 429:
+                        break
+                    streak += 1
+                seconds = retry_after_seconds
+                if seconds is None or not math.isfinite(seconds):
+                    seconds = 0.0
+                wait = max(60.0 * 2**streak, seconds)
+                try:
+                    until = _parse_dt(completed_at) + timedelta(seconds=wait)
+                except OverflowError:
+                    until = datetime.max.replace(tzinfo=UTC)
+                self._write_capacity_cooldown(
+                    conn,
+                    "coingecko",
+                    COINGECKO_KEYLESS_COOLDOWN,
+                    until=_dt(until),
+                    reason="HTTP 429 shared Keyless Retry-After/backoff",
+                    recorded_at=completed_at,
+                )
             conn.execute(
                 """
                 UPDATE capacity_requests
@@ -1050,6 +1149,7 @@ class CandidateRegistryRepository:
                 """,
                 ("completed", completed_at, status_code, outcome, retry_after_seconds, error, reservation_id),
             )
+            return wait
 
     def capacity_cooldown_until(self, provider: str, endpoint: str) -> str | None:
         with self._connect() as conn:
@@ -1062,24 +1162,47 @@ class CandidateRegistryRepository:
     def set_capacity_cooldown(self, provider: str, endpoint: str, *, until: str, reason: str) -> None:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
-                INSERT INTO capacity_cooldowns (provider, endpoint, cooldown_until, reason, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(provider, endpoint) DO UPDATE SET
-                    cooldown_until = excluded.cooldown_until,
-                    reason = excluded.reason,
-                    updated_at = excluded.updated_at
-                """,
-                (provider, endpoint, until, reason, _dt(datetime.now(tz=UTC))),
+            self._write_capacity_cooldown(
+                conn, provider, endpoint, until=until, reason=reason, recorded_at=_dt(datetime.now(tz=UTC))
             )
-            conn.execute(
-                """
-                INSERT INTO capacity_cooldown_events (provider, endpoint, cooldown_until, reason, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (provider, endpoint, until, reason, _dt(datetime.now(tz=UTC))),
-            )
+
+    @staticmethod
+    def _write_capacity_cooldown(
+        conn: sqlite3.Connection, provider: str, endpoint: str, *, until: str, reason: str, recorded_at: str
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO capacity_cooldowns (provider, endpoint, cooldown_until, reason, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(provider, endpoint) DO UPDATE SET
+                cooldown_until = MAX(capacity_cooldowns.cooldown_until, excluded.cooldown_until),
+                reason = excluded.reason,
+                updated_at = excluded.updated_at
+            """,
+            (provider, endpoint, until, reason, recorded_at),
+        )
+        conn.execute(
+            """
+            INSERT INTO capacity_cooldown_events (provider, endpoint, cooldown_until, reason, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (provider, endpoint, until, reason, recorded_at),
+        )
+
+    def coingecko_shared_capacity_summary(self, *, window_start: str) -> tuple[int, int, str | None]:
+        with self._connect() as conn:
+            recent = conn.execute(
+                "SELECT COUNT(*) FROM capacity_requests WHERE provider = 'coingecko' AND attempted_at > ?",
+                (window_start,),
+            ).fetchone()[0]
+            count = conn.execute(
+                "SELECT COUNT(*) FROM capacity_cooldown_events WHERE provider = 'coingecko' AND endpoint = ?",
+                (COINGECKO_KEYLESS_COOLDOWN,),
+            ).fetchone()[0]
+            until = conn.execute(
+                "SELECT MAX(cooldown_until) FROM capacity_cooldowns WHERE provider = 'coingecko'"
+            ).fetchone()[0]
+        return int(recent), int(count), str(until) if until else None
 
     def capacity_quota_recent(self, *, window_start: str) -> dict[str, int]:
         with self._connect() as conn:

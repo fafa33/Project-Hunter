@@ -81,10 +81,23 @@ def replay_canonical_entities(
     cutoff: datetime,
     verify_attestation: Callable[[dict[str, Any]], bool],
 ) -> dict[str, str]:
-    """Strict-known replay; returns entity -> candidate only for proven unique exact mappings."""
+    rows = replay_canonical_identity_rows(
+        entries, repository=repository, cutoff=cutoff, verify_attestation=verify_attestation
+    )
+    return {entity: str(payload["candidate_id"]) for entity, (_, payload) in rows.items()}
+
+
+def replay_canonical_identity_rows(
+    entries: list[tuple[str, dict[str, Any]]],
+    *,
+    repository: str,
+    cutoff: datetime,
+    verify_attestation: Callable[[dict[str, Any]], bool],
+) -> dict[str, tuple[str, dict[str, Any]]]:
+    """Strict-known replay of unique exact claims, including the signed representation."""
     cutoff_time = datetime.fromisoformat(_time(cutoff))
     previous = f"GENESIS:{repository}"
-    candidates: dict[str, dict[str, Any]] = {}
+    candidates: dict[str, tuple[str, dict[str, Any]]] = {}
     candidate_known: dict[str, datetime] = {}
     for digest, payload in entries:
         if payload.get("repository") != repository or payload.get("previous_digest") != previous:
@@ -114,13 +127,13 @@ def replay_canonical_entities(
         candidate_known[candidate_id] = known_time
         if known_time > cutoff_time or ingested_time > cutoff_time:
             continue
-        candidates[candidate_id] = payload
-    eligible: dict[str, str] = {}
+        candidates[candidate_id] = digest, payload
+    eligible: dict[str, tuple[str, dict[str, Any]]] = {}
     counts: dict[str, int] = {}
-    for candidate_id, payload in candidates.items():
+    for digest, payload in candidates.values():
         if payload["outcome"] != "exact" or payload["lifecycle_status"] in {"rejected", "archived"}:
             continue
         entity = str(payload["canonical_entity_id"])
         counts[entity] = counts.get(entity, 0) + 1
-        eligible[entity] = candidate_id
-    return {entity: candidate for entity, candidate in eligible.items() if counts[entity] == 1}
+        eligible[entity] = digest, payload
+    return {entity: entry for entity, entry in eligible.items() if counts[entity] == 1}

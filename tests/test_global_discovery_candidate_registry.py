@@ -1754,7 +1754,8 @@ def test_capacity_inventory_separates_documented_limits_from_observations() -> N
     dex_profile = inventory.get("dexscreener", "profiles_boosts")
     defillama = inventory.get("defillama", "protocols")
 
-    assert coingecko.rate_limit_per_minute == 100
+    assert coingecko.rate_limit_per_minute == 5
+    assert coingecko.rate_limit_group == "coingecko_keyless"
     assert coingecko.rate_limit_provenance == "official_documentation"
     assert coingecko.monthly_credits is None
     assert gecko.rate_limit_per_minute == 10
@@ -1781,15 +1782,16 @@ def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path
     repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
     inventory = load_capacity_inventory("configs/discovery_capacity.yaml")
     now = datetime(2026, 1, 1, tzinfo=UTC)
-    ledger = CapacityLedger(repository, inventory, clock=lambda: now)
-    original_cooldown = ledger.cooldown
+    ledger = CapacityLedger(repository, inventory, clock=lambda: now, max_wait_seconds=120)
+    original_complete = ledger.complete
 
-    def cooldown(*args: Any, **kwargs: Any) -> None:
+    def complete(*args: Any, **kwargs: Any) -> float | None:
         nonlocal now
-        original_cooldown(*args, **kwargs)
+        wait = original_complete(*args, **kwargs)
         now += timedelta(milliseconds=elapsed_ms)
+        return wait
 
-    monkeypatch.setattr(ledger, "cooldown", cooldown)
+    monkeypatch.setattr(ledger, "complete", complete)
     sleeps: list[float] = []
     calls: list[str] = []
 
@@ -1826,14 +1828,14 @@ def test_request_ledger_counts_retries_and_persists_rate_limit_recovery(tmp_path
     assert payload == {"ok": True}
     assert len(calls) == 2
     assert len(sleeps) == 1
-    assert sleeps[0] == pytest.approx(1.0 - elapsed_ms / 1000, abs=1e-9)
+    assert sleeps[0] == pytest.approx(90.0 - elapsed_ms / 1000, abs=1e-9)
     summary = {row["endpoint"]: row for row in ledger.summary()["endpoints"]}["coins_markets"]
     assert summary["provider"] == "coingecko"
     assert summary["attempts"] == 2
     assert summary["retries"] == 1
     assert summary["throttles"] == 1
     assert summary["cooldowns"] == 1
-    assert summary["remaining_quota"] == 98
+    assert summary["remaining_quota"] == 4
     assert summary["rate_limit_provenance"] == "official_documentation"
 
 

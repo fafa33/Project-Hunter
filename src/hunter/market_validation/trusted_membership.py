@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,7 +21,7 @@ from hunter.market_validation.membership_history import (
     ImmutableMembershipHistory,
     TrustedHistoryAnchor,
 )
-from hunter.market_validation.universe_membership import AuthorizedUniverse
+from hunter.market_validation.universe_membership import AuthorizedUniverse, MarketValidationUniverseMembershipAuthority
 
 EVIDENCE_DOMAIN = b"hunter.market-validation.membership-evidence.v1\x00"
 ANCHOR_DOMAIN = b"hunter.market-validation.membership-anchor.v1\x00"
@@ -137,6 +137,55 @@ class PinnedMembershipTrust:
             trusted_anchor=self.verify_anchor(signed_external_anchor),
             verify_attestation=self.verify_evidence,
         )
+
+    def authorize_registry_shadow(
+        self,
+        history: ImmutableMembershipHistory,
+        registry: CandidateRegistryRepository,
+        *,
+        signed_external_anchor: str,
+        cutoff: datetime,
+        run_id: str,
+        baseline_run_id: str,
+        policy_version: str,
+        output_directory: str,
+        baseline_output_directory: str,
+    ) -> tuple[AuthorizedUniverse, dict[str, tuple[str, dict[str, Any]]]]:
+        """Reconcile the anchored history with authenticated Registry replay before admission."""
+        anchor = self.verify_anchor(signed_external_anchor)
+        evidence = history.as_of(cutoff, verify_attestation=self.verify_evidence, trusted_anchor=anchor)
+        registry_rows = registry.canonical_identity_rows_as_of(
+            repository=self.repository, cutoff=cutoff, verify_attestation=self.verify_registry_identity
+        )
+        reconciled = []
+        matched = {}
+        for row in evidence:
+            record = registry_rows.get(row.canonical_entity_id)
+            if record is None:
+                reconciled.append(replace(row, provenance_verified=False))
+                continue
+            digest, claim = record
+            if (
+                claim["candidate_id"] != row.candidate_id
+                or claim["source_digest"] != row.source_digest
+                or datetime.fromisoformat(claim["observed_at"]) != row.observed_at
+            ):
+                reconciled.append(replace(row, provenance_verified=False))
+                continue
+            reconciled.append(replace(row, registry_reference=f"{row.registry_reference};registry:{digest}"))
+            matched[row.canonical_entity_id] = record
+        universe = MarketValidationUniverseMembershipAuthority().authorize(
+            tuple(reconciled),
+            cutoff=cutoff,
+            run_id=run_id,
+            baseline_run_id=baseline_run_id,
+            policy_version=policy_version,
+            output_directory=output_directory,
+            baseline_output_directory=baseline_output_directory,
+        )
+        return universe, {
+            item.entity_id: matched[item.entity_id] for item in universe.decisions if item.outcome == "included"
+        }
 
 
 class ExternalAnchorReader:

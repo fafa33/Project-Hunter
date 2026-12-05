@@ -317,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
     market_compare.add_argument("run_a")
     market_compare.add_argument("run_b")
     market_validation_sub.add_parser("history")
+    market_shadow = market_validation_sub.add_parser("shadow", help="Run the authenticated contract Market Shadow")
+    market_shadow.add_argument("--request-limit", type=int, default=25)
+    market_shadow.add_argument("--wait-budget-seconds", type=int, default=120)
+    market_shadow.add_argument("--resume-run", help="Import a fresh, verified local Shadow snapshot once")
     evidence = sub.add_parser("evidence")
     evidence.add_argument("--market-validation-config", default="configs/market_validation.yaml")
     evidence_sub = evidence.add_subparsers(dest="evidence_command")
@@ -1523,10 +1527,18 @@ def _committee(args: object) -> int:
 
 
 def _market_validation(args: object) -> int:
+    command = getattr(args, "market_validation_command", None)
+    if command == "shadow":
+        from hunter.market_validation.shadow_runtime import run_contract_shadow_command
+
+        if args.market_validation_config != "configs/market_validation.yaml":
+            print("Shadow does not take a caller-selected Baseline configuration")
+            return 2
+        return run_contract_shadow_command(args, load_market_validation_config())
+
     config = load_market_validation_config(Path(args.market_validation_config))
     repository = InMemoryMarketValidationRunRepository()
     renderer = MarketValidationRenderer()
-    command = getattr(args, "market_validation_command", None)
 
     def run_validation() -> MarketValidationRun:
         stale = _stale_timing_message(TimingRepository())

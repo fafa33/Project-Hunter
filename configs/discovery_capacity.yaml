@@ -10,35 +10,37 @@
 endpoints:
   - provider: coingecko
     endpoint: coins_list
-    rate_limit_per_minute: 100
+    rate_limit_group: coingecko_keyless
+    rate_limit_per_minute: 5
     rate_limit_provenance: official_documentation
-    authentication: demo_key_or_keyless
+    authentication: keyless
     pagination: no_pagination_required
-    documented_source_url: https://docs.coingecko.com/docs/errors-and-rate-limits.md
+    documented_source_url: https://docs.coingecko.com/docs/keyless-public-api
     notes:
-      - "Demo plan: 100 calls/min; keyless is IP-based and shared."
+      - "Keyless guidance is approximately five calls/min, dynamic and shared across endpoints on one IP."
       - "All requests count toward the limit, including 4xx and 5xx errors."
       - "The full active asset list is returned in one /coins/list response; no pagination denominator is required."
-      - "No numeric monthly free credit allowance is published for Demo/keyless."
     has_global_denominator: true
   - provider: coingecko
     endpoint: coins_markets
-    rate_limit_per_minute: 100
+    rate_limit_group: coingecko_keyless
+    rate_limit_per_minute: 5
     rate_limit_provenance: official_documentation
-    authentication: demo_key_or_keyless
+    authentication: keyless
     pagination: page_and_per_page
-    documented_source_url: https://docs.coingecko.com/reference/coins-markets.md
+    documented_source_url: https://docs.coingecko.com/docs/keyless-public-api
     notes:
       - "Maximum 250 IDs per request; the bounded scanner paginates 250 assets per page."
       - "All requests count toward the limit, including 4xx and 5xx errors."
     has_global_denominator: false
   - provider: coingecko
     endpoint: coins_contract
-    rate_limit_per_minute: 100
+    rate_limit_group: coingecko_keyless
+    rate_limit_per_minute: 5
     rate_limit_provenance: official_documentation
-    authentication: demo_key_or_keyless
+    authentication: keyless
     pagination: not_documented
-    documented_source_url: https://docs.coingecko.com/docs/errors-and-rate-limits.md
+    documented_source_url: https://docs.coingecko.com/docs/keyless-public-api
     notes:
       - "Used only for contract-bound corroboration of already-discovered contracts."
     has_global_denominator: false

@@ -1,6 +1,16 @@
 {
   "defects": [
     {
+      "class": "shadow-market-evidence-identity-mismatch",
+      "classification": "systemic",
+      "guard": "Shadow verifies signed Registry representation against the protected membership history and fresh exact-contract provider evidence; never join by alias or ticker",
+      "guard_boundary": "ADR 0040 Shadow configuration preparation and ADR 0020 acquisition inputs",
+      "id": "PRH-174",
+      "source": "Issue #666 real Shadow replay: 50 authorized identities, zero exact matches in the Baseline evidence store",
+      "status": "guarded",
+      "test": "tests/test_shadow_market_binding.py::test_wrong_chain_contract_and_temporal_mismatches_hold"
+    },
+    {
       "class": "import-ordering-regression",
       "classification": "systemic",
       "guard": "ruff check .",
@@ -1582,6 +1592,137 @@
     }
   ],
   "families": [
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/trusted_membership.py",
+          "src/hunter/market_validation/shadow_market_binding.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "src/hunter/discovery/canonical_history.py",
+          "tests/test_signed_membership_ingress.py"
+        ],
+        "rationale": "An anchored historical membership is necessary but does not confer continuing eligibility when authenticated Registry state changes."
+      },
+      "id": "DFF-112",
+      "invariant": "Before building the Shadow configuration or collecting market evidence, the existing Membership Authority must recompute minimum distinct targets from a same-cutoff reconciliation of anchored membership and exact authenticated Registry identity. Market-data availability is not admission.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/trusted_membership.py::PinnedMembershipTrust::authorize_registry_shadow",
+        "mechanism": "Replay signed Registry and anchored Membership at the same cutoff, bind both digests before counting eligible identities, and forbid ineligible rows from occupying an executable slot. Preserve eligible native or unsupported markets without pricing evidence."
+      },
+      "regression_evidence": [
+        "tests/test_signed_membership_ingress.py::test_shadow_reauthorizes_eligibility_at_cutoff_and_preserves_native_targets"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4809189925: current signed Registry eligibility was only checked in the market binding loop, not in admission."
+      ],
+      "title": "shadow-current-signed-registry-eligibility-before-minimum"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/acquisition/providers/coingecko.py",
+          "src/hunter/discovery/capacity.py",
+          "src/hunter/market_validation/shadow_pacing.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "tests/test_shadow_pacing.py"
+        ],
+        "rationale": "The CoinGecko transport and consumers share a reservation lifecycle; neither connection nor response-read timeouts may leave a finished call marked in flight."
+      },
+      "id": "DFF-114",
+      "invariant": "A CoinGecko call that reports a timeout is unavailable and consumes its reserved quota slot as a failed attempt. Shadow continues within quota without treating the timeout as market evidence. Uncertain process interruption remains fail-closed.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/acquisition/providers/coingecko.py::CoinGeckoClient::get_json",
+        "mechanism": "Normalize raw connection and response-read timeouts to ProviderUnavailableError at the provider boundary. The existing Shadow failure path completes the shared reservation and preserves normal pacing and partial results."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_pacing.py::test_transport_timeout_completes_shared_reservation_and_continues"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4810756351: raw transport timeout escaped the typed provider error contract and stranded a shared reservation."
+      ],
+      "title": "coingecko-transport-timeout-finalizes-shared-quota-attempt"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/shadow_pacing.py",
+          "src/hunter/market_validation/shadow_runtime.py",
+          "tests/test_shadow_pacing.py"
+        ],
+        "rationale": "DFF-064 prevents starvation in Discovery; Shadow had a separate collection checkpoint and no negative-attempt cursor."
+      },
+      "id": "DFF-113",
+      "invariant": "Bounded Shadow collection advances a durable anchor-scoped attempt cursor after quota reservation even if the lookup has no accepted observation. A failed look-up must not starve later exact identities or become market evidence.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_pacing.py::collect_paced",
+        "mechanism": "Rotate the next bounded pass after the persisted attempted position, preserve validated observation reuse, and keep the common quota gate in force. A changed anchor invalidates the cursor."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_pacing.py::test_failed_contract_rotates_past_restart_under_single_call_budget"
+      ],
+      "sources": [
+        "PR #800 Codex discussion r4809189931; cross-surface recurrence of the DFF-064 bounded Discovery cursor starvation family."
+      ],
+      "title": "shadow-bounded-collection-cursor-survives-negative-results"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/shadow_runtime.py",
+          "src/hunter/cli.py",
+          "tests/test_shadow_operator_inputs.py"
+        ],
+        "rationale": "An agent-supplied file input at the Shadow entry point can invalidate operator trust and filesystem isolation."
+      },
+      "id": "DFF-110",
+      "invariant": "The Shadow CLI cannot choose file locations or trust pins. Only the private operator profile binds the input files and existing Anchor pin.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_runtime.py::_load_operator_inputs",
+        "mechanism": "Accept filesystem inputs only from the fixed operator-owned profile; verify regular canonical files and fail closed on missing or unsafe provisioning."
+      },
+      "regression_evidence": [
+        "tests/test_shadow_operator_inputs.py::test_shadow_cli_refuses_caller_selected_files",
+        "tests/test_shadow_operator_inputs.py::test_shadow_uses_only_operator_provisioned_inputs",
+        "tests/test_shadow_operator_inputs.py::test_shadow_refuses_operator_profile_without_private_permissions",
+        "tests/test_shadow_operator_inputs.py::test_shadow_requires_canonical_regular_profile_inputs"
+      ],
+      "sources": [
+        "SonarCloud issue AaJEAZ6v5FOBVOeQENRc on PR #800"
+      ],
+      "title": "shadow-operator-owned-input-binding"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/",
+          "tests/test_market_validation.py"
+        ],
+        "rationale": "Every Market Validation change can affect the package-wide acquisition boundary, including new Shadow modules."
+      },
+      "id": "DFF-109",
+      "invariant": "Market Validation retains its existing package-wide boundary against direct provider client dependencies; Shadow reports provider call counts without introducing client imports or changing the architecture guard.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/market_validation/shadow_pacing.py::collect_paced",
+        "mechanism": "Run the existing boundary selector as an early preventive obligation for any Market Validation source change, in addition to the complete hosted proof."
+      },
+      "regression_evidence": [
+        "tests/test_market_validation.py::test_market_validation_boundaries"
+      ],
+      "sources": [
+        "Issue #666 hosted exact-head preflight run 47460203158: test_market_validation_boundaries matched the Shadow counter name rather than a client dependency."
+      ],
+      "title": "market-validation-boundary-early-prevention"
+    },
     {
       "applicability": {
         "changed_paths": [

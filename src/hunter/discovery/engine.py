@@ -59,6 +59,8 @@ class CandidateDiscoveryEngine:
         self.config = config
         self.capacity_inventory: CapacityInventory = load_capacity_inventory(config.capacity_inventory_path)
         self.ledger = ledger or (CapacityLedger(repository, self.capacity_inventory) if providers is None else None)
+        if providers is None and self.ledger is not None and config.provider("coingecko").enabled:
+            self.ledger.require_shared_coingecko_quota()
         self.providers = providers or self._configured_providers(config)
 
     def sync(self, *, provider: str = "seed", limit: int | None = None) -> DiscoveryRun:

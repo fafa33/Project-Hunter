@@ -17,6 +17,11 @@ if TYPE_CHECKING:
     from hunter.discovery.repository import CandidateRegistryRepository
 
 DEFAULT_CAPACITY_INVENTORY = "configs/discovery_capacity.yaml"
+COINGECKO_KEYLESS_GROUP = "coingecko_keyless"
+COINGECKO_KEYLESS_CALLS_PER_MINUTE = 5
+COINGECKO_KEYLESS_MIN_SPACING_SECONDS = 12.1
+COINGECKO_KEYLESS_ENDPOINTS = ("coins_list", "coins_markets", "coins_contract")
+COINGECKO_KEYLESS_COOLDOWN = f"@quota:{COINGECKO_KEYLESS_GROUP}"
 
 
 class DuplicateCapacityRequest(Exception):
@@ -25,6 +30,10 @@ class DuplicateCapacityRequest(Exception):
 
 class CapacityBudgetExhausted(ProviderUnavailableError):
     """A shared documented endpoint budget cannot be reserved within the wait ceiling."""
+
+    def __init__(self, message: str, *, retry_at: datetime | None = None) -> None:
+        super().__init__(message)
+        self.retry_at = retry_at
 
 
 @dataclass(frozen=True)
@@ -92,6 +101,27 @@ class CapacityLedger:
         self.max_wait_seconds = max(0.0, max_wait_seconds)
         self.max_wait_cycles = max(1, max_wait_cycles)
 
+    def uses_shared_coingecko_quota(self, provider: str, endpoint: str) -> bool:
+        return (
+            provider.strip().lower() == "coingecko"
+            and self.inventory.get(provider, endpoint).rate_limit_group == COINGECKO_KEYLESS_GROUP
+        )
+
+    def require_shared_coingecko_quota(self) -> None:
+        for endpoint in COINGECKO_KEYLESS_ENDPOINTS:
+            item = self.inventory.get("coingecko", endpoint)
+            if (
+                item.rate_limit_group != COINGECKO_KEYLESS_GROUP
+                or item.rate_limit_per_minute != COINGECKO_KEYLESS_CALLS_PER_MINUTE
+                or item.authentication != "keyless"
+            ):
+                raise ValueError("the common keyless CoinGecko quota is not configured")
+
+    def coingecko_not_before(self) -> datetime | None:
+        now = self._clock()
+        wait = self.repository.coingecko_keyless_wait(_dt(now))
+        return now + timedelta(seconds=wait) if wait > 0 else None
+
     def reserve(
         self,
         provider: str,
@@ -102,6 +132,7 @@ class CapacityLedger:
         batch_size: int | None = None,
         retry: bool = False,
         sleeper: Callable[[float], None] | None = None,
+        wait_seconds: float | None = None,
     ) -> Reservation:
         wait_sleeper = sleeper or self._sleeper
         provider_name = provider.strip().lower()
@@ -112,10 +143,16 @@ class CapacityLedger:
         limit = capacity.rate_limit_per_minute
         quota_key = capacity.rate_limit_group.strip().lower() or f"{provider_name}:{endpoint_name}"
         cooldown_waited = False
+        shared = self.uses_shared_coingecko_quota(provider_name, endpoint_name)
+        wait_limit = self.max_wait_seconds if wait_seconds is None else min(self.max_wait_seconds, max(0, wait_seconds))
+        deadline = self._clock() + timedelta(seconds=wait_limit)
+        retry_at = None
 
         for _ in range(self.max_wait_cycles):
             now = self._clock()
-            cooldown_until_text = self.repository.capacity_cooldown_until(provider_name, endpoint_name)
+            cooldown_until_text = (
+                None if shared else self.repository.capacity_cooldown_until(provider_name, endpoint_name)
+            )
             if cooldown_until_text and not cooldown_waited:
                 cooldown_until = _parse_iso(cooldown_until_text)
                 if cooldown_until > now:
@@ -149,10 +186,19 @@ class CapacityLedger:
             if reservation is not None:
                 return Reservation(reservation_id, provider_name, endpoint_name, url, attempted_at)
             if wait > 0:
-                wait_sleeper(min(wait, self.max_wait_seconds))
+                if shared:
+                    retry_at = attempted_at + timedelta(seconds=wait)
+                    if retry_at > deadline or wait_limit == 0:
+                        break
+                    wait_sleeper(wait)
+                    if self._clock() < retry_at:
+                        break
+                else:
+                    wait_sleeper(min(wait, self.max_wait_seconds))
 
         raise CapacityBudgetExhausted(
-            f"{provider_name}:{endpoint_name} capacity budget was not available within the wait ceiling"
+            f"{provider_name}:{endpoint_name} capacity budget was not available within the wait ceiling",
+            retry_at=retry_at,
         )
 
     def complete(
@@ -163,8 +209,8 @@ class CapacityLedger:
         outcome: str,
         retry_after_seconds: float | None = None,
         error: str | None = None,
-    ) -> None:
-        self.repository.complete_capacity_request(
+    ) -> float | None:
+        return self.repository.complete_capacity_request(
             reservation_id,
             completed_at=_dt(self._clock()),
             status_code=status_code,
@@ -189,6 +235,8 @@ class CapacityLedger:
         rows = self.repository.capacity_summary(window_start=window_start)
         group_recent = self.repository.capacity_quota_recent(window_start=window_start)
         endpoints: list[dict[str, Any]] = []
+        cg_recent, cg_cooldowns, cg_until = self.repository.coingecko_shared_capacity_summary(window_start=window_start)
+        shared_seen = False
         totals = {
             "requests": 0,
             "retries": 0,
@@ -205,6 +253,9 @@ class CapacityLedger:
             recent = int(row["recent_attempts"])
             quota_key = capacity.rate_limit_group.strip().lower() or f"{provider}:{endpoint}"
             recent_for_quota = int(group_recent.get(quota_key, recent))
+            shared = self.uses_shared_coingecko_quota(provider, endpoint)
+            if shared:
+                recent_for_quota = cg_recent
             remaining = (
                 max(0, capacity.rate_limit_per_minute - recent_for_quota)
                 if capacity.rate_limit_per_minute is not None
@@ -218,7 +269,7 @@ class CapacityLedger:
                 "throttles": int(row["throttles"]),
                 "failures": int(row["failures"]),
                 "successes": int(row["successes"]),
-                "cooldowns": int(row["cooldowns"]),
+                "cooldowns": int(row["cooldowns"]) + (cg_cooldowns if shared else 0),
                 "recent_attempts": recent,
                 "remaining_quota": remaining,
                 "rate_limit_per_minute": capacity.rate_limit_per_minute,
@@ -231,7 +282,7 @@ class CapacityLedger:
                 "batch_limit_provenance": capacity.batch_limit_provenance,
                 "first_attempt_at": row["first_attempt_at"],
                 "last_attempt_at": row["last_attempt_at"],
-                "cooldown_until": row["cooldown_until"] or None,
+                "cooldown_until": cg_until if shared else row["cooldown_until"] or None,
                 "documented_source_url": capacity.documented_source_url,
             }
             endpoints.append(item)
@@ -240,7 +291,10 @@ class CapacityLedger:
             totals["throttles"] += int(item["throttles"])
             totals["failures"] += int(item["failures"])
             totals["successes"] += int(item["successes"])
-            totals["cooldowns"] += int(item["cooldowns"])
+            totals["cooldowns"] += int(row["cooldowns"])
+            if shared and not shared_seen:
+                totals["cooldowns"] += cg_cooldowns
+                shared_seen = True
         return {
             "generated_at": _dt(self._clock()),
             "inventory": self.inventory.source_path,
