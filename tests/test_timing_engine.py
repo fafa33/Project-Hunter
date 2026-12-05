@@ -255,3 +255,33 @@ def _dependencies(*, protocol_timestamp: datetime) -> TimingDependencySnapshot:
         dependency_fingerprints={"protocol": f"protocol:{protocol_timestamp.isoformat()}"},
         protocol_evidence_timestamp=protocol_timestamp,
     )
+
+
+def test_shadow_timing_readiness_is_bound_to_cutoff_and_does_not_open_history(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.market_validation.models import EngineValidationSource
+    from hunter.timing.engine import REQUIRED_TIMING_ENGINES, shadow_timing_readiness
+
+    class Result:
+        project_id = "signed:entity"
+
+        def __init__(self, rows):
+            self.engine_sources = rows
+
+    monkeypatch.chdir(tmp_path)
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+
+    def source_at(ts):
+        return EngineValidationSource(
+            "risk", 0.3, 0.6, ts, 0.9, ("record",), ("evidence",), repository_ids=("repository",)
+        )
+
+    source = source_at(now)
+    assert shadow_timing_readiness((Result((source,)),), cutoff=now)["signed:entity"] == tuple(
+        key for key in REQUIRED_TIMING_ENGINES if key != "risk"
+    )
+    assert shadow_timing_readiness((Result((source_at(now + timedelta(seconds=1)),)),), cutoff=now) == {
+        "signed:entity": REQUIRED_TIMING_ENGINES
+    }
+    assert not tuple(tmp_path.iterdir())

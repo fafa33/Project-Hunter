@@ -483,3 +483,102 @@ def test_transport_timeout_completes_shared_reservation_and_continues(
     assert calls == [(first, START), (second, START + PACE)]
     assert ledger.summary()["totals"]["failures"] == 1
     assert ledger.coingecko_not_before() == START + 2 * PACE
+
+
+def test_native_batch_uses_one_attempt_and_checkpoint_with_contracts(tmp_path):
+    import sqlite3
+
+    clock = Clock()
+    native = tuple(
+        MarketBinding(
+            f"economic:{i}",
+            f"candidate:{i}",
+            "a" * 64,
+            'native:{"chain_id":1,"native":"TEST"}',
+            "native-market",
+            f"native-{i}",
+            "b" * 64,
+        )
+        for i in (2, 3)
+    )
+    calls = []
+
+    def fetch_native(rows):
+        calls.append(("markets", clock.now(), len(rows)))
+        return tuple(
+            ContractObservation(
+                b,
+                clock.now(),
+                json.dumps(
+                    {
+                        "id": b.address,
+                        "symbol": "same-display-label",
+                        "name": "Native",
+                        "current_price": 1,
+                        "market_cap": 9,
+                        "total_volume": 8,
+                        "market_cap_rank": 1,
+                        "last_updated": (clock.now() - timedelta(minutes=1)).isoformat(),
+                    }
+                ),
+            )
+            for b in rows
+        )
+
+    def fetch_contract(row):
+        calls.append(("contract", clock.now(), 1))
+        return observation(row, clock.now())
+
+    args = dict(
+        anchor_digest="anchor-1",
+        fetch=fetch_contract,
+        fetch_native=fetch_native,
+        request_limit=1,
+        clock=clock.now,
+        sleep=clock.sleep,
+        wait_budget_seconds=20,
+    )
+    rows = (native[0], binding(1), native[1])
+    with Checkpoint.locked(tmp_path) as state:
+        first = collect_paced(state, rows, **args)
+    assert first.observations == fetch_native(native)
+    calls.pop()
+    with Checkpoint.locked(tmp_path) as state:
+        second = collect_paced(state, rows, **args)
+    assert second.reused_count == 2 and second.remaining == 0
+    assert calls == [("markets", START, 2), ("contract", START + PACE, 1)]
+    with sqlite3.connect(tmp_path / "discovery.sqlite") as db:
+        assert db.execute(
+            "SELECT endpoint, batch_size, quota_key FROM capacity_requests ORDER BY attempted_at"
+        ).fetchall() == [("coins_markets", 2, "coingecko_keyless"), ("coins_contract", None, "coingecko_keyless")]
+
+
+@pytest.mark.parametrize(("status", "accept"), [(200, True), (1300, False)])
+def test_shadow_transport_does_not_confuse_status_with_batch_size(monkeypatch, status, accept):
+    from io import BytesIO
+
+    class Response(BytesIO):
+        def geturl(self):
+            return "https://api.coingecko.com/api/v3/coins/markets?per_page=13"
+
+    response = Response(b"[]")
+    response.status = status
+    calls = []
+
+    class Opener:
+        def open(self, request, **kwargs):
+            calls.append(request.full_url)
+            return response
+
+    def build(handler):
+        assert handler.redirect_request(None, None, 302, "", None, "https://other.invalid") is None
+        return Opener()
+
+    monkeypatch.setattr("urllib.request.build_opener", build)
+    client = CoinGeckoClient(CoinGeckoProviderConfig(strict_shadow_transport=True))
+    if accept:
+        assert client.get_json("/coins/markets", {"per_page": 13}) == []
+    else:
+        with pytest.raises(ProviderUnavailableError, match="origin or status"):
+            client.get_json("/coins/markets", {"per_page": 13})
+    assert len(calls) == 1

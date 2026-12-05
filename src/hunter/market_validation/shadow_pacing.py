@@ -15,11 +15,18 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO, Any
+from urllib.parse import urlencode
 
 from hunter.acquisition.exceptions import ProviderUnavailableError
 from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
 from hunter.discovery.capacity import CapacityBudgetExhausted, CapacityLedger
-from hunter.market_validation.shadow_market_binding import ContractObservation, MarketBinding, _market_raw
+from hunter.market_validation.shadow_market_binding import (
+    _MARKET_URL,
+    _NATIVE_MARKETS,
+    ContractObservation,
+    MarketBinding,
+    _market_raw,
+)
 
 _MAX_RUN_WAIT = 300
 
@@ -134,6 +141,7 @@ def collect_paced(
     anchor_digest: str,
     fetch: Callable[[MarketBinding], ContractObservation],
     request_limit: int,
+    fetch_native: Callable[[tuple[MarketBinding, ...]], tuple[ContractObservation, ...]] | None = None,
     wait_budget_seconds: int,
     seed: tuple[ContractObservation, ...] = (),
     clock: Callable[[], datetime] = _utcnow,
@@ -172,6 +180,7 @@ def collect_paced(
         scheduled = bindings
     checkpoint.save()
     sent = 0
+    native_group_sent = False
     errors: dict[str, str] = {}
     rate_limit_events: list[dict[str, Any]] = []
     deferred = False
@@ -179,6 +188,31 @@ def collect_paced(
     for binding in scheduled:
         if binding in checkpoint.observations:
             continue
+        native = binding.platform == _NATIVE_MARKETS
+        group = (binding,)
+        if native:
+            if native_group_sent:
+                continue
+            if fetch_native is None:
+                raise ValueError("native market collector not configured")
+            group = tuple(b for b in scheduled if b.platform == _NATIVE_MARKETS and b not in checkpoint.observations)
+            native_group_sent = True
+        endpoint = "coins_markets" if native else "coins_contract"
+        url = (
+            _MARKET_URL
+            + "?"
+            + urlencode(
+                {
+                    "ids": ",".join(sorted(b.address for b in group)),
+                    "vs_currency": "usd",
+                    "per_page": len(group),
+                    "page": 1,
+                    "sparkline": "false",
+                }
+            )
+            if native
+            else f"https://api.coingecko.com/api/v3/coins/{binding.platform}/contract/{binding.address}"
+        )
         rate_retries = 0
         while sent < request_limit:
             now_epoch = clock().timestamp()
@@ -188,8 +222,9 @@ def collect_paced(
             try:
                 slot = ledger.reserve(
                     "coingecko",
-                    "coins_contract",
-                    f"https://api.coingecko.com/api/v3/coins/{binding.platform}/contract/{binding.address}",
+                    endpoint,
+                    url,
+                    **({"batch_size": len(group)} if native else {}),
                     retry=rate_retries > 0,
                     wait_seconds=max(0.0, deadline - now_epoch),
                 )
@@ -202,17 +237,22 @@ def collect_paced(
             checkpoint.last_attempted = binding
             checkpoint.save()
             try:
-                item = fetch(binding)
+                returned = fetch_native(group) if native and fetch_native is not None else (fetch(binding),)
+                returned_by_binding = {item.binding: item for item in returned}
+                if len(returned_by_binding) != len(returned) or returned_by_binding.keys() - set(group):
+                    raise ValueError("provider returned a duplicate or unauthorized binding")
                 ledger.complete(slot.reservation_id, status_code=200, outcome="success")
-                if item.binding != binding or not _usable(item, clock()):
-                    errors[binding.entity] = "unverifiable-market-observation"
-                    break
-                checkpoint.observations[binding] = item
+                for requested in group:
+                    item = returned_by_binding.get(requested)
+                    if item is None or not _usable(item, clock()):
+                        errors[requested.entity] = "unverifiable-market-observation"
+                        continue
+                    checkpoint.observations[requested] = item
+                    errors.pop(requested.entity, None)
                 checkpoint.save()
-                errors.pop(binding.entity, None)
                 break
             except CoinGeckoHTTPError as exc:
-                errors[binding.entity] = f"http-{exc.status_code}"
+                errors.update({b.entity: f"http-{exc.status_code}" for b in group})
                 retry_after = exc.retry_after
                 if retry_after is not None and (not math.isfinite(retry_after) or retry_after < 0):
                     retry_after = None
@@ -240,7 +280,7 @@ def collect_paced(
                     break
             except (ProviderUnavailableError, ValueError):
                 ledger.complete(slot.reservation_id, outcome="failure")
-                errors[binding.entity] = "provider-unavailable"
+                errors.update({b.entity: "provider-unavailable" for b in group})
                 break
         if sent >= request_limit or deferred or (rate_retries and binding.entity in errors):
             break

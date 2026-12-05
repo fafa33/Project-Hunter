@@ -17,3 +17,74 @@ Pacing regression boundary: PRH-168 and `tests/test_shadow_pacing.py` cover pace
 DFF-112: the Membership Authority reconciles current signed Registry state and anchored Membership at the same cutoff before applying the 50-entity minimum. A changed or no-longer-eligible claim is not counted; a still-eligible native entity may have no market observation. DFF-113 (related to DFF-064): the anchor-bound attempt cursor rotates across restarts even after a lookup yields no trusted observation; it is not evidence or a quota override.
 
 DFF-114: a confirmed connection or response-read timeout is provider unavailability and completes the shared reservation as failed. It does not erase the sent attempt, trigger an immediate retry, or count as evidence. Shadow can continue within the normal quota; an uncertain process interruption still retains its in-flight protection.
+
+## Native feed and Timing readiness (Shadow only)
+
+The optional operator-owned `native_proof_directory` contains bounded, private
+content-addressed evidence files (`<sha256>.json`). It is not a coin-ID allowlist
+or an authority. The signed Registry claim and anchored Membership must already
+agree on the same candidate, entity, representation, observation and source
+digest. The source packet at that exact digest must attest
+`hunter-native-market-proof-v1`, CoinGecko, the exact provider ID, and
+`native-only` scope. It retains separate hashed identity and provider-scope
+evidence; both byte digests are rechecked. The scope observation must be fresh,
+timezone-aware and knowable when the Registry observation was made. A native
+classification with a wrapped or contract coordinate is not a valid native
+lookup. Retain the original evidence; do not convert an unsigned pilot receipt
+or hand-authored ticker mapping into an accepted packet. The existing proof
+producer and signers, not this consumer, attest the semantic evidence. No
+signer, scope exception, or key is added here.
+
+Exact accepted native IDs share one `coins_markets` batch on the existing
+pacing lane and quota ledger. The same checkpoint supports contract and native
+observations. Duplicate IDs across either family, omitted responses, future
+rows and changed scope proof bytes do not become evidence. A failed
+reservation is not a provider request, and the HTTP status test must not be
+substituted with a batch size. These checks extend PRH-174 and PRH-168 in the
+signed ingress, Shadow binding and pacing regression tests.
+
+The receipt reports missing Timing inputs by exact admitted identity at the
+same cutoff. It does not import historical or Baseline rows by alias, call the
+Timing writer, change Ranking, or turn a market quote into Timing. The live
+pilot has 47 market identities and no publishable Timing: the existing
+canonical assembly defers Valuation, Comparative Valuation, Mispricing,
+Asymmetry and Necessity Gap, among other missing evidence. Readiness is an
+explicit diagnostic, not a phase or entry recommendation. Existing pilot
+Registry records still point to original identity evidence; they must not be
+silently rewritten to reference new scope packets.
+
+### Current dependency boundary
+
+* Observed market facts can be collected and replayed in Shadow for exact
+  authorized representations. They are evidence, not fair value. ADR 0021
+  and ADR 0025 require separate cash-flow/value-capture and methodology
+  references for canonical Valuation. An observed quote does not create these.
+* Mispricing remains upstream-owned. It requires the exact canonical fair-value
+  record and compatible market fact with the same representation, currency,
+  supply basis, and strict-known window. Neither Acquisition nor Timing
+  may calculate it as a fallback.
+* Timing input accepted by Market Validation is the existing immutable
+  canonical assessment per ADR 0020, with actual effective, recorded and known
+  times plus exact evidence lineage. This Shadow command does not synthesize
+  those records or change scores. ADR 0027 is architecture-only; separate
+  owner authorization is required for implementation of its composition
+  adapters, and their outputs are not authorized for Timing.
+* BNB (legacy Ethereum metadata; WBNB is separate), FRAX (FXS migration and
+  WFRAX/bridged listings), and Mantle (Ethereum and Mantle representations
+  under one provider ID) remain explicit missing market evidence until
+  exact native-only price, capitalization and volume can be demonstrated.
+  A DEX pair, a wrapper contract, and an aggregate cross-chain CEX listing
+  are not interchangeable. No provider or paid service is added.
+
+A readiness audit of the approved market-fact registry found exact canonical
+bindings for BTC and SKY only. Their existing coin-detail source is a distinct
+contract from the Shadow batch response. Do not copy its authority to an
+unregistered listing or use a symbol to connect Membership and valuation
+identities. The approved next proof is an isolated, exact-version,
+read-only dependency audit for one signed candidate with an existing
+canonical MarketFact, SupplyBasis, FundamentalEvidence, ValueCaptureRule
+and Methodology. If any record is absent or mismatched, report which one.
+This audit can proceed within #666. Implementing ADR 0027 composition,
+permitting its output in Timing, or changing the required Timing dependency
+contract would instead require an explicit governed decision; none is done
+by this patch.
