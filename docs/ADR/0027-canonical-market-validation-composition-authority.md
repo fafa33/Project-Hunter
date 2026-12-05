@@ -235,7 +235,7 @@ Canary execution may follow only after every activation gate above has independe
 
 ### Rollback
 
-Rollback disables the composition entry point and restores the prior authoritative runtime configuration (i.e., the current, already-accepted behavior in which all four fields are unconditionally unavailable). Rollback preserves every immutable shadow, canary, composition-snapshot, and run record for audit; it never deletes, rewrites, or relabels accepted history. Rollback never falls back to a legacy alias, a previous calibration treated as still current, a partial composition across fewer than all three required weighted scalar families (`comparative_valuation`, `mispricing`, `asymmetry`), or an Opportunity-layer substitute. `valuation` remains a structured, zero-weight reference and is never one of these three required families; its presence or absence never affects, and is never part of, partial-scoring completeness. If no prior valid composition snapshot exists for a target, the valuation-family contribution simply returns to its current unavailable state.
+Rollback disables the composition entry point and restores the prior authoritative runtime configuration (i.e., the current, already-accepted behavior in which all four fields are unconditionally unavailable). Rollback preserves every immutable shadow, canary, composition-snapshot, and run record for audit; it never deletes, rewrites, or relabels accepted history. Rollback never falls back to a legacy alias, a previous calibration treated as still current, a partial composition across fewer than all three required weighted scalar families (`comparative_valuation`, `mispricing`, `asymmetry`), or an Opportunity-layer substitute. `valuation` remains a structured, zero-weight reference and is never one of these three required families; presence or absence of that optional presentation alone never changes completeness; missing or conflicted evidence required by a weighted dependency still blocks that contribution. If no prior valid composition snapshot exists for a target, the valuation-family contribution simply returns to its current unavailable state.
 
 ### Migration and preflight
 
@@ -243,7 +243,7 @@ Any implementation of this ADR must be additive and must fail closed by default:
 
 ## Implementation Prerequisites
 
-Implementation is authorized after this ADR is independently reviewed and accepted. Implementation still requires, in addition to the activation gates above:
+Implementation requires independent review, explicit owner acceptance, and merge of this ADR, followed by authorization under a separate governed implementation issue. No implementation permission follows from a merge of Proposed text. The implementation and any later activation still require:
 
 1. a separately governed implementation Issue and reviewable plan, distinct from the Issue that authorized drafting this ADR;
 2. exact-version Market Validation input adapters for `valuation`, `comparative_valuation`, `mispricing`, and `asymmetry`, implementing eligibility for all four families and canonical normalization for only `comparative_valuation`, `mispricing`, and `asymmetry`, exactly as this ADR fixes, and nothing beyond it;
