@@ -29,7 +29,12 @@ from hunter.market_validation.shadow_market_binding import (
     authorize_market_bindings,
     collect_contract_observation,
 )
-from hunter.market_validation.shadow_pacing import Checkpoint, collect_paced, decode_observations
+from hunter.market_validation.shadow_pacing import (
+    KEYLESS_TARGET_CALLS_PER_MINUTE,
+    Checkpoint,
+    collect_paced,
+    decode_observations,
+)
 from hunter.market_validation.trusted_membership import (
     ExternalAnchorReader,
     GitHubAnchorReader,
@@ -187,6 +192,8 @@ def run_contract_shadow(
         "observations": len(snapshot),
         "connected": sorted(sources),
         "provider_errors": collection.errors,
+        "keyless_target_calls_per_minute": KEYLESS_TARGET_CALLS_PER_MINUTE,
+        "rate_limit_events": collection.rate_limit_events,
         "rejected": rejections,
         "decisions": dict(Counter(row.committee_decision for row in result.project_results)),
         "missing_engine_counts": dict(Counter(k for row in result.project_results for k in row.missing_evidence)),

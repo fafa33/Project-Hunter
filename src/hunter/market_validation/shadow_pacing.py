@@ -21,7 +21,10 @@ from hunter.acquisition.exceptions import ProviderUnavailableError
 from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
 from hunter.market_validation.shadow_market_binding import ContractObservation, MarketBinding, _market_raw
 
-MIN_INTERVAL_SECONDS = 60.0  # Conservative keyless policy; not an advertised quota.
+# About five keyless calls per minute, without bursts or a sixth at the window boundary.
+KEYLESS_TARGET_CALLS_PER_MINUTE = 5
+MIN_INTERVAL_SECONDS = 60 / KEYLESS_TARGET_CALLS_PER_MINUTE + 0.1
+_FIRST_429_COOLDOWN_SECONDS = 60
 _MAX_RUN_WAIT = 300
 
 
@@ -43,6 +46,7 @@ class Checkpoint:
         self.path = path
         self.not_before = 0.0
         self.in_flight = False
+        self.consecutive_429 = 0
         self.anchor = ""
         self.observations: dict[MarketBinding, ContractObservation] = {}
         try:
@@ -59,6 +63,9 @@ class Checkpoint:
         self.in_flight = doc.get("in_flight", False)
         if type(self.in_flight) is not bool:
             raise ValueError("invalid Shadow request reservation")
+        self.consecutive_429 = doc.get("consecutive_429", 0)
+        if type(self.consecutive_429) is not int or not 0 <= self.consecutive_429 <= 5:
+            raise ValueError("invalid Shadow throttle backoff")
         self.anchor = str(doc["anchor"])
         rows = decode_observations(doc["observations"])
         self.observations = {item.binding: item for item in rows}
@@ -71,6 +78,7 @@ class Checkpoint:
             "anchor": self.anchor,
             "not_before": self.not_before,
             "in_flight": self.in_flight,
+            "consecutive_429": self.consecutive_429,
             "observations": [asdict(item) for item in self.observations.values()],
         }
         fd, name = tempfile.mkstemp(prefix=".collection-", dir=self.path.parent)
@@ -131,6 +139,7 @@ class Collection:
     requests_sent: int
     remaining: int
     next_allowed_at: str | None
+    rate_limit_events: tuple[dict[str, Any], ...]
 
 
 def collect_paced(
@@ -175,6 +184,7 @@ def collect_paced(
     checkpoint.save()
     sent = 0
     errors: dict[str, str] = {}
+    rate_limit_events: list[dict[str, Any]] = []
     for binding in bindings:
         if binding in checkpoint.observations:
             continue
@@ -200,6 +210,7 @@ def collect_paced(
             send_started = clock().timestamp()
             try:
                 item = fetch(binding)
+                checkpoint.consecutive_429 = 0
                 if item.binding != binding or not _usable(item, clock()):
                     errors[binding.entity] = "unverifiable-market-observation"
                     break
@@ -210,11 +221,24 @@ def collect_paced(
                 errors[binding.entity] = f"http-{exc.status_code}"
                 if exc.status_code != 429:
                     break
+                checkpoint.consecutive_429 = min(checkpoint.consecutive_429 + 1, 5)
+                fallback = _FIRST_429_COOLDOWN_SECONDS * 2 ** (checkpoint.consecutive_429 - 1)
                 retry_after = exc.retry_after
-                if retry_after is None or not math.isfinite(retry_after):
-                    retry_after = MIN_INTERVAL_SECONDS
-                checkpoint.not_before = max(
-                    checkpoint.not_before, clock().timestamp() + max(MIN_INTERVAL_SECONDS, retry_after)
+                if retry_after is not None and (not math.isfinite(retry_after) or retry_after < 0):
+                    retry_after = None
+                duration = max(fallback, retry_after or 0)
+                hit_at = clock()
+                checkpoint.not_before = max(checkpoint.not_before, hit_at.timestamp() + duration)
+                rate_limit_events.append(
+                    {
+                        "entity": binding.entity,
+                        "occurred_at": hit_at.isoformat(),
+                        "http_status": 429,
+                        "request_number": sent,
+                        "retry_after_seconds": retry_after,
+                        "policy_wait_seconds": duration,
+                        "provider_quota_headers": exc.quota_headers,
+                    }
                 )
                 rate_retries += 1
                 if rate_retries >= 2:
@@ -240,4 +264,5 @@ def collect_paced(
         sent,
         remaining,
         next_allowed_at,
+        tuple(rate_limit_events),
     )

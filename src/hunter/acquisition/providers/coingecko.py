@@ -141,17 +141,27 @@ class CoinGeckoClient:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout_seconds) as response:
                 payload = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            raise CoinGeckoHTTPError(exc.code, str(exc), retry_after=_retry_after(exc)) from exc
+            raise CoinGeckoHTTPError(
+                exc.code, str(exc), retry_after=_retry_after(exc), quota_headers=_quota_headers(exc)
+            ) from exc
         except urllib.error.URLError as exc:
             raise ProviderUnavailableError(f"CoinGecko request failed: {exc}") from exc
         return json.loads(payload)
 
 
 class CoinGeckoHTTPError(ProviderUnavailableError):
-    def __init__(self, status_code: int, message: str, *, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        quota_headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retry_after = retry_after
+        self.quota_headers = quota_headers or {}
 
 
 class CoinGeckoRateLimiter:
@@ -675,6 +685,20 @@ def _freshness(payload: dict[str, Any], as_of: datetime) -> float:
         return 0.0
     age_days = max((as_of - updated).total_seconds() / 86_400, 0.0)
     return round(max(0.0, min(1.0, 1.0 - (age_days / 30.0))), 4)
+
+
+def _quota_headers(exc: urllib.error.HTTPError) -> dict[str, str]:
+    if exc.code != 429 or exc.headers is None:
+        return {}
+    # Capture only numeric provider counters, never URL, credentials, or raw response body.
+    result = {}
+    for stem in ("limit", "remaining", "reset"):
+        for prefix in ("rate-limit", "ratelimit", "x-rate-limit", "x-ratelimit"):
+            name = f"{prefix}-{stem}"
+            value = exc.headers.get(name, "").strip()
+            if re.fullmatch(r"[0-9]{1,14}", value):
+                result[name] = value
+    return result
 
 
 def _retry_after(exc: urllib.error.HTTPError) -> float | None:

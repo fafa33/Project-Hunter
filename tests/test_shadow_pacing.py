@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
+import urllib.error
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from pathlib import Path
 
 import pytest
 
-from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
+from hunter.acquisition.providers.coingecko import CoinGeckoClient, CoinGeckoHTTPError, CoinGeckoProviderConfig
 from hunter.market_validation.shadow_market_binding import ContractObservation, MarketBinding
-from hunter.market_validation.shadow_pacing import Checkpoint, collect_paced
+from hunter.market_validation.shadow_pacing import MIN_INTERVAL_SECONDS, Checkpoint, collect_paced
 
 START = datetime(2026, 12, 5, tzinfo=UTC)
 
@@ -58,6 +60,9 @@ class Clock:
         self.at += timedelta(seconds=seconds)
 
 
+PACE = timedelta(seconds=MIN_INTERVAL_SECONDS)
+
+
 def test_pacing_is_applied_before_network_and_persists_across_run(tmp_path: Path) -> None:
     clock = Clock()
     calls = []
@@ -75,13 +80,13 @@ def test_pacing_is_applied_before_network_and_persists_across_run(tmp_path: Path
     )
     bindings = (binding(1), binding(2), binding(3))
     with Checkpoint.locked(tmp_path) as state:
-        first = collect_paced(state, bindings, wait_budget_seconds=60, **args)
+        first = collect_paced(state, bindings, wait_budget_seconds=13, **args)
     assert first.requests_sent == 2 and first.remaining == 1
-    assert first.next_allowed_at == (START + timedelta(seconds=120)).isoformat()
+    assert first.next_allowed_at == (START + PACE * 2).isoformat()
     with Checkpoint.locked(tmp_path) as state:
-        second = collect_paced(state, bindings, wait_budget_seconds=60, **args)
+        second = collect_paced(state, bindings, wait_budget_seconds=13, **args)
     assert second.requests_sent == 1 and second.reused_count == 2 and not second.remaining
-    assert calls == [(b.entity, START + timedelta(seconds=60 * i)) for i, b in enumerate(bindings)]
+    assert calls == [(b.entity, START + PACE * i) for i, b in enumerate(bindings)]
 
 
 def test_retry_after_defers_only_rejected_contract_and_does_not_repeat_success(tmp_path: Path) -> None:
@@ -91,7 +96,9 @@ def test_retry_after_defers_only_rejected_contract_and_does_not_repeat_success(t
     def fetch(row: MarketBinding) -> ContractObservation:
         calls.append((row, clock.now()))
         if row == binding(2) and len(calls) == 2:
-            raise CoinGeckoHTTPError(429, "Too Many Requests", retry_after=180)
+            raise CoinGeckoHTTPError(
+                429, "Too Many Requests", retry_after=180, quota_headers={"x-ratelimit-remaining": "0"}
+            )
         return observation(row, clock.now())
 
     args = dict(anchor_digest="anchor-1", fetch=fetch, request_limit=5, clock=clock.now, sleep=clock.sleep)
@@ -99,7 +106,9 @@ def test_retry_after_defers_only_rejected_contract_and_does_not_repeat_success(t
     with Checkpoint.locked(tmp_path) as state:
         first = collect_paced(state, rows, wait_budget_seconds=100, **args)
     assert first.errors == {rows[1].entity: "http-429"}
-    assert first.next_allowed_at == (START + timedelta(seconds=240)).isoformat()
+    assert first.next_allowed_at == (START + PACE + timedelta(seconds=180)).isoformat()
+    assert first.rate_limit_events[0]["retry_after_seconds"] == 180
+    assert first.rate_limit_events[0]["provider_quota_headers"] == {"x-ratelimit-remaining": "0"}
     with Checkpoint.locked(tmp_path) as state:
         early = collect_paced(state, rows, wait_budget_seconds=0, **args)
     assert not early.requests_sent and len(calls) == 2
@@ -108,12 +117,12 @@ def test_retry_after_defers_only_rejected_contract_and_does_not_repeat_success(t
     assert resumed.reused_count == 1 and resumed.requests_sent == 1 and not resumed.errors
     assert calls == [
         (rows[0], START),
-        (rows[1], START + timedelta(seconds=60)),
-        (rows[1], START + timedelta(seconds=240)),
+        (rows[1], START + PACE),
+        (rows[1], START + PACE + timedelta(seconds=180)),
     ]
 
 
-def test_missing_retry_header_defaults_to_a_minute_with_bounded_retry(tmp_path: Path) -> None:
+def test_missing_retry_header_backs_off_exponentially_with_bounded_retry(tmp_path: Path) -> None:
     clock = Clock()
     calls = []
 
@@ -133,7 +142,20 @@ def test_missing_retry_header_defaults_to_a_minute_with_bounded_retry(tmp_path: 
             sleep=clock.sleep,
         )
     assert calls == [START, START + timedelta(seconds=60)]
-    assert result.remaining == 2 and result.next_allowed_at == (START + timedelta(seconds=120)).isoformat()
+    assert result.remaining == 2 and result.next_allowed_at == (START + timedelta(seconds=180)).isoformat()
+    assert [event["policy_wait_seconds"] for event in result.rate_limit_events] == [60, 120]
+    with Checkpoint.locked(tmp_path) as state:
+        resumed = collect_paced(
+            state,
+            (binding(1),),
+            anchor_digest="anchor",
+            fetch=reject,
+            request_limit=1,
+            wait_budget_seconds=300,
+            clock=clock.now,
+            sleep=clock.sleep,
+        )
+    assert resumed.rate_limit_events[0]["policy_wait_seconds"] == 240
 
 
 def test_lane_prevents_parallel_collectors_and_anchor_change_keeps_cooldown(tmp_path: Path) -> None:
@@ -200,4 +222,44 @@ def test_uncertain_previous_send_reestablishes_full_cooldown(tmp_path: Path) -> 
             sleep=clock.sleep,
         )
     assert result.requests_sent == 0
-    assert result.next_allowed_at == (START + timedelta(seconds=60)).isoformat()
+    assert result.next_allowed_at == (START + PACE).isoformat()
+
+
+def test_sixth_request_cannot_enter_any_sixty_second_window(tmp_path: Path) -> None:
+    clock = Clock()
+    calls = []
+
+    def fetch(row: MarketBinding) -> ContractObservation:
+        calls.append(clock.now())
+        return observation(row, clock.now())
+
+    with Checkpoint.locked(tmp_path) as state:
+        result = collect_paced(
+            state,
+            tuple(binding(i) for i in range(1, 8)),
+            anchor_digest="anchor",
+            fetch=fetch,
+            request_limit=7,
+            wait_budget_seconds=75,
+            clock=clock.now,
+            sleep=clock.sleep,
+        )
+    assert result.requests_sent == 7
+    assert all(calls[i + 5] - calls[i] > timedelta(minutes=1) for i in range(len(calls) - 5))
+
+
+def test_http_429_keeps_only_numeric_quota_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    def respond(*_args: object, **_kwargs: object) -> None:
+        headers = Message()
+        headers["Retry-After"] = "75"
+        headers["X-RateLimit-Limit"] = "5"
+        headers["X-RateLimit-Remaining"] = "0"
+        headers["X-RateLimit-Reset"] = "malformed"
+        headers["Set-Cookie"] = "secret=never-log-this"
+        raise urllib.error.HTTPError("https://example.invalid", 429, "Too Many Requests", headers, None)
+
+    monkeypatch.setattr("hunter.acquisition.providers.coingecko.urllib.request.urlopen", respond)
+    with pytest.raises(CoinGeckoHTTPError) as error:
+        CoinGeckoClient(CoinGeckoProviderConfig()).get_json("/coins/ethereum/contract/unused", {})
+    assert error.value.retry_after == 75
+    assert error.value.quota_headers == {"x-ratelimit-limit": "5", "x-ratelimit-remaining": "0"}
