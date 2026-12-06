@@ -5179,6 +5179,8 @@
       "applicability": {
         "changed_paths": [
           "src/hunter/discovery/capacity.py",
+          "src/hunter/discovery/engine.py",
+          "src/hunter/discovery/providers.py",
           "src/hunter/discovery/repository.py",
           "configs/discovery_capacity.yaml",
           "tests/test_global_discovery_candidate_registry.py"
@@ -5191,12 +5193,13 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/discovery/capacity.py::CapacityLedger::reserve",
-        "mechanism": "Declare a rate_limit_group for endpoints under one ceiling, derive a quota key from that group for both reservation counting and remaining-quota telemetry, keep dedupe and telemetry endpoint-scoped, and migrate legacy reservation rows into the shared key. For GeckoTerminal HTTP 429, transactionally persist the positive Retry-After or a 60-second fallback and enforce the provider-wide deadline before reserving any public endpoint, even across restarts."
+        "mechanism": "Declare a rate_limit_group for endpoints under one ceiling, derive a quota key from that group for both reservation counting and remaining-quota telemetry, keep dedupe and telemetry endpoint-scoped, and migrate legacy reservation rows into the shared key. For GeckoTerminal HTTP 429, transactionally persist the positive Retry-After or a 60-second fallback and enforce the provider-wide deadline before reserving any public endpoint, even across restarts. The Discovery cycle shares one paced GeckoTerminal allowance across DexScreener fallback and catalogue/pool scanning, reserving progress for the latter."
       },
       "regression_evidence": [
         "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests",
         "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_cooldown_survives_restart_across_endpoints",
         "tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_zero_honors_full_fallback_before_same_call_retry",
+        "tests/test_global_discovery_candidate_registry.py::test_discovery_cycle_shares_gecko_budget_and_resumes_after_dex_fallback",
         "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context"
       ],
       "sources": [
