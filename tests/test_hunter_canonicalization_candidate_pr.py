@@ -493,7 +493,7 @@ def test_propose_reconciles_an_orphaned_branch_left_by_a_failed_pr_create(origin
     failing_recorder = RecordingRun(existing_pr=None, fail_pr_create=True)
     observations = [_observation(901)]
 
-    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError):
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="simulated transient gh failure"):
         candidate_pr.propose(
             pr=901,
             head=HEAD,
