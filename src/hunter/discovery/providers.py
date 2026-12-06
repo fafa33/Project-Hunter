@@ -96,9 +96,15 @@ class _RequestMeter:
         self.count = 0
         self._last: float | None = None
 
-    def consume(self, sleeper: Callable[[float], None]) -> None:
-        if self.count >= max(1, self.budget.max_requests):
+    def require_slot(self, *, reserve: int = 0) -> None:
+        if self.count >= max(1, self.budget.max_requests) - reserve:
             raise _RequestBudgetExhausted
+
+    def mark_sent(self) -> None:
+        self._last = time.monotonic()
+
+    def consume(self, sleeper: Callable[[float], None]) -> None:
+        self.require_slot()
         if self.budget.min_interval_seconds > 0 and self._last is not None:
             remaining = self.budget.min_interval_seconds - (time.monotonic() - self._last)
             if remaining > 0:
@@ -306,10 +312,12 @@ class GeckoTerminalDiscoveryProvider:
         budget: ScanBudget,
         observed_at: str | None = None,
         max_candidates: int | None = None,
+        cycle_meter: _RequestMeter | None = None,
     ) -> ProviderScanResult:
         """Enumerate the network catalogue and per-network pools with a durable cursor."""
         scan = self._normalise_state(state)
-        meter = _RequestMeter(budget)
+        meter = cycle_meter or _RequestMeter(budget)
+        count_before = meter.count
         timestamp = observed_at or datetime.now(UTC).isoformat()
         rows: list[DiscoveredCandidate] = []
         pool_observations: list[dict[str, Any]] = []
@@ -447,7 +455,7 @@ class GeckoTerminalDiscoveryProvider:
             candidates=tuple(rows),
             state=scan,
             status=status,
-            requests=meter.count,
+            requests=meter.count - count_before,
             network_ids=tuple(acquired_network_ids),
             pool_observations=tuple(pool_observations),
             observed_at=timestamp,
@@ -600,13 +608,21 @@ class GeckoTerminalDiscoveryProvider:
             )
         return tuple(rows), tuple(observations)
 
-    def _get(self, path: str, params: dict[str, object], *, meter: _RequestMeter | None = None) -> object:
+    def _get(
+        self,
+        path: str,
+        params: dict[str, object],
+        *,
+        meter: _RequestMeter | None = None,
+        cycle_meter: _RequestMeter | None = None,
+    ) -> object:
         query = urllib.parse.urlencode({key: value for key, value in params.items() if value is not None})
         url = f"{self.base_url.rstrip('/')}/{path.lstrip('/')}"
         if query:
             url = f"{url}?{query}"
         return _request_json(
             url,
+            cycle_meter=cycle_meter,
             provider="GeckoTerminal",
             timeout_seconds=self.timeout_seconds,
             max_attempts=self.max_attempts,
@@ -628,7 +644,9 @@ class DexScreenerDiscoveryProvider:
     sleeper: Callable[[float], None] = time.sleep
     ledger: CapacityLedger | None = None
 
-    def discover(self, *, limit: int, budget: ScanBudget | None = None) -> tuple[DiscoveredCandidate, ...]:
+    def discover(
+        self, *, limit: int, budget: ScanBudget | None = None, gecko_meter: _RequestMeter | None = None
+    ) -> tuple[DiscoveredCandidate, ...]:
         rows: list[DiscoveredCandidate] = []
         seen: set[tuple[str, str]] = set()
         meter = _RequestMeter(budget) if budget is not None else None
@@ -657,7 +675,7 @@ class DexScreenerDiscoveryProvider:
                 links = item.get("links") if isinstance(item.get("links"), list) else []
                 market = self._market_evidence(raw_chain, address, meter=meter)
                 if market.get("market_evidence_status") != "observed" or market.get("market_pair_side") == "quote":
-                    fallback = self._gecko_evidence(raw_chain, address, meter=meter)
+                    fallback = self._gecko_evidence(raw_chain, address, meter=meter, cycle_meter=gecko_meter)
                     if fallback:
                         market = fallback
                 claimed = tuple(_dexscreener_links(links))
@@ -789,7 +807,14 @@ class DexScreenerDiscoveryProvider:
             "official_link_observed_at": datetime.now(UTC).isoformat(),
         }
 
-    def _gecko_evidence(self, chain: str, address: str, *, meter: _RequestMeter | None = None) -> dict[str, Any]:
+    def _gecko_evidence(
+        self,
+        chain: str,
+        address: str,
+        *,
+        meter: _RequestMeter | None = None,
+        cycle_meter: _RequestMeter | None = None,
+    ) -> dict[str, Any]:
         network = {
             "ethereum": "eth",
             "eth": "eth",
@@ -807,7 +832,10 @@ class DexScreenerDiscoveryProvider:
             timeout_seconds=self.timeout_seconds, max_attempts=1, sleeper=self.sleeper, ledger=self.ledger
         )
         try:
-            payload = provider._get(path, {}) if meter is None else provider._get(path, {}, meter=meter)
+            if cycle_meter is not None:
+                payload = provider._get(path, {}, meter=meter, cycle_meter=cycle_meter)
+            else:
+                payload = provider._get(path, {}) if meter is None else provider._get(path, {}, meter=meter)
         except (_RequestBudgetExhausted, ProviderUnavailableError, ValueError):
             return {}
         data = payload.get("data") if isinstance(payload, dict) else None
@@ -1107,6 +1135,7 @@ def _request_json(
     dedup_key: str | None = None,
     batch_size: int | None = None,
     payload_validator: Callable[[object], None] | None = None,
+    cycle_meter: _RequestMeter | None = None,
 ) -> object:
     request = urllib.request.Request(
         url,
@@ -1122,6 +1151,13 @@ def _request_json(
     for attempt in range(1, max(1, max_attempts) + 1):
         reservation = None
         try:
+            if cycle_meter is not None:
+                # The fallback draws on both allowances. Keep one slot for
+                # catalogue/pool progress even if every Dex profile needs it.
+                cycle_meter.require_slot(reserve=1)
+                if meter is not None:
+                    meter.require_slot()
+                cycle_meter.consume(sleeper)
             if meter is not None:
                 meter.consume(sleeper)
             if ledger is not None:
@@ -1134,6 +1170,10 @@ def _request_json(
                     retry=attempt > 1,
                     sleeper=sleeper,
                 )
+            gecko_pacer = cycle_meter or (meter if gecko else None)
+            if gecko_pacer is not None:
+                # A ledger wait can delay dispatch beyond the original pacing tick.
+                gecko_pacer.mark_sent()
             with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             if payload_validator is not None:

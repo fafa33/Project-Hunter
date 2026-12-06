@@ -36,6 +36,7 @@ from hunter.discovery.providers import (
     DiscoveryProvider,
     GeckoTerminalDiscoveryProvider,
     ScanBudget,
+    _RequestMeter,
     canonical_registry_chain,
     contract_slug,
     normalize_contract_address,
@@ -73,8 +74,14 @@ class CandidateDiscoveryEngine:
             started_at = datetime.now(tz=UTC)
             messages = []
             status = "succeeded"
+            gecko_meter = None
+            if isinstance(self.providers.get("geckoterminal"), GeckoTerminalDiscoveryProvider) and isinstance(
+                self.providers.get("dexscreener"), DexScreenerDiscoveryProvider
+            ):
+                gecko = self.config.provider("geckoterminal")
+                gecko_meter = _RequestMeter(ScanBudget(gecko.max_requests_per_cycle, gecko.min_interval_seconds))
             for name in sorted(self.providers):
-                run = self.sync_provider(name, limit=limit)
+                run = self.sync_provider(name, limit=limit, gecko_meter=gecko_meter)
                 total_seen += run.candidates_seen
                 total_created += run.candidates_created
                 total_updated += run.candidates_updated
@@ -127,7 +134,9 @@ class CandidateDiscoveryEngine:
         self.repository.save_run(run)
         return run
 
-    def sync_provider(self, provider: str, *, limit: int | None = None) -> DiscoveryRun:
+    def sync_provider(
+        self, provider: str, *, limit: int | None = None, gecko_meter: _RequestMeter | None = None
+    ) -> DiscoveryRun:
         started_at = datetime.now(tz=UTC)
         ledger_before = dict(self.ledger.summary()["totals"]) if self.ledger else None
         if provider not in self.providers:
@@ -167,6 +176,7 @@ class CandidateDiscoveryEngine:
                     budget=scan_budget,
                     observed_at=started_at.isoformat(),
                     max_candidates=limit,
+                    **({"cycle_meter": gecko_meter} if gecko_meter is not None else {}),
                 )
                 raw_candidates = result.candidates
                 self.repository.save_network_observations(
@@ -208,7 +218,11 @@ class CandidateDiscoveryEngine:
                 raw_candidates = complete[:budget]
                 coin_overflow = complete[budget:]
             elif isinstance(source, DexScreenerDiscoveryProvider):
-                raw_candidates = source.discover(limit=budget, budget=scan_budget)
+                raw_candidates = source.discover(
+                    limit=budget,
+                    budget=scan_budget,
+                    **({"gecko_meter": gecko_meter} if gecko_meter is not None else {}),
+                )
             else:
                 raw_candidates = source.discover(limit=budget)
         except ProviderUnavailableError as exc:

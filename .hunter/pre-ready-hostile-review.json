@@ -2,9 +2,9 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Prevent repeated GeckoTerminal requests during HTTP 429 cooldown without dropping Discovery request accounting.",
-        "evidence": "Writer-only local proof: 7 regression cases RED on the base and GREEN in the 101-test Discovery suite; no live deployment, production claims or reviewer authority.",
-        "id": "587-discovery-gecko-429",
+        "criterion": "Enforce six GeckoTerminal requests across scan and DexScreener fallback, honor pacing and resume the scan.",
+        "evidence": "HTTP mock reproduced 7 before the fix and 6 after, with 15-second gaps and exact cursor resume; this is local proof, not a live operational acceptance.",
+        "id": "587-gecko-cycle-budget",
         "verdict": "satisfied"
       }
     ],
@@ -22,161 +22,161 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "58ccea6042c2e02916f5ffc7b37479d74a658b3b",
+    "base_sha": "d71a87ffa03dc13b4c40dfe3f1d93eafd5ba0f9b",
     "defect_families": [
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_is_not_advanced_when_candidate_persistence_fails",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_is_not_advanced_when_candidate_persistence_fails",
         "family": "DFF-064",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_global_network_coverage_uses_persisted_catalogue_not_current_page",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_global_network_coverage_uses_persisted_catalogue_not_current_page",
         "family": "DFF-065",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_budget_exhaustion_before_first_page_keeps_cursor",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_budget_exhaustion_before_first_page_keeps_cursor",
         "family": "DFF-079",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed. Executed and passed: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint. Executed and passed: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_retry_attempts_consume_batch_budget",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_retry_attempts_consume_batch_budget",
         "family": "DFF-094",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_batch_enrichment_matches_legacy_chain_alias_candidate",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_batch_enrichment_matches_legacy_chain_alias_candidate",
         "family": "DFF-095",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests, tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_cooldown_survives_restart_across_endpoints",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests, tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_cooldown_survives_restart_across_endpoints, tests/test_global_discovery_candidate_registry.py::test_discovery_cycle_shares_gecko_budget_and_resumes_after_dex_fallback",
         "family": "DFF-097",
         "outcome": "repaired"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
         "family": "DFF-098",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
         "family": "DFF-102",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_shadow_pacing.py::test_transport_timeout_completes_shared_reservation_and_continues",
-        "family": "DFF-114",
+        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh",
+        "family": "DFF-107",
         "outcome": "clear"
       }
     ],
@@ -184,41 +184,35 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "35a0d5fab68a8da774149f7af799fc651a791d10",
+        "blob_sha": "38836f7afaac7f78f74fb3ba8864d76e27591a59",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "44c75aa6ec9b6b4e78232f63ce9b77006d9cbb6c",
-        "path": "src/hunter/discovery/capacity.py",
+        "blob_sha": "c7bec8284ca0a7e53083561db37366dffebdd96b",
+        "path": "src/hunter/discovery/engine.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "7621fde741624d0d5a38d793c5f6e3dd6bd460c4",
+        "blob_sha": "388406b25d915b6414dc6090b7711aa87ebb8e2b",
         "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "18559b1b51154ef7c25a9c71c5242c88022acaea",
-        "path": "src/hunter/discovery/repository.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "786557a2c234a669dfcdaa668ddfadd9407675c9",
+        "blob_sha": "13eae02cac25ae4651cd29f94709d8a4942b327e",
         "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "1b9b3f06690278c52907624278a2a16eb4e6ed2680aed7250462d3961e6ef19f"
+    "review_target_digest": "0f6f116c3c1595a9e332741210d26187d77054169e3d94558e7572a791dd4d82"
   },
-  "review_id": "014f787533475fc023e06db66fc46e1656aaa4c6dd5def93fe2d94617da3a197",
+  "review_id": "b7fd1473a9e9de879a8993871e02dc99c09aa2db5ea6a503a628e6e4dbb1ab54",
   "review_request": {
-    "claims_id": "014f787533475fc023e06db66fc46e1656aaa4c6dd5def93fe2d94617da3a197",
+    "claims_id": "b7fd1473a9e9de879a8993871e02dc99c09aa2db5ea6a503a628e6e4dbb1ab54",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

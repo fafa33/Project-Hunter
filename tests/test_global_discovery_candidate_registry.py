@@ -3408,3 +3408,59 @@ def test_geckoterminal_429_zero_honors_full_fallback_before_same_call_retry(tmp_
         endpoint="networks",
     ) == {"data": []}
     assert [(at - start).total_seconds() for at in request_times] == [0, 60]
+
+
+def test_discovery_cycle_shares_gecko_budget_and_resumes_after_dex_fallback(tmp_path, monkeypatch) -> None:
+    address = "0x" + "1" * 40
+    now = 0.0
+    calls: list[tuple[str, float]] = []
+    profile = True
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    def opener(request, timeout):
+        parsed = urllib.parse.urlparse(request.full_url)
+        if parsed.netloc == "api.dexscreener.com":
+            rows = [{"chainId": "ethereum", "tokenAddress": address}] if profile and "profiles" in parsed.path else []
+            return _JsonResponse(rows)
+        assert parsed.netloc == "api.geckoterminal.com"
+        calls.append((parsed.path + "?" + parsed.query, now))
+        if "/tokens/" in parsed.path:
+            return _JsonResponse({"data": {"attributes": {"address": address, "total_reserve_in_usd": "1"}}})
+        if parsed.path.endswith("/networks"):
+            return _JsonResponse({"data": []})
+        assert parsed.path.endswith("/pools")
+        page = urllib.parse.parse_qs(parsed.query)["page"][0]
+        return _JsonResponse(_gecko_pool_payload("eth", "pool" + page, "token" + page))
+
+    monkeypatch.setattr(urllib.request, "urlopen", opener)
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    repository.save_scan_state("geckoterminal", {"network_ids": ["eth"], "started": True}, "partial")
+    config = DiscoveryConfig(
+        providers={
+            "geckoterminal": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=6, min_interval_seconds=15),
+            "dexscreener": DiscoveryProviderConfig(enabled=True, max_requests_per_cycle=12),
+        }
+    )
+    providers = {
+        "dexscreener": DexScreenerDiscoveryProvider(sleeper=sleep),
+        "geckoterminal": GeckoTerminalDiscoveryProvider(sleeper=sleep),
+    }
+    engine = CandidateDiscoveryEngine(repository, config, providers=providers)
+    result = engine.sync(provider="all")
+    assert result.candidates_seen >= 1
+    assert len(calls) == 6
+    assert "/tokens/" in calls[0][0]
+    assert all("/pools?" in path for path, _ in calls[1:])
+    assert [t for _, t in calls] == [0, 15, 30, 45, 60, 75]
+    state = repository.scan_state("geckoterminal")
+    assert state is not None
+    assert state["pool_page"] == 6
+    profile = False
+    calls.clear()
+    engine.sync(provider="all")
+    assert urllib.parse.parse_qs(urllib.parse.urlparse(calls[0][0]).query)["page"] == ["6"]
+    assert len(calls) == 6
