@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from hunter.acquisition.models import EvidenceValidation, NormalizedEvidence
 from hunter.acquisition.repositories import InMemoryAcquisitionRepository
@@ -100,6 +103,44 @@ def test_invalid_evidence_is_not_promoted() -> None:
     assert acquisition_engine_sources(repository, as_of=NOW) == {}
 
 
+@pytest.mark.parametrize("late_stage", ["retrieval", "normalization", "validation"])
+def test_acquisition_cutoff_filters_before_selecting_latest_evidence(late_stage: str) -> None:
+    repository = InMemoryAcquisitionRepository()
+    earlier = NOW - timedelta(seconds=2)
+    later = NOW + timedelta(seconds=1)
+    before = _evidence(
+        "github-before",
+        provider="github",
+        metric="github_repository_profile",
+        repository_id="github:bitcoin",
+        normalized_metrics={"has_commits": 1.0},
+        retrieved_at=earlier,
+        normalized_at=earlier,
+    )
+    late = _evidence(
+        "github-after",
+        provider="github",
+        metric="github_repository_profile",
+        repository_id="github:bitcoin",
+        normalized_metrics={"has_commits": 1.0},
+        retrieved_at=later if late_stage == "retrieval" else NOW,
+        normalized_at=later if late_stage in {"retrieval", "normalization"} else NOW,
+    )
+    repository.save_normalized((before, late))
+    repository.save_validations(
+        (
+            _validation(before.evidence_id),
+            replace(
+                _validation(late.evidence_id), validated_at=later if late_stage in {"retrieval", "validation"} else NOW
+            ),
+        )
+    )
+
+    sources = {source.engine: source for source in acquisition_engine_sources(repository, as_of=NOW)["bitcoin"]}
+    assert sources["developer"].evidence_ids == (before.evidence_id,)
+    assert sources["validation_health"].evidence_ids == (before.evidence_id,)
+
+
 def _run_with_market_score(score: float):
     repository = InMemoryAcquisitionRepository()
     repository.save_normalized(
@@ -131,6 +172,8 @@ def _evidence(
     metric: str,
     repository_id: str,
     normalized_metrics: dict[str, float],
+    retrieved_at: datetime = NOW,
+    normalized_at: datetime = NOW,
 ) -> NormalizedEvidence:
     return NormalizedEvidence(
         evidence_id=evidence_id,
@@ -145,8 +188,8 @@ def _evidence(
         raw_metrics={"raw": evidence_id},
         normalized_metrics=normalized_metrics,
         source_url="https://example.test",
-        retrieved_at=NOW,
-        normalized_at=NOW,
+        retrieved_at=retrieved_at,
+        normalized_at=normalized_at,
         confidence=1.0,
         freshness=1.0,
         raw_evidence_id=f"raw-{evidence_id}",
