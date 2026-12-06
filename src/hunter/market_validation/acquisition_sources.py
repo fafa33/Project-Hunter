@@ -82,7 +82,7 @@ def acquisition_engine_sources(
     usd_valuator: Callable[..., UsdValuation] | None = None,
 ) -> dict[str, tuple[EngineValidationSource, ...]]:
     resolved_usd_valuator = usd_valuator or _default_usd_valuator()
-    evidence_by_project = _latest_valid_evidence(repository)
+    evidence_by_project = _latest_valid_evidence(repository, as_of=as_of)
     sources: dict[str, list[EngineValidationSource]] = defaultdict(list)
     for project_id, evidence_by_key in evidence_by_project.items():
         coingecko = evidence_by_key.get(("coingecko", "coingecko_market_profile"))
@@ -511,11 +511,15 @@ class _EvidenceWithValidation:
 
 def _latest_valid_evidence(
     repository: InMemoryAcquisitionRepository,
+    *,
+    as_of: datetime | None,
 ) -> dict[str, dict[tuple[str, str], _EvidenceWithValidation]]:
     rows: dict[str, dict[tuple[str, str], _EvidenceWithValidation]] = defaultdict(dict)
     for evidence in repository.normalized.values():
         validation = repository.validations.get(evidence.evidence_id)
         if validation is None or validation.status != "valid":
+            continue
+        if as_of is not None and max(evidence.retrieved_at, evidence.normalized_at, validation.validated_at) > as_of:
             continue
         key = (evidence.provider, evidence.metric)
         current = rows[evidence.target_id].get(key)

@@ -4124,28 +4124,32 @@
           "src/hunter/onchain/engine.py",
           "src/hunter/onchain/evidence.py",
           "tests/test_onchain_capital_flow_acquisition.py",
-          "tests/test_onchain_swap_wallet_evidence.py"
+          "tests/test_onchain_swap_wallet_evidence.py",
+          "src/hunter/market_validation/acquisition_sources.py",
+          "tests/test_acquisition_engine_sources.py"
         ],
-        "rationale": "These paths convert, verify, compare, and replay signed transfer and swap evidence. Unhandled conversion errors can abort a whole replay or repeated acquisition, and tolerance applied to post-cutoff provenance admits knowledge that did not exist at the decision time."
+        "rationale": "These paths convert, verify, compare, and replay signed transfer and swap evidence. Unhandled conversion errors can abort a whole replay or repeated acquisition, and tolerance applied to post-cutoff provenance admits knowledge that did not exist at the decision time. The acquisition adapter likewise selects evidence for an as-of consumer and must filter late acquisition, normalization, or validation before it can displace an eligible row."
       },
       "id": "DFF-066",
-      "invariant": "Historical replay must convert each evidence row defensively, reject malformed rows individually without evicting valid rows, and admit a signed row only when its acquisition and receipt-verification timestamps are at or before the replay cutoff.",
+      "invariant": "Historical replay must convert each evidence row defensively, reject malformed rows individually without evicting valid rows, and admit a signed row only when its acquisition and receipt-verification timestamps are at or before the replay cutoff. An as-of acquisition adapter must filter retrieval, normalization and validation times before selecting the newest eligible observation.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/evidence.py::verified_capital_flow_rows",
-        "mechanism": "Include conversion in the per-row verification guard and preserved-row comparison, reject only the malformed row, reserve conflict-based rejection for verified duplicate evidence IDs, require acquisition_timestamp <= as_of and receipt_verified_at <= as_of in both the transfer and swap validators, and limit chain-skew tolerance to block_timestamp."
+        "mechanism": "Include conversion in the per-row verification guard and preserved-row comparison, reject only the malformed row, reserve conflict-based rejection for verified duplicate evidence IDs, require acquisition_timestamp <= as_of and receipt_verified_at <= as_of in both the transfer and swap validators, and limit chain-skew tolerance to block_timestamp. At the acquisition adapter, exclude rows later than the cutoff at any of the three stages before grouping by subject/provider/metric."
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_verified_rows_reject_malformed_context_rows_individually",
         "tests/test_onchain_capital_flow_acquisition.py::test_corrupt_stored_amount_is_rejected_without_aborting_signed_row_preservation",
         "tests/test_onchain_capital_flow_acquisition.py::test_capital_flow_evidence_hostile_cases",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_rejects_post_cutoff_provenance",
-        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
+        "tests/test_acquisition_engine_sources.py::test_acquisition_cutoff_filters_before_selecting_latest_evidence"
       ],
       "sources": [
         "Issue #587 / PR #788 Codex review at head a1a81a106396992e05b275ae77512231ad9e696a: as_observation ran outside the row guard and post-cutoff acquisition/receipt timestamps were admitted by FUTURE_TOLERANCE.",
-        "PR #788 Codex review thread PRRT_kwDOTRDHr868g_L6 comment 4712110979 at exact head 386b0319f597cf8068c569ec24859705231258eb: the swap validator still admitted post-cutoff acquisition and verification timestamps through FUTURE_TOLERANCE."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr868g_L6 comment 4712110979 at exact head 386b0319f597cf8068c569ec24859705231258eb: the swap validator still admitted post-cutoff acquisition and verification timestamps through FUTURE_TOLERANCE.",
+        "Issue #587 / P1 stored Aave replay: retrieval on July 13 displaced a valid July 11 GitHub observation at the earlier cutoff."
       ],
       "title": "replay-evidence-is-defensive-and-strictly-pre-cutoff"
     },
