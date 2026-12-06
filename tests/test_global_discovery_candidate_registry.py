@@ -3324,3 +3324,87 @@ def test_gecko_polygon_pos_alias_reaches_dex_batch(monkeypatch) -> None:
     assert len(result.candidates) == 1
     assert result.candidates[0].primary_chain == "polygon"
     assert canonical_registry_chain("polygon_pos") == canonical_registry_chain("polygon-pos") == "polygon"
+
+
+@pytest.mark.parametrize(
+    ("header", "seconds"),
+    [(None, 60), ("0", 60), ("-5", 60), ("not-a-date", 60), ("90", 90)],
+)
+def test_geckoterminal_429_cooldown_survives_restart_across_endpoints(tmp_path, monkeypatch, header, seconds) -> None:
+    db = tmp_path / "candidates.sqlite"
+    inventory = load_capacity_inventory("configs/discovery_capacity.yaml")
+    now = datetime.now(UTC)
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(
+                request.full_url, 429, "Too Many Requests", {"Retry-After": header} if header else {}, None
+            )
+        return _JsonResponse({"data": []})
+
+    def fetch(ledger, path, endpoint, attempts):
+        return _request_json(
+            "https://api.geckoterminal.com/api/v2/" + path,
+            provider="GeckoTerminal",
+            timeout_seconds=1,
+            max_attempts=attempts,
+            backoff_seconds=0.5,
+            sleeper=lambda _: None,
+            ledger=ledger,
+            endpoint=endpoint,
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", opener)
+    ledger = CapacityLedger(CandidateRegistryRepository(db), inventory, clock=lambda: now)
+    with pytest.raises(ProviderUnavailableError, match="HTTP 429"):
+        fetch(ledger, "networks/eth/pools", "network_pools", 1)
+    assert len(calls) == 1
+    restarted = CapacityLedger(CandidateRegistryRepository(db), inventory, clock=lambda: now)
+    with pytest.raises(CapacityBudgetExhausted) as blocked:
+        fetch(restarted, "networks", "networks", 2)
+    assert (blocked.value.retry_at - now).total_seconds() == seconds
+    assert len(calls) == 1
+    now += timedelta(seconds=seconds)
+    assert fetch(restarted, "networks", "networks", 1) == {"data": []}
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("with_ledger", [False, True])
+def test_geckoterminal_429_zero_honors_full_fallback_before_same_call_retry(tmp_path, monkeypatch, with_ledger) -> None:
+    now = datetime.now(UTC)
+    start = now
+    request_times = []
+
+    def opener(request, timeout):
+        request_times.append(now)
+        if len(request_times) == 1:
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {"Retry-After": "0"}, None)
+        return _JsonResponse({"data": []})
+
+    def sleep(seconds):
+        nonlocal now
+        now += timedelta(seconds=seconds)
+
+    monkeypatch.setattr(urllib.request, "urlopen", opener)
+    ledger = (
+        CapacityLedger(
+            CandidateRegistryRepository(tmp_path / "candidates.sqlite"),
+            load_capacity_inventory("configs/discovery_capacity.yaml"),
+            clock=lambda: now,
+        )
+        if with_ledger
+        else None
+    )
+    assert _request_json(
+        "https://api.geckoterminal.com/api/v2/networks",
+        provider="GeckoTerminal",
+        timeout_seconds=1,
+        max_attempts=2,
+        backoff_seconds=0.5,
+        sleeper=sleep,
+        ledger=ledger,
+        endpoint="networks",
+    ) == {"data": []}
+    assert [(at - start).total_seconds() for at in request_times] == [0, 60]

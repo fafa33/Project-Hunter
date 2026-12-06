@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from hunter.discovery.repository import CandidateRegistryRepository
 
 DEFAULT_CAPACITY_INVENTORY = "configs/discovery_capacity.yaml"
+GECKOTERMINAL_429_FALLBACK_SECONDS = 60.0
 COINGECKO_KEYLESS_GROUP = "coingecko_keyless"
 COINGECKO_KEYLESS_CALLS_PER_MINUTE = 5
 COINGECKO_KEYLESS_MIN_SPACING_SECONDS = 12.1
@@ -144,6 +145,7 @@ class CapacityLedger:
         quota_key = capacity.rate_limit_group.strip().lower() or f"{provider_name}:{endpoint_name}"
         cooldown_waited = False
         shared = self.uses_shared_coingecko_quota(provider_name, endpoint_name)
+        gecko = provider_name == "geckoterminal"
         wait_limit = self.max_wait_seconds if wait_seconds is None else min(self.max_wait_seconds, max(0, wait_seconds))
         deadline = self._clock() + timedelta(seconds=wait_limit)
         retry_at = None
@@ -151,7 +153,7 @@ class CapacityLedger:
         for _ in range(self.max_wait_cycles):
             now = self._clock()
             cooldown_until_text = (
-                None if shared else self.repository.capacity_cooldown_until(provider_name, endpoint_name)
+                None if shared or gecko else self.repository.capacity_cooldown_until(provider_name, endpoint_name)
             )
             if cooldown_until_text and not cooldown_waited:
                 cooldown_until = _parse_iso(cooldown_until_text)
@@ -186,7 +188,7 @@ class CapacityLedger:
             if reservation is not None:
                 return Reservation(reservation_id, provider_name, endpoint_name, url, attempted_at)
             if wait > 0:
-                if shared:
+                if shared or gecko:
                     retry_at = attempted_at + timedelta(seconds=wait)
                     if retry_at > deadline or wait_limit == 0:
                         break

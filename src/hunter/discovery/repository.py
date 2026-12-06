@@ -15,6 +15,7 @@ from hunter.discovery.capacity import (
     COINGECKO_KEYLESS_COOLDOWN,
     COINGECKO_KEYLESS_GROUP,
     COINGECKO_KEYLESS_MIN_SPACING_SECONDS,
+    GECKOTERMINAL_429_FALLBACK_SECONDS,
 )
 from hunter.discovery.models import (
     MARKET_MEASUREMENT_METADATA_KEYS,
@@ -1039,6 +1040,17 @@ class CandidateRegistryRepository:
         effective_quota = quota_key.strip().lower() or f"{provider}:{endpoint}"
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if provider == "geckoterminal":
+                # All GeckoTerminal public routes share the throttle, including
+                # cooldowns recorded by endpoint on earlier deployments.
+                cooldown = conn.execute(
+                    "SELECT MAX(cooldown_until) FROM capacity_cooldowns WHERE provider = ?",
+                    (provider,),
+                ).fetchone()[0]
+                if cooldown:
+                    wait = (_parse_dt(cooldown) - _parse_dt(attempted_at)).total_seconds()
+                    if wait > 0:
+                        return None, wait, False
             if dedup_key is not None and not retry:
                 duplicate = conn.execute(
                     """
@@ -1106,7 +1118,7 @@ class CandidateRegistryRepository:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT provider, quota_key, state FROM capacity_requests WHERE reservation_id = ?",
+                "SELECT provider, endpoint, quota_key, state FROM capacity_requests WHERE reservation_id = ?",
                 (reservation_id,),
             ).fetchone()
             if row is None or row["state"] != "in_flight":
@@ -1138,6 +1150,26 @@ class CandidateRegistryRepository:
                     COINGECKO_KEYLESS_COOLDOWN,
                     until=_dt(until),
                     reason="HTTP 429 shared Keyless Retry-After/backoff",
+                    recorded_at=completed_at,
+                )
+            elif row["provider"] == "geckoterminal" and status_code == 429:
+                wait = (
+                    retry_after_seconds
+                    if retry_after_seconds is not None
+                    and math.isfinite(retry_after_seconds)
+                    and retry_after_seconds > 0
+                    else GECKOTERMINAL_429_FALLBACK_SECONDS
+                )
+                try:
+                    until = _parse_dt(completed_at) + timedelta(seconds=wait)
+                except OverflowError:
+                    until = datetime.max.replace(tzinfo=UTC)
+                self._write_capacity_cooldown(
+                    conn,
+                    "geckoterminal",
+                    row["endpoint"],
+                    until=_dt(until),
+                    reason="HTTP 429 GeckoTerminal public API Retry-After/backoff",
                     recorded_at=completed_at,
                 )
             conn.execute(
