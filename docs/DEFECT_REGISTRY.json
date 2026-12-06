@@ -1632,6 +1632,33 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/operational_status.py",
+          "src/hunter/dashboard_api.py",
+          "src/hunter/discovery/configuration.py",
+          "tests/test_operational_status.py"
+        ],
+        "rationale": "A read-only operational projection can silently report the wrong store or omit committed WAL pages when it ignores the active Discovery configuration."
+      },
+      "id": "DFF-116",
+      "invariant": "Discovery status and Dashboard must read the configured candidate registry in read-only mode with visibility into committed WAL rows, and return unavailable without fallback when an explicit store or configuration cannot be read.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/operational_status.py::_discovery_status",
+        "mechanism": "Resolve the configured Discovery registry from the same runtime root, use a URI-escaped mode=ro connection that sees WAL, and keep unavailable distinct from zero or a decoy default."
+      },
+      "regression_evidence": [
+        "tests/test_operational_status.py::test_discovery_status_reads_configured_registry_including_committed_wal",
+        "tests/test_operational_status.py::test_discovery_status_does_not_fall_back_to_wrong_registry"
+      ],
+      "sources": [
+        "Issue #587 personal dashboard validation: the configured live Discovery registry held 33,293 candidates while the operational projection returned unavailable from the unused default path."
+      ],
+      "title": "discovery-dashboard-must-read-the-configured-live-registry"
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/market_validation/trusted_membership.py",
           "src/hunter/market_validation/shadow_market_binding.py",
           "src/hunter/market_validation/shadow_runtime.py",
