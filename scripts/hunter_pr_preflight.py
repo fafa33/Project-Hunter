@@ -4,11 +4,13 @@ import argparse
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -179,22 +181,43 @@ def _extract_relevant_file_paths(text: str, root: Path) -> list[str]:
     return sorted(paths)
 
 
+def _run_bounded_posix_gate(command: Sequence[str], timeout_seconds: float) -> subprocess.CompletedProcess[str]:
+    """Own the gate's process group so its workers cannot survive a timeout."""
+    with subprocess.Popen(
+        tuple(command),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+        return subprocess.CompletedProcess(tuple(command), process.wait(), stdout, stderr)
+
+
 def _execute_gate(name: str, command: Sequence[str], timeout_seconds: float | None, root: Path) -> dict[str, Any]:
     """Execute one gate and return its deterministic result record."""
     printable = " ".join(command)
     print(f"[Hunter Pre-PR] {name}: {printable}", flush=True)
     gate_start = time.monotonic()
     try:
-        try:
-            completed = subprocess.run(
-                tuple(command),
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout_seconds,
-            )
-        except TypeError:
-            completed = subprocess.run(tuple(command), check=False)
+        if timeout_seconds is not None and os.name == "posix":
+            completed = _run_bounded_posix_gate(command, timeout_seconds)
+        else:
+            try:
+                completed = subprocess.run(
+                    tuple(command),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=timeout_seconds,
+                )
+            except TypeError:
+                completed = subprocess.run(tuple(command), check=False)
 
         elapsed = time.monotonic() - gate_start
         print(f"[Hunter Pre-PR] TIMING: {name} {elapsed:.2f}s", flush=True)

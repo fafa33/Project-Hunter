@@ -1657,6 +1657,32 @@
       "title": "discovery-dashboard-must-read-the-configured-live-registry"
     },
     {
+      "id": "DFF-117",
+      "title": "bounded-preflight-timeout-leaked-worker-processes",
+      "invariant": "A timed-out bounded POSIX push-safety gate must fail closed with exit 124 and terminate its own process group, including workers it started.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_pr_preflight.py",
+          "scripts/hunter_pre_push.py",
+          "tests/test_hunter_pr_preflight.py",
+          "tests/test_hunter_pre_push.py"
+        ],
+        "rationale": "Killing only a timed-out formatter parent leaves multiprocessing workers running or waiting even though the push failed."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pr_preflight.py::_run_bounded_posix_gate",
+        "mechanism": "A bounded POSIX gate runs in a new session and signals only its own process group when the existing timeout expires."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process"
+      ],
+      "sources": [
+        "Issue #587: twelve Black multiprocessing processes remained after two pre-push timeouts on macOS; a real child retained a filesystem lock after the old gate returned exit 124."
+      ]
+    },
+    {
       "applicability": {
         "changed_paths": [
           "src/hunter/market_validation/trusted_membership.py",
@@ -6081,6 +6107,24 @@
         "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
         "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
         "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
+      ]
+    },
+    {
+      "id": "PO-587-PREFLIGHT-TIMEOUT-PROCESS-CLEANUP",
+      "families": [
+        "DFF-117"
+      ],
+      "finding_ids": [
+        "issue-587-push-safety-timeout-children"
+      ],
+      "changed_paths": [
+        "scripts/hunter_pr_preflight.py",
+        "scripts/hunter_pre_push.py",
+        "tests/test_hunter_pr_preflight.py",
+        "tests/test_hunter_pre_push.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process"
       ]
     }
   ],
