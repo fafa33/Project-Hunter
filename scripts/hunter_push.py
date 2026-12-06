@@ -64,7 +64,18 @@ def main(argv: list[str]) -> int:
     env["PATH"] = (
         str(target / "bin") + os.pathsep + str(Path.home() / ".local" / "bin") + os.pathsep + env.get("PATH", "")
     )
-    return subprocess.call(["git", "push", *argv], env=env)
+    command = ["git", "push", *argv]
+    if sys.platform != "darwin":
+        return subprocess.call(command, env=env)
+
+    # A macOS Background LaunchAgent can throttle every descendant even
+    # when nice is 0 and the host has idle CPU. Scope the system application
+    # policy to this push and its hooks; leave the calling agent unchanged.
+    try:
+        return subprocess.call(["/usr/sbin/taskpolicy", "-a", *command], env=env)
+    except OSError as exc:
+        print(f"Hunter could not start the macOS push launcher: {exc}", file=sys.stderr)
+        return 70
 
 
 if __name__ == "__main__":
