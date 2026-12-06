@@ -2,9 +2,9 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Connect known regression obligations to existing SPM and pre-publication selection, without replacing main product fixes.",
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5: reproduced hosted xdist exit 2 with the parent's test harness, then isolated only the nested pytest environment. All 24 targeted tests passed under outer xdist, the 16 registered cases passed, lint and diff checks passed, and strict child failure detection was unchanged. This is writer judgement, not hosted or external review.",
-        "id": "587-prevention-slice",
+        "criterion": "Prevent repeated GeckoTerminal requests during HTTP 429 cooldown without dropping Discovery request accounting.",
+        "evidence": "Writer-only local proof: 7 regression cases RED on the base and GREEN in the 101-test Discovery suite; no live deployment, production claims or reviewer authority.",
+        "id": "587-discovery-gecko-429",
         "verdict": "satisfied"
       }
     ],
@@ -22,151 +22,161 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "ef0a11e8f889eff417bdf0296ceaa4eb0d1a29e9",
+    "base_sha": "58ccea6042c2e02916f5ffc7b37479d74a658b3b",
     "defect_families": [
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-007; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "family": "DFF-001",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "family": "DFF-002",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed.",
+        "family": "DFF-003",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "family": "DFF-004",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed.",
+        "family": "DFF-005",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged.",
+        "family": "DFF-006",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-008; the earlier candidate surface for this family is unchanged.",
-        "family": "DFF-008",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-009; the earlier candidate surface for this family is unchanged.",
-        "family": "DFF-009",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-010; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-011; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-012; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Only the test subprocess environment changed; this fresh writer request explicitly claims neither hosted proof nor external review.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-014; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-015; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-016; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
-        "family": "DFF-016",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-019; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_railway_issuer_startup.py::test_data_directory_not_mounted_fails_closed passed (16 cases, no skips).",
-        "family": "DFF-019",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-020; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease passed (16 cases, no skips).",
-        "family": "DFF-020",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-021; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed (16 cases, no skips).",
-        "family": "DFF-021",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-022; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-023; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed (16 cases, no skips).",
-        "family": "DFF-023",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. Hosted exact-head preflight is still required. Focused green is not substituted for it. No workflow changed or PR was opened. Fresh registered verification on this corrective tree: tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required. Executed and passed: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-033; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No auth rules, writer authority, review or readiness implementation, receipt format, or workflows changed. This is a writer request only; exact-head official publication checks and independent review remain required.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The child receives a copy of the environment without inherited PYTEST_ADDOPTS; the outer xdist still executed. No new external precondition was added.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-045; the earlier candidate surface for this family is unchanged.",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-056; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation passed (16 cases, no skips).",
-        "family": "DFF-056",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_is_not_advanced_when_candidate_persistence_fails",
+        "family": "DFF-064",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-057; the earlier candidate surface for this family is unchanged.",
-        "family": "DFF-057",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_global_network_coverage_uses_persisted_catalogue_not_current_page",
+        "family": "DFF-065",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. All 22 deliberate mutations were detected under outer xdist, with strict exit code 1 unchanged; the module also verifies unique anchors. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
-        "family": "DFF-061",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence",
+        "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-084; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed (16 cases, no skips).",
-        "family": "DFF-084",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_budget_exhaustion_before_first_page_keeps_cursor",
+        "family": "DFF-079",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-086; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: DFF-097 retains its existing lifecycle and adds two executable selectors in the current repository. Both use a temporary SQLite store and fake responses, not network credentials or external readiness. The lifecycle guard passed. Executed and passed: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-087; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision passed (16 cases, no skips).",
-        "family": "DFF-087",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-088; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
         "family": "DFF-088",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-089; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget passed (16 cases, no skips).",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
         "family": "DFF-089",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The full module, including the shared-checkout cleanliness invariant, passed under outer xdist. Isolated clone and restoration logic were unchanged. Fresh registered verification on this corrective tree: tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique passed (16 cases, no skips).",
-        "family": "DFF-091",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_retry_attempts_consume_batch_budget",
+        "family": "DFF-094",
         "outcome": "clear"
       },
       {
-        "evidence": "Staged tree e254e6dd2a4eb6ee3f4408eb2a89edf9cff080f5, compared with exact parent f933aa18f464d2b50f348f5b047808c20bc0f689. The sole corrective file is outside the registry applicability for DFF-093; the earlier candidate surface for this family is unchanged. Fresh registered verification on this corrective tree: tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file passed (16 cases, no skips).",
-        "family": "DFF-093",
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_batch_enrichment_matches_legacy_chain_alias_candidate",
+        "family": "DFF-095",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: A transactional 429 writes a persisted deadline on the existing capacity schema and reads it before any GeckoTerminal reservation. Replay with a second repository instance and frozen clock failed in five cases before the fix and passed after it; forward-clock replay reopens only at the deadline. The production service clock stays unchanged. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests, tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_cooldown_survives_restart_across_endpoints",
+        "family": "DFF-097",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
+        "family": "DFF-098",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: Reviewed source diff: only the wait/reservation and HTTP 429 paths changed; canonical identities, metadata, catalogue denominator, and pagination cursor/persistence are untouched. All 101 tests in the existing Discovery regression module passed. Executed and passed: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "family": "DFF-102",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Candidate source tree 8bdf54b07c61f9742ff353fde0f9acce651845b1: No request meter, quota limit, or CoinGecko transport-error completion path changed. Focused Gecko tests require exactly two network attempts across retry/resume and the complete Discovery regression module passed, including existing quota tests. Executed and passed: tests/test_shadow_pacing.py::test_transport_timeout_completes_shared_reservation_and_continues",
+        "family": "DFF-114",
         "outcome": "clear"
       }
     ],
@@ -174,65 +184,41 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "8dddb9eb0e1a591864396428263e97943627865d",
-        "path": "tests/test_prevention_replay_benchmark.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "6e7cd70edd7057484806a676ec18c81b38038609",
-        "path": "tests/test_prevention_replay_historical.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "4ee01e4e074f4a7da2a7f9fe66f259be337c9b30",
+        "blob_sha": "35a0d5fab68a8da774149f7af799fc651a791d10",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "562f89c4f20e4e873d9694c863cb606cd5127499",
-        "path": "scripts/hunter_ci_impact.py",
+        "blob_sha": "44c75aa6ec9b6b4e78232f63ce9b77006d9cbb6c",
+        "path": "src/hunter/discovery/capacity.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "590e1785b26d613ad5b1e7b9e2a50d85721c50e5",
-        "path": "scripts/hunter_workflow_state.py",
+        "blob_sha": "7621fde741624d0d5a38d793c5f6e3dd6bd460c4",
+        "path": "src/hunter/discovery/providers.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "0df25c7d99ab0bb968a95e550b773c64dc30f789",
-        "path": "tests/test_hunter_canonicalization_candidate_pr.py",
+        "blob_sha": "18559b1b51154ef7c25a9c71c5242c88022acaea",
+        "path": "src/hunter/discovery/repository.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c2f9998a417ba55e2a36c0b4528dd4c2087cfc90",
-        "path": "tests/test_issue_575_preventive_obligations.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a6ea413bc6ea6c0716736b61f174e697d6b4c539",
-        "path": "tests/test_issue_agent_remediation_mutation.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "c176f92df589c2808e7a462e8eee0830bc8b4432",
-        "path": "tests/test_pr473_trusted_bridge_bootstrap.py",
+        "blob_sha": "786557a2c234a669dfcdaa668ddfadd9407675c9",
+        "path": "tests/test_global_discovery_candidate_registry.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "91ef29529ce03a3c226a88cca00bc9b88d864a278a3c5cad507178a6c806b4b8"
+    "review_target_digest": "1b9b3f06690278c52907624278a2a16eb4e6ed2680aed7250462d3961e6ef19f"
   },
-  "review_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
+  "review_id": "014f787533475fc023e06db66fc46e1656aaa4c6dd5def93fe2d94617da3a197",
   "review_request": {
-    "claims_id": "0e6694e069205eb72d7c9d55f0310e310c3c8924d9ad3e2510f5cd855713ede3",
+    "claims_id": "014f787533475fc023e06db66fc46e1656aaa4c6dd5def93fe2d94617da3a197",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

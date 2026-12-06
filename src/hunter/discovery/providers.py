@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from hunter.acquisition.exceptions import ProviderUnavailableError
 from hunter.discovery.capacity import (
+    GECKOTERMINAL_429_FALLBACK_SECONDS,
     CapacityBudgetExhausted,
     CapacityLedger,
     DuplicateCapacityRequest,
@@ -1116,6 +1117,7 @@ def _request_json(
     )
     last_error: Exception | None = None
     endpoint_name = endpoint or endpoint_for_url(provider, url)
+    gecko = provider.strip().lower() == "geckoterminal"
     shared = ledger is not None and ledger.uses_shared_coingecko_quota(provider, endpoint_name)
     for attempt in range(1, max(1, max_attempts) + 1):
         reservation = None
@@ -1149,7 +1151,7 @@ def _request_json(
             raise ProviderUnavailableError(f"{provider} discovery returned invalid JSON: {exc}") from exc
         except urllib.error.HTTPError as exc:
             retry_after = (
-                _retry_after_seconds(exc.headers, float("inf") if shared else max_retry_after_seconds)
+                _retry_after_seconds(exc.headers, float("inf") if shared or gecko else max_retry_after_seconds)
                 if exc.code == 429
                 else None
             )
@@ -1164,10 +1166,16 @@ def _request_json(
             # Persist a 429 cooldown even for single-attempt helper calls.
             # Otherwise a helper with max_attempts=1 raises before this branch
             # and the next cycle can retry inside the provider's Retry-After.
-            if exc.code == 429 and retry_after is not None and ledger is not None and not shared:
+            if exc.code == 429 and retry_after is not None and ledger is not None and not (shared or gecko):
                 ledger.cooldown(provider, endpoint_name, seconds=retry_after, reason="HTTP 429 Retry-After")
             if exc.code in {408, 425, 429, 500, 502, 503, 504} and attempt < max_attempts:
-                if exc.code == 429 and (retry_after is not None or shared):
+                if exc.code == 429 and gecko:
+                    if ledger is None:
+                        delay = retry_after or GECKOTERMINAL_429_FALLBACK_SECONDS
+                        if delay > max_retry_after_seconds:
+                            raise ProviderUnavailableError(f"{provider} discovery unavailable: HTTP 429") from exc
+                        sleeper(delay)
+                elif exc.code == 429 and (retry_after is not None or shared):
                     if ledger is None and retry_after is not None:
                         sleeper(retry_after)
                 else:
