@@ -1735,6 +1735,35 @@
       ]
     },
     {
+      "id": "DFF-121",
+      "title": "scenario-replay-used-future-graphs-and-backdated-outputs",
+      "invariant": "Explicit scenario replay must not consume unlinked current state or post-cutoff graph and edge inputs, or persist the replay as if it were available at its cutoff.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/scenario/engine.py",
+          "src/hunter/graph/repository.py",
+          "src/hunter/economic/repository.py",
+          "tests/test_scenario_simulation.py"
+        ],
+        "rationale": "An as-of label does not establish evidence availability; late graph data can leak into an earlier replay."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/scenario/engine.py::_replay_graph",
+        "mechanism": "Select only cutoff-eligible linked snapshots, reject inconsistent or late graph and edge times, and keep explicit replay out of the current scenario store."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_graphs_generated_after_cutoff",
+        "tests/test_scenario_simulation.py::test_explicit_replay_uses_eligible_immutable_graphs_without_publishing",
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_future_edge_inside_eligible_snapshot",
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_legacy_graph_without_run_link"
+      ],
+      "sources": [
+        "Issue #587 offline forward readiness: four scenarios were generated for 2026-07-10 using graph snapshots dated 2026-07-11."
+      ]
+    },
+    {
       "id": "DFF-120",
       "title": "historical-outcomes-used-evidence-after-replay-as-of",
       "invariant": "Historical realized returns and benchmark returns must not consume unmatured windows or observations not published, available, retrieved and validated by the replay as-of timestamp.",
@@ -6239,6 +6268,27 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-SCENARIO-REPLAY-CUTOFF",
+      "families": [
+        "DFF-121"
+      ],
+      "finding_ids": [
+        "issue-587-scenario-replay-future-graph"
+      ],
+      "changed_paths": [
+        "src/hunter/scenario/engine.py",
+        "src/hunter/graph/repository.py",
+        "src/hunter/economic/repository.py",
+        "tests/test_scenario_simulation.py"
+      ],
+      "selectors": [
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_graphs_generated_after_cutoff",
+        "tests/test_scenario_simulation.py::test_explicit_replay_uses_eligible_immutable_graphs_without_publishing",
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_future_edge_inside_eligible_snapshot",
+        "tests/test_scenario_simulation.py::test_explicit_replay_rejects_legacy_graph_without_run_link"
       ]
     },
     {

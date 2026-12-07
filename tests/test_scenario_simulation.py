@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from hunter.economic.models import EconomicEdge, EconomicGraph, EconomicGraphMetrics, EconomicGraphRun, EconomicNode
 from hunter.economic.repository import EconomicGraphRepository
@@ -46,6 +49,7 @@ def test_scenario_persistence_history_comparison_and_deterministic_replay(tmp_pa
         scenario_repository=scenario_repo,
     )
 
+    current, _ = engine.run()
     first, first_run = engine.run(as_of=NOW)
     second, second_run = engine.run(as_of=NOW)
     loaded = scenario_repo.results()
@@ -53,8 +57,8 @@ def test_scenario_persistence_history_comparison_and_deterministic_replay(tmp_pa
 
     assert first_run.run_id == second_run.run_id
     assert first[0].scenario.scenario_id == second[0].scenario.scenario_id
-    assert len(loaded) == len(second)
-    assert len(scenario_repo.runs()) == 2
+    assert loaded == current
+    assert len(scenario_repo.runs()) == 1
     assert "shared" in comparison
 
 
@@ -67,12 +71,78 @@ def test_scenario_coverage_and_repository_integrity(tmp_path) -> None:
         scenario_repository=scenario_repo,
     ).run(as_of=NOW)
 
-    impacts = scenario_repo.impacts()
+    impacts = tuple(impact for result in results for impact in result.impacts)
 
+    assert not scenario_repo.impacts()
     assert run.scenario_coverage > 0
     assert len(impacts) == sum(len(result.impacts) for result in results)
     assert all(impact.validation_status == "VALID" for impact in impacts)
     assert all(impact.evidence_ids for impact in impacts)
+
+
+def test_explicit_replay_rejects_graphs_generated_after_cutoff(tmp_path) -> None:
+    technology, economic, scenarios = _repositories(tmp_path)
+    engine = ScenarioSimulationEngine(
+        technology_repository=technology, economic_repository=economic, scenario_repository=scenarios
+    )
+    with pytest.raises(ValueError, match="technology graph snapshot"):
+        engine.run(as_of=NOW - timedelta(seconds=1))
+    assert not scenarios.runs()
+
+
+def test_explicit_replay_uses_eligible_immutable_graphs_without_publishing(tmp_path) -> None:
+    technology, economic, scenarios = _repositories(tmp_path)
+    later = NOW + timedelta(days=1)
+    technology.save(
+        replace(_technology_graph(), graph_id="future-tech", generated_at=later, edges=()),
+        replace(_technology_run(), run_id="future-tech", generated_at=later),
+    )
+    economic.save(
+        replace(_economic_graph(), graph_id="future-economic", generated_at=later, edges=()),
+        replace(_economic_run(), run_id="future-economic", generated_at=later),
+    )
+    engine = ScenarioSimulationEngine(
+        technology_repository=technology, economic_repository=economic, scenario_repository=scenarios
+    )
+    results, run = engine.run(as_of=NOW)
+    assert results and run.scenarios == len(results)
+    assert not scenarios.runs()
+    assert not scenarios.results()
+
+
+@pytest.mark.parametrize("kind", ["technology", "economic"])
+def test_explicit_replay_rejects_future_edge_inside_eligible_snapshot(tmp_path, kind) -> None:
+    technology, economic, scenarios = _repositories(tmp_path)
+    later = NOW + timedelta(seconds=1)
+    if kind == "technology":
+        graph = _technology_graph()
+        technology.save(
+            replace(graph, edges=(replace(graph.edges[0], validation_timestamp=later),)),
+            replace(_technology_run(), run_id="z-future-edge"),
+        )
+    else:
+        graph = _economic_graph()
+        economic.save(
+            replace(graph, edges=(replace(graph.edges[0], validation_timestamp=later),)),
+            replace(_economic_run(), run_id="z-future-edge"),
+        )
+    engine = ScenarioSimulationEngine(
+        technology_repository=technology, economic_repository=economic, scenario_repository=scenarios
+    )
+    with pytest.raises(ValueError, match=f"{kind} graph snapshot"):
+        engine.run(as_of=NOW)
+    assert not scenarios.runs()
+
+
+def test_explicit_replay_rejects_legacy_graph_without_run_link(tmp_path) -> None:
+    technology, economic, scenarios = _repositories(tmp_path)
+    (economic.root / "runs.jsonl").unlink()
+    engine = ScenarioSimulationEngine(
+        technology_repository=technology, economic_repository=economic, scenario_repository=scenarios
+    )
+    with pytest.raises(ValueError, match="economic graph snapshot"):
+        engine.run(as_of=NOW)
+    assert not scenarios.runs()
 
 
 def _repositories(tmp_path):
