@@ -812,3 +812,66 @@ def test_an_exit_code_with_no_attributable_failure_blocks_the_batch(tmp_path):
     result = record["test_inputs"][0]
     assert result["outcome"] == "blocked"
     assert "attributable" in result["error"]
+
+
+def test_dpm_retains_inner_assertion_line_without_raw_test_output(tmp_path):
+    import json
+
+    import hunter_ci_impact as impact
+
+    source = "tests/test_nested_batch.py"
+    (tmp_path / "tests").mkdir()
+    (tmp_path / source).write_text(
+        "def test_inner_failure():\n"
+        "    assert False, 'synthetic-sensitive-assertion-text'\n\n"
+        "def test_sibling():\n"
+        "    print('synthetic-sensitive-stdout')\n"
+    )
+    _init_obligation_repo(tmp_path)
+    selectors = tuple(f"{source}::{name}" for name in ("test_inner_failure", "test_sibling"))
+    record, code = impact.execute_obligations(tmp_path, ({"id": "PO-INNER-ASSERTION", "selectors": selectors},))
+
+    assert code == 2
+    failed, sibling = record["test_inputs"]
+    assert failed["outcome"] == "blocked"
+    assert failed["failure_line"] == 2
+    assert "line 2" in record["error"]
+    assert sibling["outcome"] == "executed" and "failure_line" not in sibling
+    wire = json.dumps(record)
+    assert "synthetic-sensitive-assertion-text" not in wire
+    assert "synthetic-sensitive-stdout" not in wire
+
+
+@pytest.mark.parametrize(
+    "trace",
+    [
+        "/private/tests/test_example.py:13: AssertionError",
+        "tests/test_other.py:13: AssertionError",
+        "tests/test_example.py:13: AssertionError: private payload",
+        "tests/test_example.py:9999999: AssertionError",
+        "tests/test_example.py:13: AssertionError\ntests/test_example.py:14: AssertionError",
+    ],
+)
+def test_dpm_failure_location_omits_foreign_or_ambiguous_details(trace):
+    import xml.etree.ElementTree as ET
+
+    import hunter_ci_impact as impact
+
+    failure = ET.Element("failure", {"message": "tests/test_example.py:15: AssertionError"})
+    failure.text = trace
+    assert impact._junit_failure_line(failure, "tests/test_example.py") is None
+
+
+def test_dpm_junit_reader_without_file_context_preserves_previous_contract(tmp_path):
+    import hunter_ci_impact as impact
+
+    report = tmp_path / "report.xml"
+    report.write_text(
+        '<testsuite tests="1" failures="1">'
+        '<testcase classname="tests.test_example" name="test_inner">'
+        "<failure>tests/test_example.py:13: AssertionError</failure>"
+        "</testcase></testsuite>"
+    )
+    counts = impact._junit_counts(report)
+    assert counts["outcomes"] == [{"module": "tests.test_example", "name": "test_inner", "status": "failed"}]
+    assert impact._junit_counts(report, "tests/test_example.py")["outcomes"][0]["failure_line"] == 13

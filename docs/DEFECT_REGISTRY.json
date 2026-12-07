@@ -5034,7 +5034,10 @@
         "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family",
         "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
-        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding"
+        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding",
+        "tests/test_hunter_ci_impact.py::test_dpm_retains_inner_assertion_line_without_raw_test_output",
+        "tests/test_hunter_ci_impact.py::test_dpm_failure_location_omits_foreign_or_ambiguous_details",
+        "tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract"
       ],
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
@@ -5044,7 +5047,8 @@
         "Issue #794 adversarial registry-evolution proof: the production loader accepted a second valid obligation in DFF-086 with distinct committed selectors, while the schema fixture incorrectly equated each obligation with the entire per-family selector union. That rejected legitimate canonicalization before publication. The fixture now checks each obligation is included in that union while retaining baseline PO-575 completeness, family evidence and scope checks; a real producer consumer regression exercises the shared-family extension through committed evidence and Writer Finalizer.",
         "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged.",
         "Issue #794 permanent-prevention execution: actual DPM GREEN rejected successful parameterized behavioral selectors because JUnit records concrete [case] children rather than the parent function node. The same canonical matcher now accepts concrete children only for an unparameterized parent with identical module/class/function; explicit parameter IDs remain exact, and skipped/failed/foreign evidence remains rejected.",
-        "Issue #794 canonical push at signed3ce47cf8: existing DPM automatically blocked both real canonicalization producer consumers because the synthetic seed copied only two historical selector files. Registry evolution selected PO-794-CODEQL-LIFECYCLE, whose committed tests and workflow configuration were absent from the seed. The fixture now copies actual registered primary/consumer selector files plus workflow configuration, without mocking execution or relaxing missing-evidence rejection. Both producer integration tests then passed through the real executor (2 passed100.91s). The consumer fixture file itself is explicitly bound to PO-794-REGISTRY-EXTENSION for future edits."
+        "Issue #794 canonical push at signed3ce47cf8: existing DPM automatically blocked both real canonicalization producer consumers because the synthetic seed copied only two historical selector files. Registry evolution selected PO-794-CODEQL-LIFECYCLE, whose committed tests and workflow configuration were absent from the seed. The fixture now copies actual registered primary/consumer selector files plus workflow configuration, without mocking execution or relaxing missing-evidence rejection. Both producer integration tests then passed through the real executor (2 passed100.91s). The consumer fixture file itself is explicitly bound to PO-794-REGISTRY-EXTENSION for future edits.",
+        "Issue #587 / PR #812 Trusted Preflight run 47890455967 attempt 1: a nested selector was correctly blocked, but its relative assertion location was discarded with the raw JUnit details. A post-merge controlled failing assertion reproduced the diagnostic loss. Retain only one bounded same-file assertion line per selector; never lift raw messages or stdout, and do not change gate decisions."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -6160,7 +6164,10 @@
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
         "tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate",
         "tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
-        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding"
+        "tests/test_hunter_ci_impact.py::test_parameterized_parent_selector_accepts_executed_cases_without_cross_binding",
+        "tests/test_hunter_ci_impact.py::test_dpm_retains_inner_assertion_line_without_raw_test_output",
+        "tests/test_hunter_ci_impact.py::test_dpm_failure_location_omits_foreign_or_ambiguous_details",
+        "tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract"
       ]
     },
     {
