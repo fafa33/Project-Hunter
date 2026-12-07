@@ -12,9 +12,12 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any, Literal
 
+from yaml import YAMLError
+
 from hunter.analytical_store_health import PROJECTION_VERSION, inspect_registered_analytical_stores
 from hunter.automation.configuration import load_automation_config
 from hunter.automation.models import AutomationJob, next_scheduled_at
+from hunter.discovery.configuration import load_discovery_config
 
 HealthState = Literal["HEALTHY", "DEGRADED", "FAILED"]
 
@@ -210,8 +213,15 @@ def _automation_status(jobs: tuple[AutomationJob, ...], *, runtime_root: Path, n
 
 
 def _discovery_status(root: Path) -> dict[str, Any]:
-    db_path = root / "data" / "discovery" / "runtime" / "candidates.sqlite"
-    queue_size = _sqlite_count(db_path, "candidates")
+    try:
+        config = load_discovery_config(root / "configs" / "discovery.yaml")
+        db_path = _resolve(root, Path(config.registry_path))
+    except (OSError, ValueError, TypeError, AttributeError, YAMLError):
+        queue_size = None
+    else:
+        # Discovery commits into a live WAL. An immutable connection can omit
+        # those commits until checkpointing; use a read-only live connection.
+        queue_size = _sqlite_count(db_path, "candidates", live=True)
     pending = sum(
         1
         for item in _automation_runs(root / "data" / "data_ops.sqlite")
@@ -393,11 +403,12 @@ def _persistence_payloads(db_path: Path, record_type: str) -> tuple[dict[str, An
     return tuple(payloads)
 
 
-def _sqlite_count(db_path: Path, table: str) -> int | None:
+def _sqlite_count(db_path: Path, table: str, *, live: bool = False) -> int | None:
     if not db_path.exists():
         return None
     try:
-        with sqlite3.connect(_sqlite_uri(db_path), uri=True) as connection:
+        uri = db_path.resolve().as_uri() + "?mode=ro" if live else _sqlite_uri(db_path)
+        with sqlite3.connect(uri, uri=True) as connection:
             return int(connection.execute(f"select count(*) from {table}").fetchone()[0])
     except sqlite3.Error:
         return None

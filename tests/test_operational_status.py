@@ -80,6 +80,51 @@ def test_status_json_schema_is_deterministic(tmp_path: Path) -> None:
     assert len(payload["analytical_stores"]["stores"]) == 7
 
 
+def test_discovery_status_reads_configured_registry_including_committed_wal(tmp_path: Path) -> None:
+    _runtime(tmp_path)
+    configured = tmp_path / "custom" / "discovery #1.sqlite"
+    configured.parent.mkdir()
+    (tmp_path / "configs" / "discovery.yaml").write_text(
+        'registry_path: "custom/discovery #1.sqlite"\n', encoding="utf-8"
+    )
+    with sqlite3.connect(configured) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("CREATE TABLE candidates (candidate_id TEXT)")
+        writer.executemany("INSERT INTO candidates VALUES (?)", [("one",), ("two",)])
+        writer.commit()
+        assert Path(f"{configured}-wal").is_file()
+        status = build_status(root=tmp_path, now=NOW, command_runner=_runner("running"))
+        assert status["discovery"]["candidate_queue_size"] == 2
+
+
+def test_discovery_status_does_not_fall_back_to_wrong_registry(tmp_path: Path) -> None:
+    _runtime(tmp_path)
+    default = tmp_path / "data" / "discovery" / "runtime" / "candidates.sqlite"
+    default.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(default) as writer:
+        writer.execute("CREATE TABLE candidates (candidate_id TEXT)")
+        writer.execute("INSERT INTO candidates VALUES ('different-store')")
+    config = tmp_path / "configs" / "discovery.yaml"
+    missing = tmp_path / "missing.sqlite"
+    config.write_text(f'registry_path: "{missing}"\n', encoding="utf-8")
+    assert (
+        build_status(root=tmp_path, now=NOW, command_runner=_runner("running"))["discovery"]["candidate_queue_size"]
+        is None
+    )
+    assert not missing.exists()
+    config.write_text("registry_path: [", encoding="utf-8")
+    assert (
+        build_status(root=tmp_path, now=NOW, command_runner=_runner("running"))["discovery"]["candidate_queue_size"]
+        is None
+    )
+    config.unlink()
+    assert (
+        build_status(root=tmp_path, now=NOW, command_runner=_runner("running"))["discovery"]["candidate_queue_size"]
+        == 1
+    )
+
+
 def test_status_cli_exit_codes_and_json_output(tmp_path: Path, monkeypatch, capsys) -> None:
     _runtime(tmp_path)
     monkeypatch.chdir(tmp_path)
@@ -140,8 +185,7 @@ jobs:
 def _database(path: Path, *, failed_job: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as connection:
-        connection.execute(
-            """
+        connection.execute("""
             create table persistence_records (
                 id text primary key,
                 record_type text,
@@ -152,8 +196,7 @@ def _database(path: Path, *, failed_job: bool) -> None:
                 payload text,
                 deleted_at text
             )
-            """
-        )
+            """)
         if failed_job:
             connection.execute(
                 "insert into persistence_records values (?, ?, ?, ?, ?, ?, ?, ?)",

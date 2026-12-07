@@ -1632,6 +1632,111 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/operational_status.py",
+          "src/hunter/dashboard_api.py",
+          "src/hunter/discovery/configuration.py",
+          "tests/test_operational_status.py"
+        ],
+        "rationale": "A read-only operational projection can silently report the wrong store or omit committed WAL pages when it ignores the active Discovery configuration."
+      },
+      "id": "DFF-116",
+      "invariant": "Discovery status and Dashboard must read the configured candidate registry in read-only mode with visibility into committed WAL rows, and return unavailable without fallback when an explicit store or configuration cannot be read.",
+      "lifecycle": "regression-tested",
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "src/hunter/operational_status.py::_discovery_status",
+        "mechanism": "Resolve the configured Discovery registry from the same runtime root, use a URI-escaped mode=ro connection that sees WAL, and keep unavailable distinct from zero or a decoy default."
+      },
+      "regression_evidence": [
+        "tests/test_operational_status.py::test_discovery_status_reads_configured_registry_including_committed_wal",
+        "tests/test_operational_status.py::test_discovery_status_does_not_fall_back_to_wrong_registry"
+      ],
+      "sources": [
+        "Issue #587 personal dashboard validation: the configured live Discovery registry held 33,293 candidates while the operational projection returned unavailable from the unused default path."
+      ],
+      "title": "discovery-dashboard-must-read-the-configured-live-registry"
+    },
+    {
+      "id": "DFF-117",
+      "title": "bounded-preflight-timeout-leaked-worker-processes",
+      "invariant": "A timed-out bounded POSIX push-safety gate must fail closed with exit 124 and terminate its own process group, including workers it started.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_pr_preflight.py",
+          "scripts/hunter_pre_push.py",
+          "tests/test_hunter_pr_preflight.py",
+          "tests/test_hunter_pre_push.py"
+        ],
+        "rationale": "Killing only a timed-out formatter parent leaves multiprocessing workers running or waiting even though the push failed."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pr_preflight.py::_run_bounded_posix_gate",
+        "mechanism": "A bounded POSIX gate runs in a new session and signals only its own process group when the existing timeout expires."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process"
+      ],
+      "sources": [
+        "Issue #587: twelve Black multiprocessing processes remained after two pre-push timeouts on macOS; a real child retained a filesystem lock after the old gate returned exit 124."
+      ]
+    },
+    {
+      "id": "DFF-118",
+      "title": "macos-background-launcher-throttles-canonical-push",
+      "invariant": "The canonical macOS push must scope native application scheduling to its Git command and descendants, preserve bound hooks, toolchain, exact Git arguments and exit status, and never retry with an unwrapped push if the native launcher cannot start.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_push.py",
+          "tests/test_hunter_push_toolchain.py"
+        ],
+        "rationale": "An owner LaunchAgent can throttle descendants at ordinary nice values even while the machine has idle CPU."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_push.py::main",
+        "mechanism": "Invoke the unchanged Git push under the absolute macOS taskpolicy application launcher only on Darwin, after checking hook binding and tools."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_push_toolchain.py::test_macos_push_uses_app_policy_with_exact_git_command",
+        "tests/test_hunter_push_toolchain.py::test_macos_policy_launcher_failure_never_retries_direct_git",
+        "tests/test_hunter_push_toolchain.py::test_macos_application_policy_does_not_run_without_hook",
+        "tests/test_hunter_push_toolchain.py::test_push_preserves_git_hooks_and_injects_path"
+      ],
+      "sources": [
+        "Issue #797 / #587: same-UID ABAB worker-session measurements isolated macOS Background scheduling; pinned Black and empty-cache Mypy recovered in controlled exact-head diagnostics."
+      ]
+    },
+    {
+      "id": "DFF-119",
+      "title": "normal-push-safety-regression-mocked-shared-subprocess",
+      "invariant": "The normal-push failure regression must inject failure at the current deterministic safety lane and prove its exit is preserved without reaching subsequent publication checks.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_pre_push.py",
+          "scripts/hunter_pr_preflight.py",
+          "tests/test_hunter_reviewer_disposition.py"
+        ],
+        "rationale": "Mocking shared subprocess.run no longer controls the normal aggregate lane and incorrectly intercepts unrelated Git operations."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pre_push.py::enforce_pre_push",
+        "mechanism": "Exercise the real normal-push control flow with a failed lane and tripwires for each downstream check."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ],
+      "sources": [
+        "GitHub Hosted Preflight 47719203417: the old fixture entered the real safety lane and failed in unrelated trusted-remote subprocess handling."
+      ]
+    },
+    {
+      "applicability": {
+        "changed_paths": [
           "src/hunter/market_validation/trusted_membership.py",
           "src/hunter/market_validation/shadow_market_binding.py",
           "src/hunter/market_validation/shadow_runtime.py",
@@ -6054,6 +6159,60 @@
         "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
         "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
         "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
+      ]
+    },
+    {
+      "id": "PO-587-PREFLIGHT-TIMEOUT-PROCESS-CLEANUP",
+      "families": [
+        "DFF-117"
+      ],
+      "finding_ids": [
+        "issue-587-push-safety-timeout-children"
+      ],
+      "changed_paths": [
+        "scripts/hunter_pr_preflight.py",
+        "scripts/hunter_pre_push.py",
+        "tests/test_hunter_pr_preflight.py",
+        "tests/test_hunter_pre_push.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process"
+      ]
+    },
+    {
+      "id": "PO-797-MACOS-PUSH-APPLICATION-SCHEDULING",
+      "families": [
+        "DFF-118"
+      ],
+      "finding_ids": [
+        "issue-797-macos-background-push-scheduling"
+      ],
+      "changed_paths": [
+        "scripts/hunter_push.py",
+        "tests/test_hunter_push_toolchain.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_push_toolchain.py::test_macos_push_uses_app_policy_with_exact_git_command",
+        "tests/test_hunter_push_toolchain.py::test_macos_policy_launcher_failure_never_retries_direct_git",
+        "tests/test_hunter_push_toolchain.py::test_macos_application_policy_does_not_run_without_hook",
+        "tests/test_hunter_push_toolchain.py::test_push_preserves_git_hooks_and_injects_path"
+      ]
+    },
+    {
+      "id": "PO-797-NORMAL-PUSH-FAILURE-BOUNDARY",
+      "families": [
+        "DFF-119"
+      ],
+      "finding_ids": [
+        "issue-797-hosted-47719203417-stale-push-lane-test-double"
+      ],
+      "changed_paths": [
+        "scripts/hunter_pre_push.py",
+        "scripts/hunter_pr_preflight.py",
+        "tests/test_hunter_reviewer_disposition.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
       ]
     }
   ],

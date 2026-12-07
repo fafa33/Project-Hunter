@@ -659,3 +659,50 @@ def test_parallel_aggregate_preserves_sequential_semantics_with_one_worker(monke
     )
     assert exit_code == 0
     assert order == ["a", "b", "c"]
+
+
+def test_bounded_gate_timeout_terminates_its_child_process(tmp_path: Path) -> None:
+    import os
+    import signal
+    import sys
+    import time
+
+    fcntl = pytest.importorskip("fcntl")
+    ready = tmp_path / "child.pid"
+    lock_path = tmp_path / "child.lock"
+    child_code = (
+        "import fcntl, os, sys, time; "
+        "from pathlib import Path; "
+        "lock = open(sys.argv[1], 'w'); "
+        "fcntl.flock(lock, fcntl.LOCK_EX); "
+        "Path(sys.argv[2]).write_text(str(os.getpid())); time.sleep(60)"
+    )
+    parent_code = "import subprocess, sys; " "subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]).wait()"
+    child_released = False
+    try:
+        result = hunter_pr_preflight._execute_gate(
+            "fixture",
+            (sys.executable, "-c", parent_code, child_code, str(lock_path), str(ready)),
+            5,
+            tmp_path,
+        )
+        assert (result["outcome"], result["exit_code"]) == ("failed", 124)
+        assert ready.is_file(), "fixture did not start its child before the deadline"
+        with lock_path.open("r+") as lock:
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        pytest.fail("the timed-out gate left its child holding a lock")
+                    time.sleep(0.02)
+                else:
+                    child_released = True
+                    break
+    finally:
+        if not child_released and ready.is_file():
+            try:
+                os.kill(int(ready.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass

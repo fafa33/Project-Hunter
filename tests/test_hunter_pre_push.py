@@ -58,11 +58,7 @@ def test_pre_push_blocks_known_deterministic_failure_before_network_push(monkeyp
     monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
     _stub_issue_412_boundaries(monkeypatch)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda command, *, check: SimpleNamespace(returncode=7),
-    )
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 7)
 
     assert hunter_pre_push.enforce_pre_push(_update()) == 7
 
@@ -82,11 +78,7 @@ def test_pre_push_blocks_when_applicable_preventive_obligations_fail(monkeypatch
     _stub_issue_412_boundaries(monkeypatch)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
     monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 9)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda command, *, check: SimpleNamespace(returncode=0),
-    )
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
 
     assert hunter_pre_push.enforce_pre_push(_update()) == 9
 
@@ -161,11 +153,7 @@ def test_pre_push_rechecks_head_after_successful_preflight(monkeypatch, tmp_path
     monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
     _stub_issue_412_boundaries(monkeypatch)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda command, *, check: SimpleNamespace(returncode=0),
-    )
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
 
     assert hunter_pre_push.enforce_pre_push(_update()) == 2
 
@@ -347,6 +335,11 @@ def test_pre_push_safety_lane_runs_aggregate_execution_and_reports_multiple_fail
     _stub_issue_412_boundaries(monkeypatch)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
     monkeypatch.setattr(hunter_pr_preflight.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        hunter_pr_preflight,
+        "_run_bounded_posix_gate",
+        lambda command, timeout_seconds: fake_run(command, timeout=timeout_seconds),
+    )
 
     exit_code = hunter_pre_push.enforce_pre_push(_update())
 
