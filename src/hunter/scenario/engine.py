@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
+from typing import TypeVar
 
-from hunter.economic.models import EconomicEdge, EconomicGraph
+from hunter.economic.models import EconomicEdge, EconomicGraph, EconomicGraphRun
 from hunter.economic.repository import EconomicGraphRepository
 from hunter.execution.identity import identity
-from hunter.graph.models import TechnologyEdge, TechnologyGraph
+from hunter.graph.models import TechnologyEdge, TechnologyGraph, TechnologyGraphRun
 from hunter.graph.repository import TechnologyGraphRepository
 from hunter.market_validation.configuration import load_market_validation_config
 from hunter.scenario.models import ScenarioDefinition, ScenarioImpact, ScenarioResult, ScenarioRun, ScenarioType
 from hunter.scenario.repository import ScenarioRepository
+
+_Graph = TypeVar("_Graph", TechnologyGraph, EconomicGraph)
 
 SCENARIO_ENGINES: tuple[str, ...] = (
     "technology_necessity",
@@ -35,9 +39,19 @@ class ScenarioSimulationEngine:
         self.scenario_repository = scenario_repository or ScenarioRepository()
 
     def run(self, *, as_of: datetime | None = None) -> tuple[tuple[ScenarioResult, ...], ScenarioRun]:
+        if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+            raise ValueError("scenario replay cutoff must be timezone-aware")
         timestamp = (as_of or datetime.now(tz=UTC)).astimezone(UTC)
-        technology_graph = self.technology_repository.graph()
-        economic_graph = self.economic_repository.graph()
+        if as_of is None:
+            technology_graph = self.technology_repository.graph()
+            economic_graph = self.economic_repository.graph()
+        else:
+            technology_graph = _replay_graph(
+                "technology", self.technology_repository.runs(), self.technology_repository.graph, timestamp
+            )
+            economic_graph = _replay_graph(
+                "economic", self.economic_repository.runs(), self.economic_repository.graph, timestamp
+            )
         project_count = len(load_market_validation_config().project_universe)
         scenarios = _scenario_definitions(technology_graph, economic_graph, timestamp)
         results = tuple(_simulate_scenario(scenario, technology_graph, economic_graph) for scenario in scenarios)
@@ -67,8 +81,29 @@ class ScenarioSimulationEngine:
             propagation_depth=propagation_depth,
             scenario_coverage=round((len(affected_projects) / max(project_count, 1)) * 100.0, 2),
         )
-        self.scenario_repository.save(results, run)
+        # A replay calculated now was not available at its cutoff. Never replace
+        # the current store or publish a replay with a backdated created_at.
+        if as_of is None:
+            self.scenario_repository.save(results, run)
         return results, run
+
+
+def _replay_graph(
+    name: str,
+    runs: Iterable[TechnologyGraphRun | EconomicGraphRun],
+    load: Callable[[str], _Graph],
+    cutoff: datetime,
+) -> _Graph:
+    eligible = (run for run in runs if run.snapshot_ref is not None and run.generated_at <= cutoff)
+    selected = max(eligible, key=lambda run: (run.generated_at, run.run_id), default=None)
+    if selected is None:
+        raise ValueError(f"no immutable {name} graph snapshot at or before scenario replay cutoff")
+    graph = load(selected.run_id)
+    if graph.generated_at != selected.generated_at or any(
+        edge.discovery_timestamp > cutoff or edge.validation_timestamp > cutoff for edge in graph.edges
+    ):
+        raise ValueError(f"{name} graph snapshot has inconsistent or post-cutoff timestamps")
+    return graph
 
 
 def _scenario_definitions(
