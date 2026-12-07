@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
+from unittest.mock import Mock
 
 import hunter_defect_prevention_preflight as prevention
 import hunter_merge_readiness_v2 as readiness
@@ -437,12 +437,14 @@ def test_deterministic_preflight_failure_cannot_cross_normal_push_boundary(tmp_p
     monkeypatch.setattr(hunter_pre_push, "_validate_receipt_freshness", lambda _head: None)
     monkeypatch.setattr(hunter_pre_push, "report_pre_ready_review_state", lambda _head, _updates: None)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda command, *, check: SimpleNamespace(returncode=1),
-    )
+    lane = Mock(return_value=124)
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lane)
+    downstream = Mock(side_effect=AssertionError("a failed safety lane must stop publication"))
+    for boundary in ("_run_workflow_trigger_contracts", "_run_mapped_regressions", "_run_preventive_obligations"):
+        monkeypatch.setattr(hunter_pre_push, boundary, downstream)
 
     update = [f"refs/heads/main {'a'*40} refs/heads/main {'0'*40}\n"]
     exit_code = hunter_pre_push.enforce_pre_push(update)
-    assert exit_code == 1
+    assert exit_code == 124
+    lane.assert_called_once_with()
+    downstream.assert_not_called()

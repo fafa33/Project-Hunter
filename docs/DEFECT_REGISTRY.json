@@ -1710,6 +1710,31 @@
       ]
     },
     {
+      "id": "DFF-119",
+      "title": "normal-push-safety-regression-mocked-shared-subprocess",
+      "invariant": "The normal-push failure regression must inject failure at the current deterministic safety lane and prove its exit is preserved without reaching subsequent publication checks.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_pre_push.py",
+          "scripts/hunter_pr_preflight.py",
+          "tests/test_hunter_reviewer_disposition.py"
+        ],
+        "rationale": "Mocking shared subprocess.run no longer controls the normal aggregate lane and incorrectly intercepts unrelated Git operations."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_pre_push.py::enforce_pre_push",
+        "mechanism": "Exercise the real normal-push control flow with a failed lane and tripwires for each downstream check."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ],
+      "sources": [
+        "GitHub Hosted Preflight 47719203417: the old fixture entered the real safety lane and failed in unrelated trusted-remote subprocess handling."
+      ]
+    },
+    {
       "applicability": {
         "changed_paths": [
           "src/hunter/market_validation/trusted_membership.py",
@@ -6171,6 +6196,23 @@
         "tests/test_hunter_push_toolchain.py::test_macos_policy_launcher_failure_never_retries_direct_git",
         "tests/test_hunter_push_toolchain.py::test_macos_application_policy_does_not_run_without_hook",
         "tests/test_hunter_push_toolchain.py::test_push_preserves_git_hooks_and_injects_path"
+      ]
+    },
+    {
+      "id": "PO-797-NORMAL-PUSH-FAILURE-BOUNDARY",
+      "families": [
+        "DFF-119"
+      ],
+      "finding_ids": [
+        "issue-797-hosted-47719203417-stale-push-lane-test-double"
+      ],
+      "changed_paths": [
+        "scripts/hunter_pre_push.py",
+        "scripts/hunter_pr_preflight.py",
+        "tests/test_hunter_reviewer_disposition.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
       ]
     }
   ],
