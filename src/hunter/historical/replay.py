@@ -69,10 +69,14 @@ class HistoricalPointInTimeValidationEngine:
         for case, snapshot in zip(cases, snapshots, strict=True):
             _assert_point_in_time_snapshot(case, snapshot)
             outputs, committee, ranking = replay_case(case, snapshot, run_id=run_id)
-            outcome = build_outcome(case, self._outcome_observations(case))
+            outcome = build_outcome(case, self._outcome_observations(case, as_of=timestamp))
             benchmark = benchmark_outcomes(
                 outcome,
-                self._benchmark_returns(self.config.benchmarks[0], case) if self.config.benchmarks else {},
+                (
+                    self._benchmark_returns(self.config.benchmarks[0], case, as_of=timestamp)
+                    if self.config.benchmarks
+                    else {}
+                ),
                 benchmark_id=self.config.benchmarks[0] if self.config.benchmarks else "none",
             )
             benchmark = _with_coverage_metrics(benchmark, snapshot)
@@ -133,18 +137,21 @@ class HistoricalPointInTimeValidationEngine:
             changed_fields=("evidence",),
         )
 
-    def _outcome_observations(self, case: HistoricalValidationCase) -> dict[int, tuple[float, ...]]:
+    def _outcome_observations(self, case: HistoricalValidationCase, *, as_of: datetime) -> dict[int, tuple[float, ...]]:
         return {
             days: _prices_for_window(
                 self.snapshot_builder.historical_repository,
                 project_id=case.project_id,
                 start=case.evaluation_timestamp,
                 end=case.evaluation_timestamp + _days(days),
+                as_of=as_of,
             )
             for days in self.config.evaluation_windows
         }
 
-    def _benchmark_returns(self, benchmark_id: str, case: HistoricalValidationCase) -> dict[int, float]:
+    def _benchmark_returns(
+        self, benchmark_id: str, case: HistoricalValidationCase, *, as_of: datetime
+    ) -> dict[int, float]:
         rows = {}
         for days in self.config.evaluation_windows:
             prices = _prices_for_window(
@@ -152,6 +159,7 @@ class HistoricalPointInTimeValidationEngine:
                 project_id=benchmark_id,
                 start=case.evaluation_timestamp,
                 end=case.evaluation_timestamp + _days(days),
+                as_of=as_of,
             )
             if len(prices) >= 2 and prices[0]:
                 rows[days] = round((prices[-1] / prices[0]) - 1.0, 6)
@@ -449,15 +457,26 @@ def _prices_for_window(
     project_id: str,
     start: datetime,
     end: datetime,
+    as_of: datetime,
 ) -> tuple[float, ...]:
-    valid_ids = {item.evidence_id for item in repository.validations() if item.status == "valid"}
+    # Outcome measurement has its own cutoff: it can follow the decision,
+    # but a replay cannot know observations or validation from its future.
+    if end > as_of:
+        return ()
+    valid_ids = {
+        item.evidence_id for item in repository.validations() if item.status == "valid" and item.validated_at <= as_of
+    }
     rows = []
     for evidence in repository.normalized():
         if evidence.evidence_id not in valid_ids:
             continue
         if evidence.project_id != project_id or evidence.metric != "historical_market":
             continue
-        if evidence.event_timestamp > end:
+        if (
+            evidence.event_timestamp > end
+            or max(evidence.publication_timestamp, evidence.data_availability_timestamp, evidence.retrieval_timestamp)
+            > as_of
+        ):
             continue
         price = evidence.raw_metrics.get("price")
         if isinstance(price, int | float) and price > 0:
