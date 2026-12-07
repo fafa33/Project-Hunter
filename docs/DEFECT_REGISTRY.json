@@ -1735,6 +1735,32 @@
       ]
     },
     {
+      "id": "DFF-120",
+      "title": "historical-outcomes-used-evidence-after-replay-as-of",
+      "invariant": "Historical realized returns and benchmark returns must not consume unmatured windows or observations not published, available, retrieved and validated by the replay as-of timestamp.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/historical/replay.py",
+          "src/hunter/historical_acquisition/models.py",
+          "src/hunter/historical_acquisition/repository.py",
+          "tests/test_historical_point_in_time_validation.py"
+        ],
+        "rationale": "Event-time filtering alone can report future or hindsight data as a past outcome."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/historical/replay.py::_prices_for_window",
+        "mechanism": "Share the declared as-of cutoff across project and benchmark selection without changing endpoint tolerance or score rules."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
+      ],
+      "sources": [
+        "Issue #587 offline replay guard: a control returned positive outcomes before window close and before evidence publication, availability, retrieval and validation."
+      ]
+    },
+    {
       "applicability": {
         "changed_paths": [
           "src/hunter/market_validation/trusted_membership.py",
@@ -6213,6 +6239,24 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-HISTORICAL-OUTCOME-AS-OF",
+      "families": [
+        "DFF-120"
+      ],
+      "finding_ids": [
+        "issue-587-historical-outcome-as-of-leakage"
+      ],
+      "changed_paths": [
+        "src/hunter/historical/replay.py",
+        "src/hunter/historical_acquisition/models.py",
+        "src/hunter/historical_acquisition/repository.py",
+        "tests/test_historical_point_in_time_validation.py"
+      ],
+      "selectors": [
+        "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
       ]
     }
   ],

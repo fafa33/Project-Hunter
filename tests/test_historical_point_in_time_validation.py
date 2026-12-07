@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -17,6 +18,7 @@ from hunter.historical.replay import HistoricalPointInTimeValidationEngine
 from hunter.historical.repository import HistoricalValidationRepository
 from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
 from hunter.historical.validation import calibration_metric
+from hunter.historical_acquisition.models import HistoricalEvidenceValidation, NormalizedHistoricalEvidence
 from hunter.historical_acquisition.pipeline import HistoricalAcquisitionPipeline
 from hunter.historical_acquisition.providers import ReconstructedHistoricalEvidenceProvider
 from hunter.historical_acquisition.repository import HistoricalEvidenceRepository
@@ -284,3 +286,71 @@ def _challenge_result(case: HistoricalValidationCase):
         leakage_validation="PASS",
         survivorship_validation="PASS",
     )
+
+
+@pytest.mark.parametrize(
+    ("future_field", "affected_project"),
+    [
+        ("window_end", "both"),
+        *[
+            (field, project)
+            for field in ("publication_timestamp", "data_availability_timestamp", "retrieval_timestamp", "validated_at")
+            for project in ("ethereum", "bitcoin")
+        ],
+    ],
+)
+def test_historical_outcome_and_benchmark_respect_replay_as_of(
+    tmp_path, future_field: str, affected_project: str
+) -> None:
+    case = _case("outcome-cutoff", "ethereum", "EARLY_WINNER")
+    config = _config((case,))
+    evidence = HistoricalEvidenceRepository(tmp_path / "historical-acquisition")
+    end = NOW + timedelta(days=7)
+    cutoff = end - timedelta(seconds=1) if future_field == "window_end" else end
+    later = end + timedelta(days=1)
+    rows = []
+    validations = []
+    for project, base_price, closing_price in (("ethereum", 10.0, 20.0), ("bitcoin", 20.0, 30.0)):
+        closing_observation = end - timedelta(days=1) if future_field == "window_end" else end
+        for phase, observed, price in (("start", NOW, base_price), ("end", closing_observation, closing_price)):
+            identity = f"{project}:{phase}"
+            row = NormalizedHistoricalEvidence(
+                evidence_id=identity,
+                repository_id=identity,
+                provider="fixture",
+                collector="fixture",
+                raw_source_id=identity,
+                case_id=case.case_id,
+                project_id=project,
+                engine="market",
+                metric="historical_market",
+                event_timestamp=observed,
+                publication_timestamp=observed,
+                data_availability_timestamp=observed,
+                retrieval_timestamp=observed,
+                raw_metrics={"price": price},
+                normalized_metrics={},
+                source_url="https://example.test/fixture",
+                confidence=1.0,
+                freshness=1.0,
+            )
+            late = phase == "end" and project == affected_project
+            if late and future_field.endswith("_timestamp"):
+                row = replace(row, **{future_field: later})
+            rows.append(row)
+            valid_at = later if late and future_field == "validated_at" else observed
+            validations.append(HistoricalEvidenceValidation(identity, "valid", valid_at))
+    evidence.save_normalized(tuple(rows))
+    evidence.save_validations(tuple(validations))
+    builder = HistoricalSnapshotBuilder(
+        FileAcquisitionRepository(tmp_path / "acquisition"),
+        evidence,
+        include_live_acquisition=False,
+    )
+    early_absolute = 1.0 if affected_project == "bitcoin" else None
+    for run_at, expected, benchmark_expected in ((cutoff, early_absolute, None), (later, 1.0, 0.5)):
+        repo = HistoricalValidationRepository(tmp_path / run_at.strftime("%Y%m%d%H%M%S"))
+        engine = HistoricalPointInTimeValidationEngine(config=config, snapshot_builder=builder, repository=repo)
+        result = engine.run(as_of=run_at)
+        assert result.outcomes[0].windows[0].simple_return == expected
+        assert result.benchmark_outcomes[0].benchmark_relative_return == benchmark_expected
