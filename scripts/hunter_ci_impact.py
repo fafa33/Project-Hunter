@@ -225,7 +225,37 @@ def _finalize_evidence(record: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def _junit_counts(report: Path) -> dict[str, Any]:
+def _junit_failure_line(failure: ET.Element | None, selector_file: str) -> int | None:
+    """Return one advisory assertion line in the selected file, never raw report text."""
+    if failure is None or not re.fullmatch(r"tests/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.py", selector_file):
+        return None
+    pattern = re.compile(rf"^{re.escape(selector_file)}:([1-9][0-9]{{0,5}}): (?:AssertionError|Failed)$", re.MULTILINE)
+    lines = set(pattern.findall((failure.text or "")[-65536:]))
+    return int(lines.pop()) if len(lines) == 1 else None
+
+
+def _junit_outcome(case: ET.Element, selector_file: str) -> dict[str, Any]:
+    failure = case.find("failure")
+    outcome: dict[str, Any] = {
+        "module": case.attrib.get("classname", ""),
+        "name": case.attrib.get("name", ""),
+        "status": (
+            "failed"
+            if failure is not None
+            else (
+                "error"
+                if case.find("error") is not None
+                else "skipped" if case.find("skipped") is not None else "passed"
+            )
+        ),
+    }
+    line = _junit_failure_line(failure, selector_file)
+    if line is not None:
+        outcome["failure_line"] = line
+    return outcome
+
+
+def _junit_counts(report: Path, selector_file: str = "") -> dict[str, Any]:
     """Read objective execution counts and test identities from pytest's report."""
     try:
         root = ET.parse(report).getroot()
@@ -237,22 +267,7 @@ def _junit_counts(report: Path) -> dict[str, Any]:
         }
         cases = suite.findall("testcase")
         counts["cases"] = [f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}" for case in cases]
-        counts["outcomes"] = [
-            {
-                "module": case.attrib.get("classname", ""),
-                "name": case.attrib.get("name", ""),
-                "status": (
-                    "failed"
-                    if case.find("failure") is not None
-                    else (
-                        "error"
-                        if case.find("error") is not None
-                        else "skipped" if case.find("skipped") is not None else "passed"
-                    )
-                ),
-            }
-            for case in cases
-        ]
+        counts["outcomes"] = [_junit_outcome(case, selector_file) for case in cases]
         return counts
     except (OSError, ET.ParseError, TypeError, ValueError) as exc:
         raise RuntimeError(f"focused JUnit report unavailable: {exc}") from exc
@@ -349,6 +364,16 @@ def junit_selector_verdict(selector: str, outcomes: Sequence[Mapping[str, Any]])
     errors = sum(1 for item in matched if item.get("status") == "error")
     skipped = sum(1 for item in matched if item.get("status") == "skipped")
     counts.update(failures=failures, errors=errors, skipped=skipped)
+    failure_lines = {
+        line
+        for item in matched
+        if item.get("status") == "failed"
+        and isinstance(line := item.get("failure_line"), int)
+        and not isinstance(line, bool)
+        and 0 < line <= 999999
+    }
+    if len(failure_lines) == 1:
+        counts["failure_line"] = failure_lines.pop()
     if failures or errors or skipped:
         return (
             False,
@@ -428,7 +453,7 @@ def _execute_selector_batch(
             text=True,
         )
         try:
-            counts = _junit_counts(report)
+            counts = _junit_counts(report, _selector_file(ordered[0]))
             error = ""
         except RuntimeError as exc:
             counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": [], "outcomes": []}
@@ -575,7 +600,8 @@ def execute_obligations(
     if blocked:
         error = "focused selectors did not execute successfully: " + ", ".join(
             f"{item['selector']}(tests={item['tests']}, skipped={item['skipped']}, "
-            f"failures={item['failures']}, errors={item['errors']}, pytest_returncode={item['pytest_returncode']})"
+            f"failures={item['failures']}, errors={item['errors']}, pytest_returncode={item['pytest_returncode']}"
+            + (f", line {item['failure_line']})" if "failure_line" in item else ")")
             for item in blocked
         )
     try:
