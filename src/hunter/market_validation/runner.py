@@ -307,7 +307,8 @@ def _enforce_canonical_input_authority(
     accepted = []
     rejected = set()
     for source in sources:
-        if source.engine in DEFERRED_CANONICAL_INPUTS and _known_invalid_deferred_alias(source):
+        # ADR 0020: deferred inputs have no admitted producer. A source label cannot grant authority.
+        if source.engine in DEFERRED_CANONICAL_INPUTS:
             rejected.add(source.engine)
             continue
         if source.engine == "opportunity_timing" and not _canonical_timing_source(source):
@@ -328,14 +329,6 @@ def _canonical_timing_source(source: EngineValidationSource) -> bool:
         and bool(source.evidence_ids)
         and bool(source.repository_ids)
     )
-
-
-def _known_invalid_deferred_alias(source: EngineValidationSource) -> bool:
-    if source.engine in {"valuation", "comparative_valuation", "mispricing", "asymmetry"}:
-        return True
-    if source.engine == "necessity_gap":
-        return source.source in {"technology-graph", "scenario-simulation"}
-    return False
 
 
 def _missing_reason(engine: str) -> str:

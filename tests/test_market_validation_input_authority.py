@@ -52,6 +52,21 @@ def test_graph_centrality_cannot_populate_necessity_gap() -> None:
     assert "necessity_gap" in result.missing_evidence
 
 
+def test_unowned_necessity_gap_cannot_reach_weighting() -> None:
+    risk = _source("risk")
+    baseline = _execute((risk,))
+    for origin in ("technology-graph", "scenario-simulation", "persisted-upstream", "unowned-source"):
+        result = _execute((risk, _source("necessity_gap", source=origin)))
+        gap = next(item for item in result.engine_sources if item.engine == "necessity_gap")
+        assert gap.status == "UNAVAILABLE"
+        assert gap.warnings == ("contract_unavailable:necessity_gap",)
+        assert gap.applied_weight == 0.0
+        assert "necessity_gap" in result.missing_evidence
+        assert result.necessity_gap == baseline.necessity_gap == 0.0
+        assert result.hunter_score == baseline.hunter_score
+        assert result.final_score == baseline.final_score
+
+
 def test_noncanonical_timing_sources_cannot_populate_canonical_timing() -> None:
     for source_name in ("economic-graph", "scenario-simulation", "fusion", "opportunity"):
         result = _execute((_source("opportunity_timing", source=source_name),))
