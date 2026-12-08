@@ -1735,6 +1735,31 @@
       ]
     },
     {
+      "id": "DFF-124",
+      "title": "timing-status-conflates-cache-with-strict-known-availability",
+      "invariant": "The Timing status must distinguish cached non-insufficient classifications from projects with admissible strict-known canonical Timing evidence.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/cli.py",
+          "src/hunter/market_validation/acquisition_sources.py",
+          "tests/test_timing_engine.py"
+        ],
+        "rationale": "A legacy cache can be dependency-current while containing no versioned admissible assessments."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/cli.py::_timing",
+        "mechanism": "Report cache classification availability separately and count strict-known projects through the existing canonical Timing selection."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known"
+      ],
+      "sources": [
+        "Issue #587 P1 offline Timing archive: status reported 30 available projects and CURRENT against 550 historical assessments while the existing canonical selector returned zero."
+      ]
+    },
+    {
       "id": "DFF-123",
       "title": "evidence-write-uses-request-cutoff-as-record-time",
       "invariant": "Acquisition must not claim evidence was known or recorded before the corresponding stage completed. Timing must record actual write time and leave known time unavailable without complete dependency proof.",
@@ -6326,6 +6351,23 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-TIMING-STATUS-PROVENANCE",
+      "families": [
+        "DFF-124"
+      ],
+      "finding_ids": [
+        "issue-587-timing-cache-status-ambiguous-availability"
+      ],
+      "changed_paths": [
+        "src/hunter/cli.py",
+        "src/hunter/market_validation/acquisition_sources.py",
+        "tests/test_timing_engine.py"
+      ],
+      "selectors": [
+        "tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known"
       ]
     },
     {

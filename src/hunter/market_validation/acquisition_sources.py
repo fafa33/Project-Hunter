@@ -886,6 +886,11 @@ def _scenario_score(engine: str, impacts: tuple[ScenarioImpact, ...]) -> float:
     return _mean(tuple(impact.infrastructure_resilience + impact.economic_resilience for impact in impacts)) / 2
 
 
+def count_strict_known_timing_projects(records: tuple[JsonlRecord, ...], *, as_of: datetime) -> int:
+    """Expose the canonical Timing selection count without introducing a second admission policy."""
+    return len(_timing_engine_sources(records, as_of=as_of))
+
+
 def _timing_engine_sources(
     records: tuple[JsonlRecord, ...], *, as_of: datetime | None
 ) -> dict[str, tuple[EngineValidationSource, ...]]:
