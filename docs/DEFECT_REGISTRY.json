@@ -1735,6 +1735,30 @@
       ]
     },
     {
+      "id": "DFF-125",
+      "title": "unowned-necessity-gap-accepted-by-label",
+      "invariant": "Only an accepted canonical producer can establish Necessity Gap authority; until then the factor must remain explicitly unavailable before weighting.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/runner.py",
+          "tests/test_market_validation_input_authority.py"
+        ],
+        "rationale": "A denylist of legacy source names admitted unknown source labels for a deferred factor."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/market_validation/runner.py::_enforce_canonical_input_authority",
+        "mechanism": "Reject every offered deferred canonical factor until an accepted contract and exact admission boundary exist; preserve missingness and the no-factor run scores."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_market_validation_input_authority.py::test_unowned_necessity_gap_cannot_reach_weighting"
+      ],
+      "sources": [
+        "Issue #587 owner-approved conformance repair: the isolated exact-main executor rejected named legacy aliases but accepted an unowned Necessity Gap fixture before weighting."
+      ]
+    },
+    {
       "id": "DFF-124",
       "title": "timing-status-conflates-cache-with-strict-known-availability",
       "invariant": "The Timing status must distinguish cached non-insufficient classifications from projects with admissible strict-known canonical Timing evidence.",
@@ -6351,6 +6375,22 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-NECESSITY-GAP-AUTHORITY",
+      "families": [
+        "DFF-125"
+      ],
+      "finding_ids": [
+        "issue-587-unowned-necessity-gap-input-accepted"
+      ],
+      "changed_paths": [
+        "src/hunter/market_validation/runner.py",
+        "tests/test_market_validation_input_authority.py"
+      ],
+      "selectors": [
+        "tests/test_market_validation_input_authority.py::test_unowned_necessity_gap_cannot_reach_weighting"
       ]
     },
     {
