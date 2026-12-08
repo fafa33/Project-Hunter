@@ -1735,6 +1735,33 @@
       ]
     },
     {
+      "id": "DFF-123",
+      "title": "evidence-write-uses-request-cutoff-as-record-time",
+      "invariant": "Acquisition must not claim evidence was known or recorded before the corresponding stage completed. Timing must record actual write time and leave known time unavailable without complete dependency proof.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/acquisition/pipeline.py",
+          "src/hunter/timing/engine.py",
+          "tests/test_acquisition.py",
+          "tests/test_timing_engine.py"
+        ],
+        "rationale": "Using a request cutoff as an observation or write time allows retrospective data to look point-in-time valid."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/acquisition/pipeline.py::AcquisitionPipeline::sync",
+        "mechanism": "Record observed completion separately from effective and persistence times; reject records past the cutoff through the existing envelope, and preserve unknown Timing dependency time."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_acquisition.py::test_file_acquisition_records_actual_stage_completion_not_request_cutoff",
+        "tests/test_timing_engine.py::test_timing_replay_keeps_actual_write_time_and_unknown_dependency_time"
+      ],
+      "sources": [
+        "Issue #587 P1 Acquisition to Timing: stored legacy data had no record envelope; newer writers mislabeled request/cutoff time as stage completion and recording. Reproduced through File Acquisition and Timing sync with a later observed clock."
+      ]
+    },
+    {
       "id": "DFF-122",
       "title": "provider-slug-overrides-resolved-registry-id",
       "invariant": "A provider refresh with an existing resolved registry candidate ID must not rebind identifiers to a different candidate matched only by slug.",
@@ -6299,6 +6326,25 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-EVIDENCE-ACTUAL-STAGE-TIMES",
+      "families": [
+        "DFF-123"
+      ],
+      "finding_ids": [
+        "issue-587-evidence-request-cutoff-used-as-recorded-time"
+      ],
+      "changed_paths": [
+        "src/hunter/acquisition/pipeline.py",
+        "src/hunter/timing/engine.py",
+        "tests/test_acquisition.py",
+        "tests/test_timing_engine.py"
+      ],
+      "selectors": [
+        "tests/test_acquisition.py::test_file_acquisition_records_actual_stage_completion_not_request_cutoff",
+        "tests/test_timing_engine.py::test_timing_replay_keeps_actual_write_time_and_unknown_dependency_time"
       ]
     },
     {

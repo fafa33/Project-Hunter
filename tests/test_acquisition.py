@@ -181,6 +181,27 @@ def test_retry_cache_incremental_resume_persistence_and_coverage() -> None:
     assert all(item.status == "valid" for item in repo.validations.values())
 
 
+def test_file_acquisition_records_actual_stage_completion_not_request_cutoff(tmp_path, monkeypatch) -> None:
+    from hunter.acquisition.repositories import FileAcquisitionRepository
+
+    repository = FileAcquisitionRepository(tmp_path)
+    ticks = iter(NOW + timedelta(seconds=n) for n in range(1, 7))
+    monkeypatch.setattr("hunter.acquisition.pipeline.utcnow", lambda: next(ticks))
+    AcquisitionPipeline(repository=repository).sync(provider(), request())
+
+    for name, known, recorded in (
+        ("raw.jsonl", 1, 4),
+        ("normalized.jsonl", 2, 5),
+        ("validations.jsonl", 3, 6),
+    ):
+        (row,) = repository.records(name)
+        assert row.effective_at == NOW
+        assert row.known_at == NOW + timedelta(seconds=known)
+        assert row.recorded_at == NOW + timedelta(seconds=recorded)
+        assert not repository.strict_known_records(name, as_of=NOW + timedelta(seconds=recorded - 1))
+        assert repository.strict_known_records(name, as_of=NOW + timedelta(seconds=recorded)) == (row,)
+
+
 def test_acquisition_configuration_and_cli_commands_execute() -> None:
     config = load_acquisition_config("configs/acquisition.yaml")
     mapped = acquisition_config_from_mapping(

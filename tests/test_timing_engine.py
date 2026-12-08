@@ -32,6 +32,24 @@ def test_timing_engine_is_deterministic_from_persisted_engine_evidence(tmp_path:
     assert first.repository_ids
 
 
+def test_timing_replay_keeps_actual_write_time_and_unknown_dependency_time(tmp_path, monkeypatch) -> None:
+    from hunter.execution.clock import FixedClock
+
+    recorded = NOW + timedelta(hours=1)
+    repository = TimingRepository(tmp_path / "timing")
+    monkeypatch.setattr("hunter.timing.engine.FileAcquisitionRepository", lambda: object())
+    monkeypatch.setattr("hunter.timing.engine.acquisition_engine_sources", lambda *args, **kwargs: {})
+    monkeypatch.setattr("hunter.timing.engine.current_timing_dependencies", lambda **kwargs: None)
+    monkeypatch.setattr("hunter.timing.engine.SystemClock", lambda: FixedClock(recorded))
+    OpportunityTimingEvidenceEngine(repository).sync(as_of=NOW)
+
+    rows = repository.records(repository.assessment_path)
+    assert rows
+    assert all(row.effective_at == NOW and row.recorded_at == recorded for row in rows)
+    assert all(row.known_at is None for row in rows)
+    assert not repository.strict_known_records(repository.assessment_path, as_of=recorded)
+
+
 def test_missing_evidence_returns_insufficient_evidence_without_fabricated_scores() -> None:
     result = _result(tuple(source for source in _sources() if source.engine != "developer"))
 
