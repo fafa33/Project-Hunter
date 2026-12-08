@@ -42,6 +42,103 @@ class RpcAttemptMeter:
         self.used += 1
 
 
+@dataclass(frozen=True, slots=True)
+class ScannedLogRange:
+    """One uncapped provider response per filter, not proof of chain completeness."""
+
+    from_block: int
+    to_block: int
+    rows_by_stream: tuple[tuple[str, tuple[dict[str, Any], ...]], ...]
+
+
+def scan_capped_log_ranges(
+    read: Callable[[int, int, str], list[Any] | tuple[Any, ...]],
+    *,
+    from_block: int,
+    to_block: int,
+    max_block_range: int,
+    result_cap: int,
+    streams: tuple[str, ...],
+    meter: RpcAttemptMeter,
+) -> tuple[ScannedLogRange, ...]:
+    """Partition an inclusive range; never declare partial or capped results successful.
+
+    The caller binds each stream to a fixed address/topic filter and decodes one
+    successful provider response per read (no internal retries). A provider error
+    is not an empty response. This helper does not establish finality, source
+    completeness, provenance, or economic attribution.
+    """
+    if (
+        any(type(n) is not int for n in (from_block, to_block, max_block_range, result_cap))
+        or not 0 <= from_block <= to_block
+        or max_block_range < 1
+        or result_cap < 1
+        or not streams
+        or any(not isinstance(stream, str) or not stream.strip() for stream in streams)
+        or len(set(streams)) != len(streams)
+    ):
+        raise ValueError("invalid capped log scan scope")
+
+    def invalid(message: str) -> EVMProviderUnavailable:
+        return EVMProviderUnavailable(message, failure_type="invalid_response")
+
+    def uint(value: object) -> int:
+        if not isinstance(value, str) or not value.startswith("0x") or not value[2:]:
+            raise invalid("invalid log position")
+        if any(c not in "0123456789abcdefABCDEF" for c in value[2:]):
+            raise invalid("invalid log position")
+        return int(value, 16)
+
+    def hash32(value: object) -> str:
+        if not isinstance(value, str) or len(value) != 66 or not value.startswith("0x"):
+            raise invalid("invalid log hash")
+        uint(value)
+        return value.lower()
+
+    def scan(lo: int, hi: int) -> Iterator[ScannedLogRange]:
+        complete: list[tuple[str, tuple[dict[str, Any], ...]]] = []
+        block_hashes: dict[int, str] = {}
+        event_ids: dict[tuple[int, int], dict[str, Any]] = {}
+        for stream in streams:
+            meter.charge()
+            rows = read(lo, hi, stream)
+            if not isinstance(rows, (list, tuple)):
+                raise invalid("invalid log query response")
+            if len(rows) >= result_cap:
+                if lo == hi:
+                    raise EVMProviderUnavailable("single block may be truncated", failure_type="truncated")
+                mid = lo + (hi - lo) // 2
+                yield from scan(lo, mid)
+                yield from scan(mid + 1, hi)
+                return
+            seen: set[tuple[int, int]] = set()
+            checked: list[dict[str, Any]] = []
+            for item in rows:
+                if not isinstance(item, dict) or item.get("removed", False) is not False:
+                    raise invalid("invalid or removed log")
+                height = uint(item.get("blockNumber"))
+                index = uint(item.get("logIndex"))
+                block_hash = hash32(item.get("blockHash"))
+                hash32(item.get("transactionHash"))
+                position = (height, index)
+                if not lo <= height <= hi or position in seen:
+                    raise invalid("out-of-range or duplicate log")
+                if block_hashes.setdefault(height, block_hash) != block_hash:
+                    raise invalid("conflicting block hash")
+                if event_ids.setdefault(position, item) != item:
+                    raise invalid("conflicting log identity")
+                seen.add(position)
+                checked.append(dict(item))
+            complete.append((stream, tuple(checked)))
+        yield ScannedLogRange(lo, hi, tuple(complete))
+
+    return tuple(
+        segment
+        for start in range(from_block, to_block + 1, max_block_range)
+        for segment in scan(start, min(start + max_block_range - 1, to_block))
+    )
+
+
 @dataclass
 class UrlLibEVMTransport:
     endpoint: str
@@ -237,9 +334,9 @@ class EVMJsonRpcAdapter:
                 },
             ),
         )
-        if not isinstance(result, list):
+        if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
             raise EVMProviderUnavailable("eth_getLogs returned invalid payload", failure_type="invalid_response")
-        return tuple(item for item in result if isinstance(item, dict))
+        return tuple(result)
 
     def _check_provider(self, endpoint: str) -> ProviderState:
         now = datetime.now(tz=UTC)

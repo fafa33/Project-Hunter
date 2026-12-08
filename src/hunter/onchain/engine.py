@@ -331,10 +331,12 @@ class CapitalFlowEngine:
                                 seen.add(evidence_id)
                                 continue
                             block = adapter.block(number)
-                            if str(block.get("hash", "")).lower() != block_hash_value:
+                            if not _event_header_matches(block, number, block_hash_value):
+                                unavailable.add("transfer_header_mismatch")
                                 continue
                             receipt = adapter.transaction_receipt(tx)
                             if not receipt_matches_log(receipt, {**log, "topics": topics_raw, "data": data}):
+                                unavailable.add("transfer_receipt_mismatch")
                                 continue
                             receipt_endpoint = adapter.endpoint_identity
                             corroborations = adapter.corroborating_receipts(
@@ -549,15 +551,14 @@ class CapitalFlowEngine:
                     seen.add(evidence_id)
                     continue
                 block = adapter.block(number)
-                if (
-                    str(block.get("hash", "")).lower() != block_hash_value
-                    or int(str(block.get("number", hex(number))), 16) != number
-                ):
+                if not _event_header_matches(block, number, block_hash_value):
+                    unavailable.add("swap_header_mismatch")
                     continue
                 block_timestamp = datetime.fromtimestamp(int(str(block["timestamp"]), 16), tz=UTC)
                 receipt = adapter.transaction_receipt(tx)
                 receipt_endpoint = adapter.endpoint_identity
                 if not receipt_matches_log(receipt, {**log, "topics": topics_raw, "data": data}):
+                    unavailable.add("swap_receipt_mismatch")
                     continue
                 receipt_from = str(receipt.get("from", "")).lower()
                 if _ADDRESS_PATTERN.fullmatch(receipt_from) is None:
@@ -997,24 +998,50 @@ def _receipt_swap_count(receipt: Mapping[str, object]) -> int:
     return count
 
 
+def _event_header_matches(header: Mapping[str, object], number: int, block_hash: str) -> bool:
+    supplied_number = _receipt_log_position(header.get("number"))
+    supplied_hash = str(header.get("hash", "")).lower()
+    return (
+        supplied_number == number
+        and re.fullmatch(r"0x[0-9a-f]{64}", supplied_hash) is not None
+        and supplied_hash == block_hash
+    )
+
+
+def _receipt_log_position(value: object) -> int | None:
+    if isinstance(value, str) and re.fullmatch(r"0x[0-9a-f]+", value.lower()) is not None:
+        return int(value, 16)
+    return None
+
+
 def receipt_matches_log(receipt: dict[str, object], log: dict[str, object]) -> bool:
     keys = ("address", "topics", "data", "transactionHash", "logIndex", "blockNumber", "blockHash")
     entries = receipt.get("logs")
-    return (
-        str(receipt.get("status", "")).lower() == "0x1"
-        and all(
-            _receipt_value(receipt.get(key)) == _receipt_value(log.get(key))
+    position = _receipt_log_position(log.get("logIndex"))
+    if (
+        str(receipt.get("status", "")).lower() != "0x1"
+        or position is None
+        or not isinstance(entries, list)
+        or any(
+            key not in receipt or key not in log or _receipt_value(receipt[key]) != _receipt_value(log[key])
             for key in ("transactionHash", "blockNumber", "blockHash")
         )
-        and isinstance(entries, list)
-        and any(
-            isinstance(entry, dict)
-            and not entry.get("removed")
-            and all(
-                key in entry and key in log and _receipt_value(entry[key]) == _receipt_value(log[key]) for key in keys
-            )
-            for entry in entries
-        )
+    ):
+        return False
+
+    indexed: dict[int, dict[str, object]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return False
+        index = _receipt_log_position(entry.get("logIndex"))
+        if index is None or index in indexed:
+            return False
+        indexed[index] = entry
+    match = indexed.get(position)
+    return (
+        match is not None
+        and match.get("removed", False) is False
+        and all(key in match and key in log and _receipt_value(match[key]) == _receipt_value(log[key]) for key in keys)
     )
 
 

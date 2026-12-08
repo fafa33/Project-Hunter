@@ -328,6 +328,145 @@ def test_evm_adapter_enforces_inclusive_block_range(from_block: int, to_block: i
         assert "eth_getLogs" not in transport.calls
 
 
+def test_evm_adapter_rejects_mixed_log_response() -> None:
+    class MixedLogTransport(StaticTransport):
+        def rpc(self, method: str, params: tuple[object, ...]) -> object:
+            if method == "eth_getLogs":
+                return [{"transactionHash": "0xtx", "logIndex": "0x7"}, None]
+            return super().rpc(method, params)
+
+    adapter = EVMJsonRpcAdapter(chain(retry_limit=0), transport=MixedLogTransport())
+    with pytest.raises(EVMProviderUnavailable, match="invalid payload"):
+        adapter.logs(address=SURFACE_ADDRESS, from_block=989, to_block=990, topics=("0xtopic",))
+
+
+def test_capped_log_scan_partitions_pair_and_discards_parent_rows() -> None:
+    from hunter.onchain import adapters
+
+    scan = getattr(adapters, "scan_capped_log_ranges", None)
+    assert callable(scan)
+    calls: list[tuple[int, int, str]] = []
+
+    def fetch(lo: int, hi: int, stream: str) -> list[Any]:
+        calls.append((lo, hi, stream))
+        return (
+            [
+                {
+                    "blockNumber": hex(height),
+                    "logIndex": "0x0",
+                    "blockHash": "0x" + f"{height:064x}",
+                    "transactionHash": "0x" + f"{height:064x}",
+                }
+                for height in range(lo, hi + 1)
+            ]
+            if stream == "claims"
+            else []
+        )
+
+    meter = adapters.RpcAttemptMeter(5)
+    result = scan(
+        fetch,
+        from_block=10,
+        to_block=11,
+        max_block_range=2,
+        result_cap=2,
+        streams=("claims", "transfers"),
+        meter=meter,
+    )
+    assert [(row.from_block, row.to_block) for row in result] == [(10, 10), (11, 11)]
+    assert calls == [
+        (10, 11, "claims"),
+        (10, 10, "claims"),
+        (10, 10, "transfers"),
+        (11, 11, "claims"),
+        (11, 11, "transfers"),
+    ]
+    assert meter.used == 5
+
+
+@pytest.mark.parametrize("reason", ["single_block_cap", "budget", "duplicate", "wrong_range", "malformed"])
+def test_capped_log_scan_never_reports_incomplete_window_as_scanned(reason: str) -> None:
+    from hunter.onchain import adapters
+
+    scan = getattr(adapters, "scan_capped_log_ranges", None)
+    assert callable(scan)
+    meter = adapters.RpcAttemptMeter(1 if reason == "budget" else 4)
+    row = {
+        "blockNumber": "0x2" if reason == "wrong_range" else "0x1",
+        "logIndex": "0x0",
+        "blockHash": "0x" + "01" * 32,
+        "transactionHash": "0x" + "02" * 32,
+    }
+
+    def fetch(lo: int, hi: int, stream: str) -> list[Any]:
+        if reason == "single_block_cap":
+            return [row, row, row]
+        if reason == "duplicate":
+            return [row, row]
+        if reason == "malformed":
+            return [row, None]
+        return [row]
+
+    with pytest.raises(adapters.EVMProviderUnavailable):
+        scan(
+            fetch,
+            from_block=1,
+            to_block=1,
+            max_block_range=3,
+            result_cap=3,
+            streams=("claims", "transfers"),
+            meter=meter,
+        )
+    assert meter.used == 1
+
+
+def test_capped_log_scan_stops_on_provider_restrictions() -> None:
+    from hunter.onchain.adapters import RpcAttemptMeter, scan_capped_log_ranges
+
+    meter = RpcAttemptMeter(80)
+
+    def throttled(lo: int, hi: int, stream: str) -> list[Any]:
+        raise EVMProviderUnavailable("retry later", failure_type="rate_limited")
+
+    with pytest.raises(EVMProviderUnavailable, match="retry later"):
+        scan_capped_log_ranges(
+            throttled,
+            from_block=1,
+            to_block=50,
+            max_block_range=10,
+            result_cap=1_000,
+            streams=("claims", "transfers"),
+            meter=meter,
+        )
+    assert meter.used == 1
+
+
+def test_capped_log_scan_rejects_conflicting_block_identity_across_filters() -> None:
+    from hunter.onchain.adapters import RpcAttemptMeter, scan_capped_log_ranges
+
+    def mixed_chain_view(lo: int, hi: int, stream: str) -> list[Any]:
+        byte = "ab" if stream == "claims" else "ef"
+        return [
+            {
+                "blockNumber": "0x1",
+                "logIndex": "0x0" if stream == "claims" else "0x1",
+                "blockHash": "0x" + byte * 32,
+                "transactionHash": "0x" + "01" * 32,
+            }
+        ]
+
+    with pytest.raises(EVMProviderUnavailable, match="conflicting block hash"):
+        scan_capped_log_ranges(
+            mixed_chain_view,
+            from_block=1,
+            to_block=1,
+            max_block_range=10,
+            result_cap=1_000,
+            streams=("claims", "transfers"),
+            meter=RpcAttemptMeter(80),
+        )
+
+
 def test_repository_compacts_repeated_sync_data_by_deterministic_identity(tmp_path) -> None:
     repo = OnChainRepository(tmp_path)
     raw = observation(evm_log_evidence_id(1, "0xABC", 7), log_index=7)
@@ -840,6 +979,10 @@ def test_hostile_whale_context_never_becomes_buy_signal(tmp_path) -> None:
         ("wrong_chain", False),
         ("same_host", False),
         ("single", False),
+        ("header_wrong_height", False),
+        ("header_missing_height", False),
+        ("duplicate_receipt_log", False),
+        ("conflicting_receipt_log", False),
     ],
 )
 def test_hostile_rpc_corroboration(tmp_path, mode, expected) -> None:
@@ -868,7 +1011,17 @@ def test_hostile_rpc_corroboration(tmp_path, mode, expected) -> None:
                 return [log]
             if method == "eth_getTransactionReceipt":
                 entry = {**log, "data": "0x" + "0" * 64} if self.secondary and mode == "mismatch" else log
-                return {**log, "status": "0x1", "logs": [entry]}
+                entries = [entry]
+                if mode == "duplicate_receipt_log":
+                    entries.append(entry.copy())
+                if mode == "conflicting_receipt_log":
+                    entries.append({**entry, "data": "0x" + "0" * 64})
+                return {**log, "status": "0x1", "logs": entries}
+            if method == "eth_getBlockByNumber" and params[0] == "0x384":
+                if mode == "header_wrong_height":
+                    return {"number": "0x385", "hash": log["blockHash"], "timestamp": hex(int(NOW.timestamp()))}
+                if mode == "header_missing_height":
+                    return {"hash": log["blockHash"], "timestamp": hex(int(NOW.timestamp()))}
             return super().rpc(method, params)
 
     endpoints = ("https://first.example", "https://second.example", "https://third.example")
