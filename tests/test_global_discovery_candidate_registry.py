@@ -195,6 +195,52 @@ def test_provider_identifier_merge_preserves_seed_canonical_slug(tmp_path) -> No
     assert repository.find_by_identifier("defillama", "aave-v3").slug == "aave"
 
 
+def test_provider_identifier_refresh_does_not_rebind_to_older_slug(tmp_path) -> None:
+    repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
+    config = DiscoveryConfig(
+        registry_path=str(tmp_path / "candidates.sqlite"),
+        market_validation_config="configs/market_validation.yaml",
+        project_identifiers_config="configs/project_identifiers.yaml",
+        providers={},
+    )
+    row = DiscoveredCandidate(
+        provider="defillama",
+        provider_id="aave-v3",
+        slug="aave-v3",
+        name="Aave V3",
+        candidate_type="protocol",
+        metadata={"tvl": 1000, "chains": ["Ethereum", "Arbitrum"]},
+    )
+    engine = CandidateDiscoveryEngine(
+        repository, config, providers={"defillama": _provider(StaticDiscoveryProvider("defillama", (row,)))}
+    )
+
+    engine.sync(provider="defillama", limit=1)
+    legacy = repository.get_by_slug("aave-v3")
+    assert legacy is not None
+    engine.sync(provider="seed")
+    seeded = repository.find_by_identifier("defillama", "aave-v3")
+    assert seeded is not None
+    assert seeded.slug == "aave"
+    assert seeded.candidate_id != legacy.candidate_id
+
+    updated = replace(row, metadata={"tvl": 2000, "chains": ["Ethereum", "Arbitrum"]})
+    engine = CandidateDiscoveryEngine(
+        repository, config, providers={"defillama": _provider(StaticDiscoveryProvider("defillama", (updated,)))}
+    )
+    for _ in range(2):
+        engine.sync(provider="defillama", limit=1)
+        owner = repository.find_by_identifier("defillama", "aave-v3")
+        assert owner is not None
+        assert owner.candidate_id == seeded.candidate_id
+        assert owner.slug == "aave"
+        assert {source.source_ref for source in owner.sources} >= {"aave", "aave-v3"}
+    unchanged_legacy = repository.get_by_slug("aave-v3")
+    assert unchanged_legacy is not None
+    assert unchanged_legacy.candidate_id == legacy.candidate_id
+    assert unchanged_legacy.last_seen_at == legacy.last_seen_at
+
+
 def test_ticker_collision_does_not_merge_candidates(tmp_path) -> None:
     repository = CandidateRegistryRepository(tmp_path / "candidates.sqlite")
     config = DiscoveryConfig(registry_path=str(tmp_path / "candidates.sqlite"), providers={})

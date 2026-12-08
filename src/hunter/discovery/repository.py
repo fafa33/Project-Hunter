@@ -1541,23 +1541,25 @@ class CandidateRegistryRepository:
         )
 
     def _upsert_candidate(self, conn: sqlite3.Connection, candidate: CandidateRecord) -> str:
-        existing = conn.execute(
-            "SELECT candidate_id FROM candidates WHERE slug = ? LIMIT 1",
-            (candidate.slug,),
-        ).fetchone()
-        candidate_id = (
-            str(existing["candidate_id"])
-            if existing is not None and str(existing["candidate_id"]) != candidate.candidate_id
-            else candidate.candidate_id
-        )
-        candidate = _with_candidate_id(candidate, candidate_id)
+        # An existing resolved ID outranks a stale provider slug. Use the slug
+        # only when the caller's candidate ID is not yet in the registry.
         previous = conn.execute(
             """
-            SELECT slug, name, first_seen_at, evidence_ids, source_ids, metadata
-            FROM candidates WHERE candidate_id = ? LIMIT 1
+            SELECT candidate_id, slug, name, first_seen_at, evidence_ids, source_ids, metadata
+            FROM candidates WHERE candidate_id = ?
             """,
-            (candidate_id,),
+            (candidate.candidate_id,),
         ).fetchone()
+        if previous is None:
+            previous = conn.execute(
+                """
+                SELECT candidate_id, slug, name, first_seen_at, evidence_ids, source_ids, metadata
+                FROM candidates WHERE slug = ?
+                """,
+                (candidate.slug,),
+            ).fetchone()
+        candidate_id = str(previous["candidate_id"]) if previous else candidate.candidate_id
+        candidate = _with_candidate_id(candidate, candidate_id)
         write_slug = str(previous["slug"]) if previous else candidate.slug
         write_name = str(previous["name"]) if previous else candidate.name
         first_seen = _parse_dt(str(previous["first_seen_at"])) if previous else candidate.first_seen_at
