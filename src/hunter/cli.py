@@ -123,7 +123,11 @@ from hunter.market_validation import (
     compare_runs,
     load_market_validation_config,
 )
-from hunter.market_validation.acquisition_sources import acquisition_engine_sources, engine_coverage
+from hunter.market_validation.acquisition_sources import (
+    acquisition_engine_sources,
+    count_strict_known_timing_projects,
+    engine_coverage,
+)
 from hunter.market_validation.evidence import EvidenceCoverageAnalyzer, EvidenceReportRenderer, engine_classification
 from hunter.market_validation.models import EngineValidationSource, MarketValidationRun
 from hunter.market_validation.repositories import InMemoryMarketValidationRunRepository
@@ -2695,11 +2699,15 @@ def _timing(args: object) -> int:
         assessments = repository.assessments()
         latest = repository.latest_by_project()
         available = tuple(item for item in latest.values() if item.classification != "INSUFFICIENT_EVIDENCE")
+        strict_known_projects = count_strict_known_timing_projects(
+            repository.records(repository.assessment_path), as_of=datetime.now(UTC)
+        )
         status = _timing_rebuild_status(repository)
         print(
             f"assessments={len(assessments)} projects={len(latest)} available={len(available)} "
             f"insufficient={len(latest) - len(available)} latest={_timing_latest_timestamp(latest)} "
             f"rebuild_status={status.status} stale_dependencies={','.join(status.stale_dependencies) or '-'}"
+            f" availability_basis=cached_classification strict_known_projects={strict_known_projects}"
         )
         return 0 if not status.is_stale else 2
     if command == "validate":

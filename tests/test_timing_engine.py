@@ -303,3 +303,35 @@ def test_shadow_timing_readiness_is_bound_to_cutoff_and_does_not_open_history(tm
         "signed:entity": REQUIRED_TIMING_ENGINES
     }
     assert not tuple(tmp_path.iterdir())
+
+
+def test_timing_status_distinguishes_cached_available_from_strict_known(tmp_path, monkeypatch, capsys) -> None:
+    from hunter.jsonl_contract import JsonlWritePlan
+    from hunter.timing.repository import TIMING_JSONL_SCHEMA
+
+    repository = TimingRepository(tmp_path / "timing")
+    monkeypatch.setattr("hunter.cli.TimingRepository", lambda: repository)
+    engine = OpportunityTimingEvidenceEngine(repository)
+    base = engine.assess_project(_result(_sources()), as_of=NOW)
+    assert base.classification != "INSUFFICIENT_EVIDENCE"
+
+    copied_inputs = {"raw_inputs": dict(base.raw_inputs), "normalized_factors": dict(base.normalized_factors)}
+    repository.save((base,))
+    unknown = replace(base, assessment_id="unknown", project_id="unknown-project", **copied_inputs)
+    repository.save((unknown,), write_plan=JsonlWritePlan(TIMING_JSONL_SCHEMA, NOW, None, "unknown", NOW))
+    future = datetime(2099, 1, 1, tzinfo=UTC)
+    late = replace(base, assessment_id="late", project_id="late-project", **copied_inputs)
+    repository.save((late,), write_plan=JsonlWritePlan(TIMING_JSONL_SCHEMA, future, future, None, NOW))
+
+    main(["timing", "status"])
+    output = capsys.readouterr().out.split()
+    assert "available=3" in output
+    assert "availability_basis=cached_classification" in output
+    assert "strict_known_projects=0" in output
+
+    valid = replace(base, assessment_id="valid", project_id="valid-project", **copied_inputs)
+    repository.save((valid,), write_plan=JsonlWritePlan(TIMING_JSONL_SCHEMA, NOW, NOW, None, NOW))
+    main(["timing", "status"])
+    output = capsys.readouterr().out.split()
+    assert "available=4" in output
+    assert "strict_known_projects=1" in output
