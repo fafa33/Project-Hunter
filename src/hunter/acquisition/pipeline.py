@@ -44,16 +44,21 @@ class AcquisitionPipeline:
         started_at = request.requested_at.astimezone(UTC)
         request = self._request_with_checkpoint(provider, request)
         raw = self._collect_with_cache(provider, request)
+        raw_known_at = utcnow()
         normalized = self.normalizer.normalize(raw, request)
+        normalized_known_at = utcnow()
         validations = self.validator.validate(normalized, as_of=request.requested_at)
+        validation_known_at = utcnow()
+        # Request and domain times are selection inputs, not evidence that the
+        # corresponding stage already completed or was recorded.
         if isinstance(self.repository, FileAcquisitionRepository):
             for item in raw:
                 self.repository.save_raw(
                     (item,),
                     write_plan=JsonlWritePlan(
                         ACQUISITION_JSONL_SCHEMA,
-                        request.requested_at,
-                        item.retrieved_at,
+                        utcnow(),
+                        raw_known_at,
                         None,
                         item.retrieved_at,
                     ),
@@ -63,8 +68,8 @@ class AcquisitionPipeline:
                     (item,),
                     write_plan=JsonlWritePlan(
                         ACQUISITION_JSONL_SCHEMA,
-                        request.requested_at,
-                        item.normalized_at,
+                        utcnow(),
+                        normalized_known_at,
                         None,
                         item.normalized_at,
                     ),
@@ -74,8 +79,8 @@ class AcquisitionPipeline:
                     (item,),
                     write_plan=JsonlWritePlan(
                         ACQUISITION_JSONL_SCHEMA,
-                        request.requested_at,
-                        item.validated_at,
+                        utcnow(),
+                        validation_known_at,
                         None,
                         item.validated_at,
                     ),

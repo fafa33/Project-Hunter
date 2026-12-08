@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from hunter.acquisition import FileAcquisitionRepository
 from hunter.backtest import BacktestRepository
 from hunter.economic.repository import EconomicGraphRepository
+from hunter.execution.clock import SystemClock
 from hunter.execution.identity import identity
 from hunter.graph.repository import TechnologyGraphRepository
 from hunter.historical import HistoricalValidationRepository
@@ -88,7 +89,7 @@ class OpportunityTimingEvidenceEngine:
             dependencies=dependencies,
             write_plan=JsonlWritePlan(
                 TIMING_JSONL_SCHEMA,
-                timestamp,
+                SystemClock().now(),
                 None,
                 "timing dependencies do not yet expose a complete known-time boundary",
                 timestamp,
