@@ -1735,6 +1735,30 @@
       ]
     },
     {
+      "id": "DFF-122",
+      "title": "provider-slug-overrides-resolved-registry-id",
+      "invariant": "A provider refresh with an existing resolved registry candidate ID must not rebind identifiers to a different candidate matched only by slug.",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/discovery/repository.py",
+          "tests/test_global_discovery_candidate_registry.py"
+        ],
+        "rationale": "An older provider candidate can remain after an explicitly configured provider association is seeded; the stale slug is not evidence that the earlier row owns the identifier."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "src/hunter/discovery/repository.py::CandidateRegistryRepository::_upsert_candidate",
+        "mechanism": "Resolve by existing candidate ID first and use the indexed slug fallback only when the ID is not yet registered. Exercise provider-first import, configuration seeding and repeat updates."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_global_discovery_candidate_registry.py::test_provider_identifier_refresh_does_not_rebind_to_older_slug"
+      ],
+      "sources": [
+        "Issue #587 offline Aave reconciliation: candidate Registry showed defillama:aave-v3 moving between the configured aave seed and an older aave-v3 row. Reproduced offline with the public Discovery entry point."
+      ]
+    },
+    {
       "id": "DFF-121",
       "title": "scenario-replay-used-future-graphs-and-backdated-outputs",
       "invariant": "Explicit scenario replay must not consume unlinked current state or post-cutoff graph and edge inputs, or persist the replay as if it were available at its cutoff.",
@@ -6275,6 +6299,22 @@
       ],
       "selectors": [
         "tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary"
+      ]
+    },
+    {
+      "id": "PO-587-DISCOVERY-RESOLVED-ID-SLUG-PRECEDENCE",
+      "families": [
+        "DFF-122"
+      ],
+      "finding_ids": [
+        "issue-587-discovery-provider-identifier-slug-rebind"
+      ],
+      "changed_paths": [
+        "src/hunter/discovery/repository.py",
+        "tests/test_global_discovery_candidate_registry.py"
+      ],
+      "selectors": [
+        "tests/test_global_discovery_candidate_registry.py::test_provider_identifier_refresh_does_not_rebind_to_older_slug"
       ]
     },
     {
