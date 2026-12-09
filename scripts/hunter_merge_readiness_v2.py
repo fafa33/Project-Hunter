@@ -1211,7 +1211,8 @@ def _log_workflow_source(event: dict[str, Any]) -> None:
         "producer": producer_codes.get(name, "unknown") if isinstance(name, str) else "unknown",
         "conclusion": (conclusion if isinstance(conclusion, str) and conclusion in conclusion_codes else "unknown"),
     }
-    print("Readiness workflow source: " + json.dumps(record, sort_keys=True, separators=(",", ":")))
+    # Candidate Admission consumes the selector stdout as pull request numbers.
+    print("Readiness workflow source: " + json.dumps(record, sort_keys=True, separators=(",", ":")), file=sys.stderr)
 
 
 def candidate_prs() -> tuple[int, ...]:

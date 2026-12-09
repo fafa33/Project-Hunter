@@ -1,7 +1,13 @@
 """Issue #794: control-plane completions must not multiply candidate reads."""
 
 import io
+import json
+import os
+import shlex
+import subprocess
+import sys
 import urllib.error
+from pathlib import Path
 
 import hunter_github_transport as transport
 import hunter_merge_readiness_v2 as readiness
@@ -217,7 +223,9 @@ def test_workflow_readiness_logs_only_safe_source_metadata(monkeypatch, capsys):
     )
     monkeypatch.setattr(readiness, "_producer_handoff_prs", lambda payload: ())
     assert readiness.candidate_prs() == ()
-    assert capsys.readouterr().out.splitlines() == [
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
         'Readiness workflow source: {"attempt":2,"conclusion":"success","producer":"governance_reconcile","run_id":48307645443}'
     ]
 
@@ -238,9 +246,34 @@ def test_workflow_readiness_source_omits_malformed_fields(monkeypatch, capsys):
         },
     )
     assert readiness.candidate_prs() == (794,)
-    assert capsys.readouterr().out.splitlines() == [
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
         'Readiness workflow source: {"attempt":null,"conclusion":"unknown","producer":"unknown","run_id":null}'
     ]
+
+
+@pytest.mark.parametrize("numbers", [(), (794,)])
+def test_candidate_admission_substitution_keeps_only_pr_numbers(tmp_path, numbers):
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/hunter-candidate-admission.yml").read_text()
+    command = next(line.strip() for line in workflow.splitlines() if "python -c" in line and "candidate_prs()" in line)
+    command = command.replace("python ", f"{shlex.quote(sys.executable)} ", 1)
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps({"workflow_run": {"name": "CI", "id": 123, "pull_requests": [{"number": n} for n in numbers]}})
+    )
+    result = subprocess.run(
+        ["/bin/bash", "-ec", f'PR_NUMBERS="$({command})"; printf "%s" "$PR_NUMBERS"'],
+        cwd=root / "scripts",
+        env={**os.environ, "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_EVENT_PATH": str(event)},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout == "\n".join(map(str, numbers))
+    assert result.stderr.startswith("Readiness workflow source: ")
 
 
 @pytest.mark.parametrize("event", [{}, {"workflow_run": []}, {"workflow_run": {"name": "CI"}}])
