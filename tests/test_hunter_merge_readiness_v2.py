@@ -39,7 +39,7 @@ def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receip
         # shadowing the exact function under test.
         monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _number: ("success", "verified"))
     monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (501,))
-    monkeypatch.setattr(core, "review_authority_state", lambda _sha, _number: ("success", "reviewed"))
+    monkeypatch.setattr(core, "review_authority_state", lambda _sha, _number, **_kwargs: ("success", "reviewed"))
     monkeypatch.setattr(core, "candidate_admission_state", lambda _sha, _number: ("success", "admitted"))
 
 
@@ -101,7 +101,7 @@ def test_no_codex_review_on_current_head_blocks(monkeypatch):
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("failure", "no exact-head hostile review exists on the current HEAD"),
+        lambda _sha, _number, **_kwargs: ("failure", "no exact-head hostile review exists on the current HEAD"),
     )
 
     _sha, decision = core.decide(501)
@@ -114,7 +114,7 @@ def test_a_codex_review_of_an_older_head_blocks(monkeypatch):
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("failure", "the candidate was mutated after it was reviewed"),
+        lambda _sha, _number, **_kwargs: ("failure", "the candidate was mutated after it was reviewed"),
     )
 
     _sha, decision = core.decide(501)
@@ -127,7 +127,7 @@ def test_current_head_codex_review_with_unresolved_finding_is_non_blocking(monke
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("failure", "substantive review findings remain unresolved: F-1"),
+        lambda _sha, _number, **_kwargs: ("failure", "substantive review findings remain unresolved: F-1"),
     )
 
     _sha, decision = core.decide(501)
@@ -142,7 +142,7 @@ def test_resolved_finding_without_structured_evidence_blocks(monkeypatch):
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("failure", "resolved finding F-2 lacks structured resolution evidence"),
+        lambda _sha, _number, **_kwargs: ("failure", "resolved finding F-2 lacks structured resolution evidence"),
     )
 
     _sha, decision = core.decide(501)
@@ -186,7 +186,10 @@ def test_a_fallback_review_of_the_exact_head_is_a_valid_review_authority(monkeyp
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("success", "complete base->HEAD hostile review (fallback: Codex unavailable)"),
+        lambda _sha, _number, **_kwargs: (
+            "success",
+            "complete base->HEAD hostile review (fallback: Codex unavailable)",
+        ),
     )
 
     _sha, decision = core.decide(501)
@@ -200,7 +203,7 @@ def test_a_missing_fallback_review_still_blocks_readiness(monkeypatch):
     monkeypatch.setattr(
         core,
         "review_authority_state",
-        lambda _sha, _number: ("failure", "no exact-head hostile review exists on the current HEAD"),
+        lambda _sha, _number, **_kwargs: ("failure", "no exact-head hostile review exists on the current HEAD"),
     )
 
     _sha, decision = core.decide(501)
@@ -1304,7 +1307,9 @@ def test_malformed_combined_status_response_fails_closed(monkeypatch):
 def test_m1_optional_review_state_cannot_override_verified_current_blockers(monkeypatch, review_state):
     """Issue #588 M1: advisory review availability never overrides trusted current-state blockers."""
     _install_green(monkeypatch)
-    monkeypatch.setattr(core, "review_authority_state", lambda *_args: (review_state, "provider unavailable"))
+    monkeypatch.setattr(
+        core, "review_authority_state", lambda *_args, **_kwargs: (review_state, "provider unavailable")
+    )
     monkeypatch.setattr(core, "unresolved_review_threads", lambda _number: ("thread-1",))
     _, blocked = core.decide(501)
     assert blocked.state == "failure"

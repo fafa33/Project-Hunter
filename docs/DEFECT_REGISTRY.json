@@ -3224,6 +3224,8 @@
         "mechanism": "Recorded finding only. A correcting contribution must establish one explicit overall dispatch deadline covering authorization and dispatch endpoints together, derive each request timeout/retry/backoff decision from the remaining deadline, and classify deadline/retry exhaustion separately from terminal refusal before this family can advance."
       },
       "regression_evidence": [
+        "tests/test_governance_api_budget.py::test_installation_quota_error_without_retry_after_is_not_replayed",
+        "tests/test_governance_api_budget.py::test_governed_http_metrics_count_attempts_without_identifiers_or_secrets",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
         "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record",
@@ -4275,6 +4277,8 @@
         "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
       },
       "regression_evidence": [
+        "tests/test_governance_api_budget.py::test_live_readiness_reuses_review_inputs_for_advisory_review",
+        "tests/test_governance_api_budget.py::test_failed_default_branch_producer_spends_no_artifact_reads",
         "tests/test_issue_agent_resolution_reconcile.py::test_governance_reconcile_uses_the_actual_issue_agent_completion_event",
         "tests/test_issue_agent_resolution_reconcile.py::test_resolver_publishes_an_authenticated_artifact_without_gaining_workflow_authority",
         "tests/test_issue_agent_resolution_reconcile.py::test_successful_trusted_artifact_selects_only_the_affected_pr",

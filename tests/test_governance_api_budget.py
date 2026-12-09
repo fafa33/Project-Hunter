@@ -89,3 +89,111 @@ def test_scheduled_recovery_still_discovers_open_candidates(monkeypatch):
     monkeypatch.setattr(readiness, "request_json", request)
     assert readiness.candidate_prs() == (794, 795)
     assert len(calls) == 1
+
+
+def test_live_readiness_reuses_review_inputs_for_advisory_review(monkeypatch):
+    import hunter_governance_review_v2 as governance
+
+    calls = []
+
+    def unresolved(pr):
+        calls.append(("threads", pr))
+        return ()
+
+    def requested(pr):
+        calls.append(("reviews", pr))
+        return ()
+
+    monkeypatch.setattr(readiness, "unresolved_review_threads", unresolved)
+    monkeypatch.setattr(readiness, "changes_requested_reviewers", requested)
+    monkeypatch.setattr(governance, "check_reviewer_dispositions", lambda: (False, "end probe"))
+    one = readiness.LiveReadinessObservation(794, {"draft": False}, "a" * 40)
+    assert one.unresolved_review_threads == () and one.changes_requested == ()
+    assert one.review_authority == ("failure", "BLOCKING_FINDINGS: end probe")
+    assert calls == [("threads", 794), ("reviews", 794)]
+    # A new observation, and the standalone consumer, must both read fresh state.
+    two = readiness.LiveReadinessObservation(794, {"draft": False}, "b" * 40)
+    assert two.review_authority == ("failure", "BLOCKING_FINDINGS: end probe")
+    assert readiness.review_authority_state("b" * 40, 794) == ("failure", "BLOCKING_FINDINGS: end probe")
+    assert calls == [("threads", 794), ("reviews", 794)] * 3
+
+
+def test_governed_http_metrics_count_attempts_without_identifiers_or_secrets(monkeypatch, capsys):
+    from contextlib import contextmanager
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Hunter / Merge Readiness")
+    monkeypatch.setenv("GITHUB_JOB", "controller")
+
+    class Response:
+        status = 200
+        headers = {"X-RateLimit-Remaining": "975", "X-RateLimit-Resource": "core"}
+
+        def read(self):
+            return b"{}"
+
+    @contextmanager
+    def open_response(*args, **kwargs):
+        yield Response()
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", open_response)
+    emit = getattr(transport, "emit_api_usage_summary", None)
+    assert callable(emit)
+    for _ in range(2):
+        transport.request_rest_json(
+            url="https://api.github.com/repos/private/company/pulls/818/reviews?cursor=sensitive",
+            method="GET",
+            headers={},
+            data=None,
+            token="dummy-sensitive-credential",
+            what="metrics test",
+        )
+    emit()
+    out = capsys.readouterr().err
+    assert '"attempts": 2' in out and '"responses": 2' in out and '"remaining": 975' in out
+    assert '"operation": "GET pull_reviews"' in out and '"job": "controller"' in out
+    assert all(value not in out for value in ("private/company", "dummy-sensitive", "cursor", "818"))
+    emit()
+    assert capsys.readouterr().err == ""
+
+
+def test_failed_default_branch_producer_spends_no_artifact_reads(monkeypatch):
+    event = {
+        "repository": {"full_name": "fafa33/Project-Hunter", "id": 7, "default_branch": "main"},
+        "workflow_run": {
+            "id": 42,
+            "run_attempt": 1,
+            "name": readiness.GOVERNANCE_RECONCILE_WORKFLOW,
+            "path": ".github/workflows/hunter-governance-reconcile.yml",
+            "head_sha": "a" * 40,
+            "head_branch": "main",
+            "conclusion": "failure",
+            "status": "completed",
+            "pull_requests": [],
+        },
+    }
+    hits = []
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(readiness, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(readiness, "event_payload", lambda: event)
+    monkeypatch.setattr(readiness, "request_json", lambda *a, **k: hits.append(a) or {"artifacts": []})
+    assert readiness.candidate_prs() == ()
+    assert hits == []
+
+
+def test_installation_quota_error_without_retry_after_is_not_replayed():
+    requests = []
+
+    def exhausted():
+        requests.append(1)
+        raise urllib.error.HTTPError(
+            "https://api.github.com/test",
+            403,
+            "rate limited",
+            {},
+            io.BytesIO(b"API rate limit exceeded for installation"),
+        )
+
+    with pytest.raises(transport.GitHubUnavailable) as error:
+        transport.execute_with_retry(exhausted, what="same exhausted bucket", sleeper=lambda _: None)
+    assert error.value.attempts == len(requests) == 1

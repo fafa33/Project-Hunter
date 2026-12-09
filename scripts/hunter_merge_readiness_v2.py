@@ -641,7 +641,12 @@ def issue_acceptance_state(head_sha: str, pr_number: int) -> tuple[str, str]:
         return "pending", f"ACCEPTANCE_UNRESOLVED: acceptance evidence unavailable: {type(exc).__name__}: {exc}"
 
 
-def review_authority_state(head_sha: str, pr_number: int) -> tuple[str, str]:
+def review_authority_state(
+    head_sha: str,
+    pr_number: int,
+    *,
+    observed_review_blockers: tuple[tuple[str, ...], tuple[str, ...]] | None = None,
+) -> tuple[str, str]:
     """Fail-closed exact-head review prerequisite for merge readiness.
 
     Merge Readiness is the final current-state controller, so it must itself
@@ -673,7 +678,14 @@ def review_authority_state(head_sha: str, pr_number: int) -> tuple[str, str]:
     import hunter_governance_review_v2 as governance
 
     try:
-        if unresolved_review_threads(pr_number) or changes_requested_reviewers(pr_number):
+        if observed_review_blockers is None:
+            blockers = unresolved_review_threads(pr_number) or changes_requested_reviewers(pr_number)
+        else:
+            # Reuse the required checks from this same live, PR-scoped decision
+            # only for the advisory diagnostic. Standalone callers still read
+            # fresh state; neither mutation nor final merge checks use a cache.
+            blockers = observed_review_blockers[0] or observed_review_blockers[1]
+        if blockers:
             return "failure", "BLOCKING_FINDINGS: unresolved review threads or changes requested"
         ok, problem = governance.check_reviewer_dispositions()
         if not ok:
@@ -807,7 +819,11 @@ class LiveReadinessObservation:
 
     @cached_property
     def review_authority(self) -> tuple[str, str]:
-        return review_authority_state(self._head_sha, self._pr_number)
+        return review_authority_state(
+            self._head_sha,
+            self._pr_number,
+            observed_review_blockers=(self.unresolved_review_threads, self.changes_requested),
+        )
 
     @cached_property
     def candidate_admission(self) -> tuple[str, str]:
@@ -1116,7 +1132,7 @@ def event_payload() -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def _producer_handoff_prs(event: dict[str, Any], workflow_run: dict[str, Any]) -> tuple[int, ...]:
+def _producer_handoff_prs(event: dict[str, Any]) -> tuple[int, ...]:
     """Return the affected PRs a default-branch producer run authenticated for us.
 
     The producer (Governance Reconcile / Issue Agent Knowledge) publishes a
@@ -1125,16 +1141,17 @@ def _producer_handoff_prs(event: dict[str, Any], workflow_run: dict[str, Any]) -
     canonical verifier. Any failure returns an empty set (fail closed): the bounded
     scheduled sweep remains recovery, and no global sweep is ever performed here.
     """
-    run_id = workflow_run.get("id")
-    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+    source = readiness_handoff.handoff_source(event, repository=REPO, event_name=os.environ.get("GITHUB_EVENT_NAME"))
+    if source is None:
         return ()
+    run_id, attempt, *_ = source
     try:
         listed = request_json("GET", f"actions/runs/{run_id}/artifacts?per_page=100")
     except (transport.GitHubRequestError, RuntimeError, ValueError):
         return ()
     if not isinstance(listed, dict) or not isinstance(listed.get("artifacts"), list):
         return ()
-    expected = readiness_handoff.handoff_artifact_name(run_id, int(workflow_run.get("run_attempt") or 0))
+    expected = readiness_handoff.handoff_artifact_name(run_id, attempt)
     matches = [
         item
         for item in listed["artifacts"]
@@ -1183,7 +1200,7 @@ def candidate_prs() -> tuple[int, ...]:
             # the affected PR identities through the producer's authenticated,
             # digest-bound handoff instead (DFF-063 event-driven refresh). Missing,
             # stale, forged or ambiguous handoffs fail closed to the scheduled sweep.
-            return _producer_handoff_prs(event, workflow_run)
+            return _producer_handoff_prs(event)
         numbers = [
             int(item["number"])
             for item in workflow_run.get("pull_requests") or []
