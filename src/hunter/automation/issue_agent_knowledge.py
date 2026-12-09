@@ -1141,6 +1141,15 @@ def receipt_verdict(
         observations, repository_id=repository_id, trusted_reviewers=trusted_reviewers
     )
     missing = [fid for fid in obligated if (item := view.findings.get(fid)) is None or item.receipt is None]
+    incomplete = sum(
+        1
+        for observation in observations
+        if observation.get("source") == "github-review"
+        and str(observation.get("event_id", "")).startswith("review-comment-")
+        and observation.get("adoption_input_incomplete") is True
+    )
+    if incomplete:
+        return "failure", f"{incomplete} owner disposition(s) incomplete for exact-head receipt"
     if unresolvable:
         return (
             "failure",

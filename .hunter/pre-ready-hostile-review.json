@@ -2,9 +2,15 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Enforce six GeckoTerminal requests across scan and DexScreener fallback, honor pacing and resume the scan.",
-        "evidence": "HTTP mock reproduced 7 before the fix and 6 after, with 15-second gaps and exact cursor resume; this is local proof, not a live operational acceptance.",
-        "id": "587-gecko-cycle-budget",
+        "criterion": "Incomplete or stale authenticated manual adoption intake on a known-open thread does not show no-obligation success.",
+        "evidence": "Two collector-to-verdict regressions RED then all eight focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition.",
+        "id": "794-false-green-intake",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Preserve exact-head, signed receipt, owner-authorship, and independent governance controls.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Governed branch keeps the previously fixed numeric-only output path and committed DFF-063 selector; this increment changes receipt diagnostics, not the existing selector payload, its authorization or external finding state.",
+        "id": "794-preserve-evidence-boundary",
         "verdict": "satisfied"
       }
     ],
@@ -22,197 +28,269 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "d71a87ffa03dc13b4c40dfe3f1d93eafd5ba0f9b",
+    "base_sha": "1d809e8dc7185b9dacb354eb8553f55f0dde5f92",
     "defect_families": [
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-008",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-009",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "family": "DFF-016",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_railway_issuer_startup.py::test_bootstrap_failure_prevents_issuer_launch.",
+        "family": "DFF-019",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
+        "family": "DFF-020",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
+        "family": "DFF-021",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply. Executed and passed: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
+        "family": "DFF-023",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-025",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-026",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-027",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user.",
+        "family": "DFF-028",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: No access change, persistence policy, trust-bound workflow, writer authority, review or readiness bypass. This is writer-only proof; the normal exact-head release and review gates still apply.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
+        "family": "DFF-037",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_enrichment_cursor_is_not_advanced_when_candidate_persistence_fails",
-        "family": "DFF-064",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_global_network_coverage_uses_persisted_catalogue_not_current_page",
-        "family": "DFF-065",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_batch_provenance_is_not_identity_evidence",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-049",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed.",
+        "family": "DFF-051",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success.",
+        "family": "DFF-053",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Two collector-to-verdict regressions RED then all eight focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition.",
+        "family": "DFF-057",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority.",
+        "family": "DFF-058",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption.",
+        "family": "DFF-060",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Governed branch keeps the previously fixed numeric-only output path and committed DFF-063 selector; this increment changes receipt diagnostics, not the existing selector payload, its authorization or external finding state. Executed and passed tests/test_governance_api_budget.py::test_candidate_admission_substitution_keeps_only_pr_numbers.",
+        "family": "DFF-063",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle.",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_batch_budget_exhaustion_before_first_page_keeps_cursor",
-        "family": "DFF-079",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: DFF-097 now maps executable HTTP simulation for this recurrence without relying on live credentials or provider quotas. The added selector exercises ordinary combined Discovery entrypoint. Executed and passed: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
-        "family": "DFF-088",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
-        "family": "DFF-089",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dexscreener_retry_attempts_consume_batch_budget",
-        "family": "DFF-094",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_dex_batch_enrichment_matches_legacy_chain_alias_candidate",
-        "family": "DFF-095",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: One meter allocated for the combined Discovery run, jointly spent by scan and fallback before HTTP. Only GeckoTerminal pacing is tied to actual dispatch; quota ledger, cross-route Retry-After, and clock authority stay unchanged. Targeted HTTP simulation observed 7 calls on base, then exactly 6 with 15-second gaps and the next scan starting at the first unrequested page. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_geckoterminal_public_api_rate_limit_is_shared_across_network_pool_and_token_requests, tests/test_global_discovery_candidate_registry.py::test_geckoterminal_429_cooldown_survives_restart_across_endpoints, tests/test_global_discovery_candidate_registry.py::test_discovery_cycle_shares_gecko_budget_and_resumes_after_dex_fallback",
-        "family": "DFF-097",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_global_discovery_candidate_registry.py::test_coingecko_partial_page_candidate_overflow_survives_cursor_and_restart",
-        "family": "DFF-098",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Executed and passed tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession.",
         "family": "DFF-102",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate source tree 91b1d672a7ef26d2d7f66380db0087d0b3847975: Source diff does not alter identities, provenance, catalogue persistence, queue handoff, or CoinGecko pagination/cursor. The existing Discovery test module passed along with applicable independent selectors. Executed and passed: tests/test_discovery_identity_handoff.py::test_handoff_rejects_new_deferred_screening_before_queue_refresh",
-        "family": "DFF-107",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "587",
+    "issue": "794",
     "review_target": [
       {
-        "blob_sha": "38836f7afaac7f78f74fb3ba8864d76e27591a59",
+        "blob_sha": "373028b7731fed3d2e48476a55c65f4ac105eb72",
+        "path": "tests/test_knowledge_receipt_adoption_intake.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "be94c7386241c94f6de1afbc521682348544ba1a",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c7bec8284ca0a7e53083561db37366dffebdd96b",
-        "path": "src/hunter/discovery/engine.py",
+        "blob_sha": "6702723e0da5daee1231cb4d56e49692e641a88c",
+        "path": "scripts/hunter_collect_learning_observations.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "388406b25d915b6414dc6090b7711aa87ebb8e2b",
-        "path": "src/hunter/discovery/providers.py",
+        "blob_sha": "71c75778989f9fa26342df2cc078c3514e027ee3",
+        "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "13eae02cac25ae4651cd29f94709d8a4942b327e",
-        "path": "tests/test_global_discovery_candidate_registry.py",
+        "blob_sha": "c619c8a3014a129a005d750a625b8e488be69d02",
+        "path": "src/hunter/automation/issue_agent_knowledge.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "35c1f406a6c3d78a6c79d8e100a213ffb3dbd0f9",
+        "path": "tests/test_governance_api_budget.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "0f6f116c3c1595a9e332741210d26187d77054169e3d94558e7572a791dd4d82"
+    "review_target_digest": "b5fbebfd61ae11b6e3d9361f96493e76ee49caa90b21532bdf06461ed1cdc40b"
   },
-  "review_id": "b7fd1473a9e9de879a8993871e02dc99c09aa2db5ea6a503a628e6e4dbb1ab54",
+  "review_id": "70485df971cab2abedca1c17b79feee73cb4201f3bc903e10087680f4f27e515",
   "review_request": {
-    "claims_id": "b7fd1473a9e9de879a8993871e02dc99c09aa2db5ea6a503a628e6e4dbb1ab54",
+    "claims_id": "70485df971cab2abedca1c17b79feee73cb4201f3bc903e10087680f4f27e515",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
