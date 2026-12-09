@@ -278,16 +278,38 @@ ABC_MUTANTS: tuple[tuple[mutation.Mutant, str], ...] = (
 def test_abc_changed_decisions_are_observed_by_mutation(mutant: mutation.Mutant, selector: str) -> None:
     """A weakened A/B/C decision must be killed by its executable regression."""
 
-    original = mutant.apply()
-    try:
-        completed = subprocess.run(
-            (sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", selector),
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        )
-    finally:
-        mutation.Mutant.restore(mutant.path, original)
-    assert completed.returncode != 0, f"{mutant.note} was not observed: {completed.stdout}"
+    with mutation.isolated_mutation_checkout() as workspace:
+        completed = mutation.run_mutation_suite(mutant, selector, workspace)
+    assert completed.returncode == 1, f"{mutant.note}: expected a test failure, got {completed.returncode}"
+
+
+def test_abc_mutation_is_invisible_to_concurrent_candidate_consumer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Observe the canonical bytes while the failing-pytest mutant is active."""
+    mutant, selector = next(
+        (item, test) for item, test in ABC_MUTANTS if item.relative == "scripts/hunter_ci_impact.py"
+    )
+    canonical = mutant.path.read_bytes()
+    actual_run = subprocess.run
+    observed = False
+
+    def observe_active_mutation(command, **kwargs):
+        nonlocal observed
+        if tuple(command[:3]) != (sys.executable, "-m", "pytest"):
+            return actual_run(command, **kwargs)
+
+        observed = True
+        assert mutant.path.read_bytes() == canonical, "concurrent consumer saw a mutated canonical checkout"
+        private = Path(kwargs["cwd"]) / mutant.relative
+        assert private != mutant.path
+        assert private.read_bytes() == canonical.replace(mutant.old.encode(), mutant.new.encode(), 1)
+        assert selector in command
+        assert "PYTEST_ADDOPTS" not in kwargs["env"]
+        return subprocess.CompletedProcess(command, 1, stdout="expected failure", stderr="")
+
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n 4 --dist loadfile")
+    monkeypatch.setattr(subprocess, "run", observe_active_mutation)
+    test_abc_changed_decisions_are_observed_by_mutation(mutant, selector)
+    assert observed
+    assert mutant.path.read_bytes() == canonical

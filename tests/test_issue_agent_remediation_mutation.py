@@ -8,11 +8,11 @@ real decision and the suite must fail. The harness restores the exact original b
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -43,8 +43,6 @@ MUTATION_SELECTORS = {
     "a classification for a finding nobody ingested": "tests/test_issue_agent_remediation_resolution.py::test_a_classification_naming_an_uningested_finding_writes_nothing",
 }
 
-_MUTATION_ROOT = ROOT
-
 
 class Mutant:
     """One targeted source rewrite, applied by exact text so a drifted file cannot mutate anything."""
@@ -59,17 +57,21 @@ class Mutant:
 
         return ROOT / self.relative
 
-    @property
-    def mutation_path(self) -> Path:
-        """The isolated repository path that a mutant is allowed to change."""
+    def path_in(self, workspace: Path) -> Path:
+        """Resolve only a destination in an explicitly isolated checkout."""
 
-        return _MUTATION_ROOT / self.relative
+        checkout = workspace.resolve()
+        path = (checkout / self.relative).resolve()
+        if checkout.is_relative_to(ROOT) or path.is_relative_to(ROOT) or not path.is_relative_to(checkout):
+            raise AssertionError("a mutant must not target the shared candidate checkout")
+        return path
 
-    def apply(self) -> bytes:
-        original = self.mutation_path.read_bytes()
+    def apply(self, workspace: Path) -> bytes:
+        path = self.path_in(workspace)
+        original = path.read_bytes()
         if original.count(self.old.encode()) != 1:
-            raise AssertionError(f"{self.note}: the anchor is not unique in {self.mutation_path.name}")
-        self.mutation_path.write_bytes(original.replace(self.old.encode(), self.new.encode()))
+            raise AssertionError(f"{self.note}: the anchor is not unique in {path.name}")
+        path.write_bytes(original.replace(self.old.encode(), self.new.encode()))
         return original
 
     @staticmethod
@@ -77,34 +79,39 @@ class Mutant:
         path.write_bytes(original)
 
 
+@contextmanager
+def isolated_mutation_checkout() -> Iterator[Path]:
+    """Clone committed candidate bytes without sharing its editable working files."""
+    with tempfile.TemporaryDirectory(prefix="hunter-mutation-repo-") as directory:
+        destination = Path(directory) / "checkout"
+        subprocess.run(("git", "clone", "--local", "--no-hardlinks", str(ROOT), str(destination)), check=True)
+        yield destination
+
+
 @pytest.fixture(scope="module")
 def mutation_repo() -> Iterator[Path]:
-    """An isolated repository whose tracked files the mutation harness may change."""
-
-    global _MUTATION_ROOT
-    destination = Path(tempfile.mkdtemp(prefix="hunter-mutation-repo-"))
-    shutil.rmtree(destination)
-    subprocess.run(("git", "clone", "--local", "--no-hardlinks", str(ROOT), str(destination)), check=True)
-    _MUTATION_ROOT = destination
-    yield destination
-    _MUTATION_ROOT = ROOT
-    shutil.rmtree(destination, ignore_errors=True)
+    with isolated_mutation_checkout() as workspace:
+        yield workspace
 
 
-def run_suite(mutant: Mutant) -> subprocess.CompletedProcess[str]:
-    # The outer CI suite may use xdist. In this child, a deliberate test
-    # failure must return 1, not xdist's worker interruption status under -x.
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    env.pop("PYTEST_ADDOPTS", None)
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", MUTATION_SELECTORS[mutant.note], "-x", "-q", "-p", "no:randomly"],
-        cwd=_MUTATION_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-        env=env,
-    )
+def run_mutation_suite(mutant: Mutant, selector: str, workspace: Path) -> subprocess.CompletedProcess[str]:
+    path = mutant.path_in(workspace)
+    original = mutant.apply(workspace)
+    try:
+        # A deliberately failing case must return 1, not a nested xdist error.
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        env.pop("PYTEST_ADDOPTS", None)
+        return subprocess.run(
+            [sys.executable, "-m", "pytest", selector, "-x", "-q", "-p", "no:randomly"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+            env=env,
+        )
+    finally:
+        Mutant.restore(path, original)
 
 
 MUTANTS: list[Mutant] = [
@@ -283,15 +290,7 @@ def test_every_mutation_anchor_is_unique() -> None:
 
 @pytest.mark.parametrize("mutant", MUTANTS, ids=[mutant.note for mutant in MUTANTS])
 def test_a_weakened_decision_is_always_observed(mutant: Mutant, mutation_repo: Path) -> None:
-    global _MUTATION_ROOT
-    _MUTATION_ROOT = mutation_repo
-    assert mutant.mutation_path != mutant.path
-    original = mutant.apply()
-    try:
-        completed = run_suite(mutant)
-    finally:
-        Mutant.restore(mutant.mutation_path, original)
-        _MUTATION_ROOT = ROOT
+    completed = run_mutation_suite(mutant, MUTATION_SELECTORS[mutant.note], mutation_repo)
     assert (
         completed.returncode == 1
     ), f"expected a test failure for {mutant.note}, got {completed.returncode}: {completed.stdout[-2000:]} {completed.stderr[-1000:]}"
@@ -308,15 +307,14 @@ def test_mutation_harness_does_not_modify_shared_repository(mutation_repo: Path)
         text=True,
     ).stdout
     mutant = MUTANTS[0]
-    global _MUTATION_ROOT
-    _MUTATION_ROOT = mutation_repo
-    assert mutant.mutation_path != mutant.path
-    original = mutant.apply()
+    path = mutant.path_in(mutation_repo)
+    assert path != mutant.path
+    original = mutant.apply(mutation_repo)
     try:
-        assert mutant.mutation_path.read_bytes() != original
+        assert path.read_bytes() != original
+        assert mutant.path.read_bytes() == original
     finally:
-        Mutant.restore(mutant.mutation_path, original)
-        _MUTATION_ROOT = ROOT
+        Mutant.restore(path, original)
     after = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all"],
         cwd=ROOT,
@@ -325,3 +323,8 @@ def test_mutation_harness_does_not_modify_shared_repository(mutation_repo: Path)
         text=True,
     ).stdout
     assert before == after
+
+
+def test_mutant_refuses_the_shared_candidate_even_without_a_fixture() -> None:
+    with pytest.raises(AssertionError, match="must not target the shared candidate"):
+        MUTANTS[0].apply(ROOT)
