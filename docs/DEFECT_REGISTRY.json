@@ -5132,6 +5132,7 @@
         "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers",
         "tests/test_hunter_ci_impact.py::test_registry_obligations_cover_real_applicability_and_producer_contracts",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_refuses_missing_committed_preventive_selector",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed",
         "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding",
         "tests/test_hunter_ci_impact.py::test_preventive_evidence_rejects_candidate_mutation_during_execution",
@@ -5152,7 +5153,8 @@
         "PR #795 exact 7782de6040a235c0397c97d26ca643ff908bc766 Sonar S8705 AaI261iDBm7xcBOcq7Rm: registry history revisions could be parsed as Git --output options before JSON validation. RED reproduced an unintended file write in an isolated repo. The existing enforcement boundary and registry history reader now accept only closed 40-hex commit IDs or the fixed HEAD shorthand resolved to one; option-like inputs reject before any diff/show command. Shared readiness ZIP and PR-scalar parsing reuse the existing resolution ingress primitives while producer/job/schema/lineage checks remain distinct and unchanged.",
         "Issue #794 permanent-prevention execution: actual DPM GREEN rejected successful parameterized behavioral selectors because JUnit records concrete [case] children rather than the parent function node. The same canonical matcher now accepts concrete children only for an unparameterized parent with identical module/class/function; explicit parameter IDs remain exact, and skipped/failed/foreign evidence remains rejected.",
         "Issue #794 canonical push at signed3ce47cf8: existing DPM automatically blocked both real canonicalization producer consumers because the synthetic seed copied only two historical selector files. Registry evolution selected PO-794-CODEQL-LIFECYCLE, whose committed tests and workflow configuration were absent from the seed. The fixture now copies actual registered primary/consumer selector files plus workflow configuration, without mocking execution or relaxing missing-evidence rejection. Both producer integration tests then passed through the real executor (2 passed100.91s). The consumer fixture file itself is explicitly bound to PO-794-REGISTRY-EXTENSION for future edits.",
-        "Issue #587 / PR #812 Trusted Preflight run 47890455967 attempt 1: a nested selector was correctly blocked, but its relative assertion location was discarded with the raw JUnit details. A post-merge controlled failing assertion reproduced the diagnostic loss. Retain only one bounded same-file assertion line per selector; never lift raw messages or stdout, and do not change gate decisions."
+        "Issue #587 / PR #812 Trusted Preflight run 47890455967 attempt 1: a nested selector was correctly blocked, but its relative assertion location was discarded with the raw JUnit details. A post-merge controlled failing assertion reproduced the diagnostic loss. Retain only one bounded same-file assertion line per selector; never lift raw messages or stdout, and do not change gate decisions.",
+        "Issue #794 / #819 integrated CI run 48251436604: the orphaned-branch canonicalization test rejected a nonzero nested preventive execution, but the aggregated Actions log cut off before the full-record exception; the direct job log retained it. The writer now projects bounded selector identifiers, attributable lines and numeric pytest status without raw record or log text. This is diagnostic only; the original inner failure is not established by this regression."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -5285,6 +5287,8 @@
       "applicability": {
         "changed_paths": [
           "tests/test_issue_agent_remediation_mutation.py",
+          "tests/test_issue_575_root_cause_boundaries.py",
+          "scripts/hunter_ci_impact.py",
           "src/hunter/automation/issue_agent_remediation.py",
           "tests/conftest.py"
         ],
@@ -5297,15 +5301,18 @@
       "prevention": {
         "boundary": "local-pre-push",
         "guard_reference": "scripts/hunter_pre_push.py::main",
-        "mechanism": "Mutant.apply now operates on a committed copy of the candidate created in a temporary directory; anchor uniqueness is still validated against the canonical candidate, while every write and the mutant suite's working directory use only the isolated copy. The shared repository status is asserted unchanged by a regression test. No assertion, test, or cleanliness check is weakened."
+        "mechanism": "Mutant.apply now operates on a committed copy of the candidate created in a temporary directory; anchor uniqueness is still validated against the canonical candidate, while every write and the mutant suite's working directory use only the isolated copy. The shared repository status is asserted unchanged by a regression test. All callers must pass an explicit checkout outside the shared repository, and the common helper both mutates and runs the target in that same isolated checkout. The default unisolated destination is removed; tests observe canonical bytes while the real ABC mutant is active. No assertion, test, or cleanliness check is weakened."
       },
       "regression_evidence": [
         "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique",
         "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
-        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository"
+        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository",
+        "tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture",
+        "tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer"
       ],
       "sources": [
-        "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration."
+        "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration.",
+        "Issue #794 / #819 integrated CI run 48251436604 job 148122533219: the direct job log identifies the DPM parameterized-parent selector failure at line 547, the assertion that a nonzero pytest result cannot be accepted. The legacy ABC caller invoked the shared Mutant without the isolated checkout, temporarily replacing that exact rejection with if False in the shared script. The concurrent canonicalization fixture could commit those bytes into its nested candidate. A synchronized observation reproduced the shared byte mutation before restoration; the common isolated harness now rejects shared destinations before writing."
       ],
       "title": "mutation-harness-must-not-modify-shared-candidate-repository"
     },
@@ -5936,6 +5943,8 @@
     {
       "changed_paths": [
         "tests/test_issue_agent_remediation_mutation.py",
+        "tests/test_issue_575_root_cause_boundaries.py",
+        "scripts/hunter_ci_impact.py",
         "src/hunter/automation/issue_agent_remediation.py",
         "tests/conftest.py"
       ],
@@ -5947,7 +5956,9 @@
       ],
       "id": "PO-575-MUTATION",
       "selectors": [
-        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique"
+        "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique",
+        "tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture",
+        "tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer"
       ]
     },
     {
@@ -6247,6 +6258,7 @@
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_refuses_missing_committed_preventive_selector",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed",
         "tests/test_issue_575_preventive_obligations.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
         "tests/test_issue_575_preventive_obligations.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
         "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",

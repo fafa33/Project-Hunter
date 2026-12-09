@@ -68,12 +68,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import hunter_ci_impact as impact
 import hunter_pre_ready_review as pre_ready
@@ -296,6 +298,35 @@ def _run(run: RunCommand, command: Sequence[str], *, what: str) -> str:
     return completed.stdout
 
 
+def _preventive_failure_detail(record: dict[str, Any]) -> str:
+    """Keep nested gate failures actionable without dumping the evidence receipt."""
+    inputs = record.get("test_inputs", [])
+    if not isinstance(inputs, list):
+        inputs = []
+    failed = [row for row in inputs if isinstance(row, dict) and row.get("outcome") != "executed"]
+    details = []
+    for row in failed:
+        selector = row.get("selector")
+        if (
+            not isinstance(selector, str)
+            or len(selector) > 160
+            or ".." in selector
+            or re.fullmatch(r"tests/[A-Za-z0-9_./-]+\.py::[A-Za-z0-9_:]+", selector) is None
+        ):
+            continue
+        line = row.get("failure_line")
+        status = row.get("pytest_returncode")
+        entry = selector
+        if type(line) is int and 0 < line <= 1_000_000:
+            entry += f" line {line}"
+        if type(status) is int and 0 <= status <= 255:
+            entry += f" (pytest exit {status})"
+        details.append(entry)
+        if len(details) == 3:
+            break
+    return f"{len(failed)} unsuccessful inputs: " + ("; ".join(details) or "no attributable selector")
+
+
 def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: str) -> None:
     """Bind the request to the GitHub Issue, never to inherited branch JSON."""
     raw = _run(
@@ -329,7 +360,7 @@ def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: st
     record, code = impact.execute_obligations(worktree, required, include_consumers=False)
     if code:
         raise CanonicalizationCandidatePrError(
-            "preventive selectors failed or missing: " + json.dumps(record, sort_keys=True)
+            "preventive selectors failed or missing: " + _preventive_failure_detail(record)
         )
     evidence = {
         family: "Executed committed regressions: "

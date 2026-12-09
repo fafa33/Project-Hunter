@@ -481,6 +481,32 @@ def test_propose_records_canonicalized_commits_under_the_bound_writer_identity(
     assert "GIT Hostile Committer" not in identity
 
 
+def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed() -> None:
+    record = {
+        "error": "raw detail must not be copied",
+        "test_inputs": [
+            {
+                "outcome": "failed",
+                "selector": "tests/test_contract.py::test_real",
+                "failure_line": 51,
+                "pytest_returncode": 1,
+                "error": "untrusted exception text",
+            },
+            {"outcome": "failed", "selector": "tests/../../foreign.py::test_bad", "failure_line": -1},
+        ],
+        "selectors": ["irrelevant"] * 10000,
+    }
+
+    result = candidate_pr._preventive_failure_detail(record)
+
+    assert len(result) < 400
+    assert "tests/test_contract.py::test_real" in result
+    assert "line 51" in result and "pytest exit 1" in result
+    assert all(value not in result for value in ("raw detail", "untrusted", "irrelevant", "foreign.py"))
+    assert "2" in result
+    assert "no attributable selector" in candidate_pr._preventive_failure_detail({"test_inputs": []})
+
+
 def test_propose_reconciles_an_orphaned_branch_left_by_a_failed_pr_create(origin_repo: Path, tmp_path: Path) -> None:
     """Regression for Codex P1 (PR #530 review): if a prior run's push
     succeeded but its own `gh pr create` call then failed (a transient
