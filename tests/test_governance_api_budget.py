@@ -197,3 +197,62 @@ def test_installation_quota_error_without_retry_after_is_not_replayed():
     with pytest.raises(transport.GitHubUnavailable) as error:
         transport.execute_with_retry(exhausted, what="same exhausted bucket", sleeper=lambda _: None)
     assert error.value.attempts == len(requests) == 1
+
+
+def test_workflow_readiness_logs_only_safe_source_metadata(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        readiness,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": readiness.GOVERNANCE_RECONCILE_WORKFLOW,
+                "id": 48307645443,
+                "run_attempt": 2,
+                "conclusion": "success",
+                "pull_requests": [],
+                "html_url": "do-not-log-this-url",
+            },
+        },
+    )
+    monkeypatch.setattr(readiness, "_producer_handoff_prs", lambda payload: ())
+    assert readiness.candidate_prs() == ()
+    assert capsys.readouterr().out.splitlines() == [
+        'Readiness workflow source: {"attempt":2,"conclusion":"success","producer":"governance_reconcile","run_id":48307645443}'
+    ]
+
+
+def test_workflow_readiness_source_omits_malformed_fields(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        readiness,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": "unknown\n::error::do-not-log",
+                "id": "malformed-id",
+                "run_attempt": True,
+                "conclusion": "unexpected\nmalformed",
+                "pull_requests": [{"number": 794}],
+            },
+        },
+    )
+    assert readiness.candidate_prs() == (794,)
+    assert capsys.readouterr().out.splitlines() == [
+        'Readiness workflow source: {"attempt":null,"conclusion":"unknown","producer":"unknown","run_id":null}'
+    ]
+
+
+@pytest.mark.parametrize("event", [{}, {"workflow_run": []}, {"workflow_run": {"name": "CI"}}])
+def test_unbound_workflow_completion_never_runs_the_open_pr_sweep(monkeypatch, event):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(readiness, "event_payload", lambda: event)
+    sweeps = []
+
+    def spy_sweep():
+        sweeps.append(True)
+        return (794,)
+
+    monkeypatch.setattr(readiness, "open_pull_requests", spy_sweep)
+    assert readiness.candidate_prs() == ()
+    assert sweeps == []
