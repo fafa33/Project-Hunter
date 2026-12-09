@@ -28,12 +28,16 @@ Classification invariants:
 
 from __future__ import annotations
 
+import atexit
 import json
+import os
 import re
 import signal
+import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -143,11 +147,13 @@ class GitHubRequestError(RuntimeError):
         category: str,
         status_code: int | None = None,
         retry_after: float | None = None,
+        quota_exhausted: bool = False,
     ) -> None:
         super().__init__(message)
         self.category = category
         self.status_code = status_code
         self.retry_after = retry_after
+        self.quota_exhausted = quota_exhausted
 
     @property
     def retryable(self) -> bool:
@@ -220,6 +226,11 @@ def classify_http_error(exc: urllib.error.HTTPError) -> GitHubRequestError:
             category="transient",
             status_code=code,
             retry_after=parse_retry_after(exc.headers),
+            quota_exhausted=code in {403, 429}
+            and (
+                "api rate limit exceeded for installation" in body.lower()
+                or (exc.headers is not None and exc.headers.get("X-RateLimit-Remaining") == "0")
+            ),
         )
     if code == 404 and any(pattern.search(body) for pattern in NODE_RESOLUTION_404_PATTERNS):
         return GitHubRequestError(
@@ -256,7 +267,12 @@ def classify_cli_failure(detail: str) -> GitHubRequestError:
     if code in TRANSIENT_STATUS_CODES or (
         code == 403 and any(pattern.search(detail) for pattern in RATE_LIMIT_403_PATTERNS)
     ):
-        return GitHubRequestError(f"GitHub HTTP {code}: {detail[:200]}", category="transient", status_code=code)
+        return GitHubRequestError(
+            f"GitHub HTTP {code}: {detail[:200]}",
+            category="transient",
+            status_code=code,
+            quota_exhausted=code in {403, 429} and "api rate limit exceeded for installation" in detail.lower(),
+        )
     if code == 404 and any(pattern.search(detail) for pattern in NODE_RESOLUTION_404_PATTERNS):
         return GitHubRequestError(
             f"GitHub node-resolution 404: {detail[:200]}", category="node-resolution", status_code=404
@@ -310,7 +326,7 @@ def execute_with_retry(
             and last_error.retry_after is not None
             and last_error.retry_after > MAX_SERVER_COOLDOWN_SECONDS
         )
-        if is_rate_limit:
+        if last_error.quota_exhausted or is_rate_limit:
             # Stop retrying immediately (CI cannot wait out an hour-long cooldown),
             # but surface the typed fail-closed outcome so callers keep their
             # infrastructure-unavailable handling instead of treating the exhausted
@@ -332,6 +348,105 @@ def execute_with_retry(
     raise GitHubUnavailable(what, attempts=policy.attempts, last=last_error)
 
 
+_USAGE: dict[str, dict[str, Any]] = {}
+_USAGE_LOCK = threading.Lock()
+_BUCKET_NAMES = frozenset({"core", "graphql", "search", "code_search", "code_scanning_upload"})
+
+
+def _api_operation(request: urllib.request.Request) -> str:
+    """Fixed operation labels only. Never log URL values, headers, bodies or tokens."""
+    parts = urllib.parse.urlsplit(request.full_url).path.strip("/").split("/")
+    method = request.get_method()
+    method = method if method in {"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH"} else "OTHER"
+    resource = "other"
+    if parts == ["graphql"]:
+        resource = "graphql"
+    elif len(parts) >= 3 and parts[0] == "repos":
+        path = parts[3:]
+        if not path:
+            resource = "repository"
+        elif path[0] == "pulls":
+            resource = (
+                f"pull_{path[2]}"
+                if len(path) >= 3 and path[2] in {"reviews", "comments", "files", "commits", "requested_reviewers"}
+                else "pull_detail" if len(path) > 1 else "pull_list"
+            )
+        elif path[0] == "commits":
+            resource = (
+                f"commit_{path[2].replace('-', '_')}"
+                if len(path) >= 3 and path[2] in {"status", "statuses", "check-runs", "pulls"}
+                else "commit_detail"
+            )
+        elif path[0] == "actions":
+            resource = (
+                f"actions_{path[1]}"
+                if len(path) > 1 and path[1] in {"runs", "jobs", "artifacts", "workflows"}
+                else "actions_other"
+            )
+        elif path[0] in {"contents", "issues", "statuses", "rulesets", "check-runs", "compare", "git"}:
+            resource = path[0].replace("-", "_")
+    return f"{method} {resource}"
+
+
+def _count_api_response(operation: str, status: object, headers: Mapping[str, str] | None) -> None:
+    with _USAGE_LOCK:
+        bucket = _USAGE[operation]
+        bucket["responses"] += 1
+        if type(status) is int and 100 <= status <= 599:
+            codes = bucket["http_statuses"]
+            codes[str(status)] = codes.get(str(status), 0) + 1
+        if headers:
+            resource = headers.get("X-RateLimit-Resource")
+            if resource in _BUCKET_NAMES:
+                sample: dict[str, Any] = {"resource": resource}
+                for key in ("remaining", "used", "reset"):
+                    value = headers.get(f"X-RateLimit-{key.title()}", "")
+                    if isinstance(value, str) and len(value) <= 16 and value.isascii() and value.isdecimal():
+                        sample[key] = int(value)
+                bucket["quota"] = sample
+
+
+def emit_api_usage_summary() -> None:
+    """Emit measured transport traffic as job diagnostics, not canonical proof."""
+    with _USAGE_LOCK:
+        if not _USAGE:
+            return
+        rows = [{"operation": operation, **row} for operation, row in sorted(_USAGE.items())]
+        _USAGE.clear()
+    record = {
+        "workflow": os.environ.get("GITHUB_WORKFLOW", "")[:120],
+        "job": os.environ.get("GITHUB_JOB", "")[:120],
+        "run_id": os.environ.get("GITHUB_RUN_ID", "")[:32],
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "")[:8],
+        "operations": rows,
+    }
+    # Keep stdout-compatible CLI protocols and GitHub workflow outputs untouched.
+    print("[Hunter GitHub API usage] " + json.dumps(record, sort_keys=True), file=sys.stderr)
+
+
+atexit.register(emit_api_usage_summary)
+
+
+@contextmanager
+def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
+    tracked = os.environ.get("GITHUB_ACTIONS") == "true"
+    operation = _api_operation(request) if tracked else ""
+    if tracked:
+        with _USAGE_LOCK:
+            bucket = _USAGE.setdefault(operation, {"attempts": 0, "responses": 0, "http_statuses": {}})
+            bucket["attempts"] += 1
+    try:
+        response = urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS))
+    except urllib.error.HTTPError as error:
+        if tracked:
+            _count_api_response(operation, error.code, error.headers)
+        raise
+    with response as opened:
+        if tracked:
+            _count_api_response(operation, getattr(opened, "status", None), getattr(opened, "headers", None))
+        yield opened
+
+
 def rest_json(
     *,
     url: str,
@@ -351,7 +466,7 @@ def rest_json(
             **headers,
         },
     )
-    with urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS)) as response:
+    with _observed_urlopen(request) as response:
         raw_body = response.read().decode("utf-8")
         if not raw_body:
             return None
@@ -397,7 +512,7 @@ def graphql_json(
             **headers,
         },
     )
-    with urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS)) as response:
+    with _observed_urlopen(request) as response:
         payload = json.loads(response.read().decode("utf-8"))
     errors = payload.get("errors")
     if errors:
@@ -451,7 +566,7 @@ def rest_bytes(
             **headers,
         },
     )
-    with urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS)) as response:
+    with _observed_urlopen(request) as response:
         return response.read()
 
 

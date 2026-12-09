@@ -47,6 +47,47 @@ def handoff_artifact_name(run_id: int, attempt: int) -> str:
     return f"hunter-readiness-handoff-{run_id}-{attempt}"
 
 
+def handoff_source(
+    event: Mapping[str, Any], *, repository: str, event_name: str | None = None
+) -> tuple[int, int, int, str, str, str] | None:
+    """Verify event-only prerequisites before any artifact API reads."""
+    name = event_name if event_name is not None else event.get("name")
+    if name != "workflow_run":
+        return None
+    run = event.get("workflow_run")
+    event_repository = event.get("repository")
+    if not isinstance(run, Mapping) or not isinstance(event_repository, Mapping):
+        return None
+    if event_repository.get("full_name") != repository or not _positive_int(event_repository.get("id")):
+        return None
+    default_branch = event_repository.get("default_branch")
+    if not isinstance(default_branch, str) or not default_branch:
+        return None
+
+    workflow_name = run.get("name")
+    expected_path = PRODUCER_WORKFLOWS.get(str(workflow_name))
+    if expected_path is None or run.get("path") != expected_path:
+        return None
+    if run.get("head_branch") != default_branch:
+        return None
+    if run.get("conclusion") != "success" or run.get("status") != "completed":
+        return None
+    if not _positive_int(run.get("id")) or not _positive_int(run.get("run_attempt")):
+        return None
+    head = run.get("head_sha")
+    if not isinstance(head, str) or _SHA40.fullmatch(head) is None:
+        return None
+
+    return (
+        int(run["id"]),
+        int(run["run_attempt"]),
+        int(event_repository["id"]),
+        default_branch,
+        head,
+        str(workflow_name),
+    )
+
+
 def select_handoff_pull_requests(
     event: Mapping[str, Any],
     artifacts: Mapping[str, Any],
@@ -63,35 +104,10 @@ def select_handoff_pull_requests(
     remains recovery, and no failed, stale, forged or caller-shaped event can
     create a false readiness refresh.
     """
-    name = event_name if event_name is not None else event.get("name")
-    if name != "workflow_run":
+    source = handoff_source(event, repository=repository, event_name=event_name)
+    if source is None:
         return ()
-    run = event.get("workflow_run")
-    event_repository = event.get("repository")
-    if not isinstance(run, Mapping) or not isinstance(event_repository, Mapping):
-        return ()
-    if event_repository.get("full_name") != repository or not _positive_int(event_repository.get("id")):
-        return ()
-    default_branch = event_repository.get("default_branch")
-    if not isinstance(default_branch, str) or not default_branch:
-        return ()
-
-    workflow_name = run.get("name")
-    expected_path = PRODUCER_WORKFLOWS.get(str(workflow_name))
-    if expected_path is None or run.get("path") != expected_path:
-        return ()
-    if run.get("head_branch") != default_branch:
-        return ()
-    if run.get("conclusion") != "success" or run.get("status") != "completed":
-        return ()
-    if not _positive_int(run.get("id")) or not _positive_int(run.get("run_attempt")):
-        return ()
-    head = run.get("head_sha")
-    if not isinstance(head, str) or _SHA40.fullmatch(head) is None:
-        return ()
-
-    run_id, attempt = int(run["id"]), int(run["run_attempt"])
-    repository_id = int(event_repository["id"])
+    run_id, attempt, repository_id, default_branch, head, workflow_name = source
 
     expected_name = handoff_artifact_name(run_id, attempt)
     listed = artifacts.get("artifacts")
