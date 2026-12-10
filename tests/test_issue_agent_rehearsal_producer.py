@@ -28,6 +28,7 @@ from hunter.automation.issue_agent_execution import (
     verify_signed_authorization,
 )
 from hunter.automation.issue_agent_replacement_executor import (
+    PUBLICATION_CREDENTIAL_ENV,
     ReplacementExecutorError,
     validate_replacement_result,
 )
@@ -40,6 +41,14 @@ PUBLIC = KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization
 
 def _git(path: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture(autouse=True)
+def isolate_nonpublishing_test_environment(monkeypatch):
+    # Rehearsal cases exercise one control at a time; attached SSH agents or
+    # publisher tokens from the parent shell are not part of the test fixture.
+    for name in PUBLICATION_CREDENTIAL_ENV:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture()

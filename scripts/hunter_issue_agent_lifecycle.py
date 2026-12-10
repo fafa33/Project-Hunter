@@ -2694,7 +2694,7 @@ def _parser() -> argparse.ArgumentParser:
     # No option abbreviation anywhere: a lifecycle option is only ever its full name, so a token meant for the model
     # command can never be mistaken for (or silently resolved to) one of ours.
     parser = argparse.ArgumentParser(prog="hunter_issue_agent_lifecycle", allow_abbrev=False)
-    parser.add_argument("--checkout", type=Path)
+    parser.add_argument("--checkout", type=Path, default=Path(__file__).resolve().parents[1])
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, command: Command) -> argparse.ArgumentParser:
