@@ -267,6 +267,17 @@ def collect(
                 receipt_affected_path = str(item["path"])
                 receipt_regression_evidence = disposition_tests
                 receipt_family_id = disposition_family
+        # Do not let a live, authenticated but incomplete owner submission
+        # disappear into the legacy/no-obligation green transport. This is
+        # diagnostic input only; it creates no signed obligation or receipt.
+        adoption_input_incomplete = (
+            thread_state.get(comment_id) is False
+            and disposition is not None
+            and disposition[0] == "confirmed"
+            # A schema-valid pending-adjudication receipt needs no family tag
+            # (ADR 0039 L11). L7 manual resolution still requires matched-family.
+            and (not receipt_eligible or receipt_fix_reference != head)
+        )
         observations.append(
             {
                 "source": "github-review",
@@ -289,6 +300,7 @@ def collect(
                 "claimed_family_id": claimed_family_id,
                 "obligation": obligation,
                 "receipt_eligible": receipt_eligible,
+                "adoption_input_incomplete": adoption_input_incomplete,
                 "receipt_invariant": receipt_invariant,
                 "receipt_fix_reference": receipt_fix_reference,
                 "receipt_affected_path": receipt_affected_path,

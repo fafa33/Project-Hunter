@@ -1174,8 +1174,50 @@ def _producer_handoff_prs(event: dict[str, Any]) -> tuple[int, ...]:
     return numbers
 
 
+def _log_workflow_source(event: dict[str, Any]) -> None:
+    """Bounded diagnostic attribution only; this record is not evidence or authority."""
+    workflow_run = event.get("workflow_run")
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_run" or not isinstance(workflow_run, dict):
+        return
+
+    def positive_id(value: object) -> int | None:
+        return value if type(value) is int and 0 < value < 2**63 else None
+
+    producer_codes = {
+        "CI": "ci",
+        "Dependency review": "dependency_review",
+        GOVERNANCE_RECONCILE_WORKFLOW: "governance_reconcile",
+        "Hunter / Issue Agent Knowledge": "issue_agent_knowledge",
+        "Hunter / Pre-PR Preflight": "pre_pr_preflight",
+        "Hunter / Trusted Preflight Upgrade": "trusted_preflight_upgrade",
+        "CodeQL default setup bridge": "codeql_bridge",
+    }
+    conclusion_codes = {
+        "success",
+        "failure",
+        "cancelled",
+        "skipped",
+        "timed_out",
+        "neutral",
+        "action_required",
+        "startup_failure",
+        "stale",
+    }
+    name = workflow_run.get("name")
+    conclusion = workflow_run.get("conclusion")
+    record = {
+        "run_id": positive_id(workflow_run.get("id")),
+        "attempt": positive_id(workflow_run.get("run_attempt")),
+        "producer": producer_codes.get(name, "unknown") if isinstance(name, str) else "unknown",
+        "conclusion": (conclusion if isinstance(conclusion, str) and conclusion in conclusion_codes else "unknown"),
+    }
+    # Candidate Admission consumes the selector stdout as pull request numbers.
+    print("Readiness workflow source: " + json.dumps(record, sort_keys=True, separators=(",", ":")), file=sys.stderr)
+
+
 def candidate_prs() -> tuple[int, ...]:
     event = event_payload()
+    _log_workflow_source(event)
     review_event = os.environ.get("GITHUB_EVENT_NAME") in {"pull_request_review", "pull_request_review_comment"}
     pull = event.get("pull_request") or {}
     if isinstance(pull, dict) and pull.get("number"):
@@ -1211,6 +1253,11 @@ def candidate_prs() -> tuple[int, ...]:
         head_sha = str(workflow_run.get("head_sha") or "").strip()
         if head_sha:
             return open_prs_for_head(head_sha)
+
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_run":
+        # A completion without a PR, a usable HEAD or a canonical handoff
+        # does not authorize sweeping every open PR. Scheduled recovery stays separate.
+        return ()
 
     if review_event:
         raise ValueError("review event has no pull request identity; refusing unbounded sweep")

@@ -1,7 +1,13 @@
 """Issue #794: control-plane completions must not multiply candidate reads."""
 
 import io
+import json
+import os
+import shlex
+import subprocess
+import sys
 import urllib.error
+from pathlib import Path
 
 import hunter_github_transport as transport
 import hunter_merge_readiness_v2 as readiness
@@ -197,3 +203,89 @@ def test_installation_quota_error_without_retry_after_is_not_replayed():
     with pytest.raises(transport.GitHubUnavailable) as error:
         transport.execute_with_retry(exhausted, what="same exhausted bucket", sleeper=lambda _: None)
     assert error.value.attempts == len(requests) == 1
+
+
+def test_workflow_readiness_logs_only_safe_source_metadata(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        readiness,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": readiness.GOVERNANCE_RECONCILE_WORKFLOW,
+                "id": 48307645443,
+                "run_attempt": 2,
+                "conclusion": "success",
+                "pull_requests": [],
+                "html_url": "do-not-log-this-url",
+            },
+        },
+    )
+    monkeypatch.setattr(readiness, "_producer_handoff_prs", lambda payload: ())
+    assert readiness.candidate_prs() == ()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
+        'Readiness workflow source: {"attempt":2,"conclusion":"success","producer":"governance_reconcile","run_id":48307645443}'
+    ]
+
+
+def test_workflow_readiness_source_omits_malformed_fields(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(
+        readiness,
+        "event_payload",
+        lambda: {
+            "workflow_run": {
+                "name": "unknown\n::error::do-not-log",
+                "id": "malformed-id",
+                "run_attempt": True,
+                "conclusion": "unexpected\nmalformed",
+                "pull_requests": [{"number": 794}],
+            },
+        },
+    )
+    assert readiness.candidate_prs() == (794,)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
+        'Readiness workflow source: {"attempt":null,"conclusion":"unknown","producer":"unknown","run_id":null}'
+    ]
+
+
+@pytest.mark.parametrize("numbers", [(), (794,)])
+def test_candidate_admission_substitution_keeps_only_pr_numbers(tmp_path, numbers):
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/hunter-candidate-admission.yml").read_text()
+    command = next(line.strip() for line in workflow.splitlines() if "python -c" in line and "candidate_prs()" in line)
+    command = command.replace("python ", f"{shlex.quote(sys.executable)} ", 1)
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps({"workflow_run": {"name": "CI", "id": 123, "pull_requests": [{"number": n} for n in numbers]}})
+    )
+    result = subprocess.run(
+        ["/bin/bash", "-ec", f'PR_NUMBERS="$({command})"; printf "%s" "$PR_NUMBERS"'],
+        cwd=root / "scripts",
+        env={**os.environ, "GITHUB_EVENT_NAME": "workflow_run", "GITHUB_EVENT_PATH": str(event)},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout == "\n".join(map(str, numbers))
+    assert result.stderr.startswith("Readiness workflow source: ")
+
+
+@pytest.mark.parametrize("event", [{}, {"workflow_run": []}, {"workflow_run": {"name": "CI"}}])
+def test_unbound_workflow_completion_never_runs_the_open_pr_sweep(monkeypatch, event):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(readiness, "event_payload", lambda: event)
+    sweeps = []
+
+    def spy_sweep():
+        sweeps.append(True)
+        return (794,)
+
+    monkeypatch.setattr(readiness, "open_pull_requests", spy_sweep)
+    assert readiness.candidate_prs() == ()
+    assert sweeps == []
