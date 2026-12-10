@@ -42,6 +42,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from hunter.auth.scoped_files import read_scoped_file
 from hunter.evidence_intelligence.incremental_knowledge_learning import build_learning_ledger
 
 SCHEMA_VERSION = "hunter-full-history-defect-scan-v1"
@@ -197,15 +198,28 @@ def atomic_write_json(path: Path, value: Any) -> None:
     os.replace(temp, path)
 
 
-def read_json_file(path: Path, *, required: bool = False) -> dict[str, Any] | None:
-    if not path.is_file():
-        if required:
-            raise FullHistoryScanError(f"{path} is required but missing")
-        return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+def _parse_json_object(content: bytes, path: Path) -> dict[str, Any]:
+    data = json.loads(content)
     if not isinstance(data, dict):
         raise FullHistoryScanError(f"{path} must contain a JSON object")
     return data
+
+
+def read_json_file(path: Path, *, required: bool = False) -> dict[str, Any] | None:
+    try:
+        return _parse_json_object(path.read_bytes(), path)
+    except FileNotFoundError:
+        if required:
+            raise FullHistoryScanError(f"{path} is required but missing") from None
+        return None
+
+
+def read_scoped_json_file(path: Path, roots: tuple[Path, ...]) -> dict[str, Any] | None:
+    """Parse an optional decision document only within pinned ingress roots."""
+    try:
+        return _parse_json_object(read_scoped_file(path, roots, limit=16 * 1024 * 1024), path)
+    except FileNotFoundError:
+        return None
 
 
 # ---------------------------------------------------------------------------

@@ -36,6 +36,7 @@ from typing import Any, Final, Literal, Protocol
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
 
+from hunter.auth.scoped_files import read_scoped_file
 from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.automation import issue_agent_remediation as remediation
 from hunter.automation import issue_agent_state as state
@@ -239,12 +240,20 @@ def _raw_key(value: object, name: str) -> bytes:
     return bytes.fromhex(value)
 
 
+def trusted_execution_checkout(executing_root: Path, requested: Path | None) -> Path:
+    """Accept a legacy checkout argument only as an assertion, never as a selector."""
+    root = executing_root.resolve(strict=True)
+    if requested is not None and (".." in requested.parts or requested.resolve() != root):
+        raise _missing("checkout does not identify the executing repository")
+    return root
+
+
 def load_configuration(checkout: Path) -> Configuration:
     """Read the trust roots pinned in the ``control_sha`` checkout. Unprovisioned → ``MISSING_CONFIGURATION``."""
 
     path = Path(checkout) / TRUST_ROOTS_PATH
     try:
-        document = json.loads(path.read_bytes())
+        document = json.loads(read_scoped_file(path, (checkout,), limit=256 * 1024))
     except (OSError, ValueError):
         raise _missing("the repository-pinned trust roots are absent or unreadable") from None
     if not isinstance(document, dict) or document.get("schema_version") != TRUST_ROOTS_SCHEMA_VERSION:

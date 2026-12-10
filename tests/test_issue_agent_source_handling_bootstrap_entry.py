@@ -175,7 +175,9 @@ def amend_trust_roots(world: dict[str, Any], **changes: Any) -> None:
 
 
 def dispatch(world: dict[str, Any], capsys: pytest.CaptureFixture[str]) -> tuple[int, str, str]:
-    code = lifecycle.main(["--checkout", str(world["checkout"]), COMMAND])
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(lifecycle, "__file__", str(world["checkout"] / "scripts" / "entrypoint.py"))
+        code = lifecycle.main(["--checkout", str(world["checkout"]), COMMAND])
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 

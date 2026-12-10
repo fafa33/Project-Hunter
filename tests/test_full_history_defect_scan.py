@@ -1447,3 +1447,22 @@ def test_collect_statuses_disabled_requests_no_status_endpoint(tmp_path: Path) -
     assert evidence["statuses"] == []
     assert transport.count(f"commits/{head_sha}/statuses") == 0
     assert transport.count(f"commits/{head_sha}/status") == 0
+
+
+def test_classification_cli_refuses_untrusted_root_before_report(tmp_path, monkeypatch):
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    with pytest.raises(SystemExit, match="outside trusted roots"):
+        cli.main(["--report", "--data-dir", str(tmp_path), "--classifications", str(tmp_path / "missing.json")])
+
+
+def test_classification_document_accepts_runner_minted_regular_input(tmp_path, monkeypatch):
+    root = tmp_path / "artifacts"
+    root.mkdir()
+    artifact = root / "classification.json"
+    artifact.write_text('{"decisions": []}', encoding="utf-8")
+    monkeypatch.setenv("RUNNER_TEMP", str(root))
+    assert cli._load_classifications(artifact) == {"decisions": []}
+    indirect = root / "indirect.json"
+    indirect.symlink_to(artifact)
+    with pytest.raises(SystemExit, match="historical evidence input refused"):
+        cli._load_classifications(indirect)

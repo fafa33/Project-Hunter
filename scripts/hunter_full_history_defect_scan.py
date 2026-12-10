@@ -171,10 +171,24 @@ def _summaries_by_number(snapshot: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {summary["number"]: summary for summary in snapshot["prs"]}
 
 
+def _historical_input(path: Path | str | None) -> dict[str, Any] | None:
+    if path is None:
+        return None
+    candidate = Path(path)
+    roots: tuple[Path, ...] = (ROOT,) if candidate.absolute().is_relative_to(DEFAULT_DATA_DIR) else ()
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    if runner_temp and Path(runner_temp).is_absolute() and Path(runner_temp).is_dir():
+        roots = (*roots, Path(runner_temp))
+    try:
+        return scanner.read_scoped_json_file(candidate, roots)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"historical evidence input refused: {error}") from None
+
+
 def _load_out_of_scope(path: Path | None) -> dict[int, str]:
-    if path is None or not path.is_file():
+    raw = _historical_input(path)
+    if raw is None:
         return {}
-    raw = scanner.read_json_file(path)
     result: dict[int, str] = {}
     entries = raw.get("prs") if isinstance(raw, dict) else None
     if not isinstance(entries, list):
@@ -191,21 +205,13 @@ def _load_out_of_scope(path: Path | None) -> dict[int, str]:
 
 
 def _load_classifications(path: Path | None) -> dict[str, Any] | None:
-    if path is None or not path.is_file():
-        return None
-    return dict(scanner.read_json_file(path))
-
-
-def _resolve_inputs(args: argparse.Namespace) -> argparse.Namespace:
-    if not Path(args.classifications).is_file():
-        args.classifications = None
-    if not Path(args.out_of_scope).is_file():
-        args.out_of_scope = None
-    return args
+    return _historical_input(path)
 
 
 def run(args: argparse.Namespace) -> int:
-    _resolve_inputs(args)
+    # Validate decision-document ingress before tokens, network or checkpoint work.
+    _historical_input(args.classifications)
+    _historical_input(args.out_of_scope)
     data_dir = Path(args.data_dir).resolve()
     if args.dry_run:
         data_dir = data_dir / "dry_run"
@@ -485,7 +491,7 @@ def _verdicts(path: str | None) -> dict[str, Any] | None:
     """
     if not path:
         return None
-    payload = scanner.read_json_file(Path(path), required=False)
+    payload = _historical_input(path)
     return payload if isinstance(payload, dict) else None
 
 

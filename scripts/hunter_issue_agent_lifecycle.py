@@ -2694,7 +2694,7 @@ def _parser() -> argparse.ArgumentParser:
     # No option abbreviation anywhere: a lifecycle option is only ever its full name, so a token meant for the model
     # command can never be mistaken for (or silently resolved to) one of ours.
     parser = argparse.ArgumentParser(prog="hunter_issue_agent_lifecycle", allow_abbrev=False)
-    parser.add_argument("--checkout", default=".")
+    parser.add_argument("--checkout", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, command: Command) -> argparse.ArgumentParser:
@@ -2786,7 +2786,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parse_arguments(argv)
     try:
         # First, before any secret, ledger or network access: an unprovisioned repository refuses here.
-        configuration = control.load_configuration(Path(arguments.checkout))
+        root = control.trusted_execution_checkout(Path(__file__).resolve().parents[1], arguments.checkout)
+        arguments.checkout = root
+        configuration = control.load_configuration(root)
         return int(arguments.handler(configuration, arguments))
     except (control.ControlRefused, LifecycleRefused, authorize.AuthorizeRefused, roles.RoleRefused) as error:
         print(f"issue-agent lifecycle refused: {error}", file=sys.stderr)

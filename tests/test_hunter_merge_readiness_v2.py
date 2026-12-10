@@ -1348,3 +1348,29 @@ def test_success_description_distinguishes_completion_without_authority():
     assert "review completed without approval authority" in description
     assert "none completed" not in description
     assert "exhausted" not in description
+
+
+def test_green_pr_checks_never_attest_main_sonarcloud(monkeypatch):
+    _install_green(monkeypatch)
+    exact_head = "a" * 40
+    base = "b" * 40
+    checks = [
+        dict(_green_check(name, index), head_sha=exact_head) for index, name in enumerate(core.REQUIRED_CHECKS, start=1)
+    ]
+    checks.append(dict(_green_check("SonarCloud Code Analysis", 100), head_sha=exact_head))
+    queried = []
+
+    def checked_runs(sha):
+        queried.append(sha)
+        if sha == base:
+            return [dict(checks[-1], head_sha=base, conclusion="failure")]
+        return checks
+
+    monkeypatch.setattr(core, "all_check_runs", checked_runs)
+    sha, decision = core.decide(501)
+    assert sha == exact_head
+    assert decision.state == "success"
+    assert queried and set(queried) == {exact_head}
+    published_description = decision.description[:140]
+    assert "Required PR checks pass" in published_description
+    assert "main SonarCloud not assessed" in published_description

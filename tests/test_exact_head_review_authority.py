@@ -616,7 +616,7 @@ def test_merge_ready_success_describes_deterministic_authority() -> None:
         )
     )
     assert decision.state == "success"
-    assert "deterministic code/security/governance checks" in decision.description
+    assert "Required PR checks pass; main SonarCloud not assessed;" in decision.description
 
 
 def test_required_authority_states_are_all_declared() -> None:
