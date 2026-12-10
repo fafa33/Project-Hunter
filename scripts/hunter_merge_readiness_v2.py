@@ -988,12 +988,14 @@ def evaluate(observation: ReadinessObservation) -> Decision:
         # exists to preserve comes FIRST and must never be the part that is cut.
         return Decision(
             "success",
-            "Ready to merge; Issue acceptance NOT complete (production-only exception outstanding); "
-            "deterministic code/security/governance checks pass.",
+            "Issue acceptance NOT complete (production-only exception); "
+            "required PR checks pass; main SonarCloud not assessed.",
         )
+    # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
+    # New Code baseline is a different scope, even when the candidate and merge trees match.
     return Decision(
         "success",
-        "Ready to merge: deterministic code/security/governance checks pass; "
+        "Required PR checks pass; main SonarCloud not assessed; "
         + review_disposition_phrase(_authority_state, _authority_detail)
         + ".",
     )

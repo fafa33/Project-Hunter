@@ -3339,6 +3339,7 @@
         "mechanism": "Recorded finding only. A correcting contribution must give mandatory merge/governance gates structured verdict fields and require authoritative consumers to read those fields, prohibiting prose-token assertions as a decision interface. Unresolvable mandatory evidence blocks. Optional external-review evidence governed by DFF-026 remains advisory/non-blocking and is outside this family's fail-closed requirement."
       },
       "regression_evidence": [
+        "tests/test_hunter_merge_readiness_v2.py::test_green_pr_checks_never_attest_main_sonarcloud",
         "tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record",
         "tests/test_preflight_reuse_decision.py::test_diagnostic_reason_cannot_inject_reuse_authority",
         "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration",
@@ -3348,7 +3349,8 @@
       "sources": [
         "scripts/hunter_pre_push.py@9eda014 carries its verdict only as prose banner text: 'DRAFT-ONLY:' (line 152), 'NOTE:' (lines 160, 391, 397), 'OPTIONAL-REVIEW-CURRENT:' (line 394), 'BLOCKED:' (lines 422, 429, 435, 449), 'PASS:' (line 441), with no machine-readable verdict channel. Observed: run 35834631717 (CI, 2026-09-23) failed assert 'DRAFT-ONLY' in out against actual output '[Hunter Pre-Push] NOTE: optional external review is incomplete (pre-ready hostile review evidence is unavailable (fatal: bad object bbbb...)); this does not block push or deterministic merge authority.' and assert 'READY-ELIGIBLE' in out against '[Hunter Pre-Push] OPTIONAL-REVIEW-CURRENT: complete base->HEAD hostile review for Issue #442'. The same log records the paired fail-open: a nonexistent commit produced 'fatal: bad object' and a non-blocking NOTE rather than a block.",
         "Issue #794 live GitHub run46973216361/job143793438851 at4da12684: installation API403 unavailability produced a multiline reason that broke GITHUB_OUTPUT (Invalid format). Paired behavioral RED also demonstrated diagnostic text could inject reusable=true. The existing emit boundary now folds line separators before writing a single reason record, preserving false/full-execution on unavailable evidence and legitimate verified reuse. PO-794-TRANSPORT-UNAVAILABLE now binds this producer/consumer surface and its exact tests through the unchanged DPM executor; no proof authority, required gate or historical receipt is weakened.",
-        "The shared obligation also executes the two canonical typed-unavailability transport selectors: they establish the machine-readable unavailable outcome the output consumer must preserve. Together with flat-record and injection regressions they form this producer/consumer dependency closure; no selector is satisfied by prose alone."
+        "The shared obligation also executes the two canonical typed-unavailability transport selectors: they establish the machine-readable unavailable outcome the output consumer must preserve. Together with flat-record and injection regressions they form this producer/consumer dependency closure; no selector is satisfied by prose alone.",
+        "PR #821: exact candidate SonarCloud check 148780944742 passed in PR scope; main check 149228045335 failed the same new_security_rating threshold 1 (actual 3). Candidate and merge tree d697537fb6af58ed3bfa1affeeb2497df58208cf match. Main analysis 35677360-9d87-45f4-a36f-157535eadadb used previous_version (2026-09-17); prior main analysis bd05acb4-47ce-45dc-adb6-3aec3b3414e8 was already 3. Readiness success attests the mandatory PR gate set, never main SonarCloud. Preserve distinct evidence scopes and obtain the exact main verdict before declaring post-merge security green. Existing thresholds, required gates and approval policy remain unchanged."
       ],
       "title": "governance-verdict-not-machine-readable"
     },
@@ -4976,6 +4978,13 @@
     {
       "applicability": {
         "changed_paths": [
+          "scripts/hunter_issue_agent_lifecycle.py",
+          "scripts/hunter_issue_agent_rehearsal_producer.py",
+          "scripts/hunter_issue_agent_replacement_rehearsal.py",
+          "scripts/hunter_full_history_defect_scan.py",
+          "src/hunter/auth/scoped_files.py",
+          "src/hunter/automation/issue_agent_control.py",
+          "src/hunter/evidence_intelligence/full_history_defect_scan.py",
           ".github/workflows/hunter-governance-reconcile.yml",
           "scripts/hunter_resolution_reconcile_ingress.py",
           "tests/test_issue_agent_resolution_reconcile.py",
@@ -5007,6 +5016,11 @@
         "mechanism": "The workflow validates that RUNNER_TEMP is set and is an existing directory before any resolver wake-up, then uses `mktemp \"${RUNNER_TEMP}/hunter-resolution-${label}.XXXXXX\"` for all three input files and removes them in a bounded loop. `_workflow_input_path` rejects `..` components, requires absolute/relative paths to remain under an existing trusted workflow root, rejects every symlink component in that path, requires a regular file, and resolves exactly that file before JSON/zip reads. An ingress nonzero exit is captured explicitly and forces `failures=1` with no PR identities; it is no longer hidden by `|| pr_numbers=\"\"`. Missing roots or unreadable paths also fail closed."
       },
       "regression_evidence": [
+        "tests/test_issue_agent_rehearsal_producer.py::test_rehearsal_cli_requires_runner_minted_payload_boundary",
+        "tests/test_issue_agent_rehearsal_producer.py::test_rehearsal_cli_refuses_foreign_checkout_before_reading_any_payload",
+        "tests/test_issue_agent_rehearsal_producer.py::test_pinned_configuration_rejects_nonregular_or_indirected_config",
+        "tests/test_full_history_defect_scan.py::test_classification_cli_refuses_untrusted_root_before_report",
+        "tests/test_full_history_defect_scan.py::test_classification_document_accepts_runner_minted_regular_input",
         "tests/test_issue_agent_resolution_reconcile.py::test_legitimate_workflow_input_paths_are_accepted",
         "tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root",
         "tests/test_issue_agent_resolution_reconcile.py::test_symlink_input_paths_cannot_escape_the_trusted_workflow_root",
@@ -5063,6 +5077,8 @@
         "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ],
       "sources": [
+        "Post-#821 SonarCloud main checks: AaHFcZQrb44njyvMrB4V, AaDfLJLcAduN7hzM26gi, and AaHFcZXFb44njyvMrB5O share caller-controlled file provenance. The executing repository pins the public trust configuration. Rehearsal evidence and history decision inputs use workflow-derived roots and bounded descriptor-relative regular-file reads; authorization signatures and canonical checks remain independent.",
+        "Issue #794 initial remediation pre-push 5cdd8bb: ordinary Mac signing session exposed SSH_AUTH_SOCK to the rehearsal test harness, and a missing implicit checkout default broke direct handler tests. Keep the executable repository as the explicit parser default; isolate only the test environment from publication credentials, and keep the real rehearsal refusal guard enabled. The HMA1 smoke test asserts the scoped readiness text and still fails closed on pending or failed CodeQL.",
         "SonarCloud issue AaIfCc_g6-O7kMFOyZhr, 2026-11-28: DFF-080/081 validated what the ingress believed but not where its four CLI inputs came from. This family closes that missing provenance step without weakening the real artifact path used by hunter-governance-reconcile.yml.",
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots.",
         "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation.",

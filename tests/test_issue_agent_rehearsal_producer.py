@@ -28,6 +28,7 @@ from hunter.automation.issue_agent_execution import (
     verify_signed_authorization,
 )
 from hunter.automation.issue_agent_replacement_executor import (
+    PUBLICATION_CREDENTIAL_ENV,
     ReplacementExecutorError,
     validate_replacement_result,
 )
@@ -40,6 +41,14 @@ PUBLIC = KEY.public_key().public_bytes(serialization.Encoding.Raw, serialization
 
 def _git(path: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture(autouse=True)
+def isolate_nonpublishing_test_environment(monkeypatch):
+    # Rehearsal cases exercise one control at a time; attached SSH agents or
+    # publisher tokens from the parent shell are not part of the test fixture.
+    for name in PUBLICATION_CREDENTIAL_ENV:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture()
@@ -91,6 +100,7 @@ def test_repeated_dispatch_is_byte_identical(checkout) -> None:
 
 def test_cli_writes_pair_and_never_prints_key(checkout, tmp_path, monkeypatch, capsys) -> None:
     path, head = checkout
+    monkeypatch.setattr(producer, "__file__", str(path / "scripts" / "entrypoint.py"))
     for name in ("GITHUB_TOKEN", "GH_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     for name, value in _env(head).items():
@@ -193,6 +203,8 @@ def test_rehearsal_refuses_a_non_rehearsal_identity_and_a_divergent_verifying_ke
 
 def test_rehearsal_cli_end_to_end_and_rejects_replay_into_other_base(checkout, tmp_path, monkeypatch, capsys) -> None:
     path, signed, document, result = _pair(checkout)
+    monkeypatch.setattr(rehearsal, "__file__", str(path / "scripts" / "entrypoint.py"))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     (tmp_path / "a.json").write_bytes(document)
     (tmp_path / "r.json").write_bytes(result)
     monkeypatch.setattr(
@@ -289,6 +301,8 @@ def test_canonical_identity_is_accepted_and_owner_bound() -> None:
 
 def test_rehearsal_cli_rejects_prefixed_noncanonical_identity(checkout, tmp_path, monkeypatch) -> None:
     path, head = checkout
+    monkeypatch.setattr(rehearsal, "__file__", str(path / "scripts" / "entrypoint.py"))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     signed = _signed_variant(lambda e: e["issue"].update(title=REHEARSAL_TITLE + " x"))
     (tmp_path / "a.json").write_text(signed.to_json(), encoding="utf-8")
     (tmp_path / "r.json").write_bytes(b"{}")
@@ -308,3 +322,47 @@ def test_rehearsal_cli_rejects_prefixed_noncanonical_identity(checkout, tmp_path
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(IssueAgentAuthorizationError, match="canonical S6 rehearsal identity"):
         rehearsal.main()
+
+
+def test_rehearsal_cli_requires_runner_minted_payload_boundary(checkout, monkeypatch, tmp_path):
+    pinned, _, _, _ = _pair(checkout)
+    monkeypatch.setattr(rehearsal, "__file__", str(pinned / "scripts" / "rehearsal.py"))
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["rehearsal", "--authorization", str(tmp_path / "missing"), "--result", str(tmp_path / "also-missing")],
+    )
+    with pytest.raises(IssueAgentAuthorizationError, match="RUNNER_TEMP"):
+        rehearsal.main()
+
+
+def test_rehearsal_cli_refuses_foreign_checkout_before_reading_any_payload(checkout, monkeypatch, tmp_path):
+    pinned, _ = checkout
+    monkeypatch.setattr(rehearsal, "__file__", str(pinned / "scripts" / "rehearsal.py"))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "rehearsal",
+            "--authorization",
+            str(tmp_path / "missing"),
+            "--result",
+            str(tmp_path / "also-missing"),
+            "--trust-roots-checkout",
+            str(pinned / "different"),
+        ],
+    )
+    with pytest.raises(IssueAgentAuthorizationError, match="executing repository"):
+        rehearsal.main()
+
+
+def test_pinned_configuration_rejects_nonregular_or_indirected_config(checkout, tmp_path):
+    pinned, _ = checkout
+    path = pinned / "config" / "issue_agent_trust_roots.json"
+    data = path.read_bytes()
+    path.unlink()
+    inert_target = tmp_path / "inert-fixture.json"
+    inert_target.write_bytes(data)
+    path.symlink_to(inert_target)
+    with pytest.raises(producer.ControlRefused, match="MISSING_CONFIGURATION"):
+        producer.load_configuration(pinned)

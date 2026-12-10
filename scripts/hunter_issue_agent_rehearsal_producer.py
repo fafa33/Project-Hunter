@@ -22,7 +22,7 @@ from pathlib import Path
 import hunter_issue_agent_trigger as trigger
 from cryptography.hazmat.primitives import serialization
 
-from hunter.automation.issue_agent_control import ControlRefused, load_configuration
+from hunter.automation.issue_agent_control import ControlRefused, load_configuration, trusted_execution_checkout
 from hunter.automation.issue_agent_execution import (
     REHEARSAL_ISSUE_NUMBER,
     REHEARSAL_RESULT_PATH,
@@ -161,11 +161,12 @@ def produce(environ: Mapping[str, str], *, checkout: Path) -> tuple[bytes, bytes
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="hunter_issue_agent_rehearsal_producer")
-    parser.add_argument("--checkout", type=Path, default=Path("."))
+    parser.add_argument("--checkout", type=Path)
     parser.add_argument("--out-dir", type=Path, required=True)
     arguments = parser.parse_args(argv)
     try:
-        document, result = produce(os.environ, checkout=arguments.checkout)
+        root = trusted_execution_checkout(Path(__file__).resolve().parents[1], arguments.checkout)
+        document, result = produce(os.environ, checkout=root)
     except (RehearsalProducerError, ControlRefused, IssueAgentExecutionError, ReplacementExecutorError) as error:
         print(f"rehearsal producer refused: {type(error).__name__}: {error}", file=sys.stderr)
         return 2

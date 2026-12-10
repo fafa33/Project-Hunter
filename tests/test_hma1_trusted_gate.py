@@ -279,7 +279,7 @@ def test_hma1_canonical_readiness_evaluate_smoke():
     )
     result = readiness.evaluate(observation)
     assert result.state == "success"
-    assert "Ready to merge" in result.description
+    assert "Required PR checks pass; main SonarCloud not assessed;" in result.description
     assert readiness.evaluate(replace(observation, codeql_evidence=("pending", "processing"))).state == "pending"
     assert readiness.evaluate(replace(observation, codeql_evidence=("failure", "security finding"))).state == "failure"
 

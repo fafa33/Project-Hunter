@@ -341,6 +341,7 @@ def test_an_unprovisioned_repository_still_refuses_before_any_secret_network_or_
     monkeypatch.setattr(urllib.request.OpenerDirector, "open", forbidden)
     monkeypatch.setattr(subprocess, "run", forbidden)
     monkeypatch.setattr(lifecycle, "_secret", forbidden)
+    monkeypatch.setattr(lifecycle, "__file__", str(checkout / "scripts" / "entrypoint.py"))
     assert lifecycle.main(["--checkout", str(checkout), command, *COMMANDS[command]]) == lifecycle.EXIT_REFUSED
     err = capsys.readouterr().err
     assert "MISSING_CONFIGURATION" in err
