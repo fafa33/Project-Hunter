@@ -87,3 +87,24 @@ class TestReceiptCases(unittest.TestCase):
             exact_head=head,
         )
         self.assertEqual(writes, [])
+
+    def test_valid_familyless_owner_disposition_accepts_pending_adjudication(self):
+        reply = valid.replace(" [family:DFF-063]", "")
+        entry = self.collect(reply)
+        self.assertTrue(entry["receipt_eligible"])
+        view = k.KnowledgeView(repository_id=1)
+        reviewers = frozenset({"chatgpt-codex-connector"})
+        writes, refusals = k.receipt_writes(
+            view,
+            [entry],
+            repository_id=1,
+            trusted_reviewers=reviewers,
+            applicability=lambda *args: None,
+            exact_head=head,
+        )
+        self.assertEqual(refusals, [])
+        self.assertEqual([w.kind for w in writes], ["knowledge_receipt"])
+        self.assertEqual(writes[0].evidence["outcome"], "pending-adjudication")
+        self.assertIsNone(writes[0].evidence["family_id"])
+        self.assertEqual(k.receipt_verdict(view, [entry], repository_id=1, trusted_reviewers=reviewers)[0], "success")
+        self.assertEqual(self.verdict(self.collect(reply.replace(head, old)))[0], "failure")

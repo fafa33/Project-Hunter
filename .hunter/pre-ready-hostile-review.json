@@ -3,13 +3,13 @@
     "acceptance_criteria": [
       {
         "criterion": "Incomplete or stale authenticated manual adoption intake on a known-open thread does not show no-obligation success.",
-        "evidence": "Two collector-to-verdict regressions RED then all eight focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition.",
+        "evidence": "Two collector-to-verdict regressions RED then all nine focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition. Exact new remediation: family-less schema-valid confirmed disposition on current HEAD plans a complete pending-adjudication receipt and does not report incomplete; stale family-less input still refuses. Targeted RED reproduced; 9 focused cases and 19 preventive checks GREEN. ADR 0039 L11 receipt issuance remains separate from L7 matched-family Resolver authority.",
         "id": "794-false-green-intake",
         "verdict": "satisfied"
       },
       {
         "criterion": "Preserve exact-head, signed receipt, owner-authorship, and independent governance controls.",
-        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Governed branch keeps the previously fixed numeric-only output path and committed DFF-063 selector; this increment changes receipt diagnostics, not the existing selector payload, its authorization or external finding state.",
+        "evidence": "Writer request only. No edits to workflows, trust grants, time inputs, signatures or review/merge mutators. Changes are collector intake flag, pure verdict, ledger regression and DPM mapping. Existing independent hosted validation remains required; no fresh reviewer adoption, full-cycle API result or operational readiness is claimed. Governed branch keeps the previously fixed numeric-only output path and committed DFF-063 selector; this increment changes receipt diagnostics, not the existing selector payload, its authorization or external finding state. Exact new remediation: family-less schema-valid confirmed disposition on current HEAD plans a complete pending-adjudication receipt and does not report incomplete; stale family-less input still refuses. Targeted RED reproduced; 9 focused cases and 19 preventive checks GREEN. ADR 0039 L11 receipt issuance remains separate from L7 matched-family Resolver authority.",
         "id": "794-preserve-evidence-boundary",
         "verdict": "satisfied"
       }
@@ -206,7 +206,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Two collector-to-verdict regressions RED then all eight focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition.",
+        "evidence": "Two collector-to-verdict regressions RED then all nine focused cases GREEN: authenticated known-open incomplete or stale intake fails instead of falsely showing no-obligation success; legacy and unrelated inputs do not acquire an obligation; no unsigned write and no resolver access changes. External finding remains open and deployment is unverified. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green and ::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition. Exact new remediation: family-less schema-valid confirmed disposition on current HEAD plans a complete pending-adjudication receipt and does not report incomplete; stale family-less input still refuses. Targeted RED reproduced; 9 focused cases and 19 preventive checks GREEN. ADR 0039 L11 receipt issuance remains separate from L7 matched-family Resolver authority. Executed tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_valid_familyless_owner_disposition_accepts_pending_adjudication.",
         "family": "DFF-057",
         "outcome": "repaired"
       },
@@ -250,19 +250,19 @@
     "issue": "794",
     "review_target": [
       {
-        "blob_sha": "373028b7731fed3d2e48476a55c65f4ac105eb72",
+        "blob_sha": "674b50db9f4d984ea4aa5b13065b4b589ef647cd",
         "path": "tests/test_knowledge_receipt_adoption_intake.py",
         "previous_path": "",
         "status": "added"
       },
       {
-        "blob_sha": "be94c7386241c94f6de1afbc521682348544ba1a",
+        "blob_sha": "409ff8f6f1aad3b4bd33d456218cc28a584e0bb2",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6702723e0da5daee1231cb4d56e49692e641a88c",
+        "blob_sha": "2c5db9c7fce58bb6cbd35278bd8bba6d418a03ea",
         "path": "scripts/hunter_collect_learning_observations.py",
         "previous_path": "",
         "status": "modified"
@@ -286,11 +286,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "b5fbebfd61ae11b6e3d9361f96493e76ee49caa90b21532bdf06461ed1cdc40b"
+    "review_target_digest": "ab859575c979b36609735abc6d324f59d2dd2fd088fe0186727815fa53d3f3cf"
   },
-  "review_id": "70485df971cab2abedca1c17b79feee73cb4201f3bc903e10087680f4f27e515",
+  "review_id": "d623ac51f2c21bf01993baa39d002362f060c54352401c7d330d8198ee1ce47e",
   "review_request": {
-    "claims_id": "70485df971cab2abedca1c17b79feee73cb4201f3bc903e10087680f4f27e515",
+    "claims_id": "d623ac51f2c21bf01993baa39d002362f060c54352401c7d330d8198ee1ce47e",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

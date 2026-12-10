@@ -4024,6 +4024,7 @@
       "regression_evidence": [
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition",
+        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_valid_familyless_owner_disposition_accepts_pending_adjudication",
         "tests/test_hunter_candidate_admission.py::test_ready_checks_is_not_success_with_no_knowledge_receipt_status",
         "tests/test_hunter_knowledge_learning_workflow.py::test_an_abbreviated_correction_sha_is_not_receipt_eligible",
         "tests/test_hunter_merge_readiness_v2.py::test_a_different_prs_status_at_the_same_sha_is_never_consumed",

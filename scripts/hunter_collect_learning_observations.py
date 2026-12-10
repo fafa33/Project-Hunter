@@ -274,7 +274,9 @@ def collect(
             thread_state.get(comment_id) is False
             and disposition is not None
             and disposition[0] == "confirmed"
-            and (not receipt_eligible or receipt_family_id is None or receipt_fix_reference != head)
+            # A schema-valid pending-adjudication receipt needs no family tag
+            # (ADR 0039 L11). L7 manual resolution still requires matched-family.
+            and (not receipt_eligible or receipt_fix_reference != head)
         )
         observations.append(
             {
