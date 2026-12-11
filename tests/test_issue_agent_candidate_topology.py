@@ -27,13 +27,17 @@ is implemented these tests fail as tests rather than as collection errors.
 
 from __future__ import annotations
 
+import base64
+import datetime as dt
 import fnmatch
+import hashlib
 import importlib
 import json
 import secrets
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +45,7 @@ import hunter_governance_review_v2 as governance
 import hunter_issue_agent_issuer as issuer
 import hunter_issue_agent_trigger as trigger
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from test_issue_agent_issuer import (
     AUTOMATION_SIGNING_KEY_HEX,
     AUTOMATION_VERIFYING_KEY_HEX,
@@ -61,6 +66,7 @@ from test_issue_agent_issuer import (
 )
 
 import hunter.automation.agent_fallback_runtime as fallback_runtime_module
+from hunter.automation import workspace_provisioning
 from hunter.automation.issue_agent_execution import (
     ISSUE_AGENT_AUTHORIZATION_LABEL,
     REPOSITORY_CHECKOUT_ENV,
@@ -306,7 +312,8 @@ class Topology:
         self.database = tmp_path / "evidence.sqlite"
         self.workspace_root = tmp_path / "workspaces"
         clock = MutableClock()
-        authorization = SignedIssueAgentAuthorization.from_json(document).authorization
+        signed = SignedIssueAgentAuthorization.from_json(document)
+        authorization = signed.authorization
         key = _provision_authority(self.database, issue_agent_document_id(authorization), clock)
         environment = _environment(tmp_path, self.database, verification_key=_public_key_bytes(key))
         environment[REPOSITORY_CHECKOUT_ENV] = str(self.workspace_root)
@@ -314,16 +321,38 @@ class Topology:
         # Provision the deterministic fake-GitHub topology from its signed
         # authorization, rather than disabling production admission in tests.
         try:
-            target = derive_execution_target(SignedIssueAgentAuthorization.from_json(document))
+            target = derive_execution_target(signed)
         except IssueAgentAuthorizationError:
             # Invalid signed scopes must still reach the real issuer's own
             # pre-claim rejection path; never mint a grant for invalid input.
             target = None
         registry_key = secrets.token_bytes(32)
         lease_token = secrets.token_hex(32)
-        checkpoint = f"signed-test-checkpoint:{_authorization_id(document)}"
         registry_path = tmp_path / "workspace-authority.json"
         if target is not None:
+            # Separate test owner key, never the issuer's authorization or grant signer.
+            owner = Ed25519PrivateKey.generate()
+            monkeypatch.setattr(workspace_provisioning, "load_workspace_owner_verifying_key", owner.public_key)
+
+            def canonical(value: dict[str, Any]) -> bytes:
+                return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+            policy = asdict(signed.implementation_scope)
+            del policy["task_id"]
+            now = clock.now()
+            body = {
+                "version": 1,
+                "repository": target.repository,
+                "issue": target.issue_number,
+                "base_sha": target.base_sha,
+                "head_sha": target.base_sha,
+                "task_scope_sha256": hashlib.sha256(canonical(policy)).hexdigest(),
+                "issued_at": (now - dt.timedelta(minutes=1)).isoformat(),
+                "expires_at": (now + dt.timedelta(minutes=15)).isoformat(),
+            }
+            encoded = b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(body)
+            checkpoint = hashlib.sha256(encoded).hexdigest()
+            proof = json.dumps({**body, "signature": base64.b64encode(owner.sign(encoded)).decode("ascii")})
             # The trusted issuer, not the test fixture, owns first issuance.
             # Pre-seeding this registry causes the real atomic issue_exclusive
             # path to reject duplicate ownership before the HTTP ACK.
@@ -331,6 +360,7 @@ class Topology:
                 HUNTER_WORKSPACE_REGISTRY_PATH=str(registry_path),
                 HUNTER_WORKSPACE_AUTHORITY_KEY_HEX=registry_key.hex(),
                 HUNTER_WORKSPACE_CHECKPOINT=checkpoint,
+                HUNTER_WORKSPACE_CHECKPOINT_PROOF=proof,
                 HUNTER_WORKSPACE_LEASE_TOKEN=lease_token,
             )
         for name, value in environment.items():
