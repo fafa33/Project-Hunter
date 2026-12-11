@@ -29,6 +29,22 @@ existing definitions (`docs/HUNTER_GOVERNANCE_REVIEW.md`,
 defines how a Railway execution produces a candidate those authorities can
 evaluate.
 
+## Direct Codex primary admission (2026-12-11)
+
+[ADR 0041 F1 revision 6](ADR/0041-issue-agent-codex-governed-fallback.md) permits Codex directly in the existing
+`run_executor` role for an `AUTHORIZED` attempt, through the attested `MacCodexIsolation` only. It retains the
+attempt-1 sealed handoff, execution identity, signed ledger, SPM/DPM lineage, TaskScope collection and single
+validation/publication path. A Kilo failure or fallback authorization is not required. Authentication, quota and
+provider failures produce no sealed result and cannot chain to another executor.
+
+The existing `execute` command now selects and attests the Mac port before reading X_EXEC, accepts no API-key
+configuration for Codex and requires the pinned Mac workroot. This is repository support, not a live workflow cutover. The deployed workflow remains unchanged until
+isolated authentication, protected-host approval and the [activation plan](superpowers/plans/2026-12-11-codex-primary.md)
+are satisfied. F6 has not been relaxed. Personal CLI sign-in and mocked tests are not isolated persistent-auth
+proof. Gateway drift remains an attestation refusal; the canonical provisioner's `--repair-gateway` mode repairs
+only that file on an otherwise verified host, then re-verifies including live attestation. It requires root and
+owner approval with the existing runner quiesced. It neither re-provisions users nor reinstalls the CLI.
+
 ## Why this contract exists
 
 Before this contract, the Railway runtime advanced one static branch named by
