@@ -368,7 +368,12 @@ def repair_fixture(monkeypatch: Any, tmp_path: Path, checks: dict[str, bool]) ->
         ]
     )
     monkeypatch.setattr(provision, "verify", lambda checkout, privileged: next(reports))
-    monkeypatch.setattr(provision, "write_root_file", lambda path, data, mode: calls.append((path, data, mode)) or True)
+
+    def write(path: Path, data: bytes, mode: int) -> bool:
+        calls.append((path, data, mode))
+        return True
+
+    monkeypatch.setattr(provision, "write_root_file", write)
     monkeypatch.setattr(provision, "live_attestation", lambda uid: {"status": "PASS"})
     return source, calls
 
