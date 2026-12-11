@@ -34,7 +34,7 @@ import secrets
 import signal
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Final
 
@@ -590,6 +590,7 @@ def prepare_authorization(
                 workspace_root=services.configuration.repository_checkout,
                 trusted_environment=os.environ,
                 issuer_instance=services.configuration.instance_id,
+                task_scope=asdict(signed.implementation_scope),
                 now=services.configuration.clock.now(),
             )
             # Exact-run transport: use GitHub-provided run identity only; never static caller-supplied env.

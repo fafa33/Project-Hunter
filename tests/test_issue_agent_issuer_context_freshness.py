@@ -228,3 +228,89 @@ def test_an_unavailable_knowledge_context_is_refused(tmp_path: Path, monkeypatch
     )
     with pytest.raises(IssueAgentExecutionError):
         issuer.prepare_authorization(services, signed)
+
+
+def test_configured_issuer_cannot_issue_grant_with_only_checkpoint_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document = tii._authorization_document()
+    signed = SignedIssueAgentAuthorization.from_json(document)
+    services = _services(
+        tmp_path,
+        monkeypatch,
+        {signed.authorization.authorization_id: "new"},
+        {signed.authorization.authorization_id: document},
+    )
+    registry = tmp_path / "must-not-be-created.json"
+    monkeypatch.setenv("HUNTER_WORKSPACE_REGISTRY_PATH", str(registry))
+    monkeypatch.setenv("HUNTER_WORKSPACE_AUTHORITY_KEY_HEX", "11" * 32)
+    monkeypatch.setenv("HUNTER_WORKSPACE_CHECKPOINT", "unverified-reference")
+    monkeypatch.setenv("HUNTER_WORKSPACE_LEASE_TOKEN", "test-token")
+    monkeypatch.delenv("HUNTER_WORKSPACE_CHECKPOINT_PROOF", raising=False)
+
+    with pytest.raises(issuer.WorkspaceAuthorityMismatch, match="initial checkpoint provenance missing"):
+        issuer.prepare_authorization(services, signed)
+    assert not registry.exists()
+
+
+def test_initial_checkpoint_prepared_before_label_is_accepted_for_signed_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hunter_issue_agent_trigger import implementation_scope_from_issue_body
+
+    from hunter.automation import workspace_provisioning
+
+    # Compile the approved policy with a placeholder before the GitHub label exists.
+    pending = implementation_scope_from_issue_body(tii._event()["issue"]["body"], task_id="pre-event")
+    scope = dataclasses.asdict(pending)
+    del scope["task_id"]
+    signed = SignedIssueAgentAuthorization.from_json(tii._authorization_document())
+    assert signed.implementation_scope.task_id != pending.task_id
+    document = signed.to_json()
+    authorization = signed.authorization
+    services = _services(
+        tmp_path,
+        monkeypatch,
+        {authorization.authorization_id: "new"},
+        {authorization.authorization_id: document},
+    )
+    now = services.configuration.clock.now()
+    # Test key only. Production is pinned to the existing owner public root.
+    from datetime import timedelta
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    owner = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(workspace_provisioning, "load_workspace_owner_verifying_key", owner.public_key)
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+    body = {
+        "version": 1,
+        "repository": authorization.repository,
+        "issue": authorization.issue_number,
+        "base_sha": pending.base_sha,
+        "head_sha": pending.base_sha,
+        "task_scope_sha256": hashlib.sha256(canonical(scope)).hexdigest(),
+        "issued_at": (now - timedelta(minutes=1)).isoformat(),
+        "expires_at": (now + timedelta(minutes=5)).isoformat(),
+    }
+    encoded = b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(body)
+    reference = hashlib.sha256(encoded).hexdigest()
+    import base64
+
+    registry = tmp_path / "authorized.json"
+    monkeypatch.setenv("HUNTER_WORKSPACE_REGISTRY_PATH", str(registry))
+    monkeypatch.setenv("HUNTER_WORKSPACE_AUTHORITY_KEY_HEX", "11" * 32)
+    monkeypatch.setenv("HUNTER_WORKSPACE_CHECKPOINT", reference)
+    monkeypatch.setenv(
+        "HUNTER_WORKSPACE_CHECKPOINT_PROOF",
+        json.dumps({**body, "signature": base64.b64encode(owner.sign(encoded)).decode("ascii")}),
+    )
+    monkeypatch.setenv("HUNTER_WORKSPACE_LEASE_TOKEN", "test-token")
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    prepared = issuer.prepare_authorization(services, signed)
+    assert prepared.authorization.authorization_id == authorization.authorization_id
+    stored = issuer.WorkspaceRegistry(registry, authority_key=bytes.fromhex("11" * 32)).read()
+    assert stored["grants"][str(authorization.issue_number)]["checkpoint"] == reference

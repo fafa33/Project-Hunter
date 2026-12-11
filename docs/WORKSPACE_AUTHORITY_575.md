@@ -166,6 +166,36 @@ remain mandatory before closing Issue #575.
 
 ## Native signed-dispatch rendezvous and owner recovery
 
+Fresh admission requires an independently owner-signed initial checkpoint before
+either existing issuer can create or reuse an initial grant. A matching
+`HUNTER_WORKSPACE_CHECKPOINT` alone is not evidence. The native worker reads the
+existing private `workspace-checkpoint.json`; the existing configured issuer uses
+`HUNTER_WORKSPACE_CHECKPOINT_PROOF` from its trusted environment. Neither worker
+accepts user/provider-supplied proof as a new authority or reads an owner private key.
+
+Prepare the initial checkpoint only after verifying the clean source checkout,
+its exact base/HEAD and Git tree, and the complete owner-approved TaskScope.
+The Git commit pins its tree; there is no separate unverified tree claim in
+the checkpoint. Sign the canonical ASCII JSON record with the existing
+Workspace Authority owner key: `version` 1, `repository`, integer `issue`,
+`base_sha`, `head_sha` equal to base, `task_scope_sha256`, `issued_at`, and
+`expires_at` (UTC, at most 24 hours after issue). The scope digest covers the
+existing normalized TaskScope policy fields, excluding only `task_id`: the
+latter is derived from the GitHub label event and must match the respective
+signed authorization separately at issuance. This allows provisioning before
+the label event without weakening binding to the authorized run. Canonical JSON
+sorts keys, ASCII-escapes strings and omits separator whitespace. The signature
+covers the domain `hunter-workspace-initial-checkpoint-v1` followed by one NUL byte
+and the canonical JSON body. The configured reference is SHA-256 of those same
+bytes. Store the base64 Ed25519 signature as the additional `signature` field.
+The original pinned owner identity is shared with recovery, but the checkpoint's
+signature is not a recovery or execution authorization. The Worker still
+compares the checkpoint against the exact run's anchored AUTHORIZED TaskScope,
+and registry fencing remains in force. Missing, stale, differently scoped, or
+unverified evidence refuses issuance without touching the grant registry.
+Provisioning both trusted locations and operating the Worker are separate
+protected actions; this code change does not do either.
+
 The native issuer can run its existing Mac grant worker in a dedicated,
 loopback-only mode using `HUNTER_WORKSPACE_NATIVE_GRANT_ISSUE`. This setting
 selects a single Issue to observe. It conveys no authorization. The worker

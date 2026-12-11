@@ -32,14 +32,18 @@ from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch
 from hunter.automation.workspace_authority_client import WorkspaceAuthorityClient
 from hunter.automation.workspace_grant_correlation import CorrelationClaim, WorkspaceGrantCorrelationStore
 from hunter.automation.workspace_grant_dispatch import _PREFIX as DISPATCH_PREFIX
-from hunter.automation.workspace_grant_dispatch import verify_dispatch_request
+from hunter.automation.workspace_grant_dispatch import WorkspaceGrantDispatchRequest, verify_dispatch_request
 from hunter.automation.workspace_grant_handoff import sign_grant_handoff, verify_grant_handoff
 from hunter.automation.workspace_grant_transport import (
     fetch_issue_grant_comments,
     publish_signed_grant_comment,
     verify_github_run,
 )
-from hunter.automation.workspace_provisioning import provision_verified_dispatch
+from hunter.automation.workspace_provisioning import (
+    load_workspace_owner_verifying_key,
+    provision_verified_dispatch,
+    verify_initial_checkpoint,
+)
 
 
 def _decode_dispatch_comments(comments: list[dict[str, object]], *, verification_key) -> list:
@@ -64,7 +68,7 @@ def _verify_canonical_ledger(
     request,
     configuration,
     token: str,
-) -> None:
+) -> dict[str, object]:
     """Verify the exact canonical AUTHORIZED ledger record before any grant issuance."""
     ledger_ref = state.ledger_ref(request.issue)
     if request.ledger_identity != ledger_ref:
@@ -105,9 +109,32 @@ def _verify_canonical_ledger(
         raise WorkspaceAuthorityMismatch("canonical ledger task scope mismatch")
     if request.run_attempt != 1:
         raise WorkspaceAuthorityMismatch("canonical ledger run attempt mismatch")
-    # The ledger record is state-signed and chain-verified; dispatch must not widen it.
-    if evidence.get("base_sha") != request.base_sha:
-        raise WorkspaceAuthorityMismatch("canonical ledger base binding mismatch")
+    return task_scope
+
+
+def _owner_checkpoint_key() -> Ed25519PublicKey:
+    return load_workspace_owner_verifying_key()
+
+
+def _verify_initial_checkpoint(
+    proof: str,
+    *,
+    request: WorkspaceGrantDispatchRequest,
+    task_scope: dict[str, object],
+    owner_key: Ed25519PublicKey,
+    now: datetime,
+) -> None:
+    verify_initial_checkpoint(
+        proof,
+        repository=request.repository,
+        issue=request.issue,
+        base_sha=request.base_sha,
+        checkpoint=request.checkpoint,
+        authorization_id=request.authorization_id,
+        task_scope=task_scope,
+        owner_key=owner_key,
+        now=now,
+    )
 
 
 def process_dispatch(
@@ -128,6 +155,9 @@ def process_dispatch(
     token = environment.get("HUNTER_WORKSPACE_GITHUB_COMMENT_TOKEN", "")
     if request.repository != repository or request.checkpoint != checkpoint:
         raise WorkspaceAuthorityMismatch("dispatch binding mismatch")
+    proof = environment.get("HUNTER_WORKSPACE_CHECKPOINT_PROOF", "")
+    if not proof:
+        raise WorkspaceAuthorityMismatch("initial checkpoint provenance missing")
     if not token:
         raise WorkspaceAuthorityMismatch("GitHub read credential missing")
     # Verify exact GitHub-origin run identity before any privileged issuance.
@@ -141,7 +171,10 @@ def process_dispatch(
         head_sha=request.control_sha,
     )
     # Canonical ledger evidence is mandatory before any privileged grant issuance.
-    _verify_canonical_ledger(request=request, configuration=configuration, token=token)
+    task_scope = _verify_canonical_ledger(request=request, configuration=configuration, token=token)
+    _verify_initial_checkpoint(
+        proof, request=request, task_scope=task_scope, owner_key=_owner_checkpoint_key(), now=now or datetime.now(UTC)
+    )
     claim = CorrelationClaim(
         repository=request.repository,
         issue=request.issue,
@@ -193,7 +226,8 @@ def process_dispatch(
             workspace_root=workspace_root,
             trusted_environment=environment,
             issuer_instance=worker_owner,
-            now=instant,
+            task_scope=task_scope,
+            now=now or datetime.now(UTC),
         )
     expected_workspace = workspace_path(workspace_root.resolve(), target)
     if grant.workspace != str(expected_workspace) or expected_workspace.resolve() != expected_workspace:
@@ -268,6 +302,7 @@ def _native_worker_environment(root: Path) -> dict[str, str]:
         }
         for name in ("HUNTER_WORKSPACE_READER_TOKEN", "HUNTER_WORKSPACE_WRITER_TOKEN"):
             environment[name] = authority[name]
+        environment["HUNTER_WORKSPACE_CHECKPOINT_PROOF"] = _native_file(issuer / "workspace-checkpoint.json")
         environment["HUNTER_WORKSPACE_GRANT_SIGNING_KEY"] = _native_file(issuer / "workspace-grant-ed25519.key").strip()
         if not all(isinstance(value, str) and value for value in environment.values()):
             raise ValueError("configuration fields")

@@ -125,11 +125,15 @@ def test_live_readiness_reuses_review_inputs_for_advisory_review(monkeypatch):
 
 
 def test_governed_http_metrics_count_attempts_without_identifiers_or_secrets(monkeypatch, capsys):
+    import json
     from contextlib import contextmanager
 
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_WORKFLOW", "Hunter / Merge Readiness")
     monkeypatch.setenv("GITHUB_JOB", "controller")
+    # The correctly emitted run ID can contain the same digits as the fake PR.
+    monkeypatch.setenv("GITHUB_RUN_ID", "10081822")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
 
     class Response:
         status = 200
@@ -158,7 +162,14 @@ def test_governed_http_metrics_count_attempts_without_identifiers_or_secrets(mon
     out = capsys.readouterr().err
     assert '"attempts": 2' in out and '"responses": 2' in out and '"remaining": 975' in out
     assert '"operation": "GET pull_reviews"' in out and '"job": "controller"' in out
-    assert all(value not in out for value in ("private/company", "dummy-sensitive", "cursor", "818"))
+    prefix = "[Hunter GitHub API usage] "
+    assert out.startswith(prefix)
+    record = json.loads(out.removeprefix(prefix))
+    assert record.pop("run_id") == "10081822"
+    assert record.pop("run_attempt") == "1"
+    assert set(record) == {"workflow", "job", "operations"}
+    assert all(value not in json.dumps(record) for value in ("private/company", "dummy-sensitive", "cursor", "818"))
+    assert all(value not in out for value in ("private/company", "dummy-sensitive", "cursor"))
     emit()
     assert capsys.readouterr().err == ""
 

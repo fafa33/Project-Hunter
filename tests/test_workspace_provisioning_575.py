@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import base64
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from hunter.automation.issue_agent_execution import IssueAgentExecutionTarget
 from hunter.automation.issue_agent_workspace import workspace_path
@@ -13,7 +17,9 @@ from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, Wo
 from hunter.automation.workspace_provisioning import provision_verified_dispatch
 
 
-def test_issuer_provisions_runtime_and_publisher_from_same_grant(tmp_path: Path) -> None:
+def test_issuer_provisions_runtime_and_publisher_from_same_grant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     target = IssueAgentExecutionTarget(
         authorization_id="hunter-issue-agent-authorization-v1:" + "a" * 64,
         issue_number=575,
@@ -35,7 +41,35 @@ def test_issuer_provisions_runtime_and_publisher_from_same_grant(tmp_path: Path)
         workspace_root=tmp_path / "workspaces",
         trusted_environment=env,
         issuer_instance="trusted-issuer",
+        task_scope={"base_sha": target.base_sha, "task_id": target.authorization_id},
         now=now,
+    )
+    with pytest.raises(WorkspaceAuthorityMismatch, match="initial checkpoint"):
+        provision_verified_dispatch(**args)
+    assert not (tmp_path / "registry.json").exists()
+    owner = Ed25519PrivateKey.generate()
+    from hunter.automation import workspace_provisioning
+
+    monkeypatch.setattr(workspace_provisioning, "load_workspace_owner_verifying_key", owner.public_key)
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+    body = {
+        "version": 1,
+        "repository": target.repository,
+        "issue": target.issue_number,
+        "base_sha": target.base_sha,
+        "head_sha": target.base_sha,
+        "task_scope_sha256": hashlib.sha256(canonical({"base_sha": target.base_sha})).hexdigest(),
+        "issued_at": now.isoformat(),
+        "expires_at": (now + timedelta(minutes=10)).isoformat(),
+    }
+    encoded = b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(body)
+    reference = hashlib.sha256(encoded).hexdigest()
+    env["HUNTER_WORKSPACE_CHECKPOINT"] = reference
+    env["HUNTER_WORKSPACE_CHECKPOINT_PROOF"] = json.dumps(
+        {**body, "signature": base64.b64encode(owner.sign(encoded)).decode("ascii")}
     )
     issued = provision_verified_dispatch(**args)
     registry = WorkspaceRegistry(
@@ -50,7 +84,7 @@ def test_issuer_provisions_runtime_and_publisher_from_same_grant(tmp_path: Path)
             branch=target.branch,
             head_sha=target.base_sha,
             base_sha=target.base_sha,
-            checkpoint="signed-checkpoint-1",
+            checkpoint=reference,
             lease_token="issuer-secret-lease",
             now=now,
         )
@@ -62,7 +96,7 @@ def test_issuer_provisions_runtime_and_publisher_from_same_grant(tmp_path: Path)
             repository=target.repository,
             branch=target.branch,
             base_sha=target.base_sha,
-            checkpoint="signed-checkpoint-1",
+            checkpoint=reference,
             lease_token="issuer-secret-lease",
             now=now,
         )
@@ -98,6 +132,7 @@ def test_api_issuer_rejects_mixed_local_authority_before_network(tmp_path: Path)
                 workspace_root=tmp_path,
                 trusted_environment={**api_env, forbidden: "untrusted-local-authority"},
                 issuer_instance="trusted-issuer",
+                task_scope={"base_sha": target.base_sha},
             )
 
 
