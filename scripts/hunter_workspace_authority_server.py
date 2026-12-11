@@ -14,14 +14,15 @@ import os
 import subprocess
 from pathlib import Path
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import load_ssh_public_key
-
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceGrant
 from hunter.automation.workspace_authority_http import WorkspaceAuthorityHTTPServer
+from hunter.automation.workspace_provisioning import (
+    WORKSPACE_OWNER_KEY_FINGERPRINT,
+    load_workspace_owner_verifying_key,
+)
 from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
 
-_OWNER_KEY_FINGERPRINT = "SHA256:Yee9tbonym7Jvs2UbjpudVIRkv3aF1tcFlK240pXuBo"
+_OWNER_KEY_FINGERPRINT = WORKSPACE_OWNER_KEY_FINGERPRINT
 _REPOSITORY = "fafa33/Project-Hunter"
 _RECOVERY_ROOT_VARIABLE = "HUNTER_WORKSPACE_RECOVERY_ROOT"
 _MAX_RECOVERY_INPUT_COMPONENTS = 64
@@ -158,14 +159,7 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
             raise ValueError("recovery envelope fields")
         grant = WorkspaceGrant(**envelope["grant"])
         signature = base64.b64decode(envelope["signature"], validate=True)
-        owner_public = (Path.home() / ".ssh/id_ed25519_git_signing.pub").read_bytes()
-        encoded_key = owner_public.split()[1]
-        digest = hashlib.sha256(base64.b64decode(encoded_key, validate=True)).digest()
-        if "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=") != _OWNER_KEY_FINGERPRINT:
-            raise ValueError("owner key does not match trusted policy")
-        owner_key = load_ssh_public_key(owner_public)
-        if not isinstance(owner_key, Ed25519PublicKey):
-            raise ValueError("owner key type")
+        owner_key = load_workspace_owner_verifying_key(_OWNER_KEY_FINGERPRINT)
         backend.recover_exclusive(
             grant,
             signature=signature,

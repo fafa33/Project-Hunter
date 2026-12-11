@@ -344,7 +344,7 @@ def _ledger_view_for(req, *, state_name="AUTHORIZED", active=None, evidence=None
         "control_sha": req.control_sha,
         "execution_branch": req.authorized_branch,
         "authorize_run_id": req.run_id,
-        "task_scope": {"base_sha": req.base_sha},
+        "task_scope": {"base_sha": req.base_sha, "task_id": req.authorization_id},
     }
     view = state.AuthorizationView(
         authorization_id=auth_id,
@@ -425,11 +425,18 @@ def test_worker_accepts_valid_authorized_ledger_record(monkeypatch):
 
 
 def test_worker_rejects_reuse_of_grant_for_another_workspace(tmp_path, monkeypatch):
+    from dataclasses import replace
     from types import SimpleNamespace
 
     worker = _load_worker()
     request = _dispatch_request()
+    owner = Ed25519PrivateKey.generate()
+    now = datetime.now(UTC)
+    scope = _ledger_view_for(request).authorizations[request.authorization_id].evidence["AUTHORIZED"]["task_scope"]
+    reference, proof = _initial_proof(request, scope, owner, now)
+    request = replace(request, checkpoint=reference)
     _patch_ledger(monkeypatch, worker, _ledger_view_for(request))
+    monkeypatch.setattr(worker, "_owner_checkpoint_key", owner.public_key)
     monkeypatch.setattr(worker, "verify_github_run", lambda **_kwargs: None)
     grant = _grant(
         base_sha=request.base_sha,
@@ -450,6 +457,7 @@ def test_worker_rejects_reuse_of_grant_for_another_workspace(tmp_path, monkeypat
             environment={
                 "HUNTER_ISSUE_AGENT_REPOSITORY": request.repository,
                 "HUNTER_WORKSPACE_CHECKPOINT": request.checkpoint,
+                "HUNTER_WORKSPACE_CHECKPOINT_PROOF": proof,
                 "HUNTER_WORKSPACE_LEASE_TOKEN": "lease",
                 "HUNTER_WORKSPACE_GITHUB_COMMENT_TOKEN": "test-token",
             },
@@ -461,3 +469,88 @@ def test_worker_rejects_reuse_of_grant_for_another_workspace(tmp_path, monkeypat
             configuration=object(),
         )
     assert not published
+
+
+def _initial_proof(request, scope, key, now, **overrides):
+    import base64
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+    body = {
+        "version": 1,
+        "repository": request.repository,
+        "issue": request.issue,
+        "base_sha": request.base_sha,
+        "head_sha": request.base_sha,
+        "task_scope_sha256": hashlib.sha256(
+            canonical({name: value for name, value in scope.items() if name != "task_id"})
+        ).hexdigest(),
+        "issued_at": (now - timedelta(minutes=5)).isoformat(),
+        "expires_at": (now + timedelta(minutes=30)).isoformat(),
+        **overrides,
+    }
+    encoded = b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(body)
+    reference = hashlib.sha256(encoded).hexdigest()
+    proof = json.dumps({**body, "signature": base64.b64encode(key.sign(encoded)).decode("ascii")})
+    return reference, proof
+
+
+@pytest.mark.parametrize(
+    "case",
+    (
+        "valid",
+        "missing",
+        "foreign",
+        "tampered",
+        "expired",
+        "future",
+        "overlong",
+        "wrong_issue",
+        "wrong_repository",
+        "wrong_scope",
+        "wrong_task",
+        "dirty_head",
+        "wrong_reference",
+        "ambiguous_json",
+    ),
+)
+def test_worker_requires_initial_checkpoint_provenance(case):
+    from dataclasses import replace
+
+    worker = _load_worker()
+    request = _dispatch_request()
+    scope = {"base_sha": request.base_sha, "branch_pattern": "issue-575-.*", "allowed_paths": ["safe.py"]}
+    now = datetime.now(UTC)
+    owner = Ed25519PrivateKey.generate()
+    overrides = {
+        "expired": {"expires_at": (now - timedelta(seconds=1)).isoformat()},
+        "future": {"issued_at": (now + timedelta(seconds=1)).isoformat()},
+        "overlong": {"expires_at": (now + timedelta(days=2)).isoformat()},
+        "wrong_repository": {"repository": "other/repository"},
+        "wrong_issue": {"issue": request.issue + 1},
+        "dirty_head": {"head_sha": "c" * 40},
+    }.get(case, {})
+    key = Ed25519PrivateKey.generate() if case == "foreign" else owner
+    reference, proof = _initial_proof(request, scope, key, now, **overrides)
+    request = replace(request, checkpoint="0" * 64 if case == "wrong_reference" else reference)
+    scope["task_id"] = request.authorization_id
+    if case == "tampered":
+        proof = proof.replace(request.base_sha, "e" * 40)
+    if case == "missing":
+        proof = ""
+    if case == "ambiguous_json":
+        proof = '{"version": 2,' + proof[1:]
+    if case == "wrong_scope":
+        scope = {**scope, "allowed_paths": ["changed.py"]}
+    if case == "wrong_task":
+        scope["task_id"] = "different authorization"
+    if case == "valid":
+        worker._verify_initial_checkpoint(
+            proof, request=request, task_scope=scope, owner_key=owner.public_key(), now=now
+        )
+    else:
+        with pytest.raises(WorkspaceAuthorityMismatch, match="initial checkpoint"):
+            worker._verify_initial_checkpoint(
+                proof, request=request, task_scope=scope, owner_key=owner.public_key(), now=now
+            )

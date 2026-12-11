@@ -5270,6 +5270,7 @@
     {
       "applicability": {
         "changed_paths": [
+          "src/hunter/automation/workspace_provisioning.py",
           "scripts/hunter_issue_agent_lifecycle.py",
           "scripts/hunter_issue_agent_issuer.py",
           "scripts/hunter_workspace_authority_server.py",
@@ -5282,14 +5283,18 @@
       },
       "changed_paths": [],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant",
-        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, and reject an empty or ambiguous configured provider pool."
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes."
       },
       "regression_evidence": [
+        "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
+        "tests/test_workspace_provisioning_575.py::test_issuer_provisions_runtime_and_publisher_from_same_grant",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_configured_issuer_cannot_issue_grant_with_only_checkpoint_reference",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_initial_checkpoint_prepared_before_label_is_accepted_for_signed_scope",
         "tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery",
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace",
         "tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe",
@@ -5303,6 +5308,7 @@
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
       ],
       "sources": [
+        "Issue #575 comment 7620495866 and #666 run 48679607166: configured reference lacked valid originating initial checkpoint evidence; require proof before new grant or reuse.",
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
         "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract."
       ],
@@ -5988,6 +5994,7 @@
     },
     {
       "changed_paths": [
+        "src/hunter/automation/workspace_provisioning.py",
         "scripts/hunter_issue_agent_lifecycle.py",
         "scripts/hunter_issue_agent_issuer.py",
         "scripts/hunter_workspace_authority_server.py",
@@ -6004,6 +6011,10 @@
       ],
       "id": "PO-575-NATIVE",
       "selectors": [
+        "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
+        "tests/test_workspace_provisioning_575.py::test_issuer_provisions_runtime_and_publisher_from_same_grant",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_configured_issuer_cannot_issue_grant_with_only_checkpoint_reference",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_initial_checkpoint_prepared_before_label_is_accepted_for_signed_scope",
         "tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery",
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace",
         "tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe",
