@@ -9,6 +9,14 @@ owner-armed, independently verifiable fallback canary, because P8 cannot otherwi
 the primary fail recoverably. In the last fifteen lifecycle runs, every primary outcome was terminal under F2
 (`UNCLASSIFIED`, `NOT_FOUND` or a timeout). F8 has no effect unless the owner arms it for one authorization.
 
+**Revision 6 (owner-directed 2026-12-11, direct Codex primary mission):** F1 now permits Codex as the primary
+through the existing attested Mac port, without a Kilo failure. This repository checkpoint implements the executor
+role admission, existing execute-command integration, and a gateway-only provisioning repair. It does **not** activate the deployed workflow. F6 remains
+unchanged until secure persistent non-interactive ChatGPT authentication is demonstrated under the isolated
+identity. The owner's current entitlement is ChatGPT Plus; earlier Pro references below describe the historical
+investigation, not a requirement to buy or upgrade a plan. The protected-host activation and remaining integration
+steps are recorded in [the execution plan](../superpowers/plans/2026-12-11-codex-primary.md).
+
 Revision 4 applies the owner's decision of 2026-11-06:
 
 - the 10-minute approval deadline is removed;
@@ -29,7 +37,7 @@ that verification (P0 evidence, below) and the implementation on the Issue #390 
   - installs the fallback host.
 
   Until then, `bind` can never admit a fallback, and `MacCodexIsolation` refuses to attest.
-- **Codex still never runs** through any port but the attested `MacCodexIsolation`, and never as a primary.
+- **Codex runs only** through the attested `MacCodexIsolation`; revision 6 permits a primary on that same port.
 - **Not operational until P8.** The fallback may be described as operational only after a real end-to-end run.
 - **Not binding until merged.** This ADR becomes binding only when merged with owner approval.
 - **Scope.** A proposed amendment of [ADR 0037](0037-github-native-issue-agent-execution.md) **D1** (topology) and
@@ -154,7 +162,24 @@ read the per-run session tokens. The F6 mitigations bound that exposure:
 
 ## Decision
 
-### F1. At most one governed fallback dispatch (amends ADR 0037 D8)
+### F1. Direct Codex primary and bounded legacy fallback (amends ADR 0037 D1/D8)
+
+**Revision 6 primary contract.** Trusted control code may select Codex directly for the primary `AUTHORIZED`
+attempt. No failed Kilo run, provider probe, `FALLBACK_AUTHORIZED` record, fallback approval label, or attempt-2
+identity is a prerequisite. Selection is fixed at `control_sha`; Issue text, prompts, model output and workflow
+inputs cannot choose the executor. There is one existing executor role, collector, validator, publisher and Draft
+PR path. The current workflow continues using Kilo until the protected-host and F6 gates in the plan pass.
+
+The direct primary must use the existing attested `MacCodexIsolation`, dedicated hunterrunner/hunteragent
+principals, pinned launcher, workroot authority and local gateway. It consumes only its attempt-1 sealed handoff
+under X_EXEC and returns the same attempt-1 result binding. X_EXEC must not be installed beside X_FB: migrating
+the existing primary job's protected environment is a separately approved activation step. No candidate code gains
+keys, signing rights or publication authority. Primary authentication/quota/provider failures seal nothing and
+never trigger a Kilo probe or another executor. Existing exact-run, signature, TaskScope, prompt digest and
+SPM/DPM checks still run before materialization or model launch.
+
+**Legacy Kilo-to-Codex fallback contract.** The rules below continue to govern existing fallback authorizations;
+they do not require a synthetic Kilo failure for the direct primary.
 
 D8 becomes: *the model is never re-dispatched, except for **at most one** launched Codex fallback execution per
 authorization. That execution happens only after the control domain has written a signed `FALLBACK_AUTHORIZED`
@@ -188,8 +213,9 @@ payload (action, label, sender, open Issue).
 
 - **No chaining.** The fallback never falls back again.
 - **Resumes.** No automatic resume dispatches a model. The only model resume is the owner-approved fallback run.
-- **Fixed order.** Kilo stays the primary. The provider order is fixed in trusted code at `control_sha`. Issue
-  text, prompts, repository content and workflow inputs cannot select or reorder providers.
+- **Fixed selection.** Legacy fallback authorizations retain Kilo as primary. Revision 6 permits direct Codex
+  primary through the same executor role. Trusted code at `control_sha` fixes selection; Issue text, prompts,
+  candidate repository content and workflow inputs cannot select or reorder providers.
 
 ### F2. Admissible cause: probe-verified recoverable provider failure only (implemented, inert)
 

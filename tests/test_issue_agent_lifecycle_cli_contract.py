@@ -328,3 +328,88 @@ def test_paid_kilo_model_passes_secret_only_when_provisioned(monkeypatch: pytest
     assert lifecycle._executor_model_secrets(
         ("kilo", "run", "--model", "kilo/anthropic/claude-sonnet-4.5"), "KILO_API_KEY"
     ) == {"KILO_API_KEY": "secret-value"}
+
+
+def test_direct_codex_primary_never_reads_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(name: str) -> str:
+        raise AssertionError("ChatGPT primary must not request an API credential")
+
+    monkeypatch.setattr(lifecycle, "_secret", forbidden)
+    assert lifecycle._executor_model_secrets(("codex", "exec", "--model", "gpt-5.6"), "") == {}
+
+
+@pytest.mark.parametrize("attestation_passes", [True, False])
+def test_execute_selects_the_existing_mac_port_before_reading_the_primary_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, attestation_passes: bool
+) -> None:
+    from hunter.automation import issue_agent_mac_fallback as mac
+
+    events: list[str] = []
+    seen: dict[str, Any] = {}
+
+    class Port:
+        def __init__(self, checkout: Path) -> None:
+            events.append("port")
+
+        def attest(self, workroot: Path) -> str:
+            events.append("attest")
+            assert workroot.parent == tmp_path and re.fullmatch(r"[0-9a-f]{32}", workroot.name)
+            if not attestation_passes:
+                raise lifecycle.roles.RoleRefused("EXECUTION_NOT_STARTED", "attestation refused")
+            return "a" * 64
+
+        def stop(self) -> None:
+            events.append("stop")
+
+    def key(name: str) -> object:
+        events.append("key")
+        assert name == lifecycle.HANDOFF_KEY_ENV
+        return object()
+
+    def execute(**kwargs: Any) -> Any:
+        events.append("execute")
+        seen.update(kwargs)
+        return lifecycle.roles.ExecutorOutcome(None, "PROVIDER_UNAVAILABLE")
+
+    monkeypatch.setattr(mac, "MacCodexIsolation", Port)
+    monkeypatch.setattr(mac, "WORK_ROOT", tmp_path)
+    monkeypatch.setattr(lifecycle.roles, "run_executor", execute)
+    monkeypatch.setattr(lifecycle, "_run_context", lambda: (1, 1, "c" * 40))
+    monkeypatch.setattr(lifecycle, "_ledger_access", lambda c: object())
+    monkeypatch.setattr(lifecycle, "_remote", lambda c: "remote")
+    monkeypatch.setattr(lifecycle, "_x25519", key)
+    monkeypatch.setattr(lifecycle.Path, "read_bytes", lambda self: b"handoff")
+    monkeypatch.setattr(lifecycle, "_output", lambda **kwargs: None)
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", "unset")
+    monkeypatch.delenv("HUNTER_WORKSPACE_GRANT_FILE", raising=False)
+    monkeypatch.delenv("HUNTER_WORKSPACE_CHECKPOINT", raising=False)
+    public = Ed25519PrivateKey.from_private_bytes(bytes(32)).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    config = type(
+        "C",
+        (),
+        {"prompt_verifying_key": public.hex(), "workspace_grant_verifying_key": "", "result_recipient": object()},
+    )()
+    args = lifecycle.parse_arguments(_execute_argv())
+    args.model_argv = ("codex", "exec", "--model", "gpt-5.6")
+    args.model_key_name = ""
+    args.workroot = str(tmp_path)
+    args.authorization_id = "hunter-issue-agent-authorization:" + "a" * 64
+    if attestation_passes:
+        assert lifecycle.cmd_execute(config, args) == 0
+        assert events == ["port", "attest", "key", "execute", "stop"]
+        assert isinstance(seen["isolation"], Port) and seen["config"].model_secret_env == {}
+    else:
+        with pytest.raises(lifecycle.roles.RoleRefused, match="attestation refused"):
+            lifecycle.cmd_execute(config, args)
+        assert events == ["port", "attest", "stop"]
+
+
+def test_chatgpt_primary_refuses_api_key_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(lifecycle.LifecycleRefused, match="must not carry a provider API key"):
+        lifecycle._executor_model_secrets(("codex", "exec", "--model", "gpt-5.6"), "OPENAI_API_KEY")
+
+
+def test_codex_primary_refuses_a_workroot_outside_the_pinned_root(tmp_path: Path) -> None:
+    with pytest.raises(lifecycle.roles.RoleRefused, match="pinned Mac workroot"):
+        with lifecycle._primary_executor_isolation(("codex", "exec", "--model", "gpt-5.6"), tmp_path, ROOT):
+            raise AssertionError("must refuse before the launcher or any credential access")

@@ -16,12 +16,14 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -2236,10 +2238,15 @@ def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def _executor_model_secrets(model_argv: Sequence[str], model_key_name: str) -> dict[str, str]:
-    """Allow keyless execution only for explicitly free Kilo models.
+    """ChatGPT Codex carries no API key; explicitly free Kilo models are keyless too.
 
-    Never relax the credential requirement for paid, unknown, or legacy providers.
+    Codex is admitted only through the attested Mac port, whose launcher enforces ChatGPT login. Other paid,
+    unknown and legacy providers retain their credential requirement.
     """
+    if len(model_argv) == 4 and roles._is_codex_exec(model_argv) and model_argv[2] == "--model":
+        if model_key_name:
+            raise LifecycleRefused("MISSING_CONFIGURATION", "ChatGPT Codex must not carry a provider API key")
+        return {}
     if (
         len(model_argv) == 4
         and Path(model_argv[0]).name == "kilo"
@@ -2253,8 +2260,36 @@ def _executor_model_secrets(model_argv: Sequence[str], model_key_name: str) -> d
     return {model_key_name: _secret(MODEL_KEY_ENV)}
 
 
+@contextmanager
+def _primary_executor_isolation(
+    model_argv: Sequence[str], workroot: Path, checkout: Path
+) -> Iterator[tuple[roles.Isolation, Path]]:
+    """Reuse the existing Mac launcher for a direct primary; never the host sudo adapter for Codex."""
+    if roles._is_codex_exec(model_argv):
+        from hunter.automation.issue_agent_mac_fallback import WORK_ROOT, MacCodexIsolation
+
+        if workroot.resolve() != WORK_ROOT:
+            raise roles.RoleRefused("EXECUTION_NOT_STARTED", "Codex requires the pinned Mac workroot")
+        isolation = MacCodexIsolation(checkout)
+        private = WORK_ROOT / secrets.token_hex(16)
+        private.mkdir(mode=0o700)
+        try:
+            isolation.attest(private)  # pinned bytes and live denials before X_EXEC is read
+            yield isolation, private
+        finally:
+            isolation.stop()  # includes refusal before run_executor's own stop boundary
+    else:
+        from hunter.automation.issue_agent_kilo_container import KiloContainerIsolation
+
+        port: roles.Isolation = (
+            KiloContainerIsolation(Path(__file__).resolve().parent / "issue_agent")
+            if roles._is_kilo_run(model_argv)
+            else roles.SudoIsolation(ISOLATION_USER)
+        )
+        yield port, workroot
+
+
 def cmd_execute(configuration: control.Configuration, arguments: argparse.Namespace) -> int:
-    from hunter.automation.issue_agent_kilo_container import KiloContainerIsolation
     from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier
 
     run_id, attempt, control_sha = _run_context()
@@ -2324,29 +2359,28 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
                 await_verified_grant(token=grant_transport_token, **binding)
         except (OSError, ValueError, KeyError, TypeError):
             raise LifecycleRefused("WORKSPACE_AUTHORITY_MISMATCH", "hosted grant admission refused") from None
-    outcome = roles.run_executor(
-        issue=arguments.issue,
-        authorization_id=arguments.authorization_id,
-        context=roles.RoleContext(run_id, attempt),
-        ledger=access,
-        handoff_envelope=Path(arguments.handoff).read_bytes(),
-        config=roles.ExecutorConfig(
-            remote=_remote(configuration),
-            model_argv=tuple(arguments.model_argv),
-            model_public_env=roles.MODEL_PUBLIC_ENVIRONMENT,
-            model_secret_env=model_secrets,
-            handoff_key=_x25519(HANDOFF_KEY_ENV),
-            result_recipient=configuration.result_recipient,
-            prompt_verifier=PromptAutomationVerifier.from_environment(),
-            provider_probe=probe,
-        ),
-        isolation=(
-            KiloContainerIsolation(Path(__file__).resolve().parent / "issue_agent")
-            if roles._is_kilo_run(tuple(arguments.model_argv))
-            else roles.SudoIsolation(ISOLATION_USER)
-        ),
-        workroot=Path(arguments.workroot),
-    )
+    with _primary_executor_isolation(
+        tuple(arguments.model_argv), Path(arguments.workroot), Path(arguments.checkout)
+    ) as (isolation, workroot):
+        outcome = roles.run_executor(
+            issue=arguments.issue,
+            authorization_id=arguments.authorization_id,
+            context=roles.RoleContext(run_id, attempt),
+            ledger=access,
+            handoff_envelope=Path(arguments.handoff).read_bytes(),
+            config=roles.ExecutorConfig(
+                remote=_remote(configuration),
+                model_argv=tuple(arguments.model_argv),
+                model_public_env=roles.MODEL_PUBLIC_ENVIRONMENT,
+                model_secret_env=model_secrets,
+                handoff_key=_x25519(HANDOFF_KEY_ENV),
+                result_recipient=configuration.result_recipient,
+                prompt_verifier=PromptAutomationVerifier.from_environment(),
+                provider_probe=probe,
+            ),
+            isolation=isolation,
+            workroot=workroot,
+        )
     if outcome.sealed_result is not None:
         Path(arguments.out).write_bytes(outcome.sealed_result)
     elif outcome.advisory_code:

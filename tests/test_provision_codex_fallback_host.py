@@ -173,7 +173,11 @@ def test_the_only_installed_files_are_the_binary_and_the_attested_set() -> None:
         for node in ast.walk(TREE)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "write_root_file"
     ]
-    assert targets == ["CODEX_BINARY", "path"]  # ``path`` iterates expected_files: the attested sources only
+    assert sorted(targets) == [
+        "CODEX_BINARY",
+        "gateway",
+        "path",
+    ]  # ``path`` iterates expected_files: the attested sources only
 
 
 def test_the_guards_see_code_and_not_prose() -> None:
@@ -337,3 +341,75 @@ def test_the_read_bound_is_exact_at_its_edge(tmp_path: Path, monkeypatch: Any) -
     assert provision.read_pinned_tarball(at_bound) == b"a" * 64
     with pytest.raises(provision.ProvisionError, match="bounded regular file"):
         provision.read_pinned_tarball(over_bound)
+
+
+def test_gateway_repair_requires_root_before_any_host_change(monkeypatch: Any) -> None:
+    monkeypatch.setattr(provision.os, "geteuid", lambda: 501)
+    with pytest.raises(provision.ProvisionError, match="root"):
+        provision.repair_gateway(ROOT)
+
+
+def repair_fixture(monkeypatch: Any, tmp_path: Path, checks: dict[str, bool]) -> tuple[Path, list[Any]]:
+    gateway = tmp_path / "model_egress_gateway.py"
+    gateway.write_bytes(b"old")
+    calls: list[Any] = []
+    monkeypatch.setattr(provision.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(provision, "SOURCES", {gateway: "model_egress_gateway.py"})
+    monkeypatch.setattr(provision, "HUNTER_LIBRARY", tmp_path)
+    monkeypatch.setattr(provision, "checkout_head", lambda checkout: "a" * 40)
+    monkeypatch.setattr(provision, "_owned_by_root_and_locked", lambda path: not path.is_symlink())
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "model_egress_gateway.py").write_bytes(b"reviewed")
+    reports = iter(
+        [
+            {"status": "FAIL", "checks": checks},
+            {"status": "PASS", "checks": {**checks, f"installed:{gateway}": True}, "pin": {"runner_uid": 505}},
+        ]
+    )
+    monkeypatch.setattr(provision, "verify", lambda checkout, privileged: next(reports))
+    monkeypatch.setattr(provision, "write_root_file", lambda path, data, mode: calls.append((path, data, mode)) or True)
+    monkeypatch.setattr(provision, "live_attestation", lambda uid: {"status": "PASS"})
+    return source, calls
+
+
+def test_gateway_only_repair_does_not_reprovision_the_host(monkeypatch: Any, tmp_path: Path) -> None:
+    gateway = tmp_path / "model_egress_gateway.py"
+    source, calls = repair_fixture(monkeypatch, tmp_path, {f"installed:{gateway}": False, "codex_pinned": True})
+    result = provision.repair_gateway(source)
+    assert result["status"] == "PASS" and result["head"] == "a" * 40
+    assert calls == [(gateway, b"reviewed", 0o644)]
+
+
+@pytest.mark.parametrize("extra", [{"codex_pinned": False}, {"dedicated_primary_groups": False}, {}])
+def test_gateway_repair_refuses_other_drift_or_incomplete_verification(
+    monkeypatch: Any, tmp_path: Path, extra: dict[str, bool]
+) -> None:
+    source, calls = repair_fixture(monkeypatch, tmp_path, extra)
+    with pytest.raises(provision.ProvisionError, match="gateway"):
+        provision.repair_gateway(source)
+    assert calls == []
+
+
+def test_gateway_repair_refuses_a_symlink_target(monkeypatch: Any, tmp_path: Path) -> None:
+    gateway = tmp_path / "model_egress_gateway.py"
+    source, calls = repair_fixture(monkeypatch, tmp_path, {f"installed:{gateway}": False, "codex_pinned": True})
+    gateway.unlink()
+    gateway.symlink_to(source / "model_egress_gateway.py")
+    with pytest.raises(provision.ProvisionError, match="locked"):
+        provision.repair_gateway(source)
+    assert calls == []
+
+
+def test_gateway_repair_cannot_claim_success_after_failed_live_attestation(monkeypatch: Any, tmp_path: Path) -> None:
+    gateway = tmp_path / "model_egress_gateway.py"
+    source, calls = repair_fixture(monkeypatch, tmp_path, {f"installed:{gateway}": False, "codex_pinned": True})
+    monkeypatch.setattr(provision, "live_attestation", lambda uid: {"status": "FAIL"})
+    assert provision.repair_gateway(source)["status"] == "FAIL"
+    assert len(calls) == 1
+
+
+def test_gateway_repair_without_root_is_a_closed_cli_refusal(capsys: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr(provision.os, "geteuid", lambda: 501)
+    assert provision.main(["--repair-gateway", "--checkout", str(ROOT)]) == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "REFUSED"
