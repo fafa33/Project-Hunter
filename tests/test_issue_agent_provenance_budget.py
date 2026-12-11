@@ -315,6 +315,7 @@ def test_execute_consumes_read_token_before_model_boundary(monkeypatch: pytest.M
         handoff=str(handoff),
         out=str(tmp_path / "result"),
         workroot=str(tmp_path),
+        checkout=str(Path.cwd()),
     )
     assert lifecycle.cmd_execute(ct.CONFIG, args) == 0
     assert seen == ["authenticated", "isolated"]
