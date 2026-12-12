@@ -95,6 +95,7 @@ class WorkspaceSQLiteBackend:
         signature: bytes,
         owner_key: Ed25519PublicKey,
         verify_workspace: Callable[[WorkspaceGrant], None],
+        verify_head_progression: Callable[[WorkspaceGrant, WorkspaceGrant], None] | None = None,
     ) -> None:
         """Rebind a verified manual workspace using the same serialized authority store.
 
@@ -139,7 +140,6 @@ class WorkspaceSQLiteBackend:
                     previous.workspace,
                     previous.branch,
                     previous.base_sha,
-                    previous.head_sha,
                     previous.checkpoint,
                     previous.task_scope_digest,
                 ) != (
@@ -147,11 +147,16 @@ class WorkspaceSQLiteBackend:
                     grant.workspace,
                     grant.branch,
                     grant.base_sha,
-                    grant.head_sha,
                     grant.checkpoint,
                     grant.task_scope_digest,
                 ):
                     raise WorkspaceAuthorityMismatch("workspace recovery lineage differs")
+                if previous.head_sha != grant.head_sha:
+                    if verify_head_progression is None:
+                        raise WorkspaceAuthorityMismatch(
+                            "workspace recovery HEAD progression requires verified ancestry"
+                        )
+                    verify_head_progression(previous, grant)
             verify_workspace(grant)
             if datetime.now(UTC) >= expiry:
                 raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
