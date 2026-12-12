@@ -201,6 +201,17 @@ def verify_required_checks(
                 # Without verifiable App provenance, do not authorize this fallback.
                 return False, f"Required status publisher App identity unverifiable: {name}"
             continue
+        # A context is identified by its configured publisher as well as its
+        # name. A newer native CodeQL result cannot replace the Actions bridge.
+        # Select within that identity before applying latest-result semantics.
+        if app_id is not None:
+            matches = [
+                run
+                for run in matches
+                if isinstance(run.get("app"), dict) and type(run["app"].get("id")) is int and run["app"]["id"] == app_id
+            ]
+            if not matches:
+                return False, f"Required check publisher mismatch: {name}"
         latest = max(matches, key=lambda run: int(run.get("id") or 0))
         if latest.get("status") != "completed" or latest.get("conclusion") != "success":
             return False, f"Required check not successful: {name}"

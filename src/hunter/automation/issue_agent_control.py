@@ -2276,6 +2276,22 @@ def step(
     require_anchor(github, configuration, state.ledger_ref(issue))
     provenance = run_provenance(github, configuration)
     _, ledger_view = load_ledger(store, configuration, provenance, issue)
+    if writer.role == "finalize":
+        # The verified ledger can retain a previous terminal outcome even if a
+        # later authorization is now active. Never step that later one first
+        # when this run already has a signed failure.
+        current = writer.recorded_by()
+        identity_fields = ("workflow_path", "run_id", "run_attempt", "head_sha")
+        matches = [
+            authorization.records[-1]
+            for authorization in ledger_view.authorizations.values()
+            if authorization.state == state.FAILED
+            and all(authorization.records[-1]["recorded_by"][key] == current[key] for key in identity_fields)
+        ]
+        if len(matches) > 1:
+            raise Frozen("STATE_CORRUPT", "ambiguous terminal outcomes in this workflow run")
+        if matches:
+            return state.Decision("noop", target_state=state.FAILED, code=matches[0]["evidence"]["code"])
     if ledger_view.active is None:
         return state.Decision("noop", reason="no active authorization")
     view = ledger_view.authorizations[ledger_view.active]

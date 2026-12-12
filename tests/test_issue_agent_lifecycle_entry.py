@@ -714,3 +714,92 @@ def test_uploaded_handoff_refuses_unavailable_or_malformed_metadata(monkeypatch,
     with pytest.raises(error):
         lifecycle._uploaded(SimpleNamespace(repository="fafa33/Project-Hunter"), github, 123)
     assert len(reads) == (3 if status == "absent" else 1)
+
+
+@pytest.mark.parametrize(
+    "case,exit_code",
+    [
+        ("same-run", 1),
+        ("same-run-with-new-authority", 1),
+        ("other-run", 0),
+        ("other-attempt", 0),
+        ("other-head", 0),
+        ("other-workflow", 0),
+        ("unavailable", 2),
+        ("tampered", None),
+        ("foreign-issue", None),
+    ],
+)
+def test_finalize_projects_only_this_runs_anchored_terminal_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str, exit_code: int | None
+) -> None:
+    from dataclasses import replace
+
+    import test_issue_agent_state as fixture
+    from test_issue_agent_control import CONFIG, FakeGitHub, run
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_state as state
+
+    issue = fixture.ISSUE
+    configuration = replace(CONFIG, state_keys=fixture.TRUST.state_keys)
+    github = FakeGitHub()
+    chain = fixture.Chain()
+    entries: list[state.LedgerEntry] = []
+
+    def step(state_name: str, evidence: dict[str, Any], role: str, auth: str, run_id: int = 100) -> None:
+        chain.transition(state_name, evidence, role, auth, run_id)
+        entries.append(state.LedgerEntry(f"{len(entries) + 1:040x}", chain.records[-1], chain.view.index()))
+
+    step(state.AUTHORIZED, fixture.authorized_evidence(), "authorize", fixture.AUTH)
+    step(state.FAILED, {"code": "EXECUTION_NOT_COMPLETED", "failed_from_state": state.AUTHORIZED}, "bind", fixture.AUTH)
+    if case == "same-run-with-new-authority":
+        newer = "hunter-issue-agent-authorization:" + "b" * 64
+        step(state.AUTHORIZED, fixture.authorized_evidence(newer, 101), "authorize", newer, 101)
+        github.routes[f"/repos/{configuration.repository}/actions/runs/101/attempts/1"] = run(101)
+
+    if case == "unavailable":
+        del github.routes[f"/repos/{configuration.repository}/actions/runs/100/attempts/1"]
+    if case == "tampered":
+        record = entries[-1].record
+        entries[-1] = replace(
+            entries[-1], record={**record, "evidence": {**record["evidence"], "code": "OWNER_WITHDREW"}}
+        )
+    if case == "foreign-issue":
+        # A correctly signed failure for another Issue can't be projected onto this one.
+        record = entries[-1].record
+        unsigned = {k: v for k, v in record.items() if k != "signature"}
+        entries[-1] = replace(
+            entries[-1], record=state.sign_record({**unsigned, "issue_number": issue + 1}, fixture.KEY)
+        )
+
+    writer = control.Writer(control.LIFECYCLE_WORKFLOW, "finalize", "finalize", 100, 1, fixture.CONTROL)
+    changes = {
+        "other-run": {"run_id": 88},
+        "other-attempt": {"run_attempt": 2},
+        "other-head": {"head_sha": "b" * 40},
+        "other-workflow": {"workflow_path": control.RECONCILE_WORKFLOW},
+    }
+    writer = replace(writer, **changes.get(case, {}))
+
+    class ReadOnlyStore:
+        def read(self, number: int) -> tuple[str, list[state.LedgerEntry]]:
+            assert number == issue
+            return entries[-1].commit, entries
+
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_: writer)
+    monkeypatch.setattr(lifecycle, "_github", lambda *_: github)
+    monkeypatch.setattr(lifecycle, "_store", lambda *_, **__: ReadOnlyStore())
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_: fixture.KEY)
+    if case == "same-run-with-new-authority":
+        monkeypatch.setattr(control, "observe", lambda *_args, **_kwargs: pytest.fail("advanced another authorization"))
+
+    arguments = lifecycle.argparse.Namespace(role="finalize", issue=issue, advisory="", job=None)
+    if exit_code is None:
+        with pytest.raises(control.Frozen, match="STATE_CORRUPT"):
+            lifecycle.cmd_step(configuration, arguments)
+    else:
+        assert lifecycle.cmd_step(configuration, arguments) == exit_code
+    printed = capsys.readouterr().out
+    assert ("::error title=Issue agent FAILED::" in printed) is (exit_code == 1)
+    assert ("::warning title=Issue agent outcome unknown::" in printed) is (exit_code == 2)

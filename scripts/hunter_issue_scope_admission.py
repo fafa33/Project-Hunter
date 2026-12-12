@@ -8,12 +8,15 @@ from pathlib import Path
 
 from hunter_issue_agent_trigger import IssueAgentTriggerError, implementation_scope_from_issue_body
 
+from hunter.automation.issue_agent_state import LedgerSchemaError, authorized_task_scope
+
 
 def eligible(event: dict) -> bool:
     issue = event.get("issue") or {}
     try:
-        implementation_scope_from_issue_body(issue.get("body") or "", task_id=f"issue-{issue['number']}")
-    except (IssueAgentTriggerError, KeyError, TypeError, ValueError):
+        scope = implementation_scope_from_issue_body(issue.get("body") or "", task_id=f"issue-{issue['number']}")
+        authorized_task_scope(scope)
+    except (IssueAgentTriggerError, LedgerSchemaError, KeyError, TypeError, ValueError):
         return False
     return True
 

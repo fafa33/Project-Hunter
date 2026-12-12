@@ -335,6 +335,10 @@ def prepare(
     if incomplete:
         raise AuthorizeRefused("SCOPE_INCOMPLETE", incomplete)
     try:
+        task_scope = state.authorized_task_scope(scope)
+    except state.LedgerSchemaError as error:
+        raise AuthorizeRefused("SCOPE_INCOMPLETE", str(error)) from None
+    try:
         target = derive_execution_target(signed)
     except Exception as error:
         raise AuthorizeRefused("SCOPE_INCOMPLETE", str(error)) from None
@@ -477,14 +481,6 @@ def prepare(
     dpm_context_sha256 = state.sha256_hex(
         dpm.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope).encode("utf-8")
     )
-    task_scope = {
-        "task_id": scope.task_id,
-        "branch_pattern": scope.branch_pattern,
-        "base_ref": scope.base_ref,
-        "base_sha": scope.base_sha,
-        "allowed_paths": list(scope.allowed_paths),
-        "prohibited_paths": list(scope.prohibited_paths),
-    }
     task_scope_sha256 = state.sha256_hex(state.canonical_json(task_scope))
     claims = {
         "owner_login": authorization.authorized_by,

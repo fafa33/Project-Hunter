@@ -225,19 +225,13 @@ def _promotion_port(configuration: control.Configuration, github: control.GitHub
 
 
 def terminal_outcome_annotation(issue: int, decision: state.Decision) -> str | None:
-    """A run-page error annotation for a signed terminal ``FAILED`` (Issue #577), never a job failure.
-
-    The step job's success means only that the signed transition was written; the ledger, not the job
-    conclusion, is the canonical outcome. Failing the job would change every downstream ``if:``, so the
-    terminal outcome is surfaced as a GitHub ``::error`` annotation instead. Only the closed code is emitted.
-    """
-
-    if decision.action != "fail":  # the only decision that writes a terminal FAILED record (freeze raises)
+    """Annotate a terminal failure recorded or verified by the existing ledger."""
+    if decision.action != "fail" and not (decision.action == "noop" and decision.target_state == state.FAILED):
         return None
     code = decision.code if decision.code in state.FAILURE_CODES else "UNKNOWN"  # the FAILED record's closed vocabulary
     return (
         f"::error title=Issue agent FAILED::issue {issue}: FAILED {code}. The signed ledger is the outcome; "
-        "this run's job conclusions report orchestration only, not task completion."
+        "only the signed state proves task completion."
     )
 
 
@@ -256,10 +250,11 @@ def cmd_step(configuration: control.Configuration, arguments: argparse.Namespace
     issues = [arguments.issue] if arguments.issue else _active_issues(configuration)
     for issue in issues:
         try:
+            store = _store(configuration, authenticated=True)
             decision = control.step(
                 github=github,
                 configuration=configuration,
-                store=_store(configuration, authenticated=True),
+                store=store,
                 signing_key=_ed25519(STATE_SIGNING_KEY_ENV),
                 writer=writer,
                 issue=issue,
@@ -275,6 +270,10 @@ def cmd_step(configuration: control.Configuration, arguments: argparse.Namespace
             annotation = terminal_outcome_annotation(issue, decision)
             if annotation is not None:
                 print(annotation, flush=True)
+            if arguments.role == "finalize" and annotation is not None:
+                # Bind and record-validation still complete their routing.
+                # Finalize has no internal dependents and reports a signed failure.
+                return 1
             if arguments.role == "bind":
                 # Job success does not imply a bound result. Only the signed
                 # transition permits the downstream validator to start, and only
@@ -290,6 +289,9 @@ def cmd_step(configuration: control.Configuration, arguments: argparse.Namespace
                 if decision.target_state == state.VALIDATED:
                     _record_proven_classification(configuration, github, writer, issue)
         except control.FactsUnavailable as error:
+            if arguments.role == "finalize":
+                print(f"::warning title=Issue agent outcome unknown::issue {issue}: anchored outcome unavailable.")
+                return EXIT_REFUSED
             print(f"issue {issue}: no-op ({error})")
     return 0
 

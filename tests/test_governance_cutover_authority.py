@@ -212,3 +212,40 @@ def test_reauthorized_successor_clears_rollback_hold(tmp_path):
     state = a.transition(CutoverState.NEW_AUTHORITY_ENABLED, ev(EvidenceKind.TRANSFER_AUTHORIZED))
     assert state.rollback_hold is False
     assert a.publication_allowed(PublicationOwner.NEW, 1)
+
+
+@pytest.mark.parametrize("fence", ["workflow_disabled", "triggers_removed", "writers_fenced", "consumers_switched"])
+def test_partial_legacy_fence_immediately_blocks_publication_after_restart(tmp_path, fence):
+    path = tmp_path / "state.json"
+    authority = candidate(path)
+    authority.fence_legacy(ev(EvidenceKind.FENCING_VERIFIED), **{fence: True})
+    assert not CutoverAuthority(path).publication_allowed(PublicationOwner.LEGACY, 1)
+
+
+def test_fence_waits_for_inflight_publication_then_blocks_the_next_writer(tmp_path):
+    import threading
+
+    authority = candidate(tmp_path / "state.json")
+    started = threading.Event()
+    finished = threading.Event()
+    errors = []
+
+    def fence():
+        started.set()
+        try:
+            authority.fence_legacy(ev(EvidenceKind.FENCING_VERIFIED), writers_fenced=True)
+        except Exception as error:
+            errors.append(error)
+        finally:
+            finished.set()
+
+    with authority.publication_guard(PublicationOwner.LEGACY, 1):
+        worker = threading.Thread(target=fence)
+        worker.start()
+        assert started.wait(1)
+        assert not finished.wait(0.05)
+    worker.join(2)
+    assert finished.is_set() and not errors
+    with pytest.raises(ValueError, match="publication.*fenced"):
+        with authority.publication_guard(PublicationOwner.LEGACY, 1):
+            pytest.fail("a fenced writer reached publication")

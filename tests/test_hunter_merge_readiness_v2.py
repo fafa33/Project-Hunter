@@ -1374,3 +1374,58 @@ def test_green_pr_checks_never_attest_main_sonarcloud(monkeypatch):
     published_description = decision.description[:140]
     assert "Required PR checks pass" in published_description
     assert "main SonarCloud not assessed" in published_description
+
+
+def test_actual_publisher_honors_cutover_fence_before_status_io(tmp_path, monkeypatch):
+    from test_governance_cutover_authority import candidate, ev
+
+    from hunter.governance_cutover import EvidenceKind
+
+    path = tmp_path / "cutover.json"
+    authority = candidate(path)
+    authority.fence_legacy(ev(EvidenceKind.FENCING_VERIFIED), writers_fenced=True)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    calls = []
+    monkeypatch.setattr(core, "request_json", lambda *args: calls.append(args) or {"statuses": []})
+    with pytest.raises(ValueError, match="publication.*fenced"):
+        core.publish("a" * 40, core.Decision("success", "ready"))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "owner,generation", [("new", "1"), ("unknown", "1"), ("legacy", ""), ("legacy", "0"), ("legacy", "true")]
+)
+def test_publisher_does_not_infer_transfer_authority_from_environment(tmp_path, monkeypatch, owner, generation):
+    from test_governance_cutover_authority import enabled
+
+    path = tmp_path / "cutover.json"
+    enabled(path)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", generation)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", owner)
+    calls = []
+    monkeypatch.setattr(core, "request_json", lambda *args: calls.append(args) or {"statuses": []})
+    with pytest.raises(ValueError):
+        core.publish("a" * 40, core.Decision("success", "ready"))
+    assert calls == []
+
+
+def test_compatibility_publisher_uses_same_cutover_fence(tmp_path, monkeypatch):
+    import hunter_merge_readiness as compatibility
+    from test_governance_cutover_authority import candidate, ev
+
+    from hunter.governance_cutover import EvidenceKind
+
+    path = tmp_path / "cutover.json"
+    authority = candidate(path)
+    authority.fence_legacy(ev(EvidenceKind.FENCING_VERIFIED), writers_fenced=True)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    calls = []
+    monkeypatch.setattr(compatibility, "request_json", lambda *args: calls.append(args))
+    with pytest.raises(ValueError, match="publication.*fenced"):
+        compatibility.publish("a" * 40, "success", "ready", ("success", "ready"))
+    assert calls == []

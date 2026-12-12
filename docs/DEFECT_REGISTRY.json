@@ -1,6 +1,56 @@
 {
   "defects": [
     {
+      "id": "PRH-179",
+      "class": "expired-recovery-rejects-authenticated-forward-head",
+      "classification": "systemic",
+      "source": "Issue #575 / #588, owner-approved bounded authority maintenance at published checkpoint e95228ac7ae61963ca310f247381665826995282.",
+      "guard_boundary": "native owner-signed recovery and serialized Workspace Authority Registry transaction",
+      "guard": "Preserve signature, immutable scope/checkpoint/Base/workspace binding, inactive previous lease, 30-minute validity and exact fence increment. A changed HEAD requires native signed-commit and previous-HEAD ancestry verification before exact current local/remote lineage verification. No HTTP token or missing callback authorizes advancement. The sealed previous Issue and workspace must match their Registry index columns before evidence callbacks.",
+      "status": "guarded",
+      "test": "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor; tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
+    },
+    {
+      "class": "required-check-latest-result-crosses-publisher-identity",
+      "classification": "systemic",
+      "guard": "Select the configured integration before latest-result ordering. Missing or malformed publisher identity remains blocked, and a newer failure from the configured integration supersedes its older success. Do not equate native CodeQL App 57789 with the required Actions bridge App 15368.",
+      "guard_boundary": "HGCC-1 owner merge required-check verification",
+      "id": "PRH-177",
+      "source": "#588 recovery: unchanged owner guards for PR824 and PR825 both refused CodeQL because an unrelated newer native result displaced the successful required Actions bridge.",
+      "status": "guarded",
+      "test": "tests/test_hunter_github_contract.py::test_required_publisher_is_selected_before_latest_result; tests/test_hunter_github_contract.py::test_required_publisher_never_accepts_missing_or_malformed_identity"
+    },
+    {
+      "class": "cutover-fence-not-consumed-at-actual-readiness-publication",
+      "classification": "systemic",
+      "guard": "Both existing Readiness publishers consult the existing transfer authority before any status IO when cutover is configured. Partial legacy fences take effect immediately across restart; publication and state mutation share one trusted-host lock. No environment flag can activate successor custody or substitute for canonical proof/nonce transport.",
+      "guard_boundary": "existing Readiness status publication and CutoverAuthority fence mutation",
+      "id": "PRH-178",
+      "source": "#588 verified handoff and production-bound regressions: publisher had no CutoverAuthority wiring; partial persisted fencing still admitted the legacy writer until a later transition. Successor rollout remains held on external custody/proof dependencies.",
+      "status": "guarded",
+      "test": "tests/test_hunter_merge_readiness_v2.py::test_actual_publisher_honors_cutover_fence_before_status_io; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_cutover_fence; tests/test_governance_cutover_authority.py::test_partial_legacy_fence_immediately_blocks_publication_after_restart; tests/test_governance_cutover_authority.py::test_fence_waits_for_inflight_publication_then_blocks_the_next_writer"
+    },
+    {
+      "class": "issue-agent-scope-admission-ledger-wire-validation-divergence",
+      "classification": "systemic",
+      "guard": "Project the Issue Agent scope through the exact existing AUTHORIZED ledger wire validator before unprivileged admission and verified preparation. Keep the independently derived Issue branch, signed exact base, and original ledger validation unchanged.",
+      "guard_boundary": "Issue Agent unprivileged scope admission and trusted authorize preparation before SPM compilation and sealing",
+      "id": "PRH-175",
+      "source": "#575 / #666 run 48840218875: a matching bracket glob passed early Scope Admission but failed the closed AUTHORIZED ledger grammar; offline replay also exposed duplicate paths, noncanonical paths and a non-main base ref.",
+      "status": "guarded",
+      "test": "tests/test_issue_scope_admission.py::test_scope_admission_reuses_the_exact_ledger_wire_rules; tests/test_issue_agent_authorize.py::test_prepare_refuses_ledger_incompatible_scope_before_state_or_spm"
+    },
+    {
+      "class": "issue-agent-green-orchestration-hides-signed-terminal-failure",
+      "classification": "systemic",
+      "guard": "Preserve Bind and Record Validation routing. The existing finalizer makes the workflow fail only when it records a terminal failure or verifies one written by the exact same run, attempt, workflow and control SHA. Missing or ambiguous evidence cannot be treated as a canonical success. Never infer outcome from GitHub job color or skip Canonical Proof.",
+      "guard_boundary": "existing trusted Issue Agent finalizer after signed state transition, without a new gate",
+      "id": "PRH-176",
+      "source": "#575 / #666 run 48845277575 finished green with NO_CHANGES; result upload and validation were skipped, while the verified anchored ledger recorded FAILED / EXECUTION_NOT_COMPLETED. Three ShellDenied were retained only as counts, so the appropriateness of those refusals and their relation to the no-op are unknown.",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_lifecycle_entry.py::test_finalize_projects_only_this_runs_anchored_terminal_failure; tests/test_issue_agent_bind_gate.py"
+    },
+    {
       "class": "shadow-market-evidence-identity-mismatch",
       "classification": "systemic",
       "guard": "For each admitted subject, Shadow verifies exact contract or digest-bound native-only provider scope against signed Registry and protected Membership history. Reject wrapped/ambiguous inputs, cross-family provider collisions, and alias or ticker assignment.",
@@ -1183,12 +1233,12 @@
     {
       "class": "diagnostic-only-on-nonzero-exit-hides-the-timeout-path",
       "classification": "systemic",
-      "guard": "A timeout stops the agent container, then reports the partial stderr's closed category and structure and Kilo's own last-turn record through the existing closed vocabularies. It is diagnostic only: the timeout still propagates, and nothing is stored for a fallback or canary decision. Paired tests prove the closed output, the absence of any model or prompt text, the stop-before-read order, and that a failed stop or an absent store never masks the timeout. The broker log is read with Docker's own timestamps: each traced command reports when it ran and for how long, and the session outline reports refusals by closed type and when the broker's last line was written. The broker's 660 s session deadline sits below the 720 s model timeout, and after it every agent command fails, so the time between commands, which is model turn time, and any tool-less tail are measurable rather than inferred. The model egress gateway closes any tunnel silent for 60 s, and a local rehearsal of the pinned Kilo 7.8.18 against a silent-then-dropped stream showed it re-sends the whole request six times with backoff before failing; that cut used to leave no trace. Each tunnel now ends with one content-free line (allowlisted host, idle/eof/error, open and silent seconds, byte counts), and the executor reports the closures and every idle cut on the model's own clock, beside the broker's last line on the same clock. Per host, the gateway summary reports tunnel count, longest open time and bytes received, so a provider stream that delivered is separated from Kilo's offline-guard probes and from a benign idle pooled connection. The existing session reader also reports, in integers only, how many assistant turns there were, how many never delivered any content, the longest wait for a turn's first content, when the model last made progress, and the integer token total. A local rehearsal of the #705 free route through the real isolation left one turn without content for 235 s while its single provider tunnel stayed open; the healthy free route on the same harness recorded five turns with first content within 1 s.",
+      "guard": "A timeout stops the agent container, then reports the partial stderr's closed category and structure and Kilo's own last-turn record through the existing closed vocabularies. It is diagnostic only: the timeout still propagates, and nothing is stored for a fallback or canary decision. Paired tests prove the closed output, the absence of any model or prompt text, the stop-before-read order, and that a failed stop or an absent store never masks the timeout. The broker log is read with Docker's own timestamps: each traced command reports when it ran and for how long, and the session outline reports refusals by closed type and when the broker's last line was written. The broker's 660 s session deadline sits below the 720 s model timeout, and after it every agent command fails, so the time between commands, which is model turn time, and any tool-less tail are measurable rather than inferred. The model egress gateway closes any tunnel silent for 60 s, and a local rehearsal of the pinned Kilo 7.8.18 against a silent-then-dropped stream showed it re-sends the whole request six times with backoff before failing; that cut used to leave no trace. Each tunnel now ends with one content-free line (allowlisted host, idle/eof/error, open and silent seconds, byte counts), and the executor reports the closures and every idle cut on the model's own clock, beside the broker's last line on the same clock. Per host, the gateway summary reports tunnel count, longest open time and bytes received, so a provider stream that delivered is separated from Kilo's offline-guard probes and from a benign idle pooled connection. The existing session reader also reports, in integers only, how many assistant turns there were, how many never delivered any content, the longest wait for a turn's first content, when the model last made progress, and the integer token total. A local rehearsal of the #705 free route through the real isolation left one turn without content for 235 s while its single provider tunnel stayed open; the healthy free route on the same harness recorded five turns with first content within 1 s. A zero exit with an exactly empty trusted git delta now emits the same bounded session evidence, without upgrading an executor advisory, admitting fallback, or claiming that any previously denied command was legitimate.",
       "guard_boundary": "the trusted executor step, before the timeout propagates and the isolation is torn down",
       "id": "PRH-132",
       "source": "Issue #705 recovery run 42642658174 (authorization 39884462): Kilo ran 20 isolated commands and hit MODEL_TIMEOUT at 720 s, but KiloContainerIsolation.run printed its stderr category, stderr structure and Issue #577 session outcome only after a completed docker run, so the TimeoutExpired path left no evidence of whether the budget went to tool work or provider retries (successful run 42510436813 had itself reported stderr_category=RATE_LIMIT)",
       "status": "guarded",
-      "test": "tests/test_issue_agent_kilo_container_port.py::test_a_model_timeout_reports_its_stderr_outline_and_session_outcome; tests/test_issue_agent_kilo_container_port.py::test_a_timeout_without_any_output_or_store_is_still_reported_and_still_a_timeout; tests/test_issue_agent_kilo_container_port.py::test_a_timestamped_trace_reports_when_each_command_ran_and_for_how_long; tests/test_issue_agent_kilo_container_port.py::test_a_forged_timestamp_or_mid_line_marker_never_creates_an_entry; tests/test_model_egress_gateway.py::test_a_stream_silent_past_the_idle_limit_is_cut_and_reported_as_idle; tests/test_model_egress_gateway.py::test_a_stream_that_answers_within_the_limit_is_relayed_and_closes_by_eof; tests/test_issue_agent_kilo_container_port.py::test_gateway_tunnels_report_each_idle_cut_on_the_model_clock; tests/test_issue_agent_kilo_container_port.py::test_a_forged_or_partial_tunnel_line_is_never_counted; tests/test_issue_agent_kilo_container_port.py::test_stop_prints_how_every_tunnel_ended_before_the_gateway_is_removed; tests/test_issue_agent_kilo_container_port.py::test_the_host_breakdown_is_bounded_and_separates_delivery_from_empty_requests; tests/test_issue_agent_kilo_container_port.py::test_a_turn_that_never_delivered_content_is_reported_with_the_last_progress; tests/test_issue_agent_kilo_container_port.py::test_non_integer_token_counts_never_leave_the_reader_as_text"
+      "test": "tests/test_issue_agent_kilo_container_port.py::test_a_model_timeout_reports_its_stderr_outline_and_session_outcome; tests/test_issue_agent_kilo_container_port.py::test_a_timeout_without_any_output_or_store_is_still_reported_and_still_a_timeout; tests/test_issue_agent_kilo_container_port.py::test_a_timestamped_trace_reports_when_each_command_ran_and_for_how_long; tests/test_issue_agent_kilo_container_port.py::test_a_forged_timestamp_or_mid_line_marker_never_creates_an_entry; tests/test_model_egress_gateway.py::test_a_stream_silent_past_the_idle_limit_is_cut_and_reported_as_idle; tests/test_model_egress_gateway.py::test_a_stream_that_answers_within_the_limit_is_relayed_and_closes_by_eof; tests/test_issue_agent_kilo_container_port.py::test_gateway_tunnels_report_each_idle_cut_on_the_model_clock; tests/test_issue_agent_kilo_container_port.py::test_a_forged_or_partial_tunnel_line_is_never_counted; tests/test_issue_agent_kilo_container_port.py::test_stop_prints_how_every_tunnel_ended_before_the_gateway_is_removed; tests/test_issue_agent_kilo_container_port.py::test_the_host_breakdown_is_bounded_and_separates_delivery_from_empty_requests; tests/test_issue_agent_kilo_container_port.py::test_a_turn_that_never_delivered_content_is_reported_with_the_last_progress; tests/test_issue_agent_kilo_container_port.py::test_non_integer_token_counts_never_leave_the_reader_as_text; tests/test_issue_agent_kilo_container_port.py::test_zero_exit_with_no_trusted_delta_has_closed_session_diagnostics"
     },
     {
       "class": "flat-wall-clock-timeout-terminates-actively-progressing-kilo-execution",
@@ -5284,12 +5334,12 @@
       },
       "changed_paths": [],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry. Expired signed recovery may advance HEAD only after trusted verification of signed forward ancestry, while retaining every other lineage binding and the exact next fence.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant",
-        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes."
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. For expired forward-HEAD recovery, verify the old-to-new ancestry and native Git signature inside the exclusive transaction before the unchanged exact local/remote checks; missing trusted verification refuses recovery. Compare the sealed previous Issue/workspace against the Registry lookup and unique workspace index before any recovery verifier; a relocated valid body or altered index cannot change exclusive ownership."
       },
       "regression_evidence": [
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
@@ -5307,13 +5357,21 @@
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
         "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
-        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner",
+        "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence",
+        "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor",
+        "tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",
         "Issue #575 comment 7620495866 and #666 run 48679607166: configured reference lacked valid originating initial checkpoint evidence; require proof before new grant or reuse.",
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
-        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract."
+        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract.",
+        "Issue #575 / #588: fence1 expired after signed canonical publication advanced PR824 from ca48130b373a4d3a990e3c68c70fac7aef8f574a to e95228ac7ae61963ca310f247381665826995282; old immutable HEAD comparison made valid forward recovery impossible. Owner approved bounded maintenance without granting a lease."
       ],
       "title": "native-workspace-admission-requires-exact-run-and-fenced-lineage"
     },

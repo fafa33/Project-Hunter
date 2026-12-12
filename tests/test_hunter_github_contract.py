@@ -223,3 +223,44 @@ def test_applicable_main_ruleset_requires_no_bypass_actors(bypass):
         ruleset["bypass_actors"] = bypass
     with pytest.raises(ValueError, match="bypass actors"):
         hgcc.required_checks({"rulesets": [ruleset]}, target_ref="refs/heads/main")
+
+
+@pytest.mark.parametrize("foreign_conclusion", ["success", "failure"])
+def test_required_publisher_is_selected_before_latest_result(foreign_conclusion):
+    contract = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": "CodeQL", "integration_id": 15368}]},
+                    }
+                ]
+            }
+        ]
+    }
+    bridge = {"id": 10, "name": "CodeQL", "status": "completed", "conclusion": "success", "app": {"id": 15368}}
+    foreign = {**bridge, "id": 20, "app": {"id": 57789}, "conclusion": foreign_conclusion}
+    assert hgcc.verify_required_checks(contract, [bridge, foreign])[0]
+    assert not hgcc.verify_required_checks(contract, [foreign])[0]
+    assert not hgcc.verify_required_checks(contract, [bridge, foreign, {**bridge, "id": 30, "conclusion": "failure"}])[
+        0
+    ]
+
+
+@pytest.mark.parametrize("untrusted_app", [None, {}, {"id": "15368"}, {"id": True}])
+def test_required_publisher_never_accepts_missing_or_malformed_identity(untrusted_app):
+    contract = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": "CodeQL", "integration_id": 15368}]},
+                    }
+                ]
+            }
+        ]
+    }
+    run = {"id": 20, "name": "CodeQL", "status": "completed", "conclusion": "success", "app": untrusted_app}
+    assert not hgcc.verify_required_checks(contract, [run])[0]
