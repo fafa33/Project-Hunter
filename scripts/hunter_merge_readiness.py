@@ -811,6 +811,14 @@ def decide(state: CurrentState) -> ReadinessDecision:
 
 
 def publish(sha: str, state: str, description: str, published: tuple[str, str] | None) -> None:
+    # Both compatibility and current publishers share the same transfer fence.
+    from hunter_merge_readiness_v2 import _publication_guard
+
+    with _publication_guard():
+        _publish_status(sha, state, description, published)
+
+
+def _publish_status(sha: str, state: str, description: str, published: tuple[str, str] | None) -> None:
     description = description.replace("👍", "+1")
     description = "".join(character for character in description if ord(character) <= 0xFFFF)
     description = description[:140]

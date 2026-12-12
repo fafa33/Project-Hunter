@@ -1,6 +1,26 @@
 {
   "defects": [
     {
+      "class": "required-check-latest-result-crosses-publisher-identity",
+      "classification": "systemic",
+      "guard": "Select the configured integration before latest-result ordering. Missing or malformed publisher identity remains blocked, and a newer failure from the configured integration supersedes its older success. Do not equate native CodeQL App 57789 with the required Actions bridge App 15368.",
+      "guard_boundary": "HGCC-1 owner merge required-check verification",
+      "id": "PRH-177",
+      "source": "#588 recovery: unchanged owner guards for PR824 and PR825 both refused CodeQL because an unrelated newer native result displaced the successful required Actions bridge.",
+      "status": "guarded",
+      "test": "tests/test_hunter_github_contract.py::test_required_publisher_is_selected_before_latest_result; tests/test_hunter_github_contract.py::test_required_publisher_never_accepts_missing_or_malformed_identity"
+    },
+    {
+      "class": "cutover-fence-not-consumed-at-actual-readiness-publication",
+      "classification": "systemic",
+      "guard": "Both existing Readiness publishers consult the existing transfer authority before any status IO when cutover is configured. Partial legacy fences take effect immediately across restart; publication and state mutation share one trusted-host lock. No environment flag can activate successor custody or substitute for canonical proof/nonce transport.",
+      "guard_boundary": "existing Readiness status publication and CutoverAuthority fence mutation",
+      "id": "PRH-178",
+      "source": "#588 verified handoff and production-bound regressions: publisher had no CutoverAuthority wiring; partial persisted fencing still admitted the legacy writer until a later transition. Successor rollout remains held on external custody/proof dependencies.",
+      "status": "guarded",
+      "test": "tests/test_hunter_merge_readiness_v2.py::test_actual_publisher_honors_cutover_fence_before_status_io; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_cutover_fence; tests/test_governance_cutover_authority.py::test_partial_legacy_fence_immediately_blocks_publication_after_restart; tests/test_governance_cutover_authority.py::test_fence_waits_for_inflight_publication_then_blocks_the_next_writer"
+    },
+    {
       "class": "issue-agent-scope-admission-ledger-wire-validation-divergence",
       "classification": "systemic",
       "guard": "Project the Issue Agent scope through the exact existing AUTHORIZED ledger wire validator before unprivileged admission and verified preparation. Keep the independently derived Issue branch, signed exact base, and original ledger validation unchanged.",

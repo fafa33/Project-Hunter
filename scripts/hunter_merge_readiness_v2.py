@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cached_property
@@ -1076,7 +1077,44 @@ def decide_completion(pr_number: int) -> CompletionVerdict | None:
     return completion
 
 
+def _publication_guard() -> AbstractContextManager[None]:
+    """Consume the existing cutover authority at the actual status boundary.
+
+    No configuration means the existing legacy deployment. Partial or unknown
+    configuration fails closed. Successor activation is deliberately withheld:
+    isolated publisher custody and canonical proof/nonce transport are not yet
+    provisioned, and environment assertions cannot substitute for them.
+    """
+    from hunter.governance_cutover import CutoverAuthority, PublicationOwner
+
+    state = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_STATE", "")
+    owner = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    generation = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "")
+    if not state:
+        if owner != "legacy" or generation:
+            raise ValueError("publication authority configuration is incomplete")
+        return nullcontext()
+    if owner != "legacy":
+        raise ValueError("successor publication custody and canonical proof transport are not provisioned")
+    if not re.fullmatch(r"[1-9][0-9]*", generation):
+        raise ValueError("publication generation is missing or malformed")
+    path = Path(state)
+    if not path.is_absolute() or path.resolve() != path or not path.is_file():
+        raise ValueError("publication authority path is unavailable or untrusted")
+    details = path.stat()
+    if details.st_uid != os.geteuid() or details.st_mode & 0o022:
+        raise ValueError("publication authority custody is untrusted")
+    return CutoverAuthority(path).publication_guard(PublicationOwner.LEGACY, int(generation))
+
+
 def publish(sha: str, decision: Decision) -> None:
+    if not sha:
+        return
+    with _publication_guard():
+        _publish_status(sha, decision)
+
+
+def _publish_status(sha: str, decision: Decision) -> None:
     if not sha:
         return
     description = decision.description[:140]

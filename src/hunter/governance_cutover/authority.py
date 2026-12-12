@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -107,10 +110,38 @@ class CutoverAuthority:
     def __init__(self, path: Path):
         self.path = path
 
+    @contextmanager
+    def _publication_lock(self) -> Iterator[None]:
+        """Serialize local state transitions with the existing publisher's IO.
+
+        This is a single trusted-host lock, not a distributed backend. A future
+        hosted successor still requires separately approved exclusive custody.
+        """
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        path = self.path.with_name(f".{self.path.name}.publication.lock")
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    @contextmanager
+    def publication_guard(self, owner: PublicationOwner, generation: int) -> Iterator[None]:
+        """Keep a fence from racing the final external publication boundary."""
+        with self._publication_lock():
+            if type(generation) is not int or generation < 1 or not self.publication_allowed(owner, generation):
+                raise ValueError("publication is fenced or transfer identity is stale")
+            yield
+
     def exists(self) -> bool:
         return self.path.exists()
 
     def install_shadow(self, evidence: CutoverEvidence) -> CutoverRecord:
+        with self._publication_lock():
+            return self._install_shadow(evidence)
+
+    def _install_shadow(self, evidence: CutoverEvidence) -> CutoverRecord:
         if self.exists():
             current = self.load()
             if current.state == CutoverState.SHADOW_INSTALLED and self._same_install(current, evidence):
@@ -174,6 +205,10 @@ class CutoverAuthority:
         return record
 
     def transition(self, target: CutoverState, evidence: CutoverEvidence | None = None) -> CutoverRecord:
+        with self._publication_lock():
+            return self._transition(target, evidence)
+
+    def _transition(self, target: CutoverState, evidence: CutoverEvidence | None = None) -> CutoverRecord:
         current = self.load()
         if current.state == target:
             required = _REQUIRED_KIND.get(target)
@@ -223,6 +258,24 @@ class CutoverAuthority:
         writers_fenced: bool = False,
         consumers_switched: bool = False,
     ) -> CutoverRecord:
+        with self._publication_lock():
+            return self._fence_legacy(
+                evidence,
+                workflow_disabled=workflow_disabled,
+                triggers_removed=triggers_removed,
+                writers_fenced=writers_fenced,
+                consumers_switched=consumers_switched,
+            )
+
+    def _fence_legacy(
+        self,
+        evidence: CutoverEvidence,
+        *,
+        workflow_disabled: bool = False,
+        triggers_removed: bool = False,
+        writers_fenced: bool = False,
+        consumers_switched: bool = False,
+    ) -> CutoverRecord:
         current = self.load()
         proof = self._require_bound(current, evidence, EvidenceKind.FENCING_VERIFIED)
         updated = replace(
@@ -251,9 +304,22 @@ class CutoverAuthority:
             return owner == PublicationOwner.NEW and not current.new_authority_fenced
         if current.state == CutoverState.LEGACY_AUTHORITY_DISABLED:
             return False
-        return owner == PublicationOwner.LEGACY
+        # Fence intent takes effect immediately, including after a restart;
+        # waiting for the later state transition leaves a false-green window.
+        return owner == PublicationOwner.LEGACY and not any(
+            (
+                current.legacy_workflow_disabled,
+                current.legacy_triggers_removed,
+                current.legacy_writers_fenced,
+                current.consumers_switched,
+            )
+        )
 
     def fence_successor(self, evidence: CutoverEvidence) -> CutoverRecord:
+        with self._publication_lock():
+            return self._fence_successor(evidence)
+
+    def _fence_successor(self, evidence: CutoverEvidence) -> CutoverRecord:
         current = self.load()
         self._require_bound(current, evidence, EvidenceKind.ROLLBACK_EXCLUDED)
         if current.state not in {
@@ -267,6 +333,10 @@ class CutoverAuthority:
         return updated
 
     def rollback(self, evidence: CutoverEvidence) -> CutoverRecord:
+        with self._publication_lock():
+            return self._rollback(evidence)
+
+    def _rollback(self, evidence: CutoverEvidence) -> CutoverRecord:
         current = self.load()
         proof = self._require_bound(current, evidence, EvidenceKind.TRANSFER_AUTHORIZED)
         if not current.new_authority_fenced:
