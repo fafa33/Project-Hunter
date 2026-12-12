@@ -6,6 +6,8 @@ Modes (stdlib only; runs under the system ``/usr/bin/python3``):
 * ``--apply``  -- root only (``sudo``). Creates/repairs exactly the ADR 0041 F5 host, then runs every security check,
   including a live sandbox attestation through the installed launcher as ``hunterrunner``.
 * ``--verify`` -- read-only, unprivileged. Re-checks the installed host state.
+* ``--repair-gateway`` -- root only, owner-approved, quiesced runner: repair just gateway byte drift on an otherwise
+  verified host, then verify the host and live launcher. No CLI archive or user re-provisioning.
 
 It never reads or copies any user's Codex credentials, never adds a sudoers rule, never weakens the sandbox
 profile, and never registers a GitHub runner (that needs a separately verified registration token).
@@ -322,6 +324,40 @@ def apply(checkout: Path, tarball: Path, owner: str) -> dict[str, object]:
     return report
 
 
+def repair_gateway(checkout: Path) -> dict[str, object]:
+    """Repair only gateway byte drift on an otherwise verified host, from a committed checkout.
+
+    The owner must quiesce the execution runner before invocation. This mode neither enrolls an identity nor
+    activates a new execution route; the existing attestation still refuses every remaining installation mismatch.
+    """
+    if os.geteuid() != 0:
+        raise ProvisionError("--repair-gateway must run as root through sudo")
+    head = checkout_head(checkout)
+    gateway = HUNTER_LIBRARY / "model_egress_gateway.py"
+    report = verify(checkout, privileged=False)
+    checks = report.get("checks")
+    gateway_check = f"installed:{gateway}"
+    if (
+        not isinstance(checks, dict)
+        or gateway_check not in checks
+        or len(checks) < 2
+        or any(value is not True for name, value in checks.items() if name != gateway_check)
+    ):
+        raise ProvisionError("gateway-only repair refused: incomplete verification or other host drift")
+    if not _owned_by_root_and_locked(gateway):
+        raise ProvisionError("the existing gateway must be root-owned and locked, with locked real parents")
+    data = (checkout / SOURCES[gateway]).read_bytes()
+    changed = write_root_file(gateway, data, 0o644)
+    result = verify(checkout, privileged=True)
+    if result["status"] == "PASS":
+        live = live_attestation(result["pin"]["runner_uid"])  # type: ignore[index]
+        result["live_attestation"] = live
+        if live["status"] != "PASS":
+            result["status"] = "FAIL"
+    result.update(head=head, repaired=[str(gateway)] if changed else [])
+    return result
+
+
 # --- verify --------------------------------------------------------------------------------------------------
 
 
@@ -531,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--repair-gateway", action="store_true")
     parser.add_argument("--checkout", default=str(Path(__file__).resolve().parents[2]))
     parser.add_argument("--codex-tarball")
     arguments = parser.parse_args(argv)
@@ -545,6 +582,8 @@ def main(argv: list[str] | None = None) -> int:
             result = apply(checkout, tarball, validate_owner(os.environ.get("SUDO_USER")))
             if result.get("live_attestation", {}).get("status") != "PASS":  # type: ignore[union-attr]
                 result["status"] = "FAIL"
+        elif arguments.repair_gateway:
+            result = repair_gateway(checkout)
         elif arguments.verify:
             result = verify(checkout, privileged=os.geteuid() == 0)
         else:
