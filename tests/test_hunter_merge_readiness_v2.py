@@ -1429,3 +1429,167 @@ def test_compatibility_publisher_uses_same_cutover_fence(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="publication.*fenced"):
         compatibility.publish("a" * 40, "success", "ready", ("success", "ready"))
     assert calls == []
+
+
+def test_configured_publisher_unknown_post_recovers_without_second_write(tmp_path, monkeypatch):
+    from test_governance_cutover_authority import installed
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    statuses = []
+    posts = []
+
+    def request(method, endpoint, payload=None):
+        if method == "POST":
+            posts.append(payload)
+            statuses.append({**payload, "id": 71, "creator": {"login": "github-actions[bot]", "type": "Bot"}})
+            raise TimeoutError("accepted POST, lost response")
+        if "/statuses?" in endpoint:
+            return statuses
+        return {"statuses": list(reversed(statuses))}
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(TimeoutError):
+        core.publish("a" * 40, core.Decision("success", "ready"))
+    assert authority.load().publication_intent.status_id is None
+    core.publish("a" * 40, core.Decision("success", "ready"))
+    assert len(posts) == 1
+    assert authority.load().publication_intent.status_id == 71
+
+
+@pytest.mark.parametrize("corruption", ["foreign-creator", "wrong-nonce", "duplicate", "absent"])
+def test_unknown_publication_never_retries_unproven_ack(tmp_path, monkeypatch, corruption):
+    from test_governance_cutover_authority import installed
+
+    path = tmp_path / "cutover.json"
+    installed(path)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    posts = []
+    statuses = []
+
+    def request(method, endpoint, payload=None):
+        if method == "POST":
+            posts.append(payload)
+            row = {**payload, "id": 1, "creator": {"login": "github-actions[bot]", "type": "Bot"}}
+            if corruption == "foreign-creator":
+                row["creator"] = {"login": "attacker", "type": "User"}
+            if corruption == "wrong-nonce":
+                row["target_url"] += "-wrong"
+            if corruption != "absent":
+                statuses.append(row)
+            if corruption == "duplicate":
+                statuses.append({**row, "id": 2})
+            raise TimeoutError("unknown")
+        if "/statuses?" in endpoint:
+            return statuses
+        return {"statuses": []}
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(TimeoutError):
+        core.publish("a" * 40, core.Decision("success", "ready"))
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/456")
+    with pytest.raises(ValueError):
+        core.publish("b" * 40, core.Decision("pending", "changed"))
+    assert len(posts) == 1
+
+
+def test_compatibility_publisher_uses_same_durable_unknown_intent(tmp_path, monkeypatch):
+    import hunter_merge_readiness as compatibility
+    from test_governance_cutover_authority import installed
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    monkeypatch.setattr(compatibility, "run_url", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    statuses = []
+    posts = []
+
+    def request(method, endpoint, payload=None):
+        if method == "POST":
+            posts.append(payload)
+            statuses.append({**payload, "id": 71, "creator": {"login": "github-actions[bot]", "type": "Bot"}})
+            raise TimeoutError("response lost")
+        if "/statuses?" in endpoint:
+            return statuses
+        return {"statuses": list(reversed(statuses))}
+
+    monkeypatch.setattr(compatibility, "request_json", request)
+    with pytest.raises(TimeoutError):
+        compatibility.publish("a" * 40, "success", "ready", ("success", "ready"))
+    compatibility.publish("a" * 40, "success", "ready", ("success", "ready"))
+    assert len(posts) == 1 and authority.load().publication_intent.status_id == 71
+
+
+@pytest.mark.parametrize("mode", ["bounded-incomplete", "paged-exact", "same-id-repeated"])
+def test_unknown_publication_readback_requires_complete_bounded_history(tmp_path, monkeypatch, mode):
+    from test_governance_cutover_authority import installed
+
+    authority = installed(tmp_path / "state.json")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(authority.path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    rows = []
+    reads = []
+    posts = []
+
+    def request(method, endpoint, payload=None):
+        if method == "POST":
+            posts.append(payload)
+            rows.append({**payload, "id": 71, "creator": {"login": "github-actions[bot]", "type": "Bot"}})
+            raise TimeoutError("reply lost")
+        if "/statuses?" in endpoint:
+            reads.append(endpoint)
+            page = int(endpoint.split("page=")[-1])
+            if mode == "bounded-incomplete":
+                return [{"context": "unrelated"}] * 100
+            if page == 1:
+                return (
+                    ([rows[0]] + [{"context": "unrelated"}] * 99)
+                    if mode == "same-id-repeated"
+                    else [{"context": "unrelated"}] * 100
+                )
+            return rows
+        return {"statuses": list(reversed(rows))}
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(TimeoutError):
+        core.publish("a" * 40, core.Decision("success", "ready"))
+    if mode == "bounded-incomplete":
+        with pytest.raises(ValueError, match="incomplete"):
+            core.publish("a" * 40, core.Decision("success", "ready"))
+        assert len(reads) == 10
+    else:
+        core.publish("a" * 40, core.Decision("success", "ready"))
+        assert authority.load().publication_intent.status_id == 71
+    assert len(posts) == 1
+
+
+@pytest.mark.parametrize("surface", ["record", "parent"])
+def test_publication_nonce_requires_private_trusted_custody(tmp_path, monkeypatch, surface):
+    from test_governance_cutover_authority import installed
+
+    authority = installed(tmp_path / "state.json")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(authority.path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    changed = authority.path if surface == "record" else tmp_path
+    original = changed.stat().st_mode & 0o777
+    changed.chmod(0o644 if surface == "record" else 0o777)
+    calls = []
+    monkeypatch.setattr(core, "request_json", lambda *args: calls.append(args))
+    try:
+        with pytest.raises(ValueError, match="custody"):
+            core.publish("a" * 40, core.Decision("success", "ready"))
+        assert calls == []
+    finally:
+        changed.chmod(original)

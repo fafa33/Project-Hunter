@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
+import re
+import secrets
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
@@ -53,6 +56,65 @@ class CutoverEvidence:
 
 
 @dataclass(frozen=True)
+class PublicationIntent:
+    """Transport evidence only; never a decision or validation proof authority."""
+
+    sequence: int
+    owner: str
+    generation: int
+    sha: str
+    context: str
+    state: str
+    description: str
+    target_url: str
+    nonce: str
+    binding_sha256: str = ""
+    status_id: int | None = None
+
+    def binding_digest(self) -> str:
+        body = asdict(self)
+        body.pop("binding_sha256")
+        body.pop("status_id")
+        body["target_url"] = self.target_url.split("#hunter-publication=", 1)[0]
+        return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def validate(self) -> None:
+        if (
+            not all(
+                isinstance(value, str)
+                for value in (
+                    self.owner,
+                    self.sha,
+                    self.context,
+                    self.state,
+                    self.description,
+                    self.target_url,
+                    self.nonce,
+                    self.binding_sha256,
+                )
+            )
+            or type(self.sequence) is not int
+            or self.sequence < 1
+            or type(self.generation) is not int
+            or self.generation < 1
+            or self.owner not in {owner.value for owner in PublicationOwner}
+            or not re.fullmatch(r"[0-9a-f]{40}", self.sha)
+            or not self.context
+            or self.state not in {"success", "pending", "failure", "error"}
+            or len(self.description) > 140
+            or not re.fullmatch(
+                r"https://github\.com/[^/]+/[^/]+/actions/runs/[1-9][0-9]*#hunter-publication=[0-9a-f]{64}",
+                self.target_url,
+            )
+            or not re.fullmatch(r"[0-9a-f]{64}", self.nonce)
+            or self.binding_sha256 != self.binding_digest()
+            or not self.target_url.endswith("#hunter-publication=" + self.nonce)
+            or (self.status_id is not None and (type(self.status_id) is not int or self.status_id < 1))
+        ):
+            raise ValueError("invalid publication intent")
+
+
+@dataclass(frozen=True)
 class CutoverRecord:
     generation: int
     implementation_sha: str
@@ -69,6 +131,8 @@ class CutoverRecord:
     new_authority_fenced: bool = False
     rollback_hold: bool = False
     evidence: tuple[CutoverEvidence, ...] = ()
+    publication_sequence: int = 0
+    publication_intent: PublicationIntent | None = None
 
     @property
     def legacy_fence_complete(self) -> bool:
@@ -104,6 +168,72 @@ _REQUIRED_KIND = {
 }
 
 
+class _PublicationSession:
+    """Usable only while the same trusted-host fence lock remains held."""
+
+    def __init__(self, authority: CutoverAuthority, owner: PublicationOwner, generation: int):
+        self.authority = authority
+        self.owner = owner
+        self.generation = generation
+        self.active = True
+
+    def _record(self) -> CutoverRecord:
+        if not self.active:
+            raise ValueError("publication guard is no longer active")
+        if not self.authority.publication_allowed(self.owner, self.generation):
+            raise ValueError("publication is fenced or transfer identity is stale")
+        return self.authority.load()
+
+    def reconcile_unknown(self, readback: Callable[[PublicationIntent], int | None]) -> None:
+        record = self._record()
+        intent = record.publication_intent
+        if intent is None or intent.status_id is not None:
+            return
+        status_id = readback(intent)
+        if type(status_id) is not int or status_id < 1:
+            raise ValueError("publication outcome unknown; verified readback required before another write")
+        self.authority._write(replace(record, publication_intent=replace(intent, status_id=status_id)))
+
+    def publish(
+        self,
+        *,
+        sha: str,
+        context: str,
+        state: str,
+        description: str,
+        target_url: str,
+        readback: Callable[[PublicationIntent], int | None],
+        write: Callable[[PublicationIntent], int],
+    ) -> None:
+        self.reconcile_unknown(readback)
+        record = self._record()
+        intent = PublicationIntent(
+            record.publication_sequence + 1,
+            self.owner.value,
+            self.generation,
+            sha,
+            context,
+            state,
+            description,
+            target_url,
+            secrets.token_hex(32),
+        )
+        intent = replace(
+            intent,
+            binding_sha256=intent.binding_digest(),
+            target_url=target_url + "#hunter-publication=" + intent.nonce,
+        )
+        intent.validate()
+        record = replace(record, publication_sequence=intent.sequence, publication_intent=intent)
+        # Persist intent before IO. Any exception (including ack persistence failure)
+        # leaves an uncertain intent that can only be resolved by authenticated reads.
+        self.authority._write(record)
+        status_id = write(intent)
+        if type(status_id) is not int or status_id < 1:
+            raise ValueError("publication response did not acknowledge the exact intent")
+        self.authority._write(replace(record, publication_intent=replace(intent, status_id=status_id)))
+
+
 class CutoverAuthority:
     """Durable single-owner authority transfer. It has no publication side effects."""
 
@@ -127,12 +257,16 @@ class CutoverAuthority:
             os.close(fd)
 
     @contextmanager
-    def publication_guard(self, owner: PublicationOwner, generation: int) -> Iterator[None]:
+    def publication_guard(self, owner: PublicationOwner, generation: int) -> Iterator[_PublicationSession]:
         """Keep a fence from racing the final external publication boundary."""
         with self._publication_lock():
             if type(generation) is not int or generation < 1 or not self.publication_allowed(owner, generation):
                 raise ValueError("publication is fenced or transfer identity is stale")
-            yield
+            session = _PublicationSession(self, owner, generation)
+            try:
+                yield session
+            finally:
+                session.active = False
 
     def exists(self) -> bool:
         return self.path.exists()
@@ -180,6 +314,8 @@ class CutoverAuthority:
                 for e in raw.pop("evidence")
             )
             raw["state"] = CutoverState(raw["state"])
+            if raw.get("publication_intent") is not None:
+                raw["publication_intent"] = PublicationIntent(**raw["publication_intent"])
             record = CutoverRecord(**raw, evidence=evidence)
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             raise ValueError("invalid or corrupt cutover record") from exc
@@ -202,6 +338,15 @@ class CutoverAuthority:
         if record.state in new_states and not record.enabled_at:
             raise ValueError("incoherent cutover record: successor active without enablement time")
         self._validate_persisted_evidence_chain(record)
+        if type(record.publication_sequence) is not int or record.publication_sequence < 0:
+            raise ValueError("invalid publication sequence")
+        intent = record.publication_intent
+        if intent is not None:
+            intent.validate()
+            if intent.sequence != record.publication_sequence or intent.generation != record.generation:
+                raise ValueError("invalid publication intent binding")
+        elif record.publication_sequence:
+            raise ValueError("publication intent missing for persisted sequence")
         return record
 
     def transition(self, target: CutoverState, evidence: CutoverEvidence | None = None) -> CutoverRecord:

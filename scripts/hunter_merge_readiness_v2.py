@@ -1077,7 +1077,7 @@ def decide_completion(pr_number: int) -> CompletionVerdict | None:
     return completion
 
 
-def _publication_guard() -> AbstractContextManager[None]:
+def _publication_guard() -> AbstractContextManager[Any]:
     """Consume the existing cutover authority at the actual status boundary.
 
     No configuration means the existing legacy deployment. Partial or unknown
@@ -1102,7 +1102,13 @@ def _publication_guard() -> AbstractContextManager[None]:
     if not path.is_absolute() or path.resolve() != path or not path.is_file():
         raise ValueError("publication authority path is unavailable or untrusted")
     details = path.stat()
-    if details.st_uid != os.geteuid() or details.st_mode & 0o022:
+    parent = path.parent.stat()
+    if (
+        details.st_uid != os.geteuid()
+        or details.st_mode & 0o077
+        or parent.st_uid != os.geteuid()
+        or parent.st_mode & 0o022
+    ):
         raise ValueError("publication authority custody is untrusted")
     return CutoverAuthority(path).publication_guard(PublicationOwner.LEGACY, int(generation))
 
@@ -1110,12 +1116,15 @@ def _publication_guard() -> AbstractContextManager[None]:
 def publish(sha: str, decision: Decision) -> None:
     if not sha:
         return
-    with _publication_guard():
-        _publish_status(sha, decision)
+    with _publication_guard() as publication:
+        _publish_status(sha, decision, publication=publication)
 
 
-def _publish_status(sha: str, decision: Decision) -> None:
+def _publish_status(sha: str, decision: Decision, *, publication: Any = None) -> None:
     if not sha:
+        return
+    if publication is not None:
+        _publish_with_intent(sha, decision, publication, request_json, RUN_URL)
         return
     description = decision.description[:140]
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
@@ -1145,6 +1154,72 @@ def _publish_status(sha: str, decision: Decision) -> None:
         },
     )
     print(f"{sha[:10]} {CONTEXT}: {decision.state} — {description}")
+
+
+def _publish_with_intent(sha: str, decision: Decision, publication: Any, request: Any, run_url: str) -> None:
+    """One existing status publisher; the Cutover record journals transport only."""
+
+    def acknowledgement(row: Any, intent: Any) -> int | None:
+        if not isinstance(row, dict):
+            return None
+        creator = row.get("creator") or {}
+        if (
+            not isinstance(creator, dict)
+            or creator.get("login") != "github-actions[bot]"
+            or creator.get("type") != "Bot"
+            or any(row.get(name) != getattr(intent, name) for name in ("context", "state", "description", "target_url"))
+            or type(row.get("id")) is not int
+            or row["id"] < 1
+        ):
+            return None
+        return row["id"]
+
+    def readback(intent: Any) -> int | None:
+        found: set[int] = set()
+        for page in range(1, 11):
+            rows = request("GET", f"commits/{intent.sha}/statuses?per_page=100&page={page}")
+            if not isinstance(rows, list) or len(rows) > 100:
+                raise ValueError("malformed publication readback")
+            for row in rows:
+                status_id = acknowledgement(row, intent)
+                if status_id is not None:
+                    found.add(status_id)
+            if len(rows) < 100:
+                if len(found) > 1:
+                    raise ValueError("ambiguous publication readback")
+                return next(iter(found)) if found else None
+        raise ValueError("publication readback incomplete within bounded history")
+
+    publication.reconcile_unknown(readback)
+    combined = request("GET", f"commits/{sha}/status")
+    if not isinstance(combined, dict) or not isinstance(combined.get("statuses"), list):
+        raise ValueError("malformed combined publication status")
+    description = decision.description[:140]
+    previous = next(
+        (row for row in combined["statuses"] if isinstance(row, dict) and row.get("context") == CONTEXT), None
+    )
+    if previous is not None and previous.get("state") == decision.state and previous.get("description") == description:
+        creator = previous.get("creator") or {}
+        if isinstance(creator, dict) and creator.get("login") == "github-actions[bot]" and creator.get("type") == "Bot":
+            return
+
+    def write(intent: Any) -> int:
+        payload = {name: getattr(intent, name) for name in ("context", "state", "description", "target_url")}
+        response = request("POST", f"statuses/{intent.sha}", payload)
+        status_id = acknowledgement(response, intent)
+        if status_id is None:
+            raise ValueError("publication response does not match exact writer and nonce")
+        return status_id
+
+    publication.publish(
+        sha=sha,
+        context=CONTEXT,
+        state=decision.state,
+        description=description,
+        target_url=run_url,
+        readback=readback,
+        write=write,
+    )
 
 
 def open_pull_requests() -> tuple[int, ...]:
