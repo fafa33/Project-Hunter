@@ -240,3 +240,7 @@ transaction; concurrent claims and replay cannot both acquire ownership.
 Recovery keeps the existing maximum 30-minute signed validity window. This
 maintenance capability is neither a workspace lease nor permission to publish,
 activate a successor, change protected settings or merge a PR.
+
+The authenticated previous grant's Issue and workspace must also match the
+Registry lookup and unique workspace index. Reindexing a valid sealed grant
+cannot authorize recovery or release its workspace for competing ownership.

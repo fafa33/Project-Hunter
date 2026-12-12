@@ -6,9 +6,9 @@
       "classification": "systemic",
       "source": "Issue #575 / #588, owner-approved bounded authority maintenance at published checkpoint e95228ac7ae61963ca310f247381665826995282.",
       "guard_boundary": "native owner-signed recovery and serialized Workspace Authority Registry transaction",
-      "guard": "Preserve signature, immutable scope/checkpoint/Base/workspace binding, inactive previous lease, 30-minute validity and exact fence increment. A changed HEAD requires native signed-commit and previous-HEAD ancestry verification before exact current local/remote lineage verification. No HTTP token or missing callback authorizes advancement.",
+      "guard": "Preserve signature, immutable scope/checkpoint/Base/workspace binding, inactive previous lease, 30-minute validity and exact fence increment. A changed HEAD requires native signed-commit and previous-HEAD ancestry verification before exact current local/remote lineage verification. No HTTP token or missing callback authorizes advancement. The sealed previous Issue and workspace must match their Registry index columns before evidence callbacks.",
       "status": "guarded",
-      "test": "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor; tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding"
+      "test": "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor; tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
     },
     {
       "class": "required-check-latest-result-crosses-publisher-identity",
@@ -5339,7 +5339,7 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant",
-        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. For expired forward-HEAD recovery, verify the old-to-new ancestry and native Git signature inside the exclusive transaction before the unchanged exact local/remote checks; missing trusted verification refuses recovery."
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. For expired forward-HEAD recovery, verify the old-to-new ancestry and native Git signature inside the exclusive transaction before the unchanged exact local/remote checks; missing trusted verification refuses recovery. Compare the sealed previous Issue/workspace against the Registry lookup and unique workspace index before any recovery verifier; a relocated valid body or altered index cannot change exclusive ownership."
       },
       "regression_evidence": [
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
@@ -5363,7 +5363,8 @@
         "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner",
         "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence",
         "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor",
-        "tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding"
+        "tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",

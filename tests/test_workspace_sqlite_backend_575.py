@@ -333,3 +333,34 @@ def test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner(tmp_
             verify_head_progression=lambda *_: None,
             verify_workspace=lambda _: None,
         )
+
+
+@pytest.mark.parametrize("column,value", [("issue", 574), ("workspace", "foreign-index-workspace")])
+def test_forward_recovery_rejects_reindexed_authenticated_grant(tmp_path, column, value):
+    import json
+    import sqlite3
+
+    from hunter.automation.workspace_authority import vars_grant
+    from hunter.automation.workspace_sqlite_backend import recovery_payload
+
+    backend, owner, previous, current = _forward_recovery_case(tmp_path)
+    with sqlite3.connect(backend.path) as db:
+        if column == "issue":
+            foreign = replace(previous, issue=value)
+            body = json.dumps(vars_grant(foreign), sort_keys=True, separators=(",", ":"))
+            db.execute("UPDATE workspace_grants SET body=?,seal=? WHERE issue=575", (body, backend._seal(body)))
+        else:
+            db.execute("UPDATE workspace_grants SET workspace=? WHERE issue=575", (value,))
+        before = db.execute("SELECT issue,workspace,body,seal FROM workspace_grants").fetchall()
+    called = []
+    with pytest.raises(WorkspaceAuthorityMismatch, match="index|lineage"):
+        backend.recover_exclusive(
+            current,
+            signature=owner.sign(recovery_payload(current)),
+            owner_key=owner.public_key(),
+            verify_head_progression=lambda *_: called.append("progression"),
+            verify_workspace=lambda _: called.append("workspace"),
+        )
+    assert called == []
+    with sqlite3.connect(backend.path) as db:
+        assert db.execute("SELECT issue,workspace,body,seal FROM workspace_grants").fetchall() == before

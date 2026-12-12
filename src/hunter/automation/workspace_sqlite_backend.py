@@ -125,12 +125,16 @@ class WorkspaceSQLiteBackend:
             now = datetime.now(UTC)
             if not now < expiry <= now + timedelta(minutes=30):
                 raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
-            row = conn.execute("SELECT body, seal FROM workspace_grants WHERE issue=?", (grant.issue,)).fetchone()
+            row = conn.execute(
+                "SELECT workspace, body, seal FROM workspace_grants WHERE issue=?", (grant.issue,)
+            ).fetchone()
             if row is None:
                 if grant.fencing != 1:
                     raise WorkspaceAuthorityMismatch("workspace recovery fencing")
             else:
-                previous = self._decode(*row)
+                previous = self._decode(row[1], row[2])
+                if previous.issue != grant.issue or previous.workspace != row[0]:
+                    raise WorkspaceAuthorityMismatch("workspace recovery registry index binding")
                 if grant.fencing != previous.fencing + 1:
                     raise WorkspaceAuthorityMismatch("workspace recovery fencing")
                 if datetime.fromisoformat(previous.lease_expiry) > now:
