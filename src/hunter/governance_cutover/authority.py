@@ -70,11 +70,14 @@ class PublicationIntent:
     nonce: str
     binding_sha256: str = ""
     status_id: int | None = None
+    proof_sha256: str = ""
 
     def binding_digest(self) -> str:
         body = asdict(self)
         body.pop("binding_sha256")
         body.pop("status_id")
+        if not self.proof_sha256:
+            body.pop("proof_sha256")  # Preserve previously persisted legacy intent digests.
         body["target_url"] = self.target_url.split("#hunter-publication=", 1)[0]
         return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -110,6 +113,10 @@ class PublicationIntent:
             or self.binding_sha256 != self.binding_digest()
             or not self.target_url.endswith("#hunter-publication=" + self.nonce)
             or (self.status_id is not None and (type(self.status_id) is not int or self.status_id < 1))
+            or (
+                self.proof_sha256 != ""
+                and (not isinstance(self.proof_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", self.proof_sha256) is None)
+            )
         ):
             raise ValueError("invalid publication intent")
 
@@ -198,6 +205,7 @@ class _PublicationSession:
         target_url: str,
         readback: Callable[[PublicationIntent], int | None],
         write: Callable[[PublicationIntent], int],
+        proof_sha256: str = "",
     ) -> None:
         self.reconcile_unknown(readback)
         record = self._record()
@@ -211,6 +219,7 @@ class _PublicationSession:
             description,
             target_url,
             secrets.token_hex(32),
+            proof_sha256=proof_sha256,
         )
         intent = replace(
             intent,

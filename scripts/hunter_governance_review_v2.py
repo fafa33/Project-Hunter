@@ -1954,6 +1954,734 @@ def read_active_trusted_upgrade_run(
     return "absent", ""
 
 
+# #588 extends the existing canonical outcome; transport data never grants proof.
+BOUND_OUTCOME_SCHEMA = "hunter.trusted-candidate-outcome/2"
+BOUND_INPUT_KEYS = frozenset(
+    {
+        "repository",
+        "pr",
+        "head_sha",
+        "base_sha",
+        "merge_sha",
+        "merge_tree",
+        "merge_parents",
+        "control_sha",
+        "content_identity",
+        "definition_identity",
+        "dependency_identity",
+        "toolchain_identity",
+        "environment_identity",
+        "contract_identity",
+        "tested_tree_digest",
+        "workflow_definition_identity",
+    }
+)
+
+
+def _strict_bound_document(payload: bytes) -> dict[str, Any]:
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate canonical outcome field")
+            result[key] = value
+        return result
+
+    document = json.loads(
+        payload,
+        object_pairs_hook=pairs,
+        parse_constant=lambda _: (_ for _ in ()).throw(ValueError("non-finite canonical value")),
+    )
+    if not isinstance(document, dict):
+        raise ValueError("canonical outcome must be an object")
+    return document
+
+
+def _live_bound_contract(binding: dict[str, Any], token: str) -> str:
+    """Use canonical HGCC identity with the immutable integration's policy bytes."""
+    import tempfile
+
+    import hunter_validation_receipt as receipts
+
+    with tempfile.TemporaryDirectory(prefix="hunter-bound-contract-") as directory:
+        root = Path(directory)
+        for relative in ("docs/CODE_WRITE_POLICY.json", "docs/VALIDATION_STAGE_CONTRACT.json"):
+            payload = request_json(
+                binding["repository"], token, "GET", f"contents/{relative}?ref={binding['merge_sha']}"
+            )
+            if (
+                not isinstance(payload, dict)
+                or payload.get("encoding") != "base64"
+                or not isinstance(payload.get("content"), str)
+                or not isinstance(payload.get("sha"), str)
+            ):
+                raise ValueError("immutable contract content evidence unavailable")
+            content = base64.b64decode("".join(payload["content"].split()), validate=True)
+            if (
+                len(content) > 1_048_576
+                or hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest() != payload["sha"]
+            ):
+                raise ValueError("immutable contract blob mismatch")
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        return receipts.live_contract_identity(root, binding["repository"], token, require_live=True)
+
+
+def _canonical_digest(document: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    ).hexdigest()
+
+
+def bound_inputs_digest(binding: dict[str, Any]) -> str:
+    if not isinstance(binding, dict) or set(binding) != BOUND_INPUT_KEYS:
+        raise ValueError("canonical validation input fields differ")
+    if binding["repository"] != "fafa33/Project-Hunter" or type(binding["pr"]) is not int or binding["pr"] < 1:
+        raise ValueError("canonical repository/PR binding")
+    for key in ("head_sha", "base_sha", "merge_sha", "merge_tree", "control_sha"):
+        if not isinstance(binding[key], str) or re.fullmatch(r"[0-9a-f]{40}", binding[key]) is None:
+            raise ValueError("canonical SHA binding")
+    if binding["merge_parents"] != [binding["base_sha"], binding["head_sha"]]:
+        raise ValueError("canonical ordered merge parents")
+    if binding["content_identity"] != "tree:" + binding["merge_tree"]:
+        raise ValueError("canonical tested integration tree")
+    for key in (
+        "definition_identity",
+        "dependency_identity",
+        "toolchain_identity",
+        "environment_identity",
+        "contract_identity",
+        "tested_tree_digest",
+        "workflow_definition_identity",
+    ):
+        if not isinstance(binding[key], str) or re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", binding[key]) is None:
+            raise ValueError("canonical complete input identity")
+    return _canonical_digest(binding)
+
+
+def capture_bound_pr(repository: str, token: str, pr_number: int, head_sha: str, control_sha: str) -> dict[str, Any]:
+    pr = request_json(repository, token, "GET", f"pulls/{pr_number}")
+    if (
+        not isinstance(pr, dict)
+        or pr.get("state") != "open"
+        or (pr.get("head") or {}).get("sha") != head_sha
+        or (pr.get("head") or {}).get("repo", {}).get("full_name") != repository
+        or (pr.get("base") or {}).get("repo", {}).get("full_name") != repository
+        or (pr.get("base") or {}).get("ref") != "main"
+    ):
+        raise ValueError("live canonical PR lineage unavailable or changed")
+    base = pr["base"].get("sha")
+    merge = pr.get("merge_commit_sha")
+    if any(
+        not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{40}", value) is None
+        for value in (base, merge, head_sha, control_sha)
+    ):
+        raise ValueError("live canonical HEAD/Base/merge/control unavailable")
+    commit = request_json(repository, token, "GET", f"git/commits/{merge}")
+    if (
+        not isinstance(commit, dict)
+        or commit.get("sha") != merge
+        or not isinstance(commit.get("parents"), list)
+        or [item.get("sha") for item in commit["parents"] if isinstance(item, dict)] != [base, head_sha]
+    ):
+        raise ValueError("live test merge has different ordered parents")
+    tree = (commit.get("tree") or {}).get("sha")
+    if not isinstance(tree, str) or re.fullmatch(r"[0-9a-f]{40}", tree) is None:
+        raise ValueError("live test merge tree unavailable")
+    return {
+        "repository": repository,
+        "pr": pr_number,
+        "head_sha": head_sha,
+        "base_sha": base,
+        "merge_sha": merge,
+        "merge_tree": tree,
+        "merge_parents": [base, head_sha],
+        "control_sha": control_sha,
+    }
+
+
+def complete_bound_inputs(snapshot: dict[str, Any], candidate_root: Path, *, token: str) -> dict[str, Any]:
+    """Called in trusted metadata job, never in the candidate execution process."""
+    import subprocess
+
+    import hunter_validation_receipt as receipts
+    import hunter_validation_reuse as reuse
+
+    if (candidate_root / ".hunter-preflight-mode").exists():
+        raise ValueError("tests-first-red is not full-input validation proof")
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(("git", "-C", str(candidate_root), *args), text=True).strip()
+
+    if (
+        git("rev-parse", "HEAD") != snapshot["merge_sha"]
+        or git("rev-parse", "HEAD^{tree}") != snapshot["merge_tree"]
+        or git("show", "-s", "--format=%P", "HEAD").split() != snapshot["merge_parents"]
+    ):
+        raise ValueError("checkout is not the bound test merge")
+    identity = receipts.current_identity(candidate_root, snapshot["repository"], token, require_live=True)
+    tested, tested_error = reuse.compute_tested_tree_digest(candidate_root, snapshot["merge_sha"])
+    workflow, workflow_error = reuse.compute_workflow_definition_identity(candidate_root)
+    dependencies, error = reuse.compute_dependency_identity(candidate_root)
+    environment, environment_error = reuse.compute_environment_identity(candidate_root)
+    if (
+        error
+        or environment_error
+        or tested_error
+        or workflow_error
+        or dependencies is None
+        or environment is None
+        or tested is None
+        or workflow is None
+    ):
+        raise ValueError("complete canonical validation identities unavailable")
+    binding = {
+        **snapshot,
+        "content_identity": identity.content,
+        "definition_identity": identity.definition,
+        "dependency_identity": dependencies,
+        "toolchain_identity": identity.toolchain,
+        "environment_identity": environment,
+        "contract_identity": identity.contract,
+        "tested_tree_digest": tested,
+        "workflow_definition_identity": workflow,
+    }
+    bound_inputs_digest(binding)
+    return binding
+
+
+def build_bound_outcome(
+    binding: dict[str, Any],
+    *,
+    run_id: int,
+    run_attempt: int,
+    job_id: int,
+    conclusion: str,
+    binding_job_id: int = 1,
+    publisher_job_id: int = 2,
+    source_proof: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    record = {
+        "schema": BOUND_OUTCOME_SCHEMA,
+        "binding": binding,
+        "inputs_sha256": bound_inputs_digest(binding),
+        "workflow": TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "run_id": run_id,
+        "run_attempt": run_attempt,
+        "job_id": job_id,
+        "binding_job_id": binding_job_id,
+        "publisher_job_id": publisher_job_id,
+        "conclusion": conclusion,
+        "proof_mode": "verified-reuse" if source_proof else "full-execution",
+        "source_proof": source_proof,
+        "provenance": "github-actions-api",
+    }
+    verify_bound_outcome(record, expected_binding=binding)
+    return record
+
+
+def verify_bound_outcome(record: Any, *, expected_binding: dict[str, Any]) -> None:
+    keys = {
+        "schema",
+        "binding",
+        "inputs_sha256",
+        "workflow",
+        "run_id",
+        "run_attempt",
+        "job_id",
+        "binding_job_id",
+        "publisher_job_id",
+        "conclusion",
+        "proof_mode",
+        "source_proof",
+        "provenance",
+    }
+    if not isinstance(record, dict) or set(record) != keys or record["schema"] != BOUND_OUTCOME_SCHEMA:
+        raise ValueError("canonical full-input outcome schema required")
+    if (
+        record["binding"] != expected_binding
+        or bound_inputs_digest(record["binding"]) != record["inputs_sha256"]
+        or record["inputs_sha256"] != bound_inputs_digest(expected_binding)
+        or record["workflow"] != TRUSTED_UPGRADE_WORKFLOW_PATH
+        or record["provenance"] != "github-actions-api"
+        or record["conclusion"] not in {"success", "failure", "timeout"}
+        or any(
+            type(record[k]) is not int or record[k] < 1
+            for k in ("run_id", "run_attempt", "job_id", "binding_job_id", "publisher_job_id")
+        )
+        or len({record["job_id"], record["binding_job_id"], record["publisher_job_id"]}) != 3
+    ):
+        raise ValueError("canonical outcome identity mismatch")
+    source = record["source_proof"]
+    if record["proof_mode"] == "full-execution":
+        if source is not None:
+            raise ValueError("full execution cannot inherit proof")
+    elif record["proof_mode"] == "verified-reuse":
+        if (
+            not isinstance(source, dict)
+            or set(source) != {"run_id", "run_attempt", "sha256", "head_sha", "equivalence"}
+            or any(type(source[k]) is not int or source[k] < 1 for k in ("run_id", "run_attempt"))
+            or not isinstance(source["sha256"], str)
+            or re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) is None
+            or source["run_id"] == record["run_id"]
+            or not isinstance(source["head_sha"], str)
+            or re.fullmatch(r"[0-9a-f]{40}", source["head_sha"]) is None
+            or (source["equivalence"] is None and source["head_sha"] != expected_binding["head_sha"])
+        ):
+            raise ValueError("invalid immutable source proof reference")
+    else:
+        raise ValueError("unknown canonical proof mode")
+
+
+def _bound_jobs(repository: str, token: str, run_id: int, attempt: int) -> list[dict[str, Any]]:
+    payload = request_json(
+        repository,
+        token,
+        "GET",
+        f"actions/runs/{run_id}/jobs?per_page=100&filter=all",
+        diagnostic_operation="GET canonical outcome job evidence",
+    )
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("jobs"), list)
+        or type(payload.get("total_count")) is not int
+        or payload["total_count"] != len(payload["jobs"])
+        or payload["total_count"] > 100
+    ):
+        raise ValueError("canonical job evidence incomplete")
+    return [
+        job
+        for job in payload["jobs"]
+        if isinstance(job, dict) and job.get("run_attempt") == attempt and job.get("run_id") == run_id
+    ]
+
+
+def _bound_job(jobs: list[dict[str, Any]], name: str) -> dict[str, Any]:
+    matching = [job for job in jobs if job.get("name") == name]
+    if len(matching) != 1 or type(matching[0].get("id")) is not int:
+        raise ValueError("canonical job identity missing or ambiguous")
+    return matching[0]
+
+
+def load_bound_outcome(
+    repository: str,
+    token: str,
+    *,
+    run_id: int,
+    attempt: int,
+    expected_binding: dict[str, Any] | None,
+    allow_reuse: bool = True,
+) -> dict[str, Any]:
+    """Authenticate the existing trusted workflow's immutable outcome artifact."""
+    import io
+    import zipfile
+
+    if expected_binding is not None:
+        bound_inputs_digest(expected_binding)
+    run = request_json(repository, token, "GET", f"actions/runs/{run_id}")
+    if (
+        not isinstance(run, dict)
+        or run.get("id") != run_id
+        or run.get("run_attempt") != attempt
+        or not is_trusted_upgrade_run(
+            run, expected_binding["head_sha"] if expected_binding is not None else str(run.get("head_sha") or "")
+        )
+        or (
+            expected_binding is not None
+            and not is_trusted_upgrade_run_bound_to(run, expected_binding["head_sha"], expected_binding["pr"])
+        )
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "success"
+    ):
+        raise ValueError("canonical full-input workflow unavailable or stale")
+    listed = request_json(repository, token, "GET", f"actions/runs/{run_id}/artifacts?per_page=100")
+    if (
+        not isinstance(listed, dict)
+        or not isinstance(listed.get("artifacts"), list)
+        or listed.get("total_count") != len(listed["artifacts"])
+        or len(listed["artifacts"]) > 100
+    ):
+        raise ValueError("canonical outcome artifact listing incomplete")
+    name = f"hunter-trusted-outcome-{run_id}-{attempt}"
+    candidates = [item for item in listed["artifacts"] if isinstance(item, dict) and item.get("name") == name]
+    if len(candidates) != 1:
+        raise ValueError("canonical outcome artifact missing or ambiguous")
+    artifact = candidates[0]
+    if (
+        artifact.get("expired") is not False
+        or type(artifact.get("id")) is not int
+        or type(artifact.get("size_in_bytes")) is not int
+        or not 0 < artifact["size_in_bytes"] <= 65536
+        or not isinstance(artifact.get("workflow_run"), dict)
+        or artifact["workflow_run"].get("id") != run_id
+    ):
+        raise ValueError("canonical outcome artifact provenance")
+    archive = transport.request_rest_bytes(
+        url=f"https://api.github.com/repos/{repository}/actions/artifacts/{artifact['id']}/zip",
+        token=token,
+        what="GET canonical outcome artifact",
+    )
+    if len(archive) > 65536 or artifact.get("digest") != "sha256:" + hashlib.sha256(archive).hexdigest():
+        raise ValueError("canonical artifact digest mismatch")
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            members = bundle.infolist()
+            if len(members) != 1 or members[0].filename != "outcome.json" or members[0].file_size > 32768:
+                raise ValueError("canonical outcome archive shape")
+            record = _strict_bound_document(bundle.read("outcome.json"))
+    except (OSError, zipfile.BadZipFile, UnicodeError) as exc:
+        raise ValueError("canonical outcome archive unavailable") from exc
+    artifact_binding = record.get("binding")
+    if not isinstance(artifact_binding, dict):
+        raise ValueError("canonical artifact input binding unavailable")
+    verify_bound_outcome(record, expected_binding=artifact_binding if expected_binding is None else expected_binding)
+    if (
+        artifact_binding["repository"] != repository
+        or not is_trusted_upgrade_run(run, artifact_binding["head_sha"])
+        or not is_trusted_upgrade_run_bound_to(run, artifact_binding["head_sha"], artifact_binding["pr"])
+    ):
+        raise ValueError("canonical artifact belongs to a different repository/PR/HEAD")
+    if record["run_id"] != run_id or record["run_attempt"] != attempt or record["conclusion"] != "success":
+        raise ValueError("canonical outcome result/attempt mismatch")
+    jobs = _bound_jobs(repository, token, run_id, attempt)
+    for key, name in (
+        ("binding_job_id", "Capture Canonical Validation Inputs"),
+        ("job_id", "Trusted Candidate Preflight Validation"),
+        ("publisher_job_id", "Publish Exact-Head Trusted Upgrade Proof"),
+    ):
+        job = _bound_job(jobs, name)
+        if job["id"] != record[key] or job.get("status") != "completed" or job.get("conclusion") != "success":
+            raise ValueError("canonical outcome job mismatch")
+    validation = _bound_job(jobs, "Trusted Candidate Preflight Validation")
+    expected_step = (
+        "Verify exact bound source proof"
+        if record["proof_mode"] == "verified-reuse"
+        else "Execute immutable trusted gate chain against exact candidate"
+    )
+    steps = validation.get("steps")
+    executed = (
+        [step for step in steps if isinstance(step, dict) and step.get("name") == expected_step]
+        if isinstance(steps, list)
+        else []
+    )
+    if len(executed) != 1 or executed[0].get("conclusion") != "success":
+        raise ValueError("canonical proof execution mode is unproven")
+    if record["proof_mode"] == "verified-reuse":
+        if not allow_reuse:
+            raise ValueError("nested proof reuse is forbidden")
+        source = record["source_proof"]
+        original = load_bound_outcome(
+            repository,
+            token,
+            run_id=source["run_id"],
+            attempt=source["run_attempt"],
+            expected_binding=None,
+            allow_reuse=False,
+        )
+        if _canonical_digest(original) != source["sha256"] or original["binding"]["head_sha"] != source["head_sha"]:
+            raise ValueError("immutable source proof digest mismatch")
+        _verify_bound_reuse(record["binding"], original["binding"], source["equivalence"], repository, token)
+
+    return record
+
+
+def _verify_bound_reuse(
+    current: dict[str, Any], source: dict[str, Any], equivalence: Any, repository: str, token: str
+) -> None:
+    import hunter_validation_reuse as reuse
+
+    changed_lineage = {"head_sha", "merge_sha", "merge_tree", "merge_parents", "content_identity"}
+    if any(current[key] != source[key] for key in BOUND_INPUT_KEYS - changed_lineage):
+        raise ValueError("complete validation inputs differ from immutable source")
+    if current == source:
+        if equivalence is not None:
+            raise ValueError("same-input proof has unexpected equivalence authority")
+        return
+    if not isinstance(equivalence, dict):
+        raise ValueError("cross-HEAD reuse requires canonical equivalence authority")
+    expected = {
+        "repository": repository,
+        "pr_number": current["pr"],
+        "current_head": current["head_sha"],
+        "source_proof_head": source["head_sha"],
+        "base_sha": current["base_sha"],
+        "tested_tree_digest": current["tested_tree_digest"],
+        "dependency_identity": current["dependency_identity"],
+        "workflow_definition_identity": current["workflow_definition_identity"],
+        "toolchain_identity": current["toolchain_identity"],
+        "environment_identity": current["environment_identity"],
+    }
+    if any(equivalence.get(key) != value for key, value in expected.items()):
+        raise ValueError("canonical cross-HEAD equivalence binding differs")
+    attempt, job, digest, error = reuse._source_proof_bindings(repository, token, source["head_sha"])
+    if (
+        error
+        or equivalence.get("run_attempt") != attempt
+        or equivalence.get("job_identity") != str(job)
+        or equivalence.get("proof_digest") != digest
+    ):
+        raise ValueError("canonical source proof authority unavailable or changed")
+
+
+def _bound_outcome_from_status(
+    repository: str,
+    token: str,
+    head_sha: str,
+    pr_number: int,
+    status: dict[str, Any],
+    *,
+    expected_binding: dict[str, Any] | None = None,
+    require_live: bool = True,
+) -> dict[str, Any]:
+    creator = status.get("creator") or {}
+    match = re.fullmatch(r"Trusted proof v2; sha256=([0-9a-f]{64})", str(status.get("description") or ""))
+    target = urlparse(str(status.get("target_url") or ""))
+    prefix = f"/{repository}/actions/runs/"
+    if (
+        status.get("state") != "success"
+        or not isinstance(creator, dict)
+        or creator.get("login") != TRUSTED_STATUS_CREATOR
+        or creator.get("type") != "Bot"
+        or match is None
+        or target.scheme != "https"
+        or target.netloc != "github.com"
+        or not target.path.startswith(prefix)
+        or not target.path[len(prefix) :].isdigit()
+        or target.params
+        or target.query
+        or target.fragment
+    ):
+        raise ValueError("canonical full-input status provenance")
+    run_id = int(target.path[len(prefix) :])
+    run = request_json(repository, token, "GET", f"actions/runs/{run_id}")
+    if not isinstance(run, dict) or type(run.get("run_attempt")) is not int:
+        raise ValueError("canonical full-input run attempt unavailable")
+    record = load_bound_outcome(
+        repository, token, run_id=run_id, attempt=run["run_attempt"], expected_binding=expected_binding
+    )
+    binding = record["binding"]
+    if binding["head_sha"] != head_sha or binding["pr"] != pr_number or _canonical_digest(record) != match.group(1):
+        raise ValueError("canonical full-input status digest or target mismatch")
+    if require_live:
+        live = capture_bound_pr(repository, token, pr_number, head_sha, binding["control_sha"])
+        if any(binding[key] != value for key, value in live.items()):
+            raise ValueError("live HEAD/Base/test-merge moved after validation")
+        if _live_bound_contract(binding, token) != binding["contract_identity"]:
+            raise ValueError("live contract moved after validation")
+    return record
+
+
+def read_bound_trusted_outcome(
+    repository: str,
+    token: str,
+    head_sha: str,
+    pr_number: int,
+    *,
+    expected_binding: dict[str, Any] | None = None,
+    require_live: bool = True,
+) -> dict[str, Any]:
+    statuses = request_json(repository, token, "GET", f"commits/{head_sha}/statuses?per_page=100")
+    if not isinstance(statuses, list):
+        raise ValueError("canonical status list malformed")
+    matching = [
+        row for row in statuses if isinstance(row, dict) and row.get("context") == _upgrade_status_context(pr_number)
+    ]
+    if not matching or any(type(row.get("id")) is not int for row in matching):
+        raise ValueError("canonical full-input status unavailable")
+    latest = max(matching, key=lambda row: row["id"])
+    return _bound_outcome_from_status(
+        repository, token, head_sha, pr_number, latest, expected_binding=expected_binding, require_live=require_live
+    )
+
+
+def bound_reuse_source(binding: dict[str, Any], candidate_root: Path, token: str) -> dict[str, Any] | None:
+    """Existing canonical equivalence is the sole cross-HEAD reuse adjudicator."""
+    from dataclasses import asdict
+
+    import hunter_validation_reuse as reuse
+
+    repository = binding["repository"]
+    pr = binding["pr"]
+    try:
+        previous = read_bound_trusted_outcome(repository, token, binding["head_sha"], pr, expected_binding=binding)
+        if previous["proof_mode"] == "full-execution":
+            return {
+                "run_id": previous["run_id"],
+                "run_attempt": previous["run_attempt"],
+                "sha256": _canonical_digest(previous),
+                "head_sha": binding["head_sha"],
+                "equivalence": None,
+            }
+    except (ValueError, transport.GitHubRequestError, transport.GitHubUnavailable):
+        pass
+    decision = reuse.verify_for_candidate(
+        candidate_root,
+        repository=repository,
+        pr_number=pr,
+        current_head=binding["head_sha"],
+        base_sha=binding["base_sha"],
+        token=token,
+    )
+    if not decision.equivalent or decision.binding is None:
+        return None
+    try:
+        previous = read_bound_trusted_outcome(
+            repository, token, decision.binding.source_proof_head, pr, require_live=False
+        )
+        equivalence = asdict(decision.binding)
+        if previous["proof_mode"] != "full-execution":
+            return None
+        _verify_bound_reuse(binding, previous["binding"], equivalence, repository, token)
+        return {
+            "run_id": previous["run_id"],
+            "run_attempt": previous["run_attempt"],
+            "sha256": _canonical_digest(previous),
+            "head_sha": previous["binding"]["head_sha"],
+            "equivalence": equivalence,
+        }
+    except (ValueError, transport.GitHubRequestError, transport.GitHubUnavailable):
+        return None
+
+
+def verify_bound_validation_inputs(binding: dict[str, Any], candidate_root: Path, token: str) -> None:
+    snapshot = {
+        key: binding[key]
+        for key in (
+            "repository",
+            "pr",
+            "head_sha",
+            "base_sha",
+            "merge_sha",
+            "merge_tree",
+            "merge_parents",
+            "control_sha",
+        )
+    }
+    measured = complete_bound_inputs(snapshot, candidate_root, token=token)
+    if measured != binding:
+        raise ValueError("validation inputs changed from trusted capture")
+    live = capture_bound_pr(binding["repository"], token, binding["pr"], binding["head_sha"], binding["control_sha"])
+    if live != snapshot:
+        raise ValueError("live validation tuple changed")
+
+
+def verify_bound_source(binding: dict[str, Any], source: dict[str, Any], token: str) -> None:
+    original = load_bound_outcome(
+        binding["repository"],
+        token,
+        run_id=source["run_id"],
+        attempt=source["run_attempt"],
+        expected_binding=None,
+        allow_reuse=False,
+    )
+    if _canonical_digest(original) != source["sha256"] or original["binding"]["head_sha"] != source["head_sha"]:
+        raise ValueError("immutable source proof changed")
+    _verify_bound_reuse(binding, original["binding"], source["equivalence"], binding["repository"], token)
+
+
+def prepare_bound_outcome(
+    binding: dict[str, Any],
+    token: str,
+    *,
+    run_id: int,
+    attempt: int,
+    validation_result: str,
+    source: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The existing producer reads actual GitHub outcomes, never worker claims."""
+    repository = binding["repository"]
+    bound_inputs_digest(binding)
+    run = request_json(repository, token, "GET", f"actions/runs/{run_id}")
+    if (
+        not isinstance(run, dict)
+        or run.get("id") != run_id
+        or run.get("run_attempt") != attempt
+        or not is_trusted_upgrade_run(run, binding["head_sha"])
+        or not is_trusted_upgrade_run_bound_to(run, binding["head_sha"], binding["pr"])
+    ):
+        raise ValueError("producer run is not the trusted exact candidate")
+    for observation in range(5):
+        jobs = _bound_jobs(repository, token, run_id, attempt)
+        validation = _bound_job(jobs, "Trusted Candidate Preflight Validation")
+        if validation.get("status") == "completed" and validation.get("conclusion"):
+            break
+        if observation == 4:
+            raise ValueError("terminal canonical validation job unavailable")
+        time.sleep(5)
+    capture = _bound_job(jobs, "Capture Canonical Validation Inputs")
+    publisher = _bound_job(jobs, "Publish Exact-Head Trusted Upgrade Proof")
+    if capture.get("status") != "completed" or capture.get("conclusion") != "success":
+        raise ValueError("trusted capture job did not succeed")
+    actual = validation.get("conclusion")
+    if (validation_result == "success") != (actual == "success"):
+        raise ValueError("reported validation result contradicts GitHub outcome")
+    if actual == "success":
+        expected_step = (
+            "Verify exact bound source proof"
+            if source
+            else "Execute immutable trusted gate chain against exact candidate"
+        )
+        steps = validation.get("steps")
+        matched = (
+            [item for item in steps if isinstance(item, dict) and item.get("name") == expected_step]
+            if isinstance(steps, list)
+            else []
+        )
+        if len(matched) != 1 or matched[0].get("conclusion") != "success":
+            raise ValueError("canonical validation execution mode is unproven")
+        if source is not None:
+            verify_bound_source(binding, source, token)
+    outcome = "success" if actual == "success" else "timeout" if actual == "timed_out" else "failure"
+    return build_bound_outcome(
+        binding,
+        run_id=run_id,
+        run_attempt=attempt,
+        job_id=validation["id"],
+        binding_job_id=capture["id"],
+        publisher_job_id=publisher["id"],
+        conclusion=outcome,
+        source_proof=source,
+    )
+
+
+def publish_bound_outcome(record: dict[str, Any], token: str) -> None:
+    """Publish the same canonical status only after its artifact upload succeeded."""
+    binding = record["binding"]
+    repository = binding["repository"]
+    verify_bound_outcome(record, expected_binding=binding)
+    live = capture_bound_pr(repository, token, binding["pr"], binding["head_sha"], binding["control_sha"])
+    if any(binding[key] != value for key, value in live.items()):
+        raise ValueError("live HEAD/Base/test-merge moved before outcome publication")
+    if _live_bound_contract(binding, token) != binding["contract_identity"]:
+        raise ValueError("live contract moved before outcome publication")
+    if record["source_proof"] is not None:
+        verify_bound_source(binding, record["source_proof"], token)
+    payload = {
+        "context": _upgrade_status_context(binding["pr"]),
+        "state": "success" if record["conclusion"] == "success" else "failure",
+        "description": "Trusted proof v2; sha256=" + _canonical_digest(record),
+        "target_url": f"https://github.com/{repository}/actions/runs/{record['run_id']}",
+    }
+    # Reads use the shared bounded transport. A status mutation is never blindly
+    # retried after an unknown result. The immutable artifact remains available.
+    response = transport.request_rest_json(
+        url=f"https://api.github.com/repos/{repository}/statuses/{binding['head_sha']}",
+        method="POST",
+        headers={},
+        data=json.dumps(payload).encode(),
+        token=token,
+        what="POST canonical bound outcome status",
+        policy=transport.RetryPolicy(attempts=1),
+    )
+    if (
+        not isinstance(response, dict)
+        or type(response.get("id")) is not int
+        or any(response.get(key) != value for key, value in payload.items())
+    ):
+        raise ValueError("canonical outcome status acknowledgement unavailable")
+
+
 def read_trusted_upgrade_status(
     repository: str,
     token: str,
@@ -2022,6 +2750,12 @@ def read_trusted_upgrade_status(
         return "failure", f"Candidate admission blocked: trusted workflow conclusion={run_conclusion or 'unknown'}."
     if not is_trusted_upgrade_run_bound_to(run, head_sha, pr_number):
         return "failure", "Candidate admission blocked: trusted workflow run is not bound to this exact PR and head."
+    if str(latest.get("description") or "").startswith("Trusted proof v2;"):
+        try:
+            _bound_outcome_from_status(repository, token, head_sha, pr_number, latest)
+        except (ValueError, transport.GitHubRequestError, transport.GitHubUnavailable) as exc:
+            return "failure", f"Canonical full-input proof unavailable ({type(exc).__name__})."
+        return "success", "Canonical full-input trusted candidate validation passed."
     # During the trusted default-branch cutover older status records retain
     # their legacy description. New receipts must match the live attempt/job
     # rather than trusting their status text as proof authority.

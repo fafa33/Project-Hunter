@@ -314,3 +314,114 @@ def test_initial_checkpoint_prepared_before_label_is_accepted_for_signed_scope(
     assert prepared.authorization.authorization_id == authorization.authorization_id
     stored = issuer.WorkspaceRegistry(registry, authority_key=bytes.fromhex("11" * 32)).read()
     assert stored["grants"][str(authorization.issue_number)]["checkpoint"] == reference
+
+
+def test_588_app_token_purposes_never_share_privileged_permissions():
+    import hunter_issue_agent_issuer as issuer
+
+    assert issuer.app_purpose_permissions("candidate-admission") == {"contents": "write", "pull_requests": "write"}
+    assert issuer.app_purpose_permissions("readiness") == {"statuses": "write"}
+    with pytest.raises(ValueError):
+        issuer.app_purpose_permissions("caller-selected-admin")
+
+
+@pytest.fixture
+def app_oidc_588():
+    import base64
+    import json
+    import time
+
+    import hunter_issue_agent_issuer as issuer
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def encoded(value):
+        return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+    numbers = key.public_key().public_numbers()
+    jwks = {
+        "keys": [
+            {
+                "kty": "RSA",
+                "kid": "fixture",
+                "alg": "RS256",
+                "n": encoded(numbers.n.to_bytes(256, "big")),
+                "e": encoded(numbers.e.to_bytes(3, "big")),
+            }
+        ]
+    }
+    now = int(time.time())
+    claims = {
+        "iss": "https://token.actions.githubusercontent.com",
+        "aud": issuer.APP_TOKEN_AUDIENCE,
+        "repository": "fafa33/Project-Hunter",
+        "repository_id": "123",
+        "ref": "refs/heads/main",
+        "workflow_ref": "fafa33/Project-Hunter/.github/workflows/hunter-candidate-admission.yml@refs/heads/main",
+        "workflow_sha": "a" * 40,
+        "runner_environment": "self-hosted",
+        "run_id": "91",
+        "run_attempt": "1",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 300,
+        "jti": "fixture-oidc",
+    }
+
+    def signed(overrides=None, algorithm="RS256"):
+        body = (
+            encoded(json.dumps({"alg": algorithm, "kid": "fixture", "typ": "JWT"}).encode())
+            + "."
+            + encoded(json.dumps({**claims, **(overrides or {})}).encode())
+        )
+        return body + "." + encoded(key.sign(body.encode(), padding.PKCS1v15(), hashes.SHA256()))
+
+    return jwks, claims, signed, now
+
+
+def test_588_existing_github_oidc_binds_exact_workflow_role(app_oidc_588):
+    import hunter_issue_agent_issuer as issuer
+
+    jwks, claims, signed, now = app_oidc_588
+    actual = issuer.verify_app_caller(
+        signed(), "candidate-admission", repository_id=123, control_sha="a" * 40, jwks=jwks, now=now
+    )
+    assert actual == claims
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"aud": "foreign"},
+        {"repository": "attacker/fork"},
+        {"repository_id": "124"},
+        {"ref": "refs/heads/candidate"},
+        {"workflow_sha": "b" * 40},
+        {"runner_environment": "github-hosted"},
+        {"workflow_ref": "fafa33/Project-Hunter/.github/workflows/hunter-merge-readiness.yml@refs/heads/main"},
+        {"exp": 1},
+        {"run_attempt": "0"},
+        {"run_id": "not-an-id"},
+    ],
+)
+def test_588_oidc_substitution_refuses_before_app_mint(app_oidc_588, overrides):
+    import hunter_issue_agent_issuer as issuer
+
+    jwks, _, signed, now = app_oidc_588
+    with pytest.raises(ValueError):
+        issuer.verify_app_caller(
+            signed(overrides), "candidate-admission", repository_id=123, control_sha="a" * 40, jwks=jwks, now=now
+        )
+
+
+def test_588_oidc_algorithm_and_invalid_signature_are_never_authority(app_oidc_588):
+    import hunter_issue_agent_issuer as issuer
+
+    jwks, _, signed, now = app_oidc_588
+    for token in [signed(algorithm="none"), signed()[:-12] + "AAAAAAAAAAAA"]:
+        with pytest.raises(ValueError):
+            issuer.verify_app_caller(
+                token, "candidate-admission", repository_id=123, control_sha="a" * 40, jwks=jwks, now=now
+            )

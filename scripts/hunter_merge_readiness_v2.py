@@ -55,6 +55,7 @@ RUN_URL = os.environ.get("RUN_URL") or ""
 class Decision:
     state: str
     description: str
+    canonical_proof: dict[str, Any] | None = None
 
 
 # Explicit authority states consumed by the merge-readiness resolver.
@@ -180,6 +181,7 @@ def request_json(method: str, path: str, payload: dict[str, Any] | None = None, 
         data=data,
         token=TOKEN if token is None else token,
         what=f"{method} {path}",
+        policy=transport.DEFAULT_RETRY_POLICY if method in {"GET", "HEAD"} else transport.RetryPolicy(attempts=1),
     )
 
 
@@ -1049,7 +1051,12 @@ def decide(pr_number: int) -> tuple[str, Decision] | None:
     observation = LiveReadinessObservation(pr_number, pr, head_sha)
     verdict = evaluate_completion_claim(observation)
     if verdict.accepted:
-        return head_sha, Decision("success", verdict.reason)
+        proof = None
+        if os.environ.get("HUNTER_GOVERNANCE_CUTOVER_STATE"):
+            import hunter_governance_review_v2 as governance
+
+            proof = governance.read_bound_trusted_outcome(REPO, TOKEN, head_sha, pr_number)
+        return head_sha, Decision("success", verdict.reason, canonical_proof=proof)
     decision = evaluate(observation)
     return head_sha, Decision(decision.state, verdict.reason)
 
@@ -1190,6 +1197,21 @@ def _publish_with_intent(sha: str, decision: Decision, publication: Any, request
                 return next(iter(found)) if found else None
         raise ValueError("publication readback incomplete within bounded history")
 
+    proof_digest = ""
+    if decision.canonical_proof is not None:
+        import hunter_governance_review_v2 as governance
+
+        proof = decision.canonical_proof
+        binding = proof.get("binding")
+        if not isinstance(binding, dict) or binding.get("head_sha") != sha or binding.get("repository") != REPO:
+            raise ValueError("canonical publication proof has different repository/HEAD")
+        governance.verify_bound_outcome(proof, expected_binding=binding)
+        current = governance.read_bound_trusted_outcome(REPO, TOKEN, sha, binding["pr"], expected_binding=binding)
+        if current != proof:
+            raise ValueError("canonical publication outcome changed before status IO")
+        proof_digest = governance._canonical_digest(proof)
+    elif publication.owner.value == "new":
+        raise ValueError("successor publication requires canonical full-input outcome")
     publication.reconcile_unknown(readback)
     combined = request("GET", f"commits/{sha}/status")
     if not isinstance(combined, dict) or not isinstance(combined.get("statuses"), list):
@@ -1200,10 +1222,32 @@ def _publish_with_intent(sha: str, decision: Decision, publication: Any, request
     )
     if previous is not None and previous.get("state") == decision.state and previous.get("description") == description:
         creator = previous.get("creator") or {}
-        if isinstance(creator, dict) and creator.get("login") == "github-actions[bot]" and creator.get("type") == "Bot":
+        acknowledged = publication.authority.load().publication_intent
+        same_proof = not proof_digest or (
+            acknowledged is not None
+            and acknowledged.proof_sha256 == proof_digest
+            and acknowledged.sha == sha
+            and acknowledged.status_id == previous.get("id")
+            and acknowledgement(previous, acknowledged) == acknowledged.status_id
+        )
+        if (
+            same_proof
+            and isinstance(creator, dict)
+            and creator.get("login") == "github-actions[bot]"
+            and creator.get("type") == "Bot"
+        ):
             return
 
     def write(intent: Any) -> int:
+        if decision.canonical_proof is not None:
+            if not isinstance(binding, dict):
+                raise ValueError("canonical publication input binding unavailable")
+            live = governance.capture_bound_pr(REPO, TOKEN, binding["pr"], sha, binding["control_sha"])
+            if (
+                any(binding[key] != value for key, value in live.items())
+                or governance._live_bound_contract(binding, TOKEN) != binding["contract_identity"]
+            ):
+                raise ValueError("canonical inputs moved at final publication boundary")
         payload = {name: getattr(intent, name) for name in ("context", "state", "description", "target_url")}
         response = request("POST", f"statuses/{intent.sha}", payload)
         status_id = acknowledgement(response, intent)
@@ -1217,6 +1261,7 @@ def _publish_with_intent(sha: str, decision: Decision, publication: Any, request
         state=decision.state,
         description=description,
         target_url=run_url,
+        proof_sha256=proof_digest,
         readback=readback,
         write=write,
     )

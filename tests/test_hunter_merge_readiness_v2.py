@@ -1593,3 +1593,201 @@ def test_publication_nonce_requires_private_trusted_custody(tmp_path, monkeypatc
         assert calls == []
     finally:
         changed.chmod(original)
+
+
+@pytest.mark.parametrize("surface", ["current", "compatibility"])
+def test_588_real_transport_lost_post_is_single_attempt_and_reconciles(tmp_path, monkeypatch, surface):
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+
+    import hunter_merge_readiness as compatibility
+    from test_governance_cutover_authority import installed
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(core, "TOKEN", "fixture-only")
+    monkeypatch.setattr(compatibility, "repo", "fafa33/Project-Hunter")
+    monkeypatch.setattr(compatibility, "token", "fixture-only")
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    monkeypatch.setattr(compatibility, "run_url", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    statuses = []
+
+    def opened(request, **kwargs):
+        if request.get_method() == "POST":
+            payload = json.loads(request.data)
+            statuses.append({**payload, "id": 71, "creator": {"login": "github-actions[bot]", "type": "Bot"}})
+            raise urllib.error.URLError("fixture: accepted POST, response lost")
+        payload = statuses if "/statuses?" in request.full_url else {"statuses": list(reversed(statuses))}
+        response = io.BytesIO(json.dumps(payload).encode())
+        response.status = 200
+        response.headers = {}
+        return response
+
+    monkeypatch.setattr(urllib.request, "urlopen", opened)
+
+    def publish():
+        if surface == "current":
+            core.publish("a" * 40, core.Decision("success", "ready"))
+        else:
+            compatibility.publish("a" * 40, "success", "ready", ("pending", "before"))
+
+    with pytest.raises(core.transport.GitHubUnavailable):
+        publish()
+    assert len(statuses) == 1
+    assert authority.load().publication_intent.status_id is None
+    publish()
+    assert len(statuses) == 1
+    assert authority.load().publication_intent.status_id == 71
+
+
+def test_588_actual_publisher_rechecks_complete_canonical_proof_before_post(tmp_path, monkeypatch):
+    import hunter_governance_review_v2 as governance
+    from test_governance_cutover_authority import installed
+    from test_hunter_governance_review_v2 import _outcome_binding_588
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    binding = _outcome_binding_588()
+    monkeypatch.setattr(core, "REPO", binding["repository"])
+    proof = governance.build_bound_outcome(
+        binding, run_id=91, run_attempt=1, job_id=92, binding_job_id=93, publisher_job_id=94, conclusion="success"
+    )
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    calls = []
+    monkeypatch.setattr(core, "request_json", lambda *args: calls.append(args) or {"statuses": []})
+    monkeypatch.setattr(
+        governance,
+        "read_bound_trusted_outcome",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("live Base moved")),
+    )
+    with pytest.raises(ValueError, match="Base moved"):
+        core.publish(binding["head_sha"], core.Decision("success", "ready", canonical_proof=proof))
+    assert not any(call[0] == "POST" for call in calls)
+    assert authority.load().publication_intent is None
+
+
+@pytest.mark.parametrize("number", [824, 825, 999])
+def test_588_actual_decision_consumes_same_canonical_outcome_reader(monkeypatch, number):
+    import hunter_governance_review_v2 as governance
+    from test_hunter_governance_review_v2 import _outcome_binding_588
+
+    _install_green(monkeypatch)
+    binding = _outcome_binding_588()
+    binding["pr"] = number
+    monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (number,))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", "/private/fixture-only")
+    calls = []
+    proof = {"binding": binding}
+
+    def read(repo, token, head, pr):
+        calls.append((head, pr))
+        return proof
+
+    monkeypatch.setattr(governance, "read_bound_trusted_outcome", read)
+    sha, decision = core.decide(number)
+    assert calls == [(sha, number)]
+    assert decision.canonical_proof is proof
+
+
+def test_588_same_verdict_different_canonical_base_is_not_deduplicated(tmp_path, monkeypatch):
+    import hunter_governance_review_v2 as governance
+    from test_governance_cutover_authority import installed
+    from test_hunter_governance_review_v2 import _outcome_binding_588
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    binding = _outcome_binding_588()
+    proof = governance.build_bound_outcome(
+        binding, run_id=91, run_attempt=1, job_id=92, binding_job_id=93, publisher_job_id=94, conclusion="success"
+    )
+    monkeypatch.setattr(core, "REPO", binding["repository"])
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setattr(governance, "read_bound_trusted_outcome", lambda *args, **kwargs: proof)
+    monkeypatch.setattr(
+        governance,
+        "capture_bound_pr",
+        lambda *args: {
+            key: binding[key]
+            for key in (
+                "repository",
+                "pr",
+                "head_sha",
+                "base_sha",
+                "merge_sha",
+                "merge_tree",
+                "merge_parents",
+                "control_sha",
+            )
+        },
+    )
+    monkeypatch.setattr(governance, "_live_bound_contract", lambda *args: binding["contract_identity"])
+    statuses = []
+
+    def request(method, path, payload=None):
+        if method == "POST":
+            row = {**payload, "id": len(statuses) + 1, "creator": {"login": "github-actions[bot]", "type": "Bot"}}
+            statuses.append(row)
+            return row
+        return {"statuses": list(reversed(statuses))}
+
+    monkeypatch.setattr(core, "request_json", request)
+
+    def publish():
+        core.publish(binding["head_sha"], core.Decision("success", "ready", canonical_proof=proof))
+
+    publish()
+    publish()
+    assert len(statuses) == 1
+    assert authority.load().publication_intent.proof_sha256 == governance._canonical_digest(proof)
+    binding = {**binding, "base_sha": "f" * 40, "merge_parents": ["f" * 40, binding["head_sha"]], "merge_sha": "e" * 40}
+    proof = governance.build_bound_outcome(
+        binding, run_id=101, run_attempt=1, job_id=102, binding_job_id=103, publisher_job_id=104, conclusion="success"
+    )
+    publish()
+    assert len(statuses) == 2
+    assert authority.load().publication_intent.proof_sha256 == governance._canonical_digest(proof)
+
+
+def test_588_last_mile_base_race_keeps_pending_intent_without_post(tmp_path, monkeypatch):
+    import hunter_governance_review_v2 as governance
+    from test_governance_cutover_authority import installed
+    from test_hunter_governance_review_v2 import _outcome_binding_588
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    binding = _outcome_binding_588()
+    proof = governance.build_bound_outcome(
+        binding, run_id=91, run_attempt=1, job_id=92, binding_job_id=93, publisher_job_id=94, conclusion="success"
+    )
+    monkeypatch.setattr(core, "REPO", binding["repository"])
+    monkeypatch.setattr(core, "RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/123")
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_STATE", str(path))
+    monkeypatch.setenv("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "1")
+    monkeypatch.setattr(governance, "read_bound_trusted_outcome", lambda *args, **kwargs: proof)
+    monkeypatch.setattr(governance, "capture_bound_pr", lambda *args: {"base_sha": "f" * 40})
+    calls = []
+
+    def request(method, path, payload=None):
+        calls.append(method)
+        return [] if "/statuses?" in path else {"statuses": []}
+
+    monkeypatch.setattr(core, "request_json", request)
+    decision = core.Decision("success", "ready", canonical_proof=proof)
+    with pytest.raises(ValueError, match="final publication"):
+        core.publish(binding["head_sha"], decision)
+    assert "POST" not in calls
+    intent = authority.load().publication_intent
+    assert intent.status_id is None and intent.proof_sha256 == governance._canonical_digest(proof)
+    with pytest.raises(ValueError, match="unknown"):
+        core.publish(binding["head_sha"], decision)
+    assert "POST" not in calls

@@ -27,31 +27,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate-candidate:
-    name: Trusted Candidate Preflight Validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  bind-inputs:
+    name: Capture Canonical Validation Inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
       pull-requests: read
-
+      statuses: read
+    outputs:
+      binding_b64: ${{ steps.inputs.outputs.binding_b64 }}
+      source_b64: ${{ steps.inputs.outputs.source_b64 }}
+      reusable: ${{ steps.inputs.outputs.reusable }}
+      merge_sha: ${{ steps.capture.outputs.merge_sha }}
+      control_sha: ${{ steps.capture.outputs.control_sha }}
     steps:
-      - name: Checkout trusted controller
+      - name: Checkout immutable trusted workflow controller
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Checkout exact candidate as untrusted input
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: candidate
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -60,20 +57,96 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             requirements/ci-constraints.txt
-
       - name: Install trusted project dependencies
         env:
           PIP_CONSTRAINT: requirements/ci-constraints.txt
+        run: python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+      - name: Capture live exact validation tuple
+        id: capture
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CONTROL_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+          python - <<'PYCODE'
+          import json, os, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          if subprocess.check_output(("git", "rev-parse", "HEAD"), text=True).strip() != os.environ["CONTROL_SHA"]:
+              raise RuntimeError("immutable controller checkout differs")
+          snapshot = authority.capture_bound_pr(os.environ["GH_REPO"], os.environ["GITHUB_TOKEN"],
+              int(os.environ["PR_NUMBER"]), os.environ["HEAD_SHA"], os.environ["CONTROL_SHA"])
+          Path(os.environ["RUNNER_TEMP"], "hunter-bound-snapshot.json").write_text(json.dumps(snapshot))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("merge_sha=" + snapshot["merge_sha"] + "\ncontrol_sha=" + snapshot["control_sha"] + "\n")
+          PYCODE
+      - name: Checkout exact integration as untrusted data only
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.capture.outputs.merge_sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind complete canonical validation inputs
+        id: inputs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PYCODE'
+          import base64, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          snapshot = json.loads(Path(os.environ["RUNNER_TEMP"], "hunter-bound-snapshot.json").read_bytes())
+          binding = authority.complete_bound_inputs(snapshot, Path("candidate"), token=os.environ["GITHUB_TOKEN"])
+          authority.verify_bound_validation_inputs(binding, Path("candidate"), os.environ["GITHUB_TOKEN"])
+          source = authority.bound_reuse_source(binding, Path("candidate"), os.environ["GITHUB_TOKEN"])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for name, value in (("binding_b64", binding), ("source_b64", source)):
+                  output.write(name + "=" + base64.b64encode(json.dumps(value, sort_keys=True).encode()).decode() + "\n")
+              output.write("reusable=" + ("true" if source else "false") + "\n")
+          PYCODE
 
-      # Named explicitly rather than left to arrive with the dev extra: the lane
-      # below is only honest if this environment is the one that owns the runner.
-      # Both the install and the pin come from the trusted default-branch tree at
-      # the workspace root, so the candidate cannot reach either. The verification
-      # fails the job loudly when the runner is absent, instead of letting the
-      # gate chain discover it as an argument-parsing error mid-suite.
+  validate-candidate:
+    name: Trusted Candidate Preflight Validation
+    needs: bind-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted controller
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bind-inputs.outputs.control_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout exact candidate as untrusted input
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bind-inputs.outputs.merge_sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.18"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements/ci-constraints.txt
+      - name: Install trusted project dependencies
+        env:
+          PIP_CONSTRAINT: requirements/ci-constraints.txt
+        run: python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
       - name: Provision and verify the trusted parallel test runner
         env:
           PIP_CONSTRAINT: requirements/ci-constraints.txt
@@ -81,157 +154,122 @@ jobs:
           set -euo pipefail
           python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt pytest-xdist
           python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
-
       - name: Validate candidate gate structure with trusted code
-        run: |
-          set -euo pipefail
-          python scripts/hunter_defect_prevention_preflight.py --validate-candidate candidate
-
-      # Issue #580: when the candidate changes no trusted validation definition
-      # path, the authored exact-head Hunter / Pre-PR Preflight push run is the
-      # same proof this lane exists to produce. Reuse it via the same immutable
-      # identity adjudication candidate admission uses; any evidence failure
-      # falls back to running the full trusted gates below. The token is scoped
-      # to this step only and is consumed by trusted default-branch code, never
-      # by candidate code; the gate-execution step never inherits it.
-      - name: Decide whether the hosted exact-head proof may be reused
-        id: reuse-decision
+        run: python scripts/hunter_defect_prevention_preflight.py --validate-candidate candidate
+      - name: Verify exact bound inputs before execution
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          CANDIDATE_ROOT: ${{ github.workspace }}/candidate
+          BINDING_B64: ${{ needs.bind-inputs.outputs.binding_b64 }}
         run: |
-          set -euo pipefail
-          python scripts/hunter_preflight_reuse_decision.py \
-            --pr "${PR_NUMBER}" \
-            --repository "${GH_REPO}" \
-            --head-sha "${HEAD_SHA}" \
-            --candidate-root "${CANDIDATE_ROOT}"
-
+          python - <<'PYCODE'
+          import base64, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          authority.verify_bound_validation_inputs(json.loads(base64.b64decode(os.environ["BINDING_B64"], validate=True)),
+              Path("candidate"), os.environ["GITHUB_TOKEN"])
+          PYCODE
+      - name: Verify exact bound source proof
+        if: needs.bind-inputs.outputs.reusable == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BINDING_B64: ${{ needs.bind-inputs.outputs.binding_b64 }}
+          SOURCE_B64: ${{ needs.bind-inputs.outputs.source_b64 }}
+        run: |
+          python - <<'PYCODE'
+          import base64, json, os, sys
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          authority.verify_bound_source(json.loads(base64.b64decode(os.environ["BINDING_B64"], validate=True)),
+              json.loads(base64.b64decode(os.environ["SOURCE_B64"], validate=True)), os.environ["GITHUB_TOKEN"])
+          PYCODE
       - name: Execute immutable trusted gate chain against exact candidate
-        if: steps.reuse-decision.outputs.reusable != 'true'
+        if: needs.bind-inputs.outputs.reusable != 'true'
         env:
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
-          # Issue #419: distribution only. `loadfile` keeps every test in a file
-          # on one worker, so intra-file ordering and module-scoped state behave
-          # exactly as they do serially and only whole files run concurrently.
-          # The gate commands are untouched, so the trusted proof selects exactly
-          # the tests the serial lane selected. The trusted controller refuses to
-          # run at all if this declaration is anything but the canonical
-          # distribution-only lane, or if this environment cannot honour it.
           PYTEST_ADDOPTS: -n auto --dist loadfile
         run: |
           set -euo pipefail
           python scripts/hunter_defect_prevention_preflight.py --run-candidate-gates candidate
+      - name: Recheck exact bound inputs after execution
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BINDING_B64: ${{ needs.bind-inputs.outputs.binding_b64 }}
+        run: |
+          python - <<'PYCODE'
+          import base64, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          authority.verify_bound_validation_inputs(json.loads(base64.b64decode(os.environ["BINDING_B64"], validate=True)),
+              Path("candidate"), os.environ["GITHUB_TOKEN"])
+          PYCODE
 
   publish-proof:
     name: Publish Exact-Head Trusted Upgrade Proof
-    needs: validate-candidate
-    if: ${{ always() && !cancelled() }}
-    runs-on: ubuntu-latest
+    needs: [bind-inputs, validate-candidate]
+    if: ${{ always() && !cancelled() && needs.bind-inputs.result == 'success' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+      pull-requests: read
       statuses: write
-
     steps:
+      - name: Checkout immutable trusted producer
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bind-inputs.outputs.control_sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.18"
+      - name: Install trusted producer dependencies
+        env:
+          PIP_CONSTRAINT: requirements/ci-constraints.txt
+        run: python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+      - name: Prepare canonical bound outcome from GitHub facts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BINDING_B64: ${{ needs.bind-inputs.outputs.binding_b64 }}
+          SOURCE_B64: ${{ needs.bind-inputs.outputs.source_b64 }}
+          VALIDATION_RESULT: ${{ needs.validate-candidate.result }}
+        run: |
+          set -euo pipefail
+          python - <<'PYCODE'
+          import base64, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          binding = json.loads(base64.b64decode(os.environ["BINDING_B64"], validate=True))
+          source = json.loads(base64.b64decode(os.environ["SOURCE_B64"], validate=True))
+          record = authority.prepare_bound_outcome(binding, os.environ["GITHUB_TOKEN"],
+              run_id=int(os.environ["GITHUB_RUN_ID"]), attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              validation_result=os.environ["VALIDATION_RESULT"], source=source)
+          folder = Path(os.environ["RUNNER_TEMP"], "hunter-trusted-outcome")
+          folder.mkdir(mode=0o700, exist_ok=True)
+          (folder / "outcome.json").write_text(json.dumps(record, sort_keys=True, separators=(",", ":")))
+          PYCODE
+      - name: Persist immutable canonical bound outcome
+        uses: actions/upload-artifact@v4
+        with:
+          name: hunter-trusted-outcome-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hunter-trusted-outcome/outcome.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish exact-head PR-bound status
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          VALIDATION_RESULT: ${{ needs.validate-candidate.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import hashlib
-          import json
-          import os
-          import time
-          import urllib.request
-
-          result = os.environ["VALIDATION_RESULT"]
-          state = "success" if result == "success" else "failure"
-          run_id = int(os.environ["RUN_ID"])
-          attempt = int(os.environ["RUN_ATTEMPT"])
-          if run_id <= 0 or attempt <= 0:
-              raise RuntimeError("invalid trusted workflow run/attempt")
-          jobs_url = (f"https://api.github.com/repos/{os.environ['GH_REPO']}"
-                      f"/actions/runs/{run_id}/jobs?per_page=100&filter=all")
-          headers = {
-              "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
-              "Accept": "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28",
-          }
-          # The jobs API can lag behind needs.validate-candidate.result.
-          # Wait only for exact-attempt terminal evidence; never borrow old jobs.
-          for observation in range(5):
-              with urllib.request.urlopen(urllib.request.Request(jobs_url, headers=headers), timeout=5) as response:
-                  jobs_payload = json.load(response)
-              records = jobs_payload.get("jobs")
-              count = jobs_payload.get("total_count")
-              if not isinstance(records, list) or type(count) is not int or count != len(records) or count > 100:
-                  raise RuntimeError("trusted validation job evidence incomplete")
-              jobs = [job for job in records
-                      if job.get("name") == "Trusted Candidate Preflight Validation"
-                      and job.get("run_attempt") == attempt]
-              if len(jobs) > 1 or any(job.get("run_id") != run_id for job in jobs):
-                  raise RuntimeError("trusted validation job identity is ambiguous")
-              if jobs and jobs[0].get("status") == "completed" and jobs[0].get("conclusion"):
-                  job = jobs[0]
-                  conclusion = job["conclusion"]
-                  if (result == "success") != (conclusion == "success"):
-                      raise RuntimeError("trusted job evidence contradicts validation result")
-                  validation_attempt = attempt
-                  break
-              if observation < 4:
-                  time.sleep(5)
-          else:
-              raise RuntimeError("trusted exact-attempt terminal validation evidence unavailable")
-          outcome = "timeout" if conclusion == "timed_out" else state
-          claims = {
-              "schema": "hunter.trusted-candidate-outcome/1",
-              "repository": os.environ["GH_REPO"],
-              "pr": int(os.environ["PR_NUMBER"]),
-              "head_sha": os.environ["HEAD_SHA"],
-              "workflow": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-              "run_id": run_id,
-              "run_attempt": attempt,
-              "validation_attempt": validation_attempt,
-              "job_id": int(job["id"]),
-              "conclusion": outcome,
-              "provenance": "github-actions-api",
-          }
-          digest = hashlib.sha256(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-          description = f"Trusted proof {outcome}; attempt={attempt}; validation={validation_attempt}; job={job['id']}; sha256={digest}"
-          payload = json.dumps(
-              {
-                  "state": state,
-                  "context": f"Hunter Trusted Preflight Upgrade / PR #{os.environ['PR_NUMBER']}",
-                  "description": description,
-                  "target_url": os.environ["RUN_URL"],
-              }
-          ).encode("utf-8")
-          request = urllib.request.Request(
-              f"https://api.github.com/repos/{os.environ['GH_REPO']}/statuses/{os.environ['HEAD_SHA']}",
-              data=payload,
-              method="POST",
-              headers={
-                  "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
-                  "Accept": "application/vnd.github+json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  "Content-Type": "application/json",
-              },
-          )
-          with urllib.request.urlopen(request, timeout=30) as response:
-              if response.status != 201:
-                  raise RuntimeError(f"status publication returned HTTP {response.status}")
-          PY
+          python - <<'PYCODE'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import hunter_governance_review_v2 as authority
+          record = json.loads(Path(os.environ["RUNNER_TEMP"], "hunter-trusted-outcome", "outcome.json").read_bytes())
+          authority.publish_bound_outcome(record, os.environ["GITHUB_TOKEN"])
+          PYCODE

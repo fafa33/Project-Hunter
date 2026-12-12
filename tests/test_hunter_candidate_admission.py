@@ -225,7 +225,15 @@ def test_candidate_admission_workflow_is_trusted_and_reconciles_after_preflight(
     assert "readiness.candidate_prs()" in workflow
     assert "github.event.workflow_run.head_sha" in workflow
     assert '--head-sha "${EVENT_HEAD_SHA}"' in workflow
-    assert "hunter_candidate_admission.py" in workflow
+    import yaml
+
+    structure = yaml.safe_load(workflow)
+    assert structure["permissions"]["pull-requests"] == "read"
+    token = next(
+        step for step in structure["jobs"]["candidate-admission"]["steps"] if step.get("id") == "admission-token"
+    )
+    assert token["with"]["permission-pull-requests"] == "write"
+    assert token["if"] == "vars.HUNTER_APP_CUSTODY_MODE != 'native'"
 
 
 def test_pull_request_target_does_not_run_admission_before_trusted_preflight_completion() -> None:
@@ -752,3 +760,66 @@ def test_hosted_candidate_admission_never_promotes_draft_without_owner() -> None
     assert 'if [[ "$(GH_TOKEN="${GITHUB_TOKEN}" gh api' in workflow
     assert "only the owner may mark it Ready" in workflow
     assert workflow.index('if [[ "$(GH_TOKEN=') < workflow.index('python "${BRIDGE}" candidate')
+
+
+def test_588_native_consumer_reuses_body_without_persisting_token(monkeypatch):
+    import hunter_issue_agent_issuer as issuer
+
+    calls = []
+    monkeypatch.setattr(issuer, "_request_private_app_token", lambda purpose, env: {"token": "fixture-only"})
+    monkeypatch.setattr(issuer, "_native_app_api", lambda token, method, path: calls.append((method, path)))
+    import subprocess
+
+    class Child:
+        def __init__(self, command, env):
+            assert command == ["existing-admission", "--verify"]
+            assert env["HUNTER_APP_MUTATION_TOKEN"] == "fixture-only"
+            assert env["GITHUB_TOKEN"] == "fixture-read-only"
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(subprocess, "Popen", Child)
+    assert (
+        issuer.app_token_exec(
+            ["candidate-admission", "--", "existing-admission", "--verify"],
+            environ={"GITHUB_TOKEN": "fixture-read-only"},
+        )
+        == 0
+    )
+    assert calls == [("DELETE", "/installation/token")]
+
+
+def test_588_raw_app_key_never_reaches_native_consumer(monkeypatch):
+    import hunter_issue_agent_issuer as issuer
+
+    monkeypatch.setattr(
+        issuer,
+        "_request_private_app_token",
+        lambda *args: (_ for _ in ()).throw(AssertionError("broker must not be reached")),
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="raw App keys"):
+        issuer.app_token_exec(
+            ["candidate-admission", "--", "existing-admission"], environ={"HUNTER_APP_PRIVATE_KEY": "fixture-not-a-key"}
+        )
+
+
+def test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle():
+    import yaml
+
+    data = yaml.safe_load((ROOT / ".github/workflows/hunter-candidate-admission.yml").read_text())
+    job = data["jobs"]["candidate-admission"]
+    assert job.get("permissions", data["permissions"])["pull-requests"] == "read"
+    steps = job["steps"]
+    legacy = next(step for step in steps if step.get("id") == "admission-token")
+    assert legacy["if"] == "vars.HUNTER_APP_CUSTODY_MODE != 'native'"
+    enforce = next(step for step in steps if step["name"] == "Enforce exact-head review admission")
+    assert enforce["run"].count("while IFS= read -r PR_NUMBER") == 1
+    assert "app-token-exec candidate-admission" in enforce["run"]
+    assert "only the owner may mark it Ready" in enforce["run"]
+    assert "GITHUB_OUTPUT" not in enforce["run"] and "GITHUB_ENV" not in enforce["run"]

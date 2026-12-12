@@ -540,3 +540,38 @@ def test_read_only_reconciliation_never_releases_rollback_hold(tmp_path):
     assert authority.load().rollback_hold is True
     assert authority.load().publication_intent.status_id == 61
     assert all(not authority.publication_allowed(owner, 1) for owner in PublicationOwner)
+
+
+def test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable(tmp_path):
+    import json
+    from dataclasses import replace
+
+    from hunter.governance_cutover import PublicationOwner
+
+    path = tmp_path / "cutover.json"
+    authority = installed(path)
+    with authority.publication_guard(PublicationOwner.LEGACY, 1) as publication:
+        publication.publish(
+            sha="a" * 40,
+            context="Hunter Merge Readiness",
+            state="success",
+            description="ready",
+            target_url="https://github.com/fafa33/Project-Hunter/actions/runs/123",
+            readback=lambda _: None,
+            write=lambda _: 71,
+            proof_sha256="b" * 64,
+        )
+    intent = authority.load().publication_intent
+    assert intent.proof_sha256 == "b" * 64
+    assert replace(intent, proof_sha256="c" * 64).binding_digest() != intent.binding_digest()
+    raw = json.loads(path.read_text())
+    raw["publication_intent"]["proof_sha256"] = "c" * 64
+    path.write_text(json.dumps(raw))
+    with pytest.raises(ValueError):
+        authority.load()
+    # Old intents omitted this optional transport binding, so their exact digest survives.
+    legacy = replace(intent, proof_sha256="")
+    legacy = replace(legacy, binding_sha256=legacy.binding_digest())
+    raw["publication_intent"] = {k: v for k, v in vars(legacy).items() if k != "proof_sha256"}
+    path.write_text(json.dumps(raw))
+    assert authority.load().publication_intent == legacy

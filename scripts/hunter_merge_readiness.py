@@ -147,6 +147,7 @@ def request_json(method: str, path: str, payload: dict[str, Any] | None = None) 
         data=data,
         token=token,
         what=f"{method} {path}",
+        policy=transport.DEFAULT_RETRY_POLICY if method in {"GET", "HEAD"} else transport.RetryPolicy(attempts=1),
         sleeper=_sleeper,
     )
 

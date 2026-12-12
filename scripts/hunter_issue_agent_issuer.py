@@ -838,6 +838,501 @@ def _accepted_payload(prepared: PreparedIssueAgentExecution) -> dict[str, Any]:
     }
 
 
+APP_TOKEN_AUDIENCE = "hunter-app-5314503-installation-171332091"
+_APP_REPOSITORY = "fafa33/Project-Hunter"
+_APP_TOKEN_ENDPOINT = "/issue-agent/app-token"
+_APP_PURPOSES = {
+    "candidate-admission": (
+        ".github/workflows/hunter-candidate-admission.yml",
+        "Hunter Candidate Admission",
+        {"contents": "write", "pull_requests": "write"},
+    ),
+    "readiness": (
+        ".github/workflows/hunter-merge-readiness.yml",
+        "Hunter Merge Readiness Controller",
+        {"statuses": "write"},
+    ),
+}
+
+
+def app_purpose_permissions(purpose: str) -> dict[str, str]:
+    if purpose not in _APP_PURPOSES:
+        raise ValueError("unknown App token purpose")
+    return dict(_APP_PURPOSES[purpose][2])
+
+
+def _app_json(payload: bytes) -> dict[str, Any]:
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate App transport field")
+            result[key] = value
+        return result
+
+    value = json.loads(
+        payload,
+        object_pairs_hook=pairs,
+        parse_constant=lambda _: (_ for _ in ()).throw(ValueError("non-finite App value")),
+    )
+    if not isinstance(value, dict):
+        raise ValueError("App document must be an object")
+    return value
+
+
+def _app_b64(payload: bytes) -> str:
+    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
+
+
+def _app_unb64(value: str) -> bytes:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("invalid App JWT encoding")
+    return base64.b64decode(value + "=" * ((-len(value)) % 4), altchars=b"-_", validate=True)
+
+
+def verify_app_caller(
+    token: str, purpose: str, *, repository_id: int, control_sha: str, jwks: dict[str, Any], now: int
+) -> dict[str, Any]:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    app_purpose_permissions(purpose)
+    if not isinstance(token, str) or len(token) > 16384 or len(token.split(".")) != 3:
+        raise ValueError("invalid GitHub OIDC envelope")
+    header_text, payload_text, signature = token.split(".")
+    header = _app_json(_app_unb64(header_text))
+    claims = _app_json(_app_unb64(payload_text))
+    if header.get("alg") != "RS256" or header.get("typ") != "JWT" or not isinstance(header.get("kid"), str):
+        raise ValueError("unapproved GitHub OIDC algorithm")
+    keys = jwks.get("keys")
+    matching = (
+        [key for key in keys if isinstance(key, dict) and key.get("kid") == header["kid"]]
+        if isinstance(keys, list)
+        else []
+    )
+    if (
+        len(matching) != 1
+        or matching[0].get("kty") != "RSA"
+        or matching[0].get("alg", "RS256") != "RS256"
+        or matching[0].get("use", "sig") != "sig"
+    ):
+        raise ValueError("GitHub OIDC signing identity unavailable")
+    try:
+        key = matching[0]
+        public = rsa.RSAPublicNumbers(
+            int.from_bytes(_app_unb64(key["e"]), "big"), int.from_bytes(_app_unb64(key["n"]), "big")
+        ).public_key()
+        if public.key_size < 2048:
+            raise ValueError("weak GitHub OIDC signing identity")
+        public.verify(
+            _app_unb64(signature), (header_text + "." + payload_text).encode(), padding.PKCS1v15(), hashes.SHA256()
+        )
+    except (InvalidSignature, TypeError, KeyError, ValueError) as exc:
+        raise ValueError("GitHub OIDC signature verification failed") from exc
+    workflow = f"{_APP_REPOSITORY}/{_APP_PURPOSES[purpose][0]}@refs/heads/main"
+    if (
+        claims.get("iss") != "https://token.actions.githubusercontent.com"
+        or claims.get("aud") != APP_TOKEN_AUDIENCE
+        or claims.get("repository") != _APP_REPOSITORY
+        or claims.get("repository_id") != str(repository_id)
+        or claims.get("ref") != "refs/heads/main"
+        or claims.get("workflow_ref") != workflow
+        or claims.get("workflow_sha") != control_sha
+        or claims.get("runner_environment") != "self-hosted"
+        or ("job_workflow_ref" in claims and claims["job_workflow_ref"] != workflow)
+        or not isinstance(claims.get("jti"), str)
+        or not claims["jti"]
+        or any(type(claims.get(field)) is not int for field in ("iat", "nbf", "exp"))
+        or claims["iat"] > now + 30
+        or claims["iat"] < now - 600
+        or claims["nbf"] > now + 30
+        or not now < claims["exp"] <= claims["iat"] + 600
+        or any(
+            not isinstance(claims.get(field), str) or not claims[field].isdigit() or int(claims[field]) < 1
+            for field in ("run_id", "run_attempt")
+        )
+    ):
+        raise ValueError("GitHub OIDC caller does not match approved workflow/run/attempt/control")
+    return claims
+
+
+@dataclass(frozen=True)
+class NativeAppTokenPolicy:
+    repository_id: int
+    control_sha: str
+    consumer_uid: int
+    consumer_gid: int
+    runner_ids: tuple[int, ...]
+    generation: int
+    cutover_state: Path
+    app_key: Path
+
+    def validate(self) -> None:
+        if (
+            type(self.repository_id) is not int
+            or self.repository_id < 1
+            or not re.fullmatch(r"[0-9a-f]{40}", self.control_sha)
+            or type(self.consumer_uid) is not int
+            or self.consumer_uid <= 0
+            or self.consumer_uid == os.geteuid()
+            or type(self.consumer_gid) is not int
+            or self.consumer_gid < 1
+            or type(self.generation) is not int
+            or self.generation < 1
+            or not self.runner_ids
+            or any(type(value) is not int or value < 1 for value in self.runner_ids)
+            or len(set(self.runner_ids)) != len(self.runner_ids)
+        ):
+            raise ValueError("native App custody policy incomplete or unisolated")
+
+
+def _private_app_file(path: Path) -> bytes:
+    import stat
+
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError("canonical private App file required")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as handle:
+        details = os.fstat(handle.fileno())
+        parent = path.parent.stat()
+        if (
+            not stat.S_ISREG(details.st_mode)
+            or details.st_uid != os.geteuid()
+            or details.st_mode & 0o077
+            or parent.st_uid != os.geteuid()
+            or parent.st_mode & 0o022
+        ):
+            raise ValueError("private App custody unavailable")
+        value = handle.read(65537)
+    if len(value) > 65536:
+        raise ValueError("private App file exceeds bound")
+    return value
+
+
+def _native_app_api(token: str, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
+    import hunter_github_transport as transport
+
+    return transport.request_rest_json(
+        url="https://api.github.com" + path,
+        method=method,
+        headers={},
+        token=token,
+        data=None if payload is None else json.dumps(payload).encode(),
+        what="native fixed-purpose App operation",
+        policy=transport.DEFAULT_RETRY_POLICY if method == "GET" else transport.RetryPolicy(attempts=1),
+    )
+
+
+def _github_oidc_keys() -> dict[str, Any]:
+    import urllib.request
+
+    with urllib.request.urlopen("https://token.actions.githubusercontent.com/.well-known/jwks", timeout=5) as response:
+        data = response.read(65537)
+    if len(data) > 65536:
+        raise ValueError("GitHub OIDC public keys exceed bound")
+    return _app_json(data)
+
+
+class NativeAppTokenIssuer:
+    """Fixed-purpose extension of the existing issuer, not publication authority."""
+
+    def __init__(
+        self,
+        policy: NativeAppTokenPolicy,
+        read_token: str,
+        *,
+        api: Callable[..., Any] = _native_app_api,
+        oidc_keys: Callable[[], dict[str, Any]] = _github_oidc_keys,
+        clock: Callable[[], float] | None = None,
+    ):
+        import time
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        policy.validate()
+        self.policy = policy
+        self.read_token = read_token
+        self.api = api
+        self.oidc_keys = oidc_keys
+        self.clock = clock or time.time
+        key = serialization.load_pem_private_key(_private_app_file(policy.app_key), password=None)
+        if not isinstance(key, rsa.RSAPrivateKey):
+            raise ValueError("official App RSA key required")
+        self._key = key
+        self.key_sha256 = hashlib.sha256(
+            self._key.public_key().public_bytes(
+                serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+        ).hexdigest()
+        if not read_token:
+            raise ValueError("existing read-only GitHub evidence credential unavailable")
+
+    def _custody(self, purpose: str) -> None:
+        from hunter.governance_cutover import CutoverAuthority, EvidenceKind, PublicationOwner
+
+        _private_app_file(self.policy.cutover_state)
+        authority = CutoverAuthority(self.policy.cutover_state)
+        record = authority.load()
+        if record.generation != self.policy.generation or record.implementation_sha != self.policy.control_sha:
+            raise ValueError("App custody transfer identity differs")
+        evidence = next(
+            (item for item in reversed(record.evidence) if isinstance(item.payload.get("app_custody"), dict)), None
+        )
+        if evidence is None or evidence.kind not in {
+            EvidenceKind.SHADOW_PROOF,
+            EvidenceKind.FENCING_VERIFIED,
+            EvidenceKind.TRANSFER_AUTHORIZED,
+        }:
+            raise ValueError("approved App custody evidence unavailable")
+        authority._require_bound(record, evidence, evidence.kind)
+        custody = evidence.payload["app_custody"]
+        expected = {
+            "app_id": 5314503,
+            "installation_id": 171332091,
+            "repository_id": self.policy.repository_id,
+            "control_sha": self.policy.control_sha,
+            "issuer_uid": os.geteuid(),
+            "consumer_uid": self.policy.consumer_uid,
+            "runner_ids": list(self.policy.runner_ids),
+            "key_sha256": self.key_sha256,
+            "candidate_execution_isolated": True,
+            "private_native_transport": "unix-peer-uid",
+            "consumer_gid": self.policy.consumer_gid,
+        }
+        if (
+            any(custody.get(key) != value for key, value in expected.items())
+            or custody.get("candidate_execution_isolated") is not True
+        ):
+            raise ValueError("App custody proof does not match actual isolated issuer")
+        if purpose == "readiness" and (
+            not authority.publication_allowed(PublicationOwner.NEW, self.policy.generation)
+            or custody.get("shared_key_retired") is not True
+            or custody.get("repository_secret_retired") is not True
+            or custody.get("candidate_admission_parity_verified") is not True
+        ):
+            raise ValueError("successor custody and activation remain closed")
+
+    def issue(self, document: dict[str, Any]) -> dict[str, Any]:
+        from datetime import UTC, datetime
+
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        if (
+            set(document) != {"purpose", "oidc", "job_id"}
+            or type(document["job_id"]) is not int
+            or document["job_id"] < 1
+        ):
+            raise ValueError("App caller may not select credentials, permissions or identity")
+        purpose = document["purpose"]
+        permissions = app_purpose_permissions(purpose)
+        claims = verify_app_caller(
+            document["oidc"],
+            purpose,
+            repository_id=self.policy.repository_id,
+            control_sha=self.policy.control_sha,
+            jwks=self.oidc_keys(),
+            now=int(self.clock()),
+        )
+        self._custody(purpose)
+        repository = self.api(self.read_token, "GET", f"/repos/{_APP_REPOSITORY}")
+        if (
+            not isinstance(repository, dict)
+            or repository.get("id") != self.policy.repository_id
+            or repository.get("full_name") != _APP_REPOSITORY
+        ):
+            raise ValueError("live App repository identity differs")
+        run_id = int(claims["run_id"])
+        attempt = int(claims["run_attempt"])
+        run = self.api(self.read_token, "GET", f"/repos/{_APP_REPOSITORY}/actions/runs/{run_id}")
+        if (
+            not isinstance(run, dict)
+            or run.get("id") != run_id
+            or run.get("run_attempt") != attempt
+            or run.get("status") != "in_progress"
+            or run.get("path") != _APP_PURPOSES[purpose][0]
+            or (run.get("head_repository") or {}).get("id") != self.policy.repository_id
+        ):
+            raise ValueError("live caller workflow/run/attempt differs")
+        payload = self.api(
+            self.read_token, "GET", f"/repos/{_APP_REPOSITORY}/actions/runs/{run_id}/jobs?per_page=100&filter=all"
+        )
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("jobs"), list)
+            or payload.get("total_count") != len(payload["jobs"])
+            or len(payload["jobs"]) > 100
+        ):
+            raise ValueError("live caller job evidence incomplete")
+        jobs = [
+            job
+            for job in payload["jobs"]
+            if isinstance(job, dict)
+            and job.get("name") == _APP_PURPOSES[purpose][1]
+            and job.get("run_attempt") == attempt
+        ]
+        if (
+            len(jobs) != 1
+            or jobs[0].get("id") != document["job_id"]
+            or jobs[0].get("run_id") != run_id
+            or jobs[0].get("status") != "in_progress"
+            or jobs[0].get("runner_id") not in self.policy.runner_ids
+        ):
+            raise ValueError("caller job or trusted native runner differs")
+        now = int(self.clock())
+        header = _app_b64(b'{"alg":"RS256","typ":"JWT"}')
+        body = _app_b64(
+            json.dumps({"iat": now - 60, "exp": now + 540, "iss": "5314503"}, separators=(",", ":")).encode()
+        )
+        unsigned = header + "." + body
+        jwt = unsigned + "." + _app_b64(self._key.sign(unsigned.encode(), padding.PKCS1v15(), hashes.SHA256()))
+        app = self.api(jwt, "GET", "/app")
+        installation = self.api(jwt, "GET", "/app/installations/171332091")
+        if (
+            not isinstance(app, dict)
+            or app.get("id") != 5314503
+            or not isinstance(installation, dict)
+            or installation.get("id") != 171332091
+            or installation.get("app_id") != 5314503
+            or installation.get("repository_selection") != "selected"
+            or (installation.get("account") or {}).get("login") != "fafa33"
+        ):
+            raise ValueError("official App installation identity differs")
+        response = self.api(
+            jwt,
+            "POST",
+            "/app/installations/171332091/access_tokens",
+            {"repository_ids": [self.policy.repository_id], "permissions": permissions},
+        )
+        if not isinstance(response, dict) or not isinstance(response.get("token"), str) or not response["token"]:
+            raise ValueError("App token response unavailable")
+        token = response["token"]
+        try:
+            actual = response.get("permissions")
+            if (
+                not isinstance(actual, dict)
+                or {k: v for k, v in actual.items() if k != "metadata"} != permissions
+                or actual.get("metadata", "read") != "read"
+            ):
+                raise ValueError("App token permissions exceed fixed purpose")
+            expiry = datetime.fromisoformat(str(response.get("expires_at", "")).replace("Z", "+00:00"))
+            if expiry.tzinfo is None or not now < expiry.timestamp() <= now + 3660:
+                raise ValueError("App token expiry unavailable or excessive")
+            accessible = self.api(token, "GET", "/installation/repositories")
+            repos = accessible.get("repositories") if isinstance(accessible, dict) else None
+            if (
+                not isinstance(repos, list)
+                or accessible.get("total_count") != 1
+                or len(repos) != 1
+                or repos[0].get("id") != self.policy.repository_id
+                or repos[0].get("full_name") != _APP_REPOSITORY
+            ):
+                raise ValueError("App token repository scope exceeds purpose")
+            return {
+                "token": token,
+                "expires_at": expiry.astimezone(UTC).isoformat(),
+                "app_id": 5314503,
+                "installation_id": 171332091,
+                "purpose": purpose,
+                "consumer_uid": self.policy.consumer_uid,
+                "issuer_uid": os.geteuid(),
+            }
+        except BaseException:
+            self.api(token, "DELETE", "/installation/token")
+            raise
+
+
+def load_native_app_issuer(path: Path, read_token: str) -> NativeAppTokenIssuer:
+    document = _app_json(_private_app_file(path))
+    if (
+        set(document)
+        != {
+            "schema",
+            "repository_id",
+            "control_sha",
+            "consumer_uid",
+            "consumer_gid",
+            "runner_ids",
+            "generation",
+            "cutover_state",
+            "app_key",
+        }
+        or document["schema"] != "hunter.native-app-custody/1"
+    ):
+        raise ValueError("private App custody policy fields differ")
+    return NativeAppTokenIssuer(
+        NativeAppTokenPolicy(
+            document["repository_id"],
+            document["control_sha"],
+            document["consumer_uid"],
+            document["consumer_gid"],
+            tuple(document["runner_ids"]),
+            document["generation"],
+            Path(document["cutover_state"]),
+            Path(document["app_key"]),
+        ),
+        read_token,
+    )
+
+
+def _native_peer_uid(connection: Any) -> int:
+    """Use kernel identity, never an HTTP header or caller assertion."""
+    import socket
+    import struct
+
+    if connection.family != socket.AF_UNIX:
+        raise ValueError("native App transport is not a Unix socket")
+    if hasattr(socket, "SO_PEERCRED"):
+        return int(
+            struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))[1]
+        )
+    import ctypes
+
+    library = ctypes.CDLL(None, use_errno=True)
+    function = getattr(library, "getpeereid", None)
+    if function is None:
+        raise ValueError("kernel peer identity is unavailable")
+    uid = ctypes.c_uint()
+    gid = ctypes.c_uint()
+    if function(connection.fileno(), ctypes.byref(uid), ctypes.byref(gid)) != 0:
+        raise OSError("kernel peer identity refused")
+    return int(uid.value)
+
+
+def _verify_native_group(policy: NativeAppTokenPolicy) -> None:
+    """An existing owner-provisioned group; this code never creates one."""
+    import grp
+    import pwd
+
+    group = grp.getgrgid(policy.consumer_gid)
+    members = {pwd.getpwnam(name).pw_uid for name in group.gr_mem}
+    members.update(entry.pw_uid for entry in pwd.getpwall() if entry.pw_gid == policy.consumer_gid)
+    permitted = {os.geteuid(), policy.consumer_uid}
+    if (
+        not members
+        or not members.issubset(permitted)
+        or policy.consumer_uid not in members
+        or policy.consumer_gid not in {*os.getgroups(), os.getegid()}
+    ):
+        raise ValueError("native App group is not restricted to approved issuer/consumer")
+
+
+class _NativeUnixIssuerServer(BoundedThreadingHTTPServer):
+    """Same bounded issuer server, selected private native transport."""
+
+    import socket as _socket
+
+    address_family = _socket.AF_UNIX
+
+    def server_bind(self) -> None:
+        import socketserver
+
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = 0
+
+
 class _IssuerRequestHandler(IssueAgentEdgeRequestHandler):
     """HTTP handler for the trusted issuer edge's admission of one authorization.
 
@@ -853,9 +1348,49 @@ class _IssuerRequestHandler(IssueAgentEdgeRequestHandler):
     execution_registry: ExecutionWorkerRegistry | None = None
     execution_admission_enabled: bool = False
 
+    app_token_issuer: NativeAppTokenIssuer | None = None
+
     endpoint = "/issue-agent/authorize"
     service_name = "hunter-issue-agent-issuer"
     error_schema_version = ISSUE_AGENT_EXECUTION_RECEIPT_SCHEMA_VERSION
+
+    def do_POST(self) -> None:
+        if self.path != _APP_TOKEN_ENDPOINT:
+            super().do_POST()
+            return
+        if self.app_token_issuer is None:
+            self._send_error(503, "Private App custody is not provisioned")
+            return
+        try:
+            if _native_peer_uid(self.connection) != self.app_token_issuer.policy.consumer_uid:
+                raise ValueError("unapproved native peer")
+            if any(
+                name in self.headers
+                for name in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "Transfer-Encoding")
+            ):
+                raise ValueError("proxy transport refused")
+        except (ValueError, OSError):
+            self._send_error(403, "Private native transport required")
+            return
+        lengths = self.headers.get_all("Content-Length") or []
+        if len(lengths) != 1 or not lengths[0].isdigit() or not 0 < int(lengths[0]) <= 16384:
+            self._send_error(400, "Bounded App request required")
+            return
+        try:
+            length = int(lengths[0])
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError("incomplete request")
+            response = self.app_token_issuer.issue(_app_json(body))
+        except Exception:
+            self._send_error(403, "App caller or custody verification refused")
+            return
+        self._send_json(200, response)
+
+    def address_string(self) -> str:
+        import socket
+
+        return "native-peer" if self.connection.family == socket.AF_UNIX else super().address_string()
 
     def do_GET(self) -> None:
         """Health, plus the read-only execution status of one authorization."""
@@ -991,7 +1526,25 @@ class IssuerServer:
         max_workers: int = MAX_CONCURRENT_REQUEST_WORKERS,
         lease_renewal_interval: float = _LEASE_RENEWAL_INTERVAL_SECONDS,
         execution_admission_enabled: bool = False,
+        app_token_issuer: NativeAppTokenIssuer | None = None,
+        socket_path: Path | None = None,
     ) -> None:
+        if app_token_issuer is not None:
+            if socket_path is None:
+                raise ValueError("App issuer requires kernel-authenticated native IPC")
+            _verify_native_group(app_token_issuer.policy)
+        if socket_path is not None:
+            parent = socket_path.parent
+            if (
+                not socket_path.is_absolute()
+                or parent.resolve(strict=True) != parent
+                or parent.stat().st_uid != os.geteuid()
+                or parent.stat().st_mode & 0o027
+                or socket_path.exists()
+            ):
+                raise ValueError("native issuer socket custody unavailable or already owned")
+            if app_token_issuer is not None and parent.stat().st_gid != app_token_issuer.policy.consumer_gid:
+                raise ValueError("native issuer directory must use the owner-approved restricted group")
         self._host = host
         self._port = port
         self._services = services
@@ -1005,13 +1558,23 @@ class IssuerServer:
             timeout = read_timeout
             execution_registry = self._executions
 
+        Handler.app_token_issuer = app_token_issuer
         Handler.services = services
         Handler.execution_admission_enabled = execution_admission_enabled
-        self._server = BoundedThreadingHTTPServer(
-            (host, port),
-            Handler,
-            max_workers=max_workers,
-        )
+        self._socket_path = socket_path
+        self._socket_inode: int | None = None
+        if socket_path is None:
+            self._server = BoundedThreadingHTTPServer((host, port), Handler, max_workers=max_workers)
+        else:
+            from typing import cast
+
+            self._server = _NativeUnixIssuerServer(cast(Any, str(socket_path)), Handler, max_workers=max_workers)
+            if app_token_issuer is None:
+                socket_path.chmod(0o600)
+            else:
+                os.chown(socket_path, -1, app_token_issuer.policy.consumer_gid)
+                socket_path.chmod(0o660)
+            self._socket_inode = socket_path.stat().st_ino
         self._thread: threading.Thread | None = None
         self._renewer: threading.Thread | None = None
 
@@ -1053,6 +1616,12 @@ class IssuerServer:
         self._shutdown_event.set()
         self._server.shutdown()
         self._server.server_close()
+        if (
+            self._socket_path is not None
+            and self._socket_path.exists()
+            and self._socket_path.lstat().st_ino == self._socket_inode
+        ):
+            self._socket_path.unlink()
         if self._thread is not None:
             self._thread.join(timeout=timeout)
         workers = self._executions.active()
@@ -1067,11 +1636,183 @@ class IssuerServer:
         logger.info("Trusted issuer edge stopped")
 
 
+def _app_caller_oidc(environ: Mapping[str, str]) -> str:
+    import urllib.parse
+    import urllib.request
+
+    url = environ.get("ACTIONS_ID_TOKEN_REQUEST_URL", "")
+    parsed = urllib.parse.urlsplit(url)
+    host = parsed.hostname or ""
+    if (
+        parsed.scheme != "https"
+        or not host.endswith(".actions.githubusercontent.com")
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+        or not environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    ):
+        raise ValueError("official GitHub OIDC requester unavailable")
+    query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    if any(key == "audience" for key, _ in query):
+        raise ValueError("caller-selected OIDC audience is forbidden")
+    query.append(("audience", APP_TOKEN_AUDIENCE))
+    target = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(query), ""))
+    request = urllib.request.Request(
+        target, headers={"Authorization": "Bearer " + environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        body = response.read(32769)
+    if len(body) > 32768:
+        raise ValueError("GitHub OIDC response exceeds bound")
+    value = _app_json(body).get("value")
+    if not isinstance(value, str) or not value:
+        raise ValueError("GitHub OIDC token unavailable")
+    return value
+
+
+def _request_private_app_token(purpose: str, environ: Mapping[str, str]) -> dict[str, Any]:
+    import http.client
+    import socket
+    import stat
+
+    if os.geteuid() == 0:
+        raise ValueError("native App consumers cannot run as root")
+    path = Path(environ.get("HUNTER_APP_ISSUER_SOCKET", ""))
+    uid_text = environ.get("HUNTER_APP_ISSUER_UID", "")
+    if not uid_text.isdecimal() or int(uid_text) <= 0:
+        raise ValueError("owner-provisioned issuer UID unavailable")
+    issuer_uid = int(uid_text)
+    if (
+        not path.is_absolute()
+        or path.parent.resolve(strict=True) != path.parent
+        or path.parent.stat().st_uid != issuer_uid
+        or path.parent.stat().st_mode & 0o022
+        or not stat.S_ISSOCK(path.lstat().st_mode)
+        or path.lstat().st_uid != issuer_uid
+        or path.lstat().st_mode & 0o007
+    ):
+        raise ValueError("private issuer socket custody unavailable")
+    app_purpose_permissions(purpose)
+    run = environ.get("GITHUB_RUN_ID", "")
+    attempt = environ.get("GITHUB_RUN_ATTEMPT", "")
+    if not run.isdecimal() or not attempt.isdecimal() or int(run) < 1 or int(attempt) < 1:
+        raise ValueError("native caller run/attempt unavailable")
+    jobs = _native_app_api(
+        environ.get("GITHUB_TOKEN", ""),
+        "GET",
+        f"/repos/{_APP_REPOSITORY}/actions/runs/{run}/jobs?per_page=100&filter=all",
+    )
+    if (
+        not isinstance(jobs, dict)
+        or not isinstance(jobs.get("jobs"), list)
+        or jobs.get("total_count") != len(jobs["jobs"])
+        or len(jobs["jobs"]) > 100
+    ):
+        raise ValueError("native caller job evidence unavailable")
+    matching = [
+        job
+        for job in jobs["jobs"]
+        if isinstance(job, dict)
+        and job.get("name") == _APP_PURPOSES[purpose][1]
+        and job.get("run_attempt") == int(attempt)
+        and job.get("status") == "in_progress"
+    ]
+    if len(matching) != 1 or type(matching[0].get("id")) is not int:
+        raise ValueError("native caller job missing or ambiguous")
+    oidc = _app_caller_oidc(environ)
+
+    class PrivateConnection(http.client.HTTPConnection):
+        def connect(self) -> None:
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.sock.settimeout(15)
+            self.sock.connect(str(path))
+            if _native_peer_uid(self.sock) != issuer_uid:
+                self.sock.close()
+                raise ValueError("native issuer kernel identity differs")
+
+    connection = PrivateConnection("localhost", timeout=15)
+    try:
+        connection.connect()
+        connection.request(
+            "POST",
+            _APP_TOKEN_ENDPOINT,
+            body=json.dumps({"purpose": purpose, "oidc": oidc, "job_id": matching[0]["id"]}),
+            headers={"Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        body = response.read(16385)
+        if response.status != 200 or len(body) > 16384:
+            raise ValueError("private App issuer refused the caller")
+        result = _app_json(body)
+    finally:
+        connection.close()
+    if (
+        set(result) != {"token", "expires_at", "app_id", "installation_id", "purpose", "consumer_uid", "issuer_uid"}
+        or not isinstance(result.get("token"), str)
+        or not result["token"]
+        or result["app_id"] != 5314503
+        or result["installation_id"] != 171332091
+        or result["purpose"] != purpose
+        or result["consumer_uid"] != os.geteuid()
+        or result["issuer_uid"] != issuer_uid
+    ):
+        if isinstance(result.get("token"), str) and result["token"]:
+            _native_app_api(result["token"], "DELETE", "/installation/token")
+        raise ValueError("private App response does not match the caller")
+    return result
+
+
+def app_token_exec(argv: list[str], *, environ: Mapping[str, str] | None = None) -> int:
+    """Existing consumer body, one short-lived token, no output/artifact handoff."""
+    import subprocess
+
+    parser = argparse.ArgumentParser(prog="hunter_issue_agent_issuer app-token-exec")
+    parser.add_argument("purpose", choices=tuple(_APP_PURPOSES))
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        raise ValueError("native consumer command required")
+    source = dict(os.environ if environ is None else environ)
+    if any(source.get(name) for name in ("HUNTER_APP_PRIVATE_KEY", "INPUT_PRIVATE_KEY", "GITHUB_APP_PRIVATE_KEY")):
+        raise ValueError("raw App keys must not reach a token consumer")
+    result = _request_private_app_token(args.purpose, source)
+    name = "HUNTER_APP_MUTATION_TOKEN" if args.purpose == "candidate-admission" else "HUNTER_READINESS_PUBLISH_TOKEN"
+    child: subprocess.Popen[Any] | None = None
+    old_handlers: dict[int, Any] = {}
+
+    def interrupted(signum: int, _frame: Any) -> None:
+        raise SystemExit(128 + signum)
+
+    try:
+        for signum in (signal.SIGTERM, signal.SIGINT):
+            old_handlers[signum] = signal.signal(signum, interrupted)
+        child = subprocess.Popen(command, env={**source, name: result["token"]})
+        return child.wait()
+    finally:
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
+        try:
+            _native_app_api(result["token"], "DELETE", "/installation/token")
+        finally:
+            for signum, handler in old_handlers.items():
+                signal.signal(signum, handler)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hunter_issue_agent_issuer")
     parser.add_argument("--host", default="0.0.0.0", help="bind address")
     parser.add_argument("--port", type=int, default=8080, help="bind port")
     parser.add_argument("--provenance-resolver", required=True, help="import path to ProvenanceResolver callable")
+    parser.add_argument("--socket-path", type=Path, help="owner-provisioned native issuer socket; no TCP App transport")
+    parser.add_argument(
+        "--app-token-policy", type=Path, help="owner-provisioned private App custody policy; disabled when absent"
+    )
     parser.add_argument("--verbose", action="store_true", help="enable debug logging")
     return parser
 
@@ -1089,12 +1830,20 @@ def _import_provenance_resolver(path: str) -> ProvenanceResolver:
 
 
 def main(argv: list[str] | None = None) -> int:
-    arguments = _parser().parse_args(argv)
+    import sys
+
+    supplied = list(sys.argv[1:] if argv is None else argv)
+    if supplied[:1] == ["app-token-exec"]:
+        return app_token_exec(supplied[1:])
+    arguments = _parser().parse_args(supplied)
     setup_logging(arguments.verbose)
     logger = logging.getLogger(__name__)
 
     native_issue = os.environ.get("HUNTER_WORKSPACE_NATIVE_GRANT_ISSUE")
     if native_issue:
+        if arguments.app_token_policy:
+            logger.error("App custody requires the existing full issuer edge, not grant-only worker mode")
+            return 2
         from hunter_workspace_grant_worker import main as grant_worker
 
         if arguments.host != "127.0.0.1" or not native_issue.isdecimal() or int(native_issue) < 1:
@@ -1122,7 +1871,14 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("service composition failed: %s", error)
         return 2
 
-    server = IssuerServer(arguments.host, arguments.port, services)
+    broker = (
+        load_native_app_issuer(arguments.app_token_policy, os.environ.get("GITHUB_TOKEN", ""))
+        if arguments.app_token_policy
+        else None
+    )
+    server = IssuerServer(
+        arguments.host, arguments.port, services, app_token_issuer=broker, socket_path=arguments.socket_path
+    )
 
     def _signal_handler(signum: int, frame: Any) -> None:
         logger.info("received signal %d, shutting down", signum)
