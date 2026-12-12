@@ -6,9 +6,9 @@
       "classification": "systemic",
       "source": "Issue #588: production-shaped configured publisher accepted a POST then lost its response; no existing Cutover record intent prevented another write after restart, changed run URL or changed head.",
       "guard_boundary": "actual current and compatibility Readiness status publication inside the existing CutoverAuthority writer lock",
-      "guard": "Persist monotonic intent and unpredictable nonce in the existing transfer record before IO. Hold the fence through POST and acknowledgement persistence. Unknown results allow bounded complete authenticated readback only, with exact nonce/content/creator and one status ID; missing, foreign, ambiguous or incomplete evidence cannot issue another write. Rollback preserves unknown intent and its hold. Successor activation remains closed pending canonical full-input proof and isolated custody.",
+      "guard": "Persist monotonic intent and unpredictable nonce in the existing transfer record before IO. Hold the fence through POST and acknowledgement persistence. Unknown results allow bounded complete authenticated readback only, with exact nonce/content/creator and one status ID; missing, foreign, ambiguous or incomplete evidence cannot issue another write. Rollback preserves unknown intent and its hold. Successor activation remains closed pending canonical full-input proof and isolated custody. A pending intent blocks the successor-enable transition itself; read-only fenced reconciliation never clears rollback_hold or restores a writer.",
       "status": "guarded",
-      "test": "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back; tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post; tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher; tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history"
+      "test": "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back; tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post; tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher; tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history; tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication; tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold; tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody"
     },
     {
       "id": "PRH-179",
@@ -2218,7 +2218,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "Adversarial review of every ordering guarantee under frozen-clock and restart conditions, plus the PR #411 monotonicity regression. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority."
+        "mechanism": "Adversarial review of every ordering guarantee under frozen-clock and restart conditions, plus the PR #411 monotonicity regression. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
         "tests/test_source_handling_review_regressions.py::test_repository_admission_times_are_strictly_monotonic_with_frozen_clock_across_restart",
@@ -2228,7 +2228,10 @@
         "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
         "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
         "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
-        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history"
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody"
       ],
       "sources": [
         "PR #411 independent review",
@@ -2253,7 +2256,7 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_connector_write_ingress.py::ConnectorWriteAuthorization",
-        "mechanism": "The connector authorization identity is a SHA-256 over the exact claim set including per-file operation and resulting blob, and the trusted controller re-derives every claim from trusted evidence. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority."
+        "mechanism": "The connector authorization identity is a SHA-256 over the exact claim set including per-file operation and resulting blob, and the trusted controller re-derives every claim from trusted evidence. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
         "tests/test_connector_admission_channel.py::test_addition_cannot_replay_a_modification_authorization",
@@ -2264,7 +2267,10 @@
         "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
         "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
         "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
-        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history"
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody"
       ],
       "sources": [
         "PR #408/#410 independent review",
@@ -3864,7 +3870,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slices 2 and 5 (Issue #560): COMPLETED is a legal transition only from PUBLISHED with an observed Draft PR at the published head and a successful exact-head Pre-PR Preflight in the signed anchored ledger; the control recorder derives continuation only from that ledger plus definitive GitHub facts. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority."
+        "mechanism": "ADR 0037 Slices 2 and 5 (Issue #560): COMPLETED is a legal transition only from PUBLISHED with an observed Draft PR at the published head and a successful exact-head Pre-PR Preflight in the signed anchored ledger; the control recorder derives continuation only from that ledger plus definitive GitHub facts. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
         "tests/test_issue_agent_state.py::test_completed_requires_the_observed_draft_pr_at_the_published_head",
@@ -3876,7 +3882,10 @@
         "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
         "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
         "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
-        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history"
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody"
       ],
       "sources": [
         "PR #558 Codex P1 review, 2026-10-03 ('Keep the execution pending until publication is recoverable'); one occurrence, recorded under Issue #560",
@@ -6637,6 +6646,36 @@
       ],
       "selectors": [
         "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
+      ]
+    },
+    {
+      "id": "PO-588-READINESS-PUBLICATION",
+      "families": [
+        "DFF-006",
+        "DFF-007",
+        "DFF-049"
+      ],
+      "finding_ids": [
+        "PRH-180"
+      ],
+      "changed_paths": [
+        "src/hunter/governance_cutover/",
+        "scripts/hunter_merge_readiness.py",
+        "scripts/hunter_merge_readiness_v2.py",
+        "tests/test_governance_cutover_authority.py",
+        "tests/test_hunter_merge_readiness_v2.py"
+      ],
+      "selectors": [
+        "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back",
+        "tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post",
+        "tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher",
+        "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
+        "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody"
       ]
     }
   ],

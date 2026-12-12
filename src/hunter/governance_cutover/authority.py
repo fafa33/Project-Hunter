@@ -185,14 +185,8 @@ class _PublicationSession:
         return self.authority.load()
 
     def reconcile_unknown(self, readback: Callable[[PublicationIntent], int | None]) -> None:
-        record = self._record()
-        intent = record.publication_intent
-        if intent is None or intent.status_id is not None:
-            return
-        status_id = readback(intent)
-        if type(status_id) is not int or status_id < 1:
-            raise ValueError("publication outcome unknown; verified readback required before another write")
-        self.authority._write(replace(record, publication_intent=replace(intent, status_id=status_id)))
+        self._record()
+        self.authority._reconcile_publication(readback)
 
     def publish(
         self,
@@ -267,6 +261,21 @@ class CutoverAuthority:
                 yield session
             finally:
                 session.active = False
+
+    def reconcile_publication(self, readback: Callable[[PublicationIntent], int | None]) -> None:
+        """Resolve transport evidence even while fenced; never grant write authority."""
+        with self._publication_lock():
+            self._reconcile_publication(readback)
+
+    def _reconcile_publication(self, readback: Callable[[PublicationIntent], int | None]) -> None:
+        record = self.load()
+        intent = record.publication_intent
+        if intent is None or intent.status_id is not None:
+            return
+        status_id = readback(intent)
+        if type(status_id) is not int or status_id < 1:
+            raise ValueError("publication outcome unknown; verified readback required before another write")
+        self._write(replace(record, publication_intent=replace(intent, status_id=status_id)))
 
     def exists(self) -> bool:
         return self.path.exists()
@@ -365,6 +374,12 @@ class CutoverAuthority:
             return current
         if _NEXT.get(current.state) != target:
             raise ValueError(f"illegal transition {current.state.value} -> {target.value}")
+        if (
+            target == CutoverState.NEW_AUTHORITY_ENABLED
+            and current.publication_intent is not None
+            and current.publication_intent.status_id is None
+        ):
+            raise ValueError("publication outcome unknown; successor enablement remains fenced")
         if target == CutoverState.LEGACY_AUTHORITY_DISABLED:
             if not current.legacy_fence_complete:
                 raise ValueError("legacy fencing not complete")

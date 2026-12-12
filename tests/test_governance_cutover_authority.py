@@ -479,3 +479,64 @@ except TimeoutError:
         if child.poll() is None:
             child.terminate()
             child.wait(timeout=5)
+
+
+def test_successor_enablement_waits_for_unknown_legacy_publication(tmp_path):
+    authority = candidate(tmp_path / "state.json")
+
+    def uncertain(_):
+        raise TimeoutError("reply lost")
+
+    with pytest.raises(TimeoutError):
+        with authority.publication_guard(PublicationOwner.LEGACY, 1) as session:
+            session.publish(
+                sha="a" * 40,
+                context="Hunter Merge Readiness",
+                state="success",
+                description="ready",
+                target_url="https://github.com/fafa33/Project-Hunter/actions/runs/123",
+                readback=lambda _: None,
+                write=uncertain,
+            )
+    authority.fence_legacy(
+        ev(EvidenceKind.FENCING_VERIFIED),
+        workflow_disabled=True,
+        triggers_removed=True,
+        writers_fenced=True,
+        consumers_switched=True,
+    )
+    authority.transition(CutoverState.LEGACY_AUTHORITY_DISABLED)
+    with pytest.raises(ValueError, match="publication.*unknown"):
+        authority.transition(CutoverState.NEW_AUTHORITY_ENABLED, ev(EvidenceKind.TRANSFER_AUTHORIZED))
+    authority.reconcile_publication(lambda _: 53)
+    assert authority.load().state == CutoverState.LEGACY_AUTHORITY_DISABLED
+    assert not authority.publication_allowed(PublicationOwner.LEGACY, 1)
+    authority.transition(CutoverState.NEW_AUTHORITY_ENABLED, ev(EvidenceKind.TRANSFER_AUTHORIZED))
+    assert authority.publication_allowed(PublicationOwner.NEW, 1)
+
+
+def test_read_only_reconciliation_never_releases_rollback_hold(tmp_path):
+    authority = enabled(tmp_path / "state.json")
+
+    def uncertain(_):
+        raise TimeoutError("reply lost")
+
+    with pytest.raises(TimeoutError):
+        with authority.publication_guard(PublicationOwner.NEW, 1) as session:
+            session.publish(
+                sha="a" * 40,
+                context="Hunter Merge Readiness",
+                state="success",
+                description="ready",
+                target_url="https://github.com/fafa33/Project-Hunter/actions/runs/123",
+                readback=lambda _: None,
+                write=uncertain,
+            )
+    authority.fence_successor(ev(EvidenceKind.ROLLBACK_EXCLUDED))
+    authority.rollback(ev(EvidenceKind.TRANSFER_AUTHORIZED))
+    with pytest.raises(ValueError, match="unknown"):
+        authority.reconcile_publication(lambda _: None)
+    authority.reconcile_publication(lambda _: 61)
+    assert authority.load().rollback_hold is True
+    assert authority.load().publication_intent.status_id == 61
+    assert all(not authority.publication_allowed(owner, 1) for owner in PublicationOwner)
