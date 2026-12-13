@@ -325,8 +325,7 @@ def test_588_app_token_purposes_never_share_privileged_permissions():
         issuer.app_purpose_permissions("caller-selected-admin")
 
 
-@pytest.fixture
-def app_oidc_588():
+def _app_oidc_fixture_588():
     import base64
     import json
     import time
@@ -379,6 +378,11 @@ def app_oidc_588():
         return body + "." + encoded(key.sign(body.encode(), padding.PKCS1v15(), hashes.SHA256()))
 
     return jwks, claims, signed, now
+
+
+@pytest.fixture
+def app_oidc_588():
+    return _app_oidc_fixture_588()
 
 
 def test_588_existing_github_oidc_binds_exact_workflow_role(app_oidc_588):

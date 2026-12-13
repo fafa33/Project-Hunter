@@ -33,7 +33,6 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from issue_agent_edge_transport import MAX_REQUEST_BYTES
 from issue_agent_wire import EdgeTransportClientMixin, issue_body_with_scope
-from test_issue_agent_issuer_context_freshness import app_oidc_588 as app_oidc_588
 
 from hunter.automation import issue_agent_state as state
 from hunter.automation.agent_fallback_runtime import AgentFallbackRuntimeReceipt
@@ -1851,3 +1850,28 @@ def test_588_unapproved_native_group_is_rejected_without_configuration_changes(m
     monkeypatch.setattr(os, "getgroups", lambda: [9999])
     with pytest.raises(ValueError, match="restricted"):
         issuer._verify_native_group(policy)
+
+
+@pytest.fixture
+def app_oidc_588():
+    # The canonical preventive runner collects each module independently.
+    from test_issue_agent_issuer_context_freshness import _app_oidc_fixture_588
+
+    return _app_oidc_fixture_588()
+
+
+@pytest.mark.parametrize("module", ["test_issue_agent_issuer_context_freshness", "test_issue_agent_issuer"])
+def test_588_issuer_modules_collect_independently(module):
+    import os
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", f"tests/{module}.py"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
