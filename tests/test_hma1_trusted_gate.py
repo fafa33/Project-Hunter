@@ -41,19 +41,19 @@ def test_hma1_unprivileged_ci_permissions_and_no_secret_injection():
 
 
 def test_hma1_trusted_validation_originates_from_default_branch():
-    """Verify hunter-trusted-preflight-upgrade.yml checks out default branch for trusted controller."""
-    upgrade_path = REPO_ROOT / ".github" / "workflows" / "hunter-trusted-preflight-upgrade.yml"
-    assert upgrade_path.exists(), "hunter-trusted-preflight-upgrade.yml must exist"
-
-    with open(upgrade_path, encoding="utf-8") as f:
-        upgrade_data = yaml.safe_load(f)
-
-    validate_job = upgrade_data.get("jobs", {}).get("validate-candidate", {})
-    steps = validate_job.get("steps", [])
-
-    checkout_trusted = steps[0]
-    assert checkout_trusted.get("with", {}).get("ref") == "${{ github.event.repository.default_branch }}"
-    assert checkout_trusted.get("with", {}).get("persist-credentials") is False
+    """The trusted workflow's immutable revision owns every controller checkout."""
+    path = REPO_ROOT / ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    for name in ("bind-inputs", "validate-candidate", "publish-proof"):
+        controllers = [
+            step
+            for step in jobs[name]["steps"]
+            if str(step.get("uses", "")).startswith("actions/checkout@")
+            and step.get("with", {}).get("path") != "candidate"
+        ]
+        assert len(controllers) == 1
+        assert controllers[0]["with"]["ref"] == "${{ github.workflow_sha }}"
+        assert controllers[0]["with"]["persist-credentials"] is False
 
 
 def test_hma1_candidate_script_tampering_cannot_grant_admission(monkeypatch):

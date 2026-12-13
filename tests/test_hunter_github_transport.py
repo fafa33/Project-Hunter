@@ -286,3 +286,37 @@ class TestExecuteWithRetry:
         assert error.last.category == "transient", "the original classified error is preserved"
         assert error.last.status_code == 429
         assert error.category == "unavailable"
+
+
+@pytest.mark.parametrize("kind", ["http", "url", "typed", "cli", "json", "permanent"])
+def test_588_shared_transport_diagnostics_never_expose_private_details(kind, capsys):
+    import traceback
+
+    marker = "PRIVATE_RESPONSE_CANARY_588"
+
+    def fail():
+        if kind == "http":
+            raise _http_error(503, marker)
+        if kind == "url":
+            raise urllib.error.URLError(marker)
+        if kind == "typed":
+            raise transport.GitHubRequestError(marker, category="transient", status_code=503)
+        if kind == "cli":
+            raise transport.classify_cli_failure("HTTP 503 " + marker)
+        if kind == "json":
+            raise json.JSONDecodeError(marker, marker, 0)
+        raise _http_error(403, marker)
+
+    with pytest.raises(transport.GitHubRequestError) as caught:
+        transport.execute_with_retry(
+            fail, what="credential operation", sleeper=lambda _: None, policy=transport.RetryPolicy(attempts=2)
+        )
+    rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
+    assert marker not in capsys.readouterr().out
+    assert marker not in rendered
+    if kind == "permanent":
+        assert caught.value.category == "permanent"
+        assert caught.value.status_code == 403
+    else:
+        assert isinstance(caught.value, transport.GitHubUnavailable)
+        assert caught.value.attempts == 2

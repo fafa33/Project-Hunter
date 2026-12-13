@@ -14,11 +14,11 @@
       "id": "PRH-183",
       "class": "native-credential-response-body-reaches-retry-diagnostics",
       "classification": "systemic",
-      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception.",
-      "guard_boundary": "existing native App API caller before the shared canonical retry logger",
-      "guard": "Reuse canonical REST primitive, usage observer, classifier and retry engine. Before retry/logging clone only public classification, status, retry delay and quota metadata into a static error; never retain remote body or exception chain. Preserve GET retry bounds, permanent refusal and mutation attempts=1. No Root transport modification or alert suppression.",
+      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception. Recurrence: exact37c native CodeQL alert14 remained open after caller-only sanitization; six fresh RED cases reproduced HTTP/URL/CLI/JSON/typed and permanent-terminal disclosure at the common boundary.",
+      "guard_boundary": "shared canonical GitHub transport classifiers, bounded retry diagnostics and terminal unavailable error",
+      "guard": "Classify private bodies for rate-limit/node semantics without retaining them in printable errors. Shared retry logs and terminal unavailable messages never stringify last error; typed failures are copied as classification/status/retry/quota only. Keep finite retries, cooldown/quota stop, permanent refusal and mutation attempts=1. No suppression.",
       "status": "guarded",
-      "test": "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body"
+      "test": "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body; tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details"
     },
     {
       "id": "PRH-184",
@@ -1689,6 +1689,16 @@
       "source": "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on scripts/hunter_workspace_authority_server.py line 101; the local --recover and --checkpoint values flowed from argparse into recovery file reads without a trusted-root or symlink boundary.",
       "status": "guarded",
       "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+    },
+    {
+      "id": "PRH-185",
+      "class": "workflow-regression-assumptions-diverge-from-canonical-proof-contract",
+      "classification": "systemic",
+      "source": "Exact37c hosted runs49077084934 and49077086916 agreed: 8 failed/9819 passed/17 skipped. Legacy inline-producer/default-branch/head-only/reuse-step assertions no longer followed the schema2 actual capture/validation/publication path.",
+      "guard_boundary": "existing focused workflow and real canonical outcome producer regressions, selected at canonical prepush through PO588",
+      "guard": "Parse real workflow structure; assert immutable trusted controller, read-only capture/validation, exact captured integration ref, secret-free candidate execution, verified reuse, unconditional input checks and separate artifact-before-status publisher. Exercise actual schema2 prepare_bound_outcome with exact attempt, terminal and duplicate/missing/mode-negative evidence; never waive acceptance to satisfy stale literals.",
+      "status": "guarded",
+      "test": "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision; tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher; tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token; tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head; tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch; tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write; tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
     }
   ],
   "families": [
@@ -3300,7 +3310,11 @@
         "tests/test_issue_agent_issuer.py::test_588_unapproved_native_group_is_rejected_without_configuration_changes",
         "tests/test_hunter_candidate_admission.py::test_588_native_consumer_reuses_body_without_persisting_token",
         "tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle",
-        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound"
       ],
       "sources": [
         "Post-PR #519 publication-path inspection after Issue #520 canary, 2026-09-25",
@@ -3608,7 +3622,11 @@
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_13_non_object_scenario_entry_is_rejected",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected",
-        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision",
+        "tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher",
+        "tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
       ],
       "sources": [
         "PR #535 live CI on branch issue-534-ready-review-orchestration, 2026-09: fixes to hunter_review_orchestrator.py's exact-head collector dispatch and reviewer-opportunity timing could not be exercised by the PR's own live CI runs, because hunter-governance-review.yml / hunter-governance-reconcile.yml / hunter-reviewer-collector.yml execute only from the trusted default branch, which does not yet contain the candidate's unmerged controller-logic change -- confirmed via git diff main HEAD -- scripts/hunter_merge_readiness_v2.py showing the relevant fix code exists only on the candidate branch. Resolved by the Trusted Candidate Orchestrator Replay Harness in this contribution."
@@ -3880,7 +3898,8 @@
           "src/hunter/automation/",
           "scripts/hunter_issue_agent_trigger.py",
           ".github/workflows/hunter-issue-agent-trigger.yml",
-          "scripts/hunter_issue_agent_issuer.py"
+          "scripts/hunter_issue_agent_issuer.py",
+          "scripts/hunter_github_transport.py"
         ],
         "rationale": "These surfaces launch the Issue-agent model and candidate validation on GitHub-hosted runners beside trusted job processes."
       },
@@ -3890,14 +3909,15 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
         "tests/test_issue_agent_roles.py::test_a_secret_free_launch_inherits_nothing",
         "tests/test_issue_agent_roles.py::test_isolation_hands_over_the_workspace_and_kills_every_leftover",
         "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
-        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body"
+        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
+        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details"
       ],
       "sources": [
         "PR #558 Copilot review, 2026-10-03 (discussion_r4171869242, discussion_r4171869279); #558 record PRH-068, carried forward per Issue #560 B-6",
@@ -6840,7 +6860,8 @@
         "PRH-181",
         "PRH-182",
         "PRH-183",
-        "PRH-184"
+        "PRH-184",
+        "PRH-185"
       ],
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
@@ -6854,7 +6875,13 @@
         "scripts/hunter_merge_readiness_v2.py",
         "src/hunter/governance_cutover/",
         "tests/test_hunter_merge_readiness_v2.py",
-        "tests/test_governance_cutover_authority.py"
+        "tests/test_governance_cutover_authority.py",
+        "scripts/hunter_github_transport.py",
+        "tests/test_hunter_github_transport.py",
+        "tests/test_preflight_reuse_decision.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_pr376_prevention_regressions.py"
       ],
       "selectors": [
         "tests/test_hunter_governance_review_v2.py::test_588_changed_input_never_inherits_a_completed_outcome",
@@ -6882,7 +6909,16 @@
         "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
         "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
         "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
-        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent",
+        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details",
+        "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision",
+        "tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher",
+        "tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
       ]
     }
   ],
