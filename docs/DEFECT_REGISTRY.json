@@ -1709,6 +1709,16 @@
       "guard": "Observe at most five complete API snapshots with existing five-second waits; absent current capture/validation/publisher evidence may only cause bounded reads. Require exact run/attempt, unique job identity and terminal validation with mode proof before constructing outcome. Duplicate/malformed/contradictory evidence rejects; no publication occurs in preparation and timeout never becomes success.",
       "status": "guarded",
       "test": "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+    },
+    {
+      "id": "PRH-187",
+      "class": "overbroad-diagnostic-sanitization-removes-safe-public-operation-tags",
+      "classification": "systemic",
+      "source": "Exact41 trusted validation151050284967: two existing STOP-WORK diagnostic cases failed while9832passed. They require fixed public operation tags without policy-derived endpoint leakage; weakening these tests would hide lost observability.",
+      "guard_boundary": "same shared retry diagnostic boundary, closed literal public-tag projection",
+      "guard": "Preserve only two exact existing public diagnostic labels by returning independent literal constants. Every arbitrary endpoint/ref label or prefix/suffix/newline spoof maps to generic public label. Private bodies/errors and terminal diagnostics remain sterile; classifications, finite retries, quota and mutation bounds unchanged. No test waiver.",
+      "status": "guarded",
+      "test": "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants; tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
     }
   ],
   "families": [
@@ -3919,7 +3929,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary. A closed literal projection retains the existing two public diagnostic tags; arbitrary labels, endpoint/ref data and near-match/newline spoofing never pass through."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
@@ -3927,7 +3937,9 @@
         "tests/test_issue_agent_roles.py::test_isolation_hands_over_the_workspace_and_kills_every_leftover",
         "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
         "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
-        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details"
+        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details",
+        "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
       ],
       "sources": [
         "PR #558 Copilot review, 2026-10-03 (discussion_r4171869242, discussion_r4171869279); #558 record PRH-068, carried forward per Issue #560 B-6",
@@ -6872,7 +6884,8 @@
         "PRH-183",
         "PRH-184",
         "PRH-185",
-        "PRH-186"
+        "PRH-186",
+        "PRH-187"
       ],
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
@@ -6929,7 +6942,9 @@
         "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
         "tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write",
         "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
-        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
+        "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
       ]
     }
   ],

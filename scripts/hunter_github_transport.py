@@ -279,6 +279,15 @@ def classify_cli_failure(detail: str) -> GitHubRequestError:
     return GitHubRequestError("external command failed", category="permanent", status_code=code)
 
 
+def _public_operation_label(what: str) -> str:
+    """Return only fixed public tags, never caller refs, URLs or policy IDs."""
+    if what == "GET repository API request":
+        return "GET repository API request"
+    if what == "GET security STOP-WORK Issue state":
+        return "GET security STOP-WORK Issue state"
+    return "GitHub request"
+
+
 def execute_with_retry(
     fn: Callable[[], Any],
     *,
@@ -344,7 +353,8 @@ def execute_with_retry(
             if delay is None:
                 delay = policy.delay_seconds(attempt)
             delay = min(delay, policy.max_delay_seconds)
-            print("... GitHub request failed; " f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})")
+            public_operation = _public_operation_label(what)
+            print(f"... {public_operation} failed; " f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})")
             sleeper(bounded_timeout(delay))
 
     assert last_error is not None

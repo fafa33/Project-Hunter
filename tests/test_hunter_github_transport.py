@@ -323,3 +323,24 @@ def test_588_shared_transport_diagnostics_never_expose_private_details(kind, cap
     else:
         assert isinstance(caught.value, transport.GitHubUnavailable)
         assert caught.value.attempts == 2
+
+
+@pytest.mark.parametrize("public_tag", ["GET repository API request", "GET security STOP-WORK Issue state"])
+@pytest.mark.parametrize("private_suffix", ["", "/PRIVATE_OPERATION_CANARY_588", "\nPRIVATE_OPERATION_CANARY_588"])
+def test_588_public_diagnostic_tags_are_closed_constants(public_tag, private_suffix, capsys):
+    attempts = []
+
+    def retry_once():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise _http_error(503, "fixture transient failure")
+        return "verified"
+
+    assert (
+        transport.execute_with_retry(retry_once, what=public_tag + private_suffix, sleeper=lambda _: None) == "verified"
+    )
+    output = capsys.readouterr().out
+    assert "PRIVATE_OPERATION_CANARY_588" not in output
+    expected = "GitHub request" if private_suffix else public_tag
+    assert f"... {expected} failed;" in output
+    assert len(attempts) == 2
