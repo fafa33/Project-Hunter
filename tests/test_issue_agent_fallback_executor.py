@@ -458,3 +458,74 @@ def test_the_probe_runs_only_for_a_launched_primary_that_exited_non_zero(repos: 
 def _record_probe(log: list[Any], marker: Any) -> str:
     log.append(marker)
     return "RATE_LIMIT"
+
+
+def test_direct_codex_primary_uses_the_signed_attempt_one_without_a_kilo_failure(
+    repos: dict[str, Any], tmp_path: Path, monkeypatch: Any
+) -> None:
+    ledger, envelope = authorize(repos)
+    launches: list[bytes] = []
+
+    def edit(ws: Path, prompt: bytes) -> dict[str, Any]:
+        launches.append(prompt)
+        return codex_edits(ws, prompt)
+
+    port = mac_port(tmp_path, monkeypatch, edit)
+    outcome = run(ledger, envelope, fallback_config(repos, HANDOFF_KEY), port, mac.WORK_ROOT / WORKROOT_ID)
+    assert outcome.advisory_code is None and outcome.sealed_result
+    assert launches == [PROMPT.encode()]
+    view = ledger.view.authorizations[AUTH]
+    bound = view.evidence[state.AUTHORIZED]
+    assert view.state == state.AUTHORIZED and state.FALLBACK_AUTHORIZED not in view.evidence
+    from hunter.automation.issue_agent_transport import header
+
+    assert header(outcome.sealed_result).execution_id == bound["execution_id"]
+    assert header(outcome.sealed_result).handoff_sha256 == bound["lineage"]["handoff_sha256"]
+    assert header(outcome.sealed_result).task_scope_sha256 == bound["task_scope_sha256"]
+
+
+@pytest.mark.parametrize("attested", [False, True])
+def test_direct_codex_primary_rejects_non_mac_or_unattested_isolation(attested: bool) -> None:
+    fake = RecordingIsolation(CANARY)
+    fake.attested = attested  # type: ignore[attr-defined]
+    with pytest.raises(roles.RoleRefused, match="attested"):
+        roles.require_attempt_executor(("codex", "exec", "--model", "gpt-5.6"), fake, fallback=False)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("category", ["AUTHENTICATION", "QUOTA_EXCEEDED", "RATE_LIMIT"])
+def test_direct_codex_primary_failure_never_seals_a_result_or_probes_kilo(
+    repos: dict[str, Any], tmp_path: Path, monkeypatch: Any, category: str
+) -> None:
+    ledger, envelope = authorize(repos)
+    port = mac_port(
+        tmp_path,
+        monkeypatch,
+        lambda ws, prompt: {"status": "COMPLETED", "exit": "NONZERO", "stderr_category": category},
+    )
+    probes: list[int] = []
+    config = fallback_config(repos, HANDOFF_KEY)
+    config = roles.ExecutorConfig(**{**_fields(config), "provider_probe": lambda: _record_probe(probes, 1)})
+    outcome = run(ledger, envelope, config, port, mac.WORK_ROOT / WORKROOT_ID)
+    assert outcome.sealed_result is None and outcome.advisory_code == "PROVIDER_UNAVAILABLE"
+    assert probes == []
+
+
+def test_direct_codex_primary_never_seals_session_credentials(
+    repos: dict[str, Any], tmp_path: Path, monkeypatch: Any
+) -> None:
+    ledger, envelope = authorize(repos)
+    port = mac_port(tmp_path, monkeypatch, lambda ws, prompt: codex_edits(ws, prompt, extra="s" * 40))
+    outcome = run(ledger, envelope, fallback_config(repos, HANDOFF_KEY), port, mac.WORK_ROOT / WORKROOT_ID)
+    assert outcome == roles.ExecutorOutcome(None, "SECRET_IN_RESULT")
+
+
+def test_direct_codex_primary_refuses_a_foreign_run_before_launch(
+    repos: dict[str, Any], tmp_path: Path, monkeypatch: Any
+) -> None:
+    ledger, envelope = authorize(repos)
+    launched: list[bytes] = []
+    port = mac_port(tmp_path, monkeypatch, lambda ws, prompt: launched.append(prompt))
+    with pytest.raises(roles.RoleRefused, match="own bound run"):
+        run(ledger, envelope, fallback_config(repos, HANDOFF_KEY), port, mac.WORK_ROOT / WORKROOT_ID, run_id=101)
+    assert launched == []

@@ -1875,3 +1875,33 @@ def test_588_issuer_modules_collect_independently(module):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("method,status", [("GET", 503), ("GET", 403), ("POST", 503)])
+def test_588_credential_api_retries_never_log_private_error_body(monkeypatch, capsys, method, status):
+    import io
+    import urllib.error
+    import urllib.request
+
+    import hunter_github_transport as transport
+
+    marker = "fixture-private-response-not-a-real-credential"
+    calls = []
+
+    def opened(request, **kwargs):
+        calls.append(request.get_method())
+        raise urllib.error.HTTPError(request.full_url, status, "fixture error", {}, io.BytesIO(marker.encode()))
+
+    original = transport.execute_with_retry
+
+    def without_sleep(*args, **kwargs):
+        kwargs["sleeper"] = lambda _: None
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(urllib.request, "urlopen", opened)
+    monkeypatch.setattr(transport, "execute_with_retry", without_sleep)
+    with pytest.raises(transport.GitHubRequestError) as failure:
+        issuer._native_app_api("fixture-only", method, "/app")
+    output = capsys.readouterr()
+    assert marker not in output.out + output.err + str(failure.value)
+    assert len(calls) == (transport.DEFAULT_RETRY_POLICY.attempts if method == "GET" and status == 503 else 1)

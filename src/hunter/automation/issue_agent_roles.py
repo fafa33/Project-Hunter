@@ -1054,19 +1054,17 @@ def require_governed_kilo_isolation(model_argv: Sequence[str], isolation: Isolat
 
 
 def require_attempt_executor(model_argv: Sequence[str], isolation: Isolation, *, fallback: bool) -> None:
-    """ADR 0041 F1/F5: Kilo only as the primary; Codex only as the admitted fallback, through the attested Mac port.
+    """ADR 0041 F1/F5: Codex may be primary or fallback, only through the attested Mac port.
 
-    The Codex argv adapter is not an isolation boundary, so Codex never runs through the legacy host sudo path or any
-    other port, even with a distinct uid, and never as a primary.
+    The role, signed handoff and attempt identity stay unchanged. Provider selection belongs to trusted control
+    code; permitting the primary here never grants a caller a new authorization or bypasses F6 session policy.
     """
 
     codex = _is_codex_exec(model_argv)
-    if not fallback:
-        if codex:
-            raise RoleRefused("EXECUTION_NOT_STARTED", "Codex runs only as the ledger-admitted fallback")
-        return
     if not codex:
-        raise RoleRefused("EXECUTION_NOT_STARTED", "the admitted fallback runs only Codex")
+        if fallback:
+            raise RoleRefused("EXECUTION_NOT_STARTED", "the admitted fallback runs only Codex")
+        return
     from hunter.automation.issue_agent_mac_fallback import MacCodexIsolation
 
     if type(isolation) is not MacCodexIsolation or not isolation.attested:
@@ -1242,7 +1240,12 @@ def run_executor(
             probe, refusal = canary_probe if canary_probe is not None else (None, None)
             print(f"executor canary signal: stderr_category={hint} probe_category={probe}", flush=True)
             return ExecutorOutcome(None, advisory, hint if isinstance(hint, str) else None, probe, refusal)
-        if fallback or advisory != "PROVIDER_UNAVAILABLE" or config.provider_probe is None:
+        if (
+            fallback
+            or _is_codex_exec(config.model_argv)
+            or advisory != "PROVIDER_UNAVAILABLE"
+            or config.provider_probe is None
+        ):
             return ExecutorOutcome(None, advisory)
         # ADR 0041 F2: the primary launched and exited non-zero. Every isolated process has stopped, so the trusted
         # step probes the provider itself; the stderr hint alone never earns a fallback.

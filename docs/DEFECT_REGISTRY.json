@@ -1,6 +1,36 @@
 {
   "defects": [
     {
+      "id": "PRH-182",
+      "class": "privileged-checkout-controlled-through-job-output",
+      "classification": "systemic",
+      "source": "Native CodeQL check150951276408 on exact42c027f: privileged producer checkout used needs.bind-inputs.outputs.control_sha.",
+      "guard_boundary": "existing trusted upgrade controller checkout and producer identity before publication",
+      "guard": "Every trusted controller checkout selects immutable github.workflow_sha directly; publisher also binds input control SHA to that exact checkout before preparing proof. Metadata job output can never select executed privileged code. Candidate code remains in the read-only validation job.",
+      "status": "guarded",
+      "test": "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
+    },
+    {
+      "id": "PRH-183",
+      "class": "native-credential-response-body-reaches-retry-diagnostics",
+      "classification": "systemic",
+      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception.",
+      "guard_boundary": "existing native App API caller before the shared canonical retry logger",
+      "guard": "Reuse canonical REST primitive, usage observer, classifier and retry engine. Before retry/logging clone only public classification, status, retry delay and quota metadata into a static error; never retain remote body or exception chain. Preserve GET retry bounds, permanent refusal and mutation attempts=1. No Root transport modification or alert suppression.",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body"
+    },
+    {
+      "id": "PRH-184",
+      "class": "cached-pr-base-can-mask-live-main-drift",
+      "classification": "systemic",
+      "source": "After owner merge ofPR825, live PR824 payload still reported7f6fedab while actual Main ref was118e88b; cached Base plus old test merge cannot establish current integration.",
+      "guard_boundary": "same canonical bound-outcome capture/reader/publisher",
+      "guard": "Compare actual Main commit ref independently against test-merge Base and exactly two ordered parents. Do not stamp a later Base onto old outcome. Malformed third parent rejects. This is future schema2 input binding, not a new legacy merge prerequisite.",
+      "status": "guarded",
+      "test": "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base; tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
+    },
+    {
       "id": "PRH-181",
       "class": "canonical-outcome-lacks-complete-input-and-isolated-consumer-binding",
       "classification": "systemic",
@@ -2755,7 +2785,9 @@
         "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
         "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
         "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
-        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
       ],
       "sources": [
         "Issue #415",
@@ -3267,7 +3299,8 @@
         "tests/test_issue_agent_issuer.py::test_588_private_native_endpoint_preserves_peer_boundary",
         "tests/test_issue_agent_issuer.py::test_588_unapproved_native_group_is_rejected_without_configuration_changes",
         "tests/test_hunter_candidate_admission.py::test_588_native_consumer_reuses_body_without_persisting_token",
-        "tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle"
+        "tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
       ],
       "sources": [
         "Post-PR #519 publication-path inspection after Issue #520 canary, 2026-09-25",
@@ -3574,7 +3607,8 @@
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_b_fails_when_dispatch_is_unbounded",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_13_non_object_scenario_entry_is_rejected",
-        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected"
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
       ],
       "sources": [
         "PR #535 live CI on branch issue-534-ready-review-orchestration, 2026-09: fixes to hunter_review_orchestrator.py's exact-head collector dispatch and reviewer-opportunity timing could not be exercised by the PR's own live CI runs, because hunter-governance-review.yml / hunter-governance-reconcile.yml / hunter-reviewer-collector.yml execute only from the trusted default branch, which does not yet contain the candidate's unmerged controller-logic change -- confirmed via git diff main HEAD -- scripts/hunter_merge_readiness_v2.py showing the relevant fix code exists only on the candidate branch. Resolved by the Trusted Candidate Orchestrator Replay Harness in this contribution."
@@ -3845,23 +3879,25 @@
         "changed_paths": [
           "src/hunter/automation/",
           "scripts/hunter_issue_agent_trigger.py",
-          ".github/workflows/hunter-issue-agent-trigger.yml"
+          ".github/workflows/hunter-issue-agent-trigger.yml",
+          "scripts/hunter_issue_agent_issuer.py"
         ],
         "rationale": "These surfaces launch the Issue-agent model and candidate validation on GitHub-hosted runners beside trusted job processes."
       },
       "changed_paths": [],
       "id": "DFF-047",
-      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory.",
+      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory. Credential-holding processes must not disclose private response bodies through shared logs or terminal errors.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
         "tests/test_issue_agent_roles.py::test_a_secret_free_launch_inherits_nothing",
         "tests/test_issue_agent_roles.py::test_isolation_hands_over_the_workspace_and_kills_every_leftover",
-        "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user"
+        "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
+        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body"
       ],
       "sources": [
         "PR #558 Copilot review, 2026-10-03 (discussion_r4171869242, discussion_r4171869279); #558 record PRH-068, carried forward per Issue #560 B-6",
@@ -5969,6 +6005,61 @@
         "Issue #797 owner authorization (2026-12-04) under the #587 master execution plan: the PR #788 incident executed 10 preventive obligations / 37 selectors as 37 pytest subprocesses (146.67s reproduced, evidence_digest 085ba347a8a0715856eb20f335880f73056fc163a159411cb239b2dea78c433b) and serialized six independent push-safety gates (112.30s on the incident host).",
         "Measured on identical content at aea6271f: 37 -> 11 invocations (-70.3%) and 145.28s -> 105.72s with per-selector attribution intact; the six push-safety gates measured 58.3s sequential versus 27.4s on three workers with every gate still executed."
       ]
+    },
+    {
+      "id": "DFF-126",
+      "title": "single-file-installed-executor-drift-forces-broad-reprovisioning",
+      "invariant": "Installed trusted executor bytes must match the pinned control checkout; repairing isolated gateway drift must refuse unrelated drift and preserve existing principals, isolation policy, binary and credentials.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/issue_agent/provision_codex_fallback_host.py",
+          "src/hunter/automation/issue_agent_mac_fallback.py"
+        ],
+        "rationale": "The isolated Mac host has 16/17 checks passing; gateway-only byte drift otherwise requires the broad --apply provisioning path and an unchanged 158 MB CLI archive."
+      },
+      "prevention": {
+        "boundary": "review",
+        "guard_reference": "scripts/issue_agent/provision_codex_fallback_host.py::repair_gateway",
+        "mechanism": "Root-only gateway repair from a committed checkout; all other existing verification checks must pass, the installed target and parents must remain locked, and privileged verification plus live launcher attestation must pass afterwards. Existing runtime byte attestation is retained."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_provision_codex_fallback_host.py::test_gateway_only_repair_does_not_reprovision_the_host",
+        "tests/test_provision_codex_fallback_host.py::test_gateway_repair_refuses_other_drift_or_incomplete_verification",
+        "tests/test_provision_codex_fallback_host.py::test_gateway_repair_refuses_a_symlink_target",
+        "tests/test_provision_codex_fallback_host.py::test_gateway_repair_cannot_claim_success_after_failed_live_attestation"
+      ],
+      "sources": [
+        "Issue #390 continuation, owner direct Codex primary mission 2026-12-11; live --verify on main 7f6fedab4e6c81a932e4802a940d32c6e7b49495 confirmed only installed model_egress_gateway.py differs. New tests reproduced RED before implementation; protected-host repair remains owner-gated."
+      ]
+    },
+    {
+      "id": "DFF-127",
+      "title": "subscription-executor-enters-paid-provider-secret-path",
+      "invariant": "A ChatGPT-authenticated Codex primary must never request or forward an API credential and must execute only through the existing attested Mac port after workspace-grant admission.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_issue_agent_lifecycle.py",
+          "src/hunter/automation/issue_agent_roles.py"
+        ],
+        "rationale": "The legacy primary CLI requires a model API secret and defaults non-Kilo commands to SudoIsolation, so admitting Codex at the role alone cannot safely support subscription-based direct execution."
+      },
+      "prevention": {
+        "boundary": "review",
+        "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::_primary_executor_isolation",
+        "mechanism": "Exact Codex exec shape is keyless and refuses provider-key configuration; the existing execute command selects MacCodexIsolation, allocates a private pinned workroot, attests before X_EXEC access and stops on every exit. The role rejects every other Codex isolation port. The deployed workflow remains gated on F6 and host approval."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_direct_codex_primary_never_reads_an_api_key",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_execute_selects_the_existing_mac_port_before_reading_the_primary_key",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_chatgpt_primary_refuses_api_key_configuration",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_codex_primary_refuses_a_workroot_outside_the_pinned_root",
+        "tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation"
+      ],
+      "sources": [
+        "Issue #390 continuation, owner direct primary mission 2026-12-11. Three focused CLI regressions reproduced MISSING_CONFIGURATION before implementation; green after reuse of the existing attested port. No persistent-auth or deployed-canary claim."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
@@ -6741,10 +6832,15 @@
       "families": [
         "DFF-016",
         "DFF-028",
-        "DFF-029"
+        "DFF-029",
+        "DFF-040",
+        "DFF-047"
       ],
       "finding_ids": [
-        "PRH-181"
+        "PRH-181",
+        "PRH-182",
+        "PRH-183",
+        "PRH-184"
       ],
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
@@ -6782,7 +6878,11 @@
         "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
         "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
         "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable",
-        "tests/test_issue_agent_issuer.py::test_588_issuer_modules_collect_independently"
+        "tests/test_issue_agent_issuer.py::test_588_issuer_modules_collect_independently",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
       ]
     }
   ],

@@ -1010,14 +1010,39 @@ def _private_app_file(path: Path) -> bytes:
 
 
 def _native_app_api(token: str, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
+    import urllib.error
+
     import hunter_github_transport as transport
 
-    return transport.request_rest_json(
-        url="https://api.github.com" + path,
-        method=method,
-        headers={},
-        token=token,
-        data=None if payload is None else json.dumps(payload).encode(),
+    def attempt() -> Any:
+        try:
+            # Reuse the canonical HTTP primitive and usage observer. Credential
+            # error bodies must be removed before its shared retry logger runs.
+            return transport.rest_json(
+                url="https://api.github.com" + path,
+                method=method,
+                headers={},
+                token=token,
+                data=None if payload is None else json.dumps(payload).encode(),
+            )
+        except urllib.error.HTTPError as error:
+            failure = transport.classify_http_error(error)
+        except urllib.error.URLError as error:
+            failure = transport.classify_transport_error(error)
+        except (json.JSONDecodeError, UnicodeError):
+            failure = transport.GitHubRequestError("native App response unavailable", category="transport")
+        except transport.GitHubRequestError as error:
+            failure = error
+        raise transport.GitHubRequestError(
+            "native fixed-purpose GitHub request failed",
+            category=failure.category,
+            status_code=failure.status_code,
+            retry_after=failure.retry_after,
+            quota_exhausted=failure.quota_exhausted,
+        ) from None
+
+    return transport.execute_with_retry(
+        attempt,
         what="native fixed-purpose App operation",
         policy=transport.DEFAULT_RETRY_POLICY if method == "GET" else transport.RetryPolicy(attempts=1),
     )

@@ -2083,12 +2083,22 @@ def capture_bound_pr(repository: str, token: str, pr_number: int, head_sha: str,
         not isinstance(commit, dict)
         or commit.get("sha") != merge
         or not isinstance(commit.get("parents"), list)
+        or len(commit["parents"]) != 2
         or [item.get("sha") for item in commit["parents"] if isinstance(item, dict)] != [base, head_sha]
     ):
         raise ValueError("live test merge has different ordered parents")
     tree = (commit.get("tree") or {}).get("sha")
     if not isinstance(tree, str) or re.fullmatch(r"[0-9a-f]{40}", tree) is None:
         raise ValueError("live test merge tree unavailable")
+    current_main = request_json(repository, token, "GET", "git/ref/heads/main")
+    if (
+        not isinstance(current_main, dict)
+        or current_main.get("ref") != "refs/heads/main"
+        or not isinstance(current_main.get("object"), dict)
+        or current_main["object"].get("type") != "commit"
+        or current_main["object"].get("sha") != base
+    ):
+        raise ValueError("live Main ref differs from bound test merge Base")
     return {
         "repository": repository,
         "pr": pr_number,

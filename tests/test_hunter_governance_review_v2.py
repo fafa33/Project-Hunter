@@ -1155,7 +1155,15 @@ def test_588_capture_refuses_moved_base_or_reversed_test_merge(monkeypatch):
         "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}],
         "tree": {"sha": binding["merge_tree"]},
     }
-    monkeypatch.setattr(core, "request_json", lambda *args, **kwargs: pr if args[3].startswith("pulls/") else commit)
+
+    def request(repo, token, method, path, **kwargs):
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": binding["base_sha"]}}
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
     snapshot = core.capture_bound_pr(
         binding["repository"], "read-token", 824, binding["head_sha"], binding["control_sha"]
     )
@@ -1320,3 +1328,85 @@ def test_588_bound_producer_never_retries_unknown_status_post(monkeypatch):
     with pytest.raises(core.transport.GitHubUnavailable):
         core.publish_bound_outcome(record, "fixture-token")
     assert len(accepted) == 1
+
+
+@pytest.mark.parametrize("number", [824, 825, 999])
+@pytest.mark.parametrize("main_changed", [False, True])
+def test_588_capture_binds_current_main_ref_not_cached_pr_base(monkeypatch, number, main_changed):
+    binding = _outcome_binding_588()
+    pr = {
+        "number": number,
+        "state": "open",
+        "head": {"sha": binding["head_sha"], "repo": {"full_name": binding["repository"]}},
+        "base": {"sha": binding["base_sha"], "ref": "main", "repo": {"full_name": binding["repository"]}},
+        "merge_commit_sha": binding["merge_sha"],
+    }
+    commit = {
+        "sha": binding["merge_sha"],
+        "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}],
+        "tree": {"sha": binding["merge_tree"]},
+    }
+    calls = []
+
+    def request(repo, token, method, path, **kwargs):
+        calls.append(path)
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {
+                "ref": "refs/heads/main",
+                "object": {"type": "commit", "sha": "f" * 40 if main_changed else binding["base_sha"]},
+            }
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
+    if main_changed:
+        with pytest.raises(ValueError, match="Main"):
+            core.capture_bound_pr(binding["repository"], "fixture", number, binding["head_sha"], binding["control_sha"])
+    else:
+        snapshot = core.capture_bound_pr(
+            binding["repository"], "fixture", number, binding["head_sha"], binding["control_sha"]
+        )
+        assert snapshot["base_sha"] == binding["base_sha"]
+        assert "git/ref/heads/main" in calls
+
+
+def test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output():
+    import yaml
+
+    data = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )
+    for job in data["jobs"].values():
+        for step in job["steps"]:
+            if (
+                str(step.get("uses", "")).startswith("actions/checkout@")
+                and step.get("with", {}).get("path") != "candidate"
+            ):
+                assert step["with"]["ref"] == "${{ github.workflow_sha }}"
+
+
+def test_588_capture_rejects_an_extra_malformed_merge_parent(monkeypatch):
+    binding = _outcome_binding_588()
+    pr = {
+        "state": "open",
+        "head": {"sha": binding["head_sha"], "repo": {"full_name": binding["repository"]}},
+        "base": {"sha": binding["base_sha"], "ref": "main", "repo": {"full_name": binding["repository"]}},
+        "merge_commit_sha": binding["merge_sha"],
+    }
+    commit = {
+        "sha": binding["merge_sha"],
+        "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}, "unknown-parent"],
+        "tree": {"sha": binding["merge_tree"]},
+    }
+
+    def request(repo, token, method, path, **kwargs):
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": binding["base_sha"]}}
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(ValueError, match="parents"):
+        core.capture_bound_pr(binding["repository"], "fixture", 824, binding["head_sha"], binding["control_sha"])

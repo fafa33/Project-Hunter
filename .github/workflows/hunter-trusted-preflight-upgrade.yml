@@ -125,7 +125,7 @@ jobs:
       - name: Checkout trusted controller
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.bind-inputs.outputs.control_sha }}
+          ref: ${{ github.workflow_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Checkout exact candidate as untrusted input
@@ -221,7 +221,7 @@ jobs:
       - name: Checkout immutable trusted producer
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.bind-inputs.outputs.control_sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -237,14 +237,17 @@ jobs:
           BINDING_B64: ${{ needs.bind-inputs.outputs.binding_b64 }}
           SOURCE_B64: ${{ needs.bind-inputs.outputs.source_b64 }}
           VALIDATION_RESULT: ${{ needs.validate-candidate.result }}
+          CONTROL_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           python - <<'PYCODE'
-          import base64, json, os, sys
+          import base64, json, os, subprocess, sys
           from pathlib import Path
           sys.path.insert(0, "scripts")
           import hunter_governance_review_v2 as authority
           binding = json.loads(base64.b64decode(os.environ["BINDING_B64"], validate=True))
+          if binding["control_sha"] != os.environ["CONTROL_SHA"] or subprocess.check_output(("git", "rev-parse", "HEAD"), text=True).strip() != os.environ["CONTROL_SHA"]:
+              raise RuntimeError("immutable producer control identity differs")
           source = json.loads(base64.b64decode(os.environ["SOURCE_B64"], validate=True))
           record = authority.prepare_bound_outcome(binding, os.environ["GITHUB_TOKEN"],
               run_id=int(os.environ["GITHUB_RUN_ID"]), attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
