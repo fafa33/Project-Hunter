@@ -146,7 +146,7 @@ class TestExecuteWithRetry:
         assert raised.value.attempts == 3
         assert len(calls) == 3
         assert sleeps == [1.0, 2.0]
-        assert "probe" in str(raised.value)
+        assert "GitHub request unavailable after 3 attempts" in str(raised.value)
 
     def test_retry_after_honored_and_capped_at_policy_max(self):
         calls = []
@@ -288,14 +288,14 @@ class TestExecuteWithRetry:
         assert error.category == "unavailable"
 
 
-@pytest.mark.parametrize("kind", ["http", "url", "typed", "cli", "json", "permanent"])
+@pytest.mark.parametrize("kind", ["http", "url", "typed", "cli", "json", "permanent", "label"])
 def test_588_shared_transport_diagnostics_never_expose_private_details(kind, capsys):
     import traceback
 
     marker = "PRIVATE_RESPONSE_CANARY_588"
 
     def fail():
-        if kind == "http":
+        if kind in {"http", "label"}:
             raise _http_error(503, marker)
         if kind == "url":
             raise urllib.error.URLError(marker)
@@ -309,7 +309,10 @@ def test_588_shared_transport_diagnostics_never_expose_private_details(kind, cap
 
     with pytest.raises(transport.GitHubRequestError) as caught:
         transport.execute_with_retry(
-            fail, what="credential operation", sleeper=lambda _: None, policy=transport.RetryPolicy(attempts=2)
+            fail,
+            what=marker if kind == "label" else "credential operation",
+            sleeper=lambda _: None,
+            policy=transport.RetryPolicy(attempts=2),
         )
     rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
     assert marker not in capsys.readouterr().out

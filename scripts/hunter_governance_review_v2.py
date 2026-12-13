@@ -2611,16 +2611,31 @@ def prepare_bound_outcome(
         or not is_trusted_upgrade_run_bound_to(run, binding["head_sha"], binding["pr"])
     ):
         raise ValueError("producer run is not the trusted exact candidate")
+    required_jobs = (
+        "Capture Canonical Validation Inputs",
+        "Trusted Candidate Preflight Validation",
+        "Publish Exact-Head Trusted Upgrade Proof",
+    )
+    observed: dict[str, dict[str, Any]] = {}
     for observation in range(5):
         jobs = _bound_jobs(repository, token, run_id, attempt)
-        validation = _bound_job(jobs, "Trusted Candidate Preflight Validation")
-        if validation.get("status") == "completed" and validation.get("conclusion"):
+        # GitHub can temporarily return only prior-attempt jobs. Missing current
+        # evidence permits bounded reads only; duplicates still fail immediately.
+        observed = {
+            name: _bound_job(jobs, name) for name in required_jobs if any(job.get("name") == name for job in jobs)
+        }
+        validation = observed.get("Trusted Candidate Preflight Validation", {})
+        if (
+            len(observed) == len(required_jobs)
+            and validation.get("status") == "completed"
+            and validation.get("conclusion")
+        ):
             break
         if observation == 4:
             raise ValueError("terminal canonical validation job unavailable")
         time.sleep(5)
-    capture = _bound_job(jobs, "Capture Canonical Validation Inputs")
-    publisher = _bound_job(jobs, "Publish Exact-Head Trusted Upgrade Proof")
+    capture = observed["Capture Canonical Validation Inputs"]
+    publisher = observed["Publish Exact-Head Trusted Upgrade Proof"]
     if capture.get("status") != "completed" or capture.get("conclusion") != "success":
         raise ValueError("trusted capture job did not succeed")
     actual = validation.get("conclusion")

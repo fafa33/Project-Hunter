@@ -170,10 +170,12 @@ class GitHubUnavailable(GitHubRequestError):
 
     def __init__(self, what: str, *, attempts: int, last: GitHubRequestError) -> None:
         super().__init__(
-            f"{what} unavailable after {attempts} attempts",
+            f"GitHub request unavailable after {attempts} attempts",
             category="unavailable",
             status_code=last.status_code,
         )
+        # Caller operation labels may contain private refs, URLs or identifiers.
+        # Keep the compatibility parameter, but never render it into diagnostics.
         self.attempts = attempts
         self.last = last
 
@@ -342,7 +344,7 @@ def execute_with_retry(
             if delay is None:
                 delay = policy.delay_seconds(attempt)
             delay = min(delay, policy.max_delay_seconds)
-            print(f"... {what} failed; " f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})")
+            print("... GitHub request failed; " f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})")
             sleeper(bounded_timeout(delay))
 
     assert last_error is not None

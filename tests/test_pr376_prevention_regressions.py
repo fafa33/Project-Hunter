@@ -496,13 +496,24 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
         conclusion=None,
     )
     cases = [
-        ([[old, current], [old, done]], True),
-        ([[old]], False),
+        ([[old], [old, current], [old, done]], True),
+        ([[old]] * 5, False),
         ([[old, current]] * 5, False),
         ([[dict(done, conclusion="failure")]], False),
         ([[done, done]], False),
         ([[dict(done, steps=[])]], False),
     ]
+    cases = [([[capture, publisher] + snapshot for snapshot in snapshots], expected) for snapshots, expected in cases]
+    cases.extend(
+        [
+            ([[publisher, done], [capture, publisher, done]], True),
+            ([[capture, done], [capture, publisher, done]], True),
+            ([[publisher, done]] * 5, False),
+            ([[capture, done]] * 5, False),
+            ([[capture, capture, publisher, done]], False),
+            ([[capture, publisher, publisher, done]], False),
+        ]
+    )
     for snapshots, expected in cases:
         reads = iter(snapshots)
         sleeps = []
@@ -512,7 +523,7 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
             if path == "actions/runs/3760":
                 return run
             assert path == "actions/runs/3760/jobs?per_page=100&filter=all"
-            jobs = [capture, publisher] + next(reads)
+            jobs = next(reads)
             return {"total_count": len(jobs), "jobs": jobs}
 
         monkeypatch.setattr(governance, "request_json", request)
@@ -523,7 +534,7 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
             )
             assert record["job_id"] == 12 and record["run_attempt"] == 2
             assert record["binding_job_id"] == 13 and record["publisher_job_id"] == 14
-            assert record["conclusion"] == "success" and sleeps == [5]
+            assert record["conclusion"] == "success" and sleeps == [5] * (len(snapshots) - 1)
         else:
             with pytest.raises(ValueError):
                 governance.prepare_bound_outcome(

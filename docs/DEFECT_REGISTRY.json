@@ -14,9 +14,9 @@
       "id": "PRH-183",
       "class": "native-credential-response-body-reaches-retry-diagnostics",
       "classification": "systemic",
-      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception. Recurrence: exact37c native CodeQL alert14 remained open after caller-only sanitization; six fresh RED cases reproduced HTTP/URL/CLI/JSON/typed and permanent-terminal disclosure at the common boundary.",
+      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception. Recurrence: exact37c native CodeQL alert14 remained open after caller-only sanitization; six fresh RED cases reproduced HTTP/URL/CLI/JSON/typed and permanent-terminal disclosure at the common boundary. Exact846 SARIF2386444939 isolated four remaining flows from canonical source/ref values through caller operation label what; a seventh fresh RED canary proved label disclosure.",
       "guard_boundary": "shared canonical GitHub transport classifiers, bounded retry diagnostics and terminal unavailable error",
-      "guard": "Classify private bodies for rate-limit/node semantics without retaining them in printable errors. Shared retry logs and terminal unavailable messages never stringify last error; typed failures are copied as classification/status/retry/quota only. Keep finite retries, cooldown/quota stop, permanent refusal and mutation attempts=1. No suppression.",
+      "guard": "Classify private bodies for rate-limit/node semantics without retaining them in printable errors. Shared retry logs and terminal unavailable messages never stringify last error; typed failures are copied as classification/status/retry/quota only. Keep finite retries, cooldown/quota stop, permanent refusal and mutation attempts=1. No suppression. Arbitrary caller operation labels are never rendered by shared retry logs or terminal unavailable errors. Public fixed diagnostics retain typed category/status/attempt/quota metadata programmatically; no SARIF suppression.",
       "status": "guarded",
       "test": "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body; tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details"
     },
@@ -1699,6 +1699,16 @@
       "guard": "Parse real workflow structure; assert immutable trusted controller, read-only capture/validation, exact captured integration ref, secret-free candidate execution, verified reuse, unconditional input checks and separate artifact-before-status publisher. Exercise actual schema2 prepare_bound_outcome with exact attempt, terminal and duplicate/missing/mode-negative evidence; never waive acceptance to satisfy stale literals.",
       "status": "guarded",
       "test": "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision; tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher; tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token; tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head; tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch; tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write; tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+    },
+    {
+      "id": "PRH-186",
+      "class": "canonical-outcome-producer-rejects-eventually-visible-current-attempt-jobs",
+      "classification": "systemic",
+      "source": "Retaining the original positive old-only -> current pending -> current terminal API sequence exposed RED in schema2 producer. Rewriting the fixture to start with a visible current job would hide this liveness regression.",
+      "guard_boundary": "same canonical prepare_bound_outcome authenticated GET loop",
+      "guard": "Observe at most five complete API snapshots with existing five-second waits; absent current capture/validation/publisher evidence may only cause bounded reads. Require exact run/attempt, unique job identity and terminal validation with mode proof before constructing outcome. Duplicate/malformed/contradictory evidence rejects; no publication occurs in preparation and timeout never becomes success.",
+      "status": "guarded",
+      "test": "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
     }
   ],
   "families": [
@@ -3905,11 +3915,11 @@
       },
       "changed_paths": [],
       "id": "DFF-047",
-      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory. Credential-holding processes must not disclose private response bodies through shared logs or terminal errors.",
+      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory. Credential-holding processes must not disclose private response bodies through shared logs or terminal errors. Caller-supplied diagnostic labels containing refs or paths are private too.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
@@ -6861,7 +6871,8 @@
         "PRH-182",
         "PRH-183",
         "PRH-184",
-        "PRH-185"
+        "PRH-185",
+        "PRH-186"
       ],
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
