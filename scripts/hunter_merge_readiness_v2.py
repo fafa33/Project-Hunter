@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 from contextlib import AbstractContextManager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cached_property
@@ -48,6 +49,7 @@ HARD_FAILURES = {"failure", "timed_out", "action_required", "startup_failure"}
 
 REPO = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY") or ""
 TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+_OWNER_EVIDENCE_TOKEN: ContextVar[str | None] = ContextVar("hunter_owner_evidence_token", default=None)
 RUN_URL = os.environ.get("RUN_URL") or ""
 
 
@@ -179,7 +181,7 @@ def request_json(method: str, path: str, payload: dict[str, Any] | None = None, 
         method=method,
         headers={},
         data=data,
-        token=TOKEN if token is None else token,
+        token=(_OWNER_EVIDENCE_TOKEN.get() or TOKEN) if token is None else token,
         what=f"{method} {path}",
         policy=transport.DEFAULT_RETRY_POLICY if method in {"GET", "HEAD"} else transport.RetryPolicy(attempts=1),
     )
@@ -191,7 +193,7 @@ def graphql_json(query: str, variables: dict[str, Any]) -> Any:
         headers={},
         query=query,
         variables=variables,
-        token=TOKEN,
+        token=_OWNER_EVIDENCE_TOKEN.get() or TOKEN,
         what="GraphQL query",
     )
 
@@ -1503,7 +1505,14 @@ def owner_merge_guard(pr_number: int) -> CompletionVerdict:
     if not checks_ok:
         return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1: {checks_reason}")
 
-    readiness = decide_completion(pr_number)
+    # Reuse the official CLI credential for every read in this one decision.
+    # No environment export or global token replacement; sibling requests and
+    # all exit/error paths retain their original credential context.
+    evidence_scope = _OWNER_EVIDENCE_TOKEN.set(auth_token)
+    try:
+        readiness = decide_completion(pr_number)
+    finally:
+        _OWNER_EVIDENCE_TOKEN.reset(evidence_scope)
     # M4: completion re-reads the live PR. A successful decision for a newer
     # head must never authorize merging the earlier local/remote candidate.
     try:

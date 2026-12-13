@@ -1719,6 +1719,16 @@
       "guard": "Preserve only two exact existing public diagnostic labels by returning independent literal constants. Every arbitrary endpoint/ref label or prefix/suffix/newline spoof maps to generic public label. Private bodies/errors and terminal diagnostics remain sterile; classifications, finite retries, quota and mutation bounds unchanged. No test waiver.",
       "status": "guarded",
       "test": "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants; tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
+    },
+    {
+      "id": "PRH-188",
+      "class": "owner-merge-read-evidence-loses-cli-credential-context",
+      "classification": "systemic",
+      "source": "The canonical guard privately loaded the official authenticated CLI credential for HEAD and HGCC, but nested completion REST and GraphQL reads fell back to an absent or different ambient token. Twelve real-wrapper hostile cases reproduced the missing context before correction.",
+      "guard_boundary": "existing owner_merge_guard decision and shared read-only REST/GraphQL wrappers",
+      "guard": "Bind the existing private CLI credential to this completion decision with ContextVar and restore its previous context in finally. Explicit tokens retain precedence; sibling threads and requests outside the decision retain ambient context. No token export, global TOKEN mutation, new credential, authority, acceptance requirement or write operation.",
+      "status": "guarded",
+      "test": "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
     }
   ],
   "families": [
@@ -2748,7 +2758,7 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_validation_receipt.py::verify",
-        "mechanism": "One place decides proof validity from identities the verifier recomputes rather than accepts: Git tree content identity, validation-definition identity, measured toolchain, and exact head. Hunter / Pre-PR Preflight is the single heavy full-suite producer for a feature-branch SHA. PR-attached Quality Gates is deliberately cheap hygiene and never polls, consumes, or duplicates the heavy lane; merge authority continues to fail closed on the existing canonical required-check contract. Main keeps a separate post-integration full validation lane. Regression guards forbid duplicate feature-head full-lane execution and cross-workflow polling/sleep."
+        "mechanism": "One place decides proof validity from identities the verifier recomputes rather than accepts: Git tree content identity, validation-definition identity, measured toolchain, and exact head. Hunter / Pre-PR Preflight is the single heavy full-suite producer for a feature-branch SHA. PR-attached Quality Gates is deliberately cheap hygiene and never polls, consumes, or duplicates the heavy lane; merge authority continues to fail closed on the existing canonical required-check contract. Main keeps a separate post-integration full validation lane. Regression guards forbid duplicate feature-head full-lane execution and cross-workflow polling/sleep. The owner-merge decision keeps every nested read in its existing official CLI authentication context and resets it on all exits, without exporting credentials or changing sibling requests."
       },
       "regression_evidence": [
         "tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree",
@@ -2817,7 +2827,8 @@
         "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
         "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable",
         "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
-        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ],
       "sources": [
         "Issue #415",
@@ -3929,7 +3940,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary. A closed literal projection retains the existing two public diagnostic tags; arbitrary labels, endpoint/ref data and near-match/newline spoofing never pass through."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary. A closed literal projection retains the existing two public diagnostic tags; arbitrary labels, endpoint/ref data and near-match/newline spoofing never pass through. The owner-merge decision keeps every nested read in its existing official CLI authentication context and resets it on all exits, without exporting credentials or changing sibling requests."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
@@ -3939,7 +3950,8 @@
         "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
         "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details",
         "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
-        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ],
       "sources": [
         "PR #558 Copilot review, 2026-10-03 (discussion_r4171869242, discussion_r4171869279); #558 record PRH-068, carried forward per Issue #560 B-6",
@@ -6885,7 +6897,8 @@
         "PRH-184",
         "PRH-185",
         "PRH-186",
-        "PRH-187"
+        "PRH-187",
+        "PRH-188"
       ],
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
@@ -6944,7 +6957,8 @@
         "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
         "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
         "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
-        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ]
     }
   ],

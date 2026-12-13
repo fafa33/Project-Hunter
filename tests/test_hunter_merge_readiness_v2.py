@@ -1791,3 +1791,93 @@ def test_588_last_mile_base_race_keeps_pending_intent_without_post(tmp_path, mon
     with pytest.raises(ValueError, match="unknown"):
         core.publish(binding["head_sha"], decision)
     assert "POST" not in calls
+
+
+@pytest.mark.parametrize("number", [824, 825, 999])
+@pytest.mark.parametrize("ambient", ["", "fixture-ambient-reader"])
+@pytest.mark.parametrize("evidence_fails", [False, True])
+def test_588_owner_guard_scopes_cli_auth_for_all_read_evidence(monkeypatch, number, ambient, evidence_fails):
+    import threading
+    from types import SimpleNamespace
+
+    import hunter_github_contract as contract
+    import hunter_merge_readiness_v2 as ready
+
+    owner_token = "fixture-owner-keychain-session"
+    head = "a" * 40
+    pr = {"state": "open", "head": {"sha": head}, "base": {"sha": "b" * 40}}
+    reads = []
+    outside = []
+    siblings = []
+
+    def command(args, **_kwargs):
+        args = tuple(args)
+        if args == ("gh", "auth", "token"):
+            return SimpleNamespace(stdout=owner_token, returncode=0)
+        assert args[0] == "git"
+        if args[1:] == ("status", "--porcelain"):
+            value = ""
+        elif args[1:] == ("rev-parse", "HEAD"):
+            value = head
+        elif args[1:] == ("branch", "--show-current"):
+            value = "fixture-owner-branch"
+        else:
+            assert args[1:] == ("ls-remote", "--heads", "origin", "refs/heads/fixture-owner-branch")
+            value = head + "\trefs/heads/fixture-owner-branch"
+        return SimpleNamespace(stdout=value, returncode=0)
+
+    def rest(**kwargs):
+        assert kwargs["method"] == "GET", "owner guard must never mutate GitHub"
+        if kwargs["url"].endswith("/outside"):
+            outside.append(kwargs["token"])
+            return {}
+        if kwargs["url"].endswith("/sibling"):
+            siblings.append(kwargs["token"])
+            return {}
+        reads.append(kwargs["token"])
+        if kwargs["token"] != owner_token:
+            raise ready.transport.GitHubRequestError(
+                "fixture missing owner auth", category="permanent", status_code=401
+            )
+        return pr
+
+    def graphql(**kwargs):
+        reads.append(kwargs["token"])
+        assert kwargs["token"] == owner_token
+        assert kwargs["query"].startswith("query")
+        if evidence_fails:
+            raise ready.transport.GitHubRequestError("fixture denied evidence", category="permanent", status_code=403)
+        return {}
+
+    def completion(_observation):
+        worker = threading.Thread(target=lambda: ready.request_json("GET", "sibling"))
+        worker.start()
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+        ready.graphql_json("query { viewer { login } }", {})
+        return ready.CompletionVerdict(True, "fixture-complete", "fixture verified evidence")
+
+    monkeypatch.setattr(ready, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(ready, "TOKEN", ambient)
+    monkeypatch.setattr(ready.subprocess, "run", command)
+    monkeypatch.setattr(ready.transport, "request_rest_json", rest)
+    monkeypatch.setattr(ready.transport, "request_graphql_json", graphql)
+    monkeypatch.setattr(contract, "observe_contract", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(
+        contract, "verify_required_checks", lambda *_args, **_kwargs: (True, "fixture existing contract")
+    )
+    monkeypatch.setattr(ready, "all_check_runs", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(ready, "paged", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(ready, "evaluate_completion_claim", completion)
+    if evidence_fails:
+        with pytest.raises(ready.transport.GitHubRequestError) as caught:
+            ready.owner_merge_guard(number)
+        assert caught.value.status_code == 403
+    else:
+        verdict = ready.owner_merge_guard(number)
+        assert verdict.accepted and verdict.state == "OWNER_MERGE_GUARD_ACCEPTED"
+    assert reads and all(value == owner_token for value in reads)
+    assert siblings == [ambient], "owner auth must not leak into another thread"
+    assert ready.TOKEN == ambient, "no persistent global credential replacement"
+    ready.request_json("GET", "outside")
+    assert outside == [ambient], "owner credential scope must end even on failure"

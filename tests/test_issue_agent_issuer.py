@@ -1794,10 +1794,19 @@ def test_588_private_native_endpoint_preserves_peer_boundary(tmp_path, enabled, 
 
     temporary = tempfile.TemporaryDirectory(prefix="h588-", dir="/tmp")
     path = Path(temporary.name).resolve() / "s"
-    server = issuer._NativeUnixIssuerServer(cast(Any, str(path)), Handler, max_workers=2)
+    try:
+        server = issuer._NativeUnixIssuerServer(cast(Any, str(path)), Handler, max_workers=2)
+    except OSError:
+        temporary.cleanup()
+        pytest.fail("private native fixture could not bind its isolated Unix socket")
     path.chmod(0o600)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except RuntimeError:
+        server.server_close()
+        temporary.cleanup()
+        pytest.fail("private native fixture could not start its bounded server thread")
 
     class Connection(http.client.HTTPConnection):
         def connect(self):
@@ -1813,6 +1822,12 @@ def test_588_private_native_endpoint_preserves_peer_boundary(tmp_path, enabled, 
         response.read()
         assert response.status == expected
         assert bool(calls) == (expected == 200)
+    except TimeoutError:
+        pytest.fail("private native fixture exceeded its existing five-second transport deadline")
+    except OSError:
+        pytest.fail("private native fixture socket exchange failed")
+    except http.client.HTTPException:
+        pytest.fail("private native fixture HTTP framing failed")
     finally:
         connection.close()
         server.shutdown()
