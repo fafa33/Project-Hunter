@@ -72,3 +72,61 @@ def test_untrusted_stderr_alone_or_in_disagreement_never_grants_fallback(valid, 
 )
 def test_no_bypass_of_authority_exclusivity_or_single_attempt(valid, field, value):
     assert not permit_codex_fallback(replace(valid, **{field: value}))
+
+
+def test_retired_kilo_cannot_be_a_fallback_target_even_with_fresh_probe(valid):
+    from hunter.automation.issue_agent_fallback_policy import executor_is_permitted
+
+    assert not executor_is_permitted("Kilo")
+    assert not executor_is_permitted("kilocode")
+    assert not permit_codex_fallback(replace(valid, secondary="kilo"))
+    assert executor_is_permitted("codex")
+
+
+def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
+    import shlex
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.load(
+        (root / ".github/workflows/hunter-issue-agent-trigger.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    environments = {
+        "authorize": ("--hosted-primary", "Mint, verify, compile and seal (no durable write)", 1),
+        "execute": ("--hosted-primary", "Install pinned runtime and model client", 1),
+        "execute-fallback": ("--codex-fallback", "Install pinned runtime into a per-run environment", 0),
+    }
+    for job, (argument, later, expected_code) in environments.items():
+        steps = workflow["jobs"][job]["steps"]
+        steps_by_name = {step["name"]: i for i, step in enumerate(steps)}
+        gate = steps_by_name["Check canonical executor retirement"]
+        assert gate < steps_by_name[later]
+        step = steps[gate]
+        assert "if" not in step and "continue-on-error" not in step
+        assert "env" not in step and "${{" not in step["run"]
+        argv = shlex.split(step["run"])
+        assert argv[1:] == ["src/hunter/automation/issue_agent_fallback_policy.py", argument]
+        assert subprocess.run([sys.executable, *argv[1:]], cwd=root, check=False).returncode == expected_code
+
+
+def test_scope_only_job_has_no_executor_or_provider_prerequisites():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.load(
+        (root / ".github/workflows/hunter-issue-agent-trigger.yml").read_text(), Loader=yaml.BaseLoader
+    )
+    job = workflow["jobs"]["scope-admission"]
+    assert job["permissions"] == {}
+    assert "environment" not in job
+    scripts = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "hunter_issue_scope_admission.py" in scripts
+    assert "--hosted-primary" not in scripts
+    assert "secrets." not in str(job) and "MODEL" not in str(job)
