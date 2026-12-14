@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from hunter.execution.identity import identity
 from hunter.jsonl_contract import JsonlRecord, JsonlWritePlan, envelope, read_records, strict_known
 from hunter.whale.models import WhaleEvidence, WhaleMetric, WhaleProviderFailure, WhaleSnapshot
+from hunter.whale.validation import evidence_content_id, legacy_evidence_id
 
 WHALE_JSONL_SCHEMA = "hunter-whale-jsonl-v1"
 
@@ -54,6 +56,7 @@ class WhaleRepository:
         return evidence
 
     def save_snapshot(self, snapshot: WhaleSnapshot, *, write_plan: JsonlWritePlan | None = None) -> WhaleSnapshot:
+        snapshot = bind_snapshot_content(snapshot)
         if snapshot.snapshot_id not in {item.snapshot_id for item in self.snapshots()}:
             self._append(self.snapshot_path, _snapshot_payload(snapshot), write_plan=write_plan)
             self._append(
@@ -94,6 +97,10 @@ class WhaleRepository:
             evidence_id = str(row["evidence_id"])
             validation = validations.get(evidence_id, {})
             norm = normalized.get(evidence_id, {})
+            if evidence_id.startswith("whale-evidence-content:") and (
+                "normalized_value" not in norm or "status" not in validation
+            ):
+                continue
             rows.append(
                 WhaleEvidence(
                     evidence_id=evidence_id,
@@ -116,33 +123,52 @@ class WhaleRepository:
                     validation_errors=tuple(str(item) for item in validation.get("errors", ())),
                 )
             )
-        return tuple(rows)
+        return tuple(
+            item
+            for item in rows
+            if (
+                item.evidence_id == evidence_content_id(item.metric)
+                or item.evidence_id == legacy_evidence_id(item.metric)
+            )
+            and item.repository_id == f"whale:{item.metric.provider}:{item.metric.asset}:{item.metric.name}"
+        )
 
     def snapshots(self) -> tuple[WhaleSnapshot, ...]:
         rows = []
         evidence_by_id = {item.evidence_id: item for item in self.evidence()}
         for row in self._read(self.snapshot_path):
-            evidence = tuple(evidence_by_id[eid] for eid in row.get("evidence_ids", ()) if eid in evidence_by_id)
-            rows.append(
-                WhaleSnapshot(
-                    snapshot_id=str(row["snapshot_id"]),
-                    generated_at=datetime.fromisoformat(str(row["generated_at"])),
-                    evidence=evidence,
-                    whale_score=float(row["whale_score"]),
-                    accumulation_score=float(row["accumulation_score"]),
-                    distribution_score=float(row["distribution_score"]),
-                    exchange_pressure=float(row["exchange_pressure"]),
-                    smart_money_score=float(row["smart_money_score"]),
-                    stablecoin_pressure=float(row["stablecoin_pressure"]),
-                    institutional_score=float(row["institutional_score"]),
-                    market_participation=float(row["market_participation"]),
-                    confidence=float(row["confidence"]),
-                    freshness=float(row["freshness"]),
-                    evidence_quality=float(row["evidence_quality"]),
-                    raw_metrics=dict(row.get("raw_metrics", {})),
-                    normalized_metrics=dict(row.get("normalized_metrics", {})),
-                )
+            expected = tuple(row.get("evidence_ids", ()))
+            # The stored aggregate is indivisible: losing a witness must not
+            # publish the original aggregate under the old Snapshot identifier.
+            if len(set(expected)) != len(expected) or not all(eid in evidence_by_id for eid in expected):
+                continue
+            evidence = tuple(evidence_by_id[eid] for eid in expected)
+            snapshot = WhaleSnapshot(
+                snapshot_id=str(row["snapshot_id"]),
+                generated_at=datetime.fromisoformat(str(row["generated_at"])),
+                evidence=evidence,
+                whale_score=float(row["whale_score"]),
+                accumulation_score=float(row["accumulation_score"]),
+                distribution_score=float(row["distribution_score"]),
+                exchange_pressure=float(row["exchange_pressure"]),
+                smart_money_score=float(row["smart_money_score"]),
+                stablecoin_pressure=float(row["stablecoin_pressure"]),
+                institutional_score=float(row["institutional_score"]),
+                market_participation=float(row["market_participation"]),
+                confidence=float(row["confidence"]),
+                freshness=float(row["freshness"]),
+                evidence_quality=float(row["evidence_quality"]),
+                raw_metrics=dict(row.get("raw_metrics", {})),
+                normalized_metrics=dict(row.get("normalized_metrics", {})),
             )
+            if snapshot.snapshot_id.startswith("whale-snapshot-content:"):
+                if bind_snapshot_content(snapshot).snapshot_id != snapshot.snapshot_id:
+                    continue
+            elif snapshot.snapshot_id != identity(
+                "whale-snapshot", {"generated_at": snapshot.generated_at, "evidence": tuple(sorted(expected))}
+            ):
+                continue
+            rows.append(snapshot)
         return tuple(rows)
 
     def latest_snapshot(self) -> WhaleSnapshot | None:
@@ -224,6 +250,25 @@ def _snapshot_payload(snapshot: WhaleSnapshot) -> dict[str, Any]:
         "raw_metrics": dict(snapshot.raw_metrics),
         "normalized_metrics": dict(snapshot.normalized_metrics),
     }
+
+
+def bind_snapshot_content(snapshot: WhaleSnapshot) -> WhaleSnapshot:
+    """Preserve historical IDs; bind new snapshots to all witnesses and their aggregate."""
+    payload = _snapshot_payload(snapshot)
+    payload.pop("snapshot_id")
+    payload["evidence_ids"] = sorted(payload["evidence_ids"])
+    payload["evidence_content"] = sorted(
+        (
+            item.evidence_id,
+            evidence_content_id(item.metric),
+            item.repository_id,
+            item.normalized_value,
+            item.validation_status,
+            item.validation_errors,
+        )
+        for item in snapshot.evidence
+    )
+    return replace(snapshot, snapshot_id=identity("whale-snapshot-content", payload))
 
 
 def _jsonable(value: Any) -> Any:

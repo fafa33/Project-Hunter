@@ -6,6 +6,40 @@ from hunter.execution.identity import identity
 from hunter.whale.models import WhaleEvidence, WhaleMetric
 
 
+def evidence_content_id(metric: WhaleMetric) -> str:
+    """Bind the entire observed metric, including native receipt and provenance."""
+    return identity(
+        "whale-evidence-content",
+        {
+            "metric": metric.name,
+            "provider": metric.provider,
+            "asset": metric.asset,
+            "source_url": metric.source_url,
+            "timestamp": metric.timestamp,
+            "retrieval_time": metric.retrieval_time,
+            "value": metric.value,
+            "wallet_label": metric.wallet_label,
+            "raw_payload": dict(metric.raw_payload),
+            "confidence": metric.confidence,
+            "freshness": metric.freshness,
+        },
+    )
+
+
+def legacy_evidence_id(metric: WhaleMetric) -> str:
+    """Recheck the fields that historical observations actually committed to."""
+    return identity(
+        "whale-evidence",
+        {
+            "metric": metric.name,
+            "provider": metric.provider,
+            "asset": metric.asset,
+            "timestamp": metric.timestamp,
+            "value": metric.value,
+        },
+    )
+
+
 def validate_metric(metric: WhaleMetric, *, now: datetime, stale_after_hours: int) -> WhaleEvidence:
     errors: list[str] = []
     now_utc = now.astimezone(UTC)
@@ -20,16 +54,7 @@ def validate_metric(metric: WhaleMetric, *, now: datetime, stale_after_hours: in
         errors.append("unverifiable_source_url")
     status = "VALID" if not errors else "STALE" if errors == ["stale"] else "INVALID"
     return WhaleEvidence(
-        evidence_id=identity(
-            "whale-evidence",
-            {
-                "metric": metric.name,
-                "provider": metric.provider,
-                "asset": metric.asset,
-                "timestamp": metric.timestamp,
-                "value": metric.value,
-            },
-        ),
+        evidence_id=evidence_content_id(metric),
         repository_id=f"whale:{metric.provider}:{metric.asset}:{metric.name}",
         metric=metric,
         normalized_value=normalize_metric(metric.name, metric.value),

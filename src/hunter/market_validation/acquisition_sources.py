@@ -189,24 +189,33 @@ def _macro_score(engine: str, snapshot: MacroSnapshot) -> float:
 def _whale_engine_sources(*, as_of: datetime | None, project_id: str | None = None) -> Sequence[EngineValidationSource]:
     # Aggregate derivatives evidence is market context, not project wallet attribution.
     # Until an authoritative project-wallet mapping exists, do not score it as whale evidence.
-    snapshot = WhaleRepository().latest_snapshot()
     cutoff = as_of or datetime.now(UTC)
-    if snapshot is None or not snapshot.evidence or not cutoff - timedelta(hours=24) <= snapshot.generated_at <= cutoff:
+    fresh_since = cutoff - timedelta(hours=24)
+    snapshots = (
+        snapshot
+        for snapshot in WhaleRepository().snapshots()
+        if snapshot.evidence
+        and fresh_since <= snapshot.generated_at <= cutoff
+        and all(
+            item.validation_status == "VALID"
+            and fresh_since <= item.metric.timestamp <= cutoff
+            and item.metric.retrieval_time <= cutoff
+            for item in snapshot.evidence
+        )
+    )
+    snapshot = max(snapshots, key=lambda item: (item.generated_at, item.snapshot_id), default=None)
+    if snapshot is None:
         return []
-    if any(
-        item.validation_status != "VALID"
-        or not cutoff - timedelta(hours=24) <= item.metric.timestamp <= cutoff
-        or item.metric.retrieval_time > cutoff
-        for item in snapshot.evidence
-    ):
-        return []
-    # Preserve market context for explainability without contributing a project score.
+    # Reports remain market context. Carry both native clocks across a second cutoff.
+    available_at = max(
+        snapshot.generated_at, *(max(item.metric.timestamp, item.metric.retrieval_time) for item in snapshot.evidence)
+    )
     return [
         EngineValidationSource(
             engine="whale_intelligence",
             score=0.0,
             confidence=0.0,
-            timestamp=snapshot.generated_at,
+            timestamp=available_at,
             freshness=snapshot.freshness,
             source_record_ids=tuple(
                 f"{item.metric.provider}:{item.metric.asset}:{item.metric.name}" for item in snapshot.evidence
@@ -243,14 +252,14 @@ def _capital_whale_context(
         trust=trust,
         as_of=cutoff,
     )
-    accepted = {row.evidence_id: row.block_timestamp for row in verified}
-    if not accepted:
+    if not verified:
         return None
-    ids = tuple(sorted(accepted))
+    ids = tuple(sorted(row.evidence_id for row in verified))
     valuations = tuple(usd_valuator(row, as_of=cutoff) for row in verified) if usd_valuator is not None else ()
     usd_metrics = capital_flow_usd_metrics(valuations)
+    ready_at, clocks = _onchain_projection_times(verified, valuations)
     missing_fields = ["wallet_attribution", "trade_direction"]
-    if not usd_metrics:
+    if usd_metrics.get("economic_value_usd") is None:
         missing_fields.append("economic_value")
     warnings = ["unattributed_transfer_not_whale_signal"]
     if usd_metrics:
@@ -259,7 +268,7 @@ def _capital_whale_context(
         engine="whale_intelligence",
         score=0.0,
         confidence=0.0,
-        timestamp=max(accepted.values()),
+        timestamp=ready_at,
         freshness=0.0,
         source_record_ids=ids,
         evidence_ids=ids,
@@ -270,7 +279,7 @@ def _capital_whale_context(
         status="UNAVAILABLE",
         missing_fields=tuple(missing_fields),
         warnings=tuple(warnings),
-        raw_input_metrics={"context_transfer_count": len(ids), **usd_metrics},
+        raw_input_metrics={"context_transfer_count": len(ids), **usd_metrics, **clocks},
     )
 
 
@@ -397,6 +406,30 @@ def _swap_wallet_context(
         warnings=warnings,
         raw_input_metrics=metrics,
     )
+
+
+def _onchain_projection_times(
+    rows: tuple[RawOnChainObservation, ...],
+    valuations: tuple[UsdValuation, ...],
+) -> tuple[datetime, dict[str, Scalar]]:
+    # These are clocks from the already admitted on-chain/price records,
+    # not a second validation or a substitute canonical acquisition receipt.
+    block_at = max(row.block_timestamp for row in rows)
+    acquired_at = max(row.acquisition_timestamp for row in rows)
+    verified_at = max((row.receipt_verified_at for row in rows if row.receipt_verified_at is not None), default=None)
+    accepted_price_times = tuple(
+        stamp
+        for valuation in valuations
+        if valuation.status == "AVAILABLE"
+        for stamp in (valuation.effective_at, valuation.retrieval_at)
+        if stamp is not None
+    )
+    ready_at = max(block_at, acquired_at, verified_at or block_at, *accepted_price_times)
+    return ready_at, {
+        "onchain_block_at": block_at.isoformat(),
+        "onchain_acquired_at": acquired_at.isoformat(),
+        "onchain_receipt_verified_at": verified_at.isoformat() if verified_at is not None else None,
+    }
 
 
 def _scalar_decimal(value: Decimal | None) -> str | None:

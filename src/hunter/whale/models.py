@@ -32,8 +32,9 @@ class WhaleMetric:
         object.__setattr__(self, "value", float(self.value))
         object.__setattr__(self, "confidence", _clamp(self.confidence))
         object.__setattr__(self, "freshness", _clamp(self.freshness))
-        normalize(self.raw_payload)
-        object.__setattr__(self, "raw_payload", MappingProxyType(dict(self.raw_payload)))
+        payload = dict(self.raw_payload)
+        normalize(payload)
+        object.__setattr__(self, "raw_payload", MappingProxyType(payload))
 
 
 @dataclass(frozen=True)
