@@ -64,9 +64,10 @@ class WhaleIntelligenceEvidenceEngine:
                     metrics = provider.collect()
                 except Exception:
                     metrics = ()
+                observed_at = datetime.now(tz=UTC) if now is None else None
                 failures.extend(getattr(provider, "failures", ()))
                 for metric in metrics:
-                    validation_time = max(timestamp, metric.retrieval_time)
+                    validation_time = observed_at if observed_at is not None else max(timestamp, metric.retrieval_time)
                     evidence.append(
                         validate_metric(metric, now=validation_time, stale_after_hours=self.config.stale_after_hours)
                     )
@@ -95,10 +96,12 @@ class WhaleIntelligenceEvidenceEngine:
                     failure.occurred_at,
                 ),
             )
-        # A collection that began at timestamp may have received valid data later.
-        # Stored rows cannot move this cutoff forward on their own.
-        completed_at = max(
-            (timestamp, *(item.metric.retrieval_time for item in saved if item.validation_status == "VALID"))
+        # In live collection, provider clocks may precede the request. Only the actual
+        # local completion clock may move the cutoff; preserve the pinned replay seam.
+        completed_at = (
+            datetime.now(tz=UTC)
+            if now is None
+            else max((timestamp, *(item.metric.retrieval_time for item in saved if item.validation_status == "VALID")))
         )
         snapshot = self.build_snapshot((*self.repository.evidence(), *saved), generated_at=completed_at)
         known_times = tuple(item.metric.retrieval_time for item in snapshot.evidence)

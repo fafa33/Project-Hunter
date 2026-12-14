@@ -661,3 +661,41 @@ def test_whale_correction_order_and_missing_normalization_do_not_forge_proof(tmp
         "".join(json.dumps(r) + "\n" for r in normalized if r["evidence_id"] != b.evidence_id)
     )
     assert repo.latest_snapshot() is None
+
+
+@pytest.mark.parametrize(("event_offset", "admitted"), [(1, True), (3, False)])
+def test_live_whale_sync_uses_observed_completion_clock(tmp_path, monkeypatch, event_offset, admitted):
+    from hunter.whale import engine as whale_engine
+
+    current = NOW
+
+    class CollectionClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return current.astimezone(tz)
+
+    def transport(_url):
+        nonlocal current
+        current = NOW + timedelta(seconds=2)
+        event_at = NOW + timedelta(seconds=event_offset)
+        return json.dumps({"symbol": "BTCUSDT", "lastFundingRate": "0.0001", "time": int(event_at.timestamp() * 1000)})
+
+    monkeypatch.setattr(whale_providers, "datetime", CollectionClock)
+    monkeypatch.setattr(whale_engine, "datetime", CollectionClock)
+    repository = WhaleRepository(tmp_path)
+    registry = WhaleProviderRegistry(
+        (
+            WhaleProviderConfig(
+                "binance_derivatives",
+                True,
+                "https://fapi.binance.com",
+                {"funding_rate": "funding_rate"},
+                {"BTC": "BTCUSDT"},
+            ),
+        ),
+        transport=transport,
+    )
+    snapshot = WhaleIntelligenceEvidenceEngine(repository=repository, registry=registry).sync()
+    assert len(repository.evidence()) == 1
+    assert bool(snapshot.evidence) is admitted
+    assert snapshot.generated_at == NOW + timedelta(seconds=2)

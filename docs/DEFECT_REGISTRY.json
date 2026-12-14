@@ -5918,13 +5918,14 @@
       "prevention": {
         "boundary": "review",
         "guard_reference": "src/hunter/whale/repository.py::bind_snapshot_content",
-        "mechanism": "Reuse the existing identity binder and canonical read validation; select the existing focused provenance and clock regressions in DPM."
+        "mechanism": "Reuse the existing identity binder and canonical read validation; select the existing focused provenance and clock regressions in DPM. Live collection uses its observed completion clock, not the provider request-start clock or a payload event, to advance the cutoff."
       },
       "regression_evidence": [
         "tests/test_whale_acquisition.py::test_whale_evidence_identity_binds_payload_and_receipt",
         "tests/test_whale_acquisition.py::test_whale_snapshot_refuses_damaged_body_without_reusing_old_aggregate",
         "tests/test_whale_acquisition.py::test_whale_correction_order_and_missing_normalization_do_not_forge_proof",
         "tests/test_whale_acquisition.py::test_whale_market_context_carries_native_response_time",
+        "tests/test_whale_acquisition.py::test_live_whale_sync_uses_observed_completion_clock",
         "tests/test_whale_acquisition.py::test_whale_market_context_retains_eligible_snapshot_until_successor_is_available",
         "tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted"
       ],
