@@ -1,8 +1,7 @@
 """Fail-closed, single-attempt provider fallback admission for Issue #390 (ADR 0041 F2, Proposed).
 
-This module does not launch a second executor and is not wired into the
-lifecycle. The trusted lifecycle must prove isolation and exclusive workspace
-ownership before using this decision.
+This module does not launch an executor. The trusted lifecycle must prove
+isolation and exclusive workspace ownership before using this decision.
 """
 
 from __future__ import annotations
@@ -13,6 +12,24 @@ from dataclasses import dataclass
 # it could conceal a security or sandbox failure. MODEL_NOT_FOUND is a primary
 # configuration defect, so falling back would hide it.
 RECOVERABLE_PROVIDER_FAILURES = frozenset({"RATE_LIMIT", "QUOTA_EXCEEDED", "NETWORK"})
+
+
+# The current GitHub Issue-agent route can only set up the Kilo adapter.
+# No signed provider-neutral hosted route is inferred from old dispatches.
+_HOSTED_ISSUE_PRIMARY_EXECUTOR = "kilo"
+_HOSTED_ISSUE_FALLBACK_EXECUTOR = "codex"
+
+
+# This trusted deny rule is independent of historical workflow arguments, provider
+# availability and operator environment. A governed owner decision must amend
+# the policy before a retired provider can be used again.
+_RETIRED_EXECUTOR_IDENTITIES = frozenset({"kilo", "kilocode", "@kilocode/cli"})
+
+
+def executor_is_permitted(provider: str) -> bool:
+    """Return whether the requested identity passes the retirement check only."""
+    identity = provider.strip().casefold()
+    return bool(identity) and identity not in _RETIRED_EXECUTOR_IDENTITIES
 
 
 @dataclass(frozen=True)
@@ -41,7 +58,8 @@ def permit_codex_fallback(evidence: FallbackEvidence) -> bool:
     """
     return (
         evidence.primary == "kilo"
-        and evidence.secondary == "codex"
+        and evidence.secondary == _HOSTED_ISSUE_FALLBACK_EXECUTOR
+        and executor_is_permitted(evidence.secondary)
         and evidence.probe_category in RECOVERABLE_PROVIDER_FAILURES
         and evidence.stderr_category == evidence.probe_category
         and evidence.primary_result_artifacts == 0
@@ -51,3 +69,13 @@ def permit_codex_fallback(evidence: FallbackEvidence) -> bool:
         and evidence.workspace_exclusive
         and evidence.attempts_started == 1
     )
+
+
+def hosted_issue_primary_is_permitted() -> bool:
+    """Decide whether the existing hosted adapter may start or receive a Grant."""
+    return executor_is_permitted(_HOSTED_ISSUE_PRIMARY_EXECUTOR)
+
+
+def hosted_issue_fallback_is_permitted() -> bool:
+    """Check only the retirement policy; other fallback eligibility checks remain mandatory."""
+    return executor_is_permitted(_HOSTED_ISSUE_FALLBACK_EXECUTOR)

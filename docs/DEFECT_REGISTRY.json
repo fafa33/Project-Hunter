@@ -5868,6 +5868,36 @@
       "sources": [
         "Issue #390 continuation, owner direct primary mission 2026-12-11. Three focused CLI regressions reproduced MISSING_CONFIGURATION before implementation; green after reuse of the existing attested port. No persistent-auth or deployed-canary claim."
       ]
+    },
+    {
+      "id": "DFF-128",
+      "title": "lifecycle-command-coverage-and-trusted-candidate-import-drift",
+      "invariant": "Every Lifecycle subcommand has a credential-free refusal regression. A test of a candidate CLI exercises its exact candidate package, not the package installed for the trusted validation controller.",
+      "applicability": {
+        "changed_paths": [
+          ".github/workflows/hunter-issue-agent-trigger.yml",
+          "scripts/hunter_issue_agent_lifecycle.py",
+          "src/hunter/automation/issue_agent_fallback_policy.py",
+          "tests/test_issue_agent_fallback_policy.py",
+          "tests/test_issue_agent_lifecycle_entry.py"
+        ],
+        "rationale": "The trigger, Lifecycle, fallback policy and their tests form one CLI boundary; local test selection must cover its complete refusal table and its split trusted-runner installation."
+      },
+      "prevention": {
+        "boundary": "review",
+        "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::main",
+        "mechanism": "The exact CLI command refuses an unprovisioned checkout without reading secrets or invoking network or subprocess. Existing DPM derivation runs the complete command inventory and the scoped workflow subprocess regression before push; only the tested subprocess binds its candidate import path. The retired primary must report the canonical refusal, not merely exit nonzero. On fallback resume, run current protected-main policy before claiming the nonce; retain signed historical control only for execution."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
+        "tests/test_issue_agent_fallback_policy.py::test_legacy_fallback_checks_current_policy_before_claiming_resume",
+        "tests/test_issue_agent_lifecycle_entry.py::test_every_subcommand_has_a_refusal_case",
+        "tests/test_issue_agent_lifecycle_entry.py::test_an_unprovisioned_repository_still_refuses_before_any_secret_network_or_subprocess"
+      ],
+      "sources": [
+        "PR #832 HEAD e9d703025de29120435f4c03605031399a46e378: Pre-PR run 49295072651 and Trusted Upgrade run 49295113288 reproduced missing command coverage and mixed-checkout imports. Related environment-parity family DFF-017."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",

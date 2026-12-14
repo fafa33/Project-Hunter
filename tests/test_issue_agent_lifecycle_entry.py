@@ -273,6 +273,7 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
 
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64
 COMMANDS = {
+    "check-executor-retirement": ["--hosted-primary"],
     "source-handling-bootstrap": [],
     "authorize-prepare": ["--event", "event.json", "--out-dir", "out"],
     "remediate": ["--issue", "1"],
