@@ -425,8 +425,6 @@ jobs:
           /usr/local/bin/python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --only-binary ':all:' -c requirements/ci-constraints.txt .
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-      - name: Check canonical executor retirement
-        run: python scripts/hunter_issue_agent_lifecycle.py check-executor-retirement --codex-fallback
       - name: Read the bound fallback handoff from the ledger
         id: bound
         run: >-
@@ -531,6 +529,10 @@ jobs:
           python-version: "3.11.18"
       - name: Install pinned runtime
         run: python -m pip install --only-binary ':all:' -c requirements/ci-constraints.txt .
+      # Evaluate current policy before consuming the nonce; the signed fallback checkout may predate this command.
+      - name: Check canonical executor retirement
+        if: inputs.stage == 'fallback'
+        run: python scripts/hunter_issue_agent_lifecycle.py check-executor-retirement --codex-fallback
       - name: Claim the pending resume nonce by CAS
         id: bind
         env:

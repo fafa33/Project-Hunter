@@ -100,7 +100,7 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
     environments = {
         "authorize": ("--hosted-primary", "Mint, verify, compile and seal (no durable write)", 1),
         "execute": ("--hosted-primary", "Install legacy model client", 1),
-        "execute-fallback": ("--codex-fallback", "Read the bound fallback handoff from the ledger", 0),
+        "resume-bind": ("--codex-fallback", "Claim the pending resume nonce by CAS", 0),
     }
     # The trusted runner installs main, while this command exercises the candidate.
     # Bind the child imports only; leave the parent validator and its toolchain untouched.
@@ -111,7 +111,8 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
         gate = steps_by_name["Check canonical executor retirement"]
         assert gate < steps_by_name[later]
         step = steps[gate]
-        assert "if" not in step and "continue-on-error" not in step
+        assert step.get("if") == ("inputs.stage == 'fallback'" if job == "resume-bind" else None)
+        assert "continue-on-error" not in step
         assert "env" not in step and "${{" not in step["run"]
         argv = shlex.split(step["run"])
         assert argv[1:] == ["scripts/hunter_issue_agent_lifecycle.py", "check-executor-retirement", argument]
@@ -140,3 +141,31 @@ def test_scope_only_job_has_no_executor_or_provider_prerequisites():
     assert "hunter_issue_scope_admission.py" in scripts
     assert "--hosted-primary" not in scripts
     assert "secrets." not in str(job) and "MODEL" not in str(job)
+
+
+def test_legacy_fallback_checks_current_policy_before_claiming_resume():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.load(
+        (root / ".github/workflows/hunter-issue-agent-trigger.yml").read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    resume = workflow["jobs"]["resume-bind"]
+    fallback = workflow["jobs"]["execute-fallback"]
+    assert "github.ref == 'refs/heads/main'" in resume["if"]
+    assert resume["steps"][0]["with"]["ref"] == "${{ github.sha }}"
+    steps = resume["steps"]
+    names = [step["name"] for step in steps]
+    gate = names.index("Check canonical executor retirement")
+    assert names.index("Install pinned runtime") < gate < names.index("Claim the pending resume nonce by CAS")
+    assert steps[gate]["if"] == "inputs.stage == 'fallback'"
+    assert "continue-on-error" not in steps[gate]
+    assert steps[gate]["run"].endswith("check-executor-retirement --codex-fallback")
+    assert fallback["needs"] == ["resume-bind"]
+    assert "needs.resume-bind.result == 'success'" in fallback["if"]
+    assert fallback["steps"][0]["with"]["ref"] == "${{ needs.resume-bind.outputs.control_sha || github.sha }}"
+    # The signed control SHA may predate the retirement subcommand.
+    assert not any("check-executor-retirement" in step.get("run", "") for step in fallback["steps"])

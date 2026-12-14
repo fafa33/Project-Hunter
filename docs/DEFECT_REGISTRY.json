@@ -5886,11 +5886,12 @@
       "prevention": {
         "boundary": "review",
         "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::main",
-        "mechanism": "The exact CLI command refuses an unprovisioned checkout without reading secrets or invoking network or subprocess. Existing DPM derivation runs the complete command inventory and the scoped workflow subprocess regression before push; only the tested subprocess binds its candidate import path. The retired primary must report the canonical refusal, not merely exit nonzero."
+        "mechanism": "The exact CLI command refuses an unprovisioned checkout without reading secrets or invoking network or subprocess. Existing DPM derivation runs the complete command inventory and the scoped workflow subprocess regression before push; only the tested subprocess binds its candidate import path. The retired primary must report the canonical refusal, not merely exit nonzero. On fallback resume, run current protected-main policy before claiming the nonce; retain signed historical control only for execution."
       },
       "lifecycle": "regression-tested",
       "regression_evidence": [
         "tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
+        "tests/test_issue_agent_fallback_policy.py::test_legacy_fallback_checks_current_policy_before_claiming_resume",
         "tests/test_issue_agent_lifecycle_entry.py::test_every_subcommand_has_a_refusal_case",
         "tests/test_issue_agent_lifecycle_entry.py::test_an_unprovisioned_repository_still_refuses_before_any_secret_network_or_subprocess"
       ],
