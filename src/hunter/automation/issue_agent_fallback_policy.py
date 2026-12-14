@@ -6,7 +6,6 @@ isolation and exclusive workspace ownership before using this decision.
 
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 
 # A generic nonzero exit or timeout is not evidence of provider rate limiting:
@@ -77,22 +76,6 @@ def hosted_issue_primary_is_permitted() -> bool:
     return executor_is_permitted(_HOSTED_ISSUE_PRIMARY_EXECUTOR)
 
 
-def _main() -> int:
-    parser = argparse.ArgumentParser(description="Check the trusted Issue-agent executor retirement policy")
-    route = parser.add_mutually_exclusive_group(required=True)
-    route.add_argument("--hosted-primary", action="store_true")
-    route.add_argument("--codex-fallback", action="store_true")
-    args = parser.parse_args()
-    allowed = (
-        hosted_issue_primary_is_permitted()
-        if args.hosted_primary
-        else executor_is_permitted(_HOSTED_ISSUE_FALLBACK_EXECUTOR)
-    )
-    if not allowed:
-        print("EXECUTOR_RETIRED: the configured executor was retired by the owner")
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(_main())
+def hosted_issue_fallback_is_permitted() -> bool:
+    """Check only the retirement policy; other fallback eligibility checks remain mandatory."""
+    return executor_is_permitted(_HOSTED_ISSUE_FALLBACK_EXECUTOR)

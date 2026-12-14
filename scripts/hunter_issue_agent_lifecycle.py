@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from hunter.automation import issue_agent_authorize as authorize
 from hunter.automation import issue_agent_control as control
+from hunter.automation import issue_agent_fallback_policy as fallback_policy
 from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.automation import issue_agent_remediation as remediation
 from hunter.automation import issue_agent_roles as roles
@@ -2724,6 +2725,18 @@ def cmd_candidate_gate(configuration: control.Configuration, arguments: argparse
 Command = Callable[[control.Configuration, argparse.Namespace], int]
 
 
+def _check_executor_retirement(arguments: argparse.Namespace) -> int:
+    allowed = (
+        fallback_policy.hosted_issue_primary_is_permitted()
+        if arguments.hosted_primary
+        else fallback_policy.hosted_issue_fallback_is_permitted()
+    )
+    if not allowed:
+        print("EXECUTOR_RETIRED: the configured executor was retired by the owner", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     # No option abbreviation anywhere: a lifecycle option is only ever its full name, so a token meant for the model
     # command can never be mistaken for (or silently resolved to) one of ours.
@@ -2736,6 +2749,10 @@ def _parser() -> argparse.ArgumentParser:
         child.set_defaults(handler=command)
         return child
 
+    retirement = sub.add_parser("check-executor-retirement", allow_abbrev=False)
+    route = retirement.add_mutually_exclusive_group(required=True)
+    route.add_argument("--hosted-primary", action="store_true")
+    route.add_argument("--codex-fallback", action="store_true")
     add("source-handling-bootstrap", cmd_source_handling_bootstrap)
     prepare = add("authorize-prepare", cmd_authorize_prepare)
     prepare.add_argument("--event")
@@ -2822,6 +2839,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # First, before any secret, ledger or network access: an unprovisioned repository refuses here.
         root = control.trusted_execution_checkout(Path(__file__).resolve().parents[1], arguments.checkout)
         arguments.checkout = root
+        if arguments.command == "check-executor-retirement":
+            return _check_executor_retirement(arguments)
         configuration = control.load_configuration(root)
         return int(arguments.handler(configuration, arguments))
     except (control.ControlRefused, LifecycleRefused, authorize.AuthorizeRefused, roles.RoleRefused) as error:

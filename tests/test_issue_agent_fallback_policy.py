@@ -98,8 +98,8 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
     )
     environments = {
         "authorize": ("--hosted-primary", "Mint, verify, compile and seal (no durable write)", 1),
-        "execute": ("--hosted-primary", "Install pinned runtime and model client", 1),
-        "execute-fallback": ("--codex-fallback", "Install pinned runtime into a per-run environment", 0),
+        "execute": ("--hosted-primary", "Install legacy model client", 1),
+        "execute-fallback": ("--codex-fallback", "Read the bound fallback handoff from the ledger", 0),
     }
     for job, (argument, later, expected_code) in environments.items():
         steps = workflow["jobs"][job]["steps"]
@@ -110,7 +110,7 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
         assert "if" not in step and "continue-on-error" not in step
         assert "env" not in step and "${{" not in step["run"]
         argv = shlex.split(step["run"])
-        assert argv[1:] == ["src/hunter/automation/issue_agent_fallback_policy.py", argument]
+        assert argv[1:] == ["scripts/hunter_issue_agent_lifecycle.py", "check-executor-retirement", argument]
         assert subprocess.run([sys.executable, *argv[1:]], cwd=root, check=False).returncode == expected_code
 
 
