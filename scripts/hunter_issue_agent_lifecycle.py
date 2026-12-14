@@ -2839,9 +2839,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # First, before any secret, ledger or network access: an unprovisioned repository refuses here.
         root = control.trusted_execution_checkout(Path(__file__).resolve().parents[1], arguments.checkout)
         arguments.checkout = root
+        configuration = control.load_configuration(root)
         if arguments.command == "check-executor-retirement":
             return _check_executor_retirement(arguments)
-        configuration = control.load_configuration(root)
         return int(arguments.handler(configuration, arguments))
     except (control.ControlRefused, LifecycleRefused, authorize.AuthorizeRefused, roles.RoleRefused) as error:
         print(f"issue-agent lifecycle refused: {error}", file=sys.stderr)

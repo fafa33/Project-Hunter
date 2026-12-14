@@ -84,6 +84,7 @@ def test_retired_kilo_cannot_be_a_fallback_target_even_with_fresh_probe(valid):
 
 
 def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
+    import os
     import shlex
     import subprocess
     import sys
@@ -101,6 +102,9 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
         "execute": ("--hosted-primary", "Install legacy model client", 1),
         "execute-fallback": ("--codex-fallback", "Read the bound fallback handoff from the ledger", 0),
     }
+    # The trusted runner installs main, while this command exercises the candidate.
+    # Bind the child imports only; leave the parent validator and its toolchain untouched.
+    env = {**os.environ, "PYTHONPATH": str(root / "src")}
     for job, (argument, later, expected_code) in environments.items():
         steps = workflow["jobs"][job]["steps"]
         steps_by_name = {step["name"]: i for i, step in enumerate(steps)}
@@ -111,7 +115,13 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
         assert "env" not in step and "${{" not in step["run"]
         argv = shlex.split(step["run"])
         assert argv[1:] == ["scripts/hunter_issue_agent_lifecycle.py", "check-executor-retirement", argument]
-        assert subprocess.run([sys.executable, *argv[1:]], cwd=root, check=False).returncode == expected_code
+        result = subprocess.run(
+            [sys.executable, *argv[1:]], cwd=root, env=env, capture_output=True, text=True, check=False
+        )
+        assert result.returncode == expected_code, result.stderr
+        assert result.stderr == (
+            "EXECUTOR_RETIRED: the configured executor was retired by the owner\n" if expected_code else ""
+        )
 
 
 def test_scope_only_job_has_no_executor_or_provider_prerequisites():
