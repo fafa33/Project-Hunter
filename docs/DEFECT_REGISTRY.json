@@ -5898,6 +5898,40 @@
       "sources": [
         "PR #832 HEAD e9d703025de29120435f4c03605031399a46e378: Pre-PR run 49295072651 and Trusted Upgrade run 49295113288 reproduced missing command coverage and mixed-checkout imports. Related environment-parity family DFF-017."
       ]
+    },
+    {
+      "id": "DFF-129",
+      "title": "whale-snapshot-identity-and-known-time-must-bind-evidence",
+      "invariant": "A Whale aggregate must bind the full membership and exact normalized content of its evidence. Missing or substituted witnesses cannot retain trusted aggregate identity. Its successor cannot displace an eligible snapshot before the new evidence is usable.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          "src/hunter/market_validation/acquisition_sources.py",
+          "src/hunter/whale/engine.py",
+          "src/hunter/whale/models.py",
+          "src/hunter/whale/repository.py",
+          "src/hunter/whale/validation.py",
+          "tests/test_whale_acquisition.py"
+        ],
+        "rationale": "Snapshot producers and their Market Validation consumer share evidence identity and availability."
+      },
+      "prevention": {
+        "boundary": "review",
+        "guard_reference": "src/hunter/whale/repository.py::bind_snapshot_content",
+        "mechanism": "Reuse the existing identity binder and canonical read validation; select the existing focused provenance and clock regressions in DPM. Live collection uses its observed completion clock, not the provider request-start clock or a payload event, to advance the cutoff."
+      },
+      "regression_evidence": [
+        "tests/test_whale_acquisition.py::test_whale_evidence_identity_binds_payload_and_receipt",
+        "tests/test_whale_acquisition.py::test_whale_snapshot_refuses_damaged_body_without_reusing_old_aggregate",
+        "tests/test_whale_acquisition.py::test_whale_correction_order_and_missing_normalization_do_not_forge_proof",
+        "tests/test_whale_acquisition.py::test_whale_market_context_carries_native_response_time",
+        "tests/test_whale_acquisition.py::test_live_whale_sync_uses_observed_completion_clock",
+        "tests/test_whale_acquisition.py::test_whale_market_context_retains_eligible_snapshot_until_successor_is_available",
+        "tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted"
+      ],
+      "sources": [
+        "Issue #587 offline replay and focused tests, composed candidate tree 566779c1bc4580377ce01e5c84934eb41dbd819a."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",

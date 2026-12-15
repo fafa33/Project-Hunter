@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from hunter.execution.identity import identity
 from hunter.jsonl_contract import JsonlWritePlan
 from hunter.whale.configuration import WhaleAcquisitionConfig, load_whale_config
 from hunter.whale.models import WhaleEvidence, WhaleSnapshot
 from hunter.whale.providers import WhaleProviderRegistry
-from hunter.whale.repository import WHALE_JSONL_SCHEMA, WhaleRepository
+from hunter.whale.repository import WHALE_JSONL_SCHEMA, WhaleRepository, bind_snapshot_content
 from hunter.whale.validation import validate_metric
 
 REQUIRED_WHALE_METRICS: tuple[str, ...] = (
@@ -65,9 +64,10 @@ class WhaleIntelligenceEvidenceEngine:
                     metrics = provider.collect()
                 except Exception:
                     metrics = ()
+                observed_at = datetime.now(tz=UTC) if now is None else None
                 failures.extend(getattr(provider, "failures", ()))
                 for metric in metrics:
-                    validation_time = max(timestamp, metric.retrieval_time)
+                    validation_time = observed_at if observed_at is not None else max(timestamp, metric.retrieval_time)
                     evidence.append(
                         validate_metric(metric, now=validation_time, stale_after_hours=self.config.stale_after_hours)
                     )
@@ -96,13 +96,20 @@ class WhaleIntelligenceEvidenceEngine:
                     failure.occurred_at,
                 ),
             )
-        snapshot = self.build_snapshot((*self.repository.evidence(), *saved), generated_at=timestamp)
+        # In live collection, provider clocks may precede the request. Only the actual
+        # local completion clock may move the cutoff; preserve the pinned replay seam.
+        completed_at = (
+            datetime.now(tz=UTC)
+            if now is None
+            else max((timestamp, *(item.metric.retrieval_time for item in saved if item.validation_status == "VALID")))
+        )
+        snapshot = self.build_snapshot((*self.repository.evidence(), *saved), generated_at=completed_at)
         known_times = tuple(item.metric.retrieval_time for item in snapshot.evidence)
         return self.repository.save_snapshot(
             snapshot,
             write_plan=JsonlWritePlan(
                 WHALE_JSONL_SCHEMA,
-                max((timestamp, *known_times)),
+                max((snapshot.generated_at, *known_times)),
                 max(known_times) if known_times else None,
                 None if known_times else "empty snapshot has no evidence known-time boundary",
                 snapshot.generated_at,
@@ -113,7 +120,15 @@ class WhaleIntelligenceEvidenceEngine:
         self, evidence: tuple[WhaleEvidence, ...] | None = None, *, generated_at: datetime | None = None
     ) -> WhaleSnapshot:
         timestamp = (generated_at or datetime.now(tz=UTC)).astimezone(UTC)
-        rows = tuple(item for item in (evidence or self.repository.evidence()) if item.validation_status == "VALID")
+        candidates = self.repository.evidence() if evidence is None else evidence
+        fresh_since = timestamp - timedelta(hours=self.config.stale_after_hours)
+        rows = tuple(
+            item
+            for item in candidates
+            if item.validation_status == "VALID"
+            and fresh_since <= item.metric.timestamp <= timestamp
+            and item.metric.retrieval_time <= timestamp
+        )
         latest = _latest_by_metric_asset(rows)
         if not latest:
             return _empty_snapshot(timestamp)
@@ -171,14 +186,8 @@ class WhaleIntelligenceEvidenceEngine:
         whale_score = _mean(
             (accumulation, 1.0 - distribution, 1.0 - exchange_pressure, smart_money, stablecoin, institutional)
         )
-        return WhaleSnapshot(
-            snapshot_id=identity(
-                "whale-snapshot",
-                {
-                    "generated_at": timestamp,
-                    "evidence": tuple(sorted(item.evidence_id for item in latest.values())),
-                },
-            ),
+        snapshot = WhaleSnapshot(
+            snapshot_id="",
             generated_at=timestamp,
             evidence=tuple(latest.values()),
             whale_score=whale_score,
@@ -195,6 +204,7 @@ class WhaleIntelligenceEvidenceEngine:
             raw_metrics=raw,
             normalized_metrics=normalized,
         )
+        return bind_snapshot_content(snapshot)
 
 
 def _latest_by_metric_asset(evidence: tuple[WhaleEvidence, ...]) -> dict[str, WhaleEvidence]:
@@ -202,14 +212,18 @@ def _latest_by_metric_asset(evidence: tuple[WhaleEvidence, ...]) -> dict[str, Wh
     for item in evidence:
         key = f"{item.metric.provider}:{item.metric.name}:{item.metric.asset}"
         current = rows.get(key)
-        if current is None or item.metric.timestamp > current.metric.timestamp:
+        if current is None or (item.metric.timestamp, item.metric.retrieval_time, item.evidence_id) > (
+            current.metric.timestamp,
+            current.metric.retrieval_time,
+            current.evidence_id,
+        ):
             rows[key] = item
-    return rows
+    return dict(sorted(rows.items()))
 
 
 def _empty_snapshot(timestamp: datetime) -> WhaleSnapshot:
-    return WhaleSnapshot(
-        snapshot_id=identity("whale-snapshot", {"generated_at": timestamp, "evidence": ()}),
+    snapshot = WhaleSnapshot(
+        snapshot_id="",
         generated_at=timestamp,
         evidence=(),
         whale_score=0.0,
@@ -226,6 +240,7 @@ def _empty_snapshot(timestamp: datetime) -> WhaleSnapshot:
         raw_metrics={},
         normalized_metrics={},
     )
+    return bind_snapshot_content(snapshot)
 
 
 def _average_by_metric(evidence: dict[str, WhaleEvidence]) -> dict[str, float]:
