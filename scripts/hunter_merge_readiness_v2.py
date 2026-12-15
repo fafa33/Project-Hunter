@@ -194,6 +194,14 @@ def graphql_json(query: str, variables: dict[str, Any]) -> Any:
 
 
 def paged(path: str, *, token: str | None = None) -> list[Any]:
+    status_path = re.fullmatch(r"commits/([a-f0-9]{40})/statuses", path)
+    if status_path:
+        return transport.read_stable_commit_statuses(
+            lambda page: request_json("GET", page, **({"token": token} if token is not None else {})),
+            status_path[1],
+            page_cap=30,
+            explicit_first_page=True,
+        )
     items: list[Any] = []
     page = 1
     while True:

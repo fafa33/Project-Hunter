@@ -2,45 +2,39 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "one governed issue can be explicitly authorized and dispatched into the existing fallback runtime path",
-        "evidence": "The repository supports direct primary Codex through the existing attested port, but the owner withheld protected-host repair/activation. No real isolated Codex-primary canary or current live end-to-end dispatch is claimed. This criterion remains pending.",
-        "id": "390-ac-1",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "authorization and replay behavior are deterministic and fail closed",
-        "evidence": "The candidate does not alter authorization/replay ledger logic. Direct primary retains the owning-run/attempt, signed handoff and TaskScope checks and refuses foreign run IDs before launch; no additional resume or fallback chaining is added.",
-        "id": "390-ac-2",
+        "criterion": "Current exact-head status history is read consistently and never confers proof when provenance or transport evidence is unavailable.",
+        "evidence": "41 targeted tests passed on Python 3.11.9; final independent F1\u2013F5 PASS reported by owner. This is a local review request, not trusted hosted PASS.",
+        "id": "PRH-109-F1-F5",
         "verdict": "satisfied"
       },
       {
-        "criterion": "existing smart prompt machine and fallback authority boundaries are reused",
-        "evidence": "The full candidate reuses run_executor, MacCodexIsolation, the existing launcher, SPM/DPM lineage and unchanged validator/publisher. No second workflow/orchestrator or synthetic downstream handoff is introduced.",
-        "id": "390-ac-3",
+        "criterion": "One shared read contract and existing canonical proof authority are preserved.",
+        "evidence": "Review observed all in-scope Main consumers use the existing shared transport; archival #824 material stays offline, UNKNOWN and unchanged.",
+        "id": "PRH-109-SCOPE",
         "verdict": "satisfied"
       },
       {
-        "criterion": "required secrets/configuration are documented without storing secrets in repository content",
-        "evidence": "The activation plan documents existing configuration and approval boundaries without storing credentials. The new primary path refuses paid API-key configuration. Persistent ChatGPT authentication is explicitly unproven and F6 is unchanged.",
-        "id": "390-ac-4",
+        "criterion": "Known failure states select executable prevention in the existing knowledge lifecycle.",
+        "evidence": "DFF-130 entry and 14 selectors, exact package F2 RED/GREEN, review qualification and evidence recorded at #588 comment 7745221801.",
+        "id": "PRH-109-LEARNING",
         "verdict": "satisfied"
       },
       {
-        "criterion": "focused tests and repository ci/governance pass",
-        "evidence": "Focused correction evidence: tests/test_issue_agent_provenance_budget.py 19 passed with canonical push-venv, plus Ruff and Black passed. The prior hosted exact-head run 48885893425 had 9659 passed, 17 skipped and the one fixture failure corrected here. The next signed HEAD still requires its own successful hosted Preflight and CI/governance; no prior result is promoted to current proof.",
-        "id": "390-ac-5",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "one implementation pr only; no helper pr chain",
-        "evidence": "This continuation remains on issue-390-codex-primary with no helper branches or PR chain. No PR is currently open for this candidate; one canonical Draft is intended only after exact-head Preflight. Historic merged Issue #390 PRs are not claimed as this candidate.",
-        "id": "390-ac-6",
+        "criterion": "Reader-window continuity does not introduce caller time, persistence or replay authority.",
+        "evidence": "The reader uses commit SHA and returned ordered status IDs, not caller time or wall-clock cutoff. A moving or duplicate history is rejected. No state is persisted by the helper, so restart cannot grant authorization or reuse an earlier in-memory window. A transport outage remains unavailable; optional dedupe cannot suppress a new failure. Canonical Black formatting of the two legacy files was AST-verified equivalent to the reviewed patch.",
+        "id": "PRH-109-boundaries",
         "verdict": "satisfied"
       },
       {
-        "criterion": "no merge without separate owner approval",
-        "evidence": "No merge is performed or authorized by this writer request. The candidate does not modify owner merge control, trusted Candidate Admission or merge-readiness policy.",
-        "id": "390-ac-7",
+        "criterion": "The existing collector terminal-state and run-association protections hold with correctly shaped GitHub status evidence.",
+        "evidence": "Canonical pre-push found three red cases. Two fixture builders now supply positive numeric status IDs. The five selected collector obligations passed on Python 3.11.9 without any production or assertion change. Root cause and minimal scope recorded under #588 comment 7746018788.",
+        "id": "PRH-109-collector-fixture",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "The Actions log contains status metadata but never a rendered Governance diagnostic.",
+        "evidence": "Alert 32 on 4d5c0e7c, py/clear-text-logging-sensitive-data. Synthetic diagnostic regression failed before and passed after removing log use; 11 related regressions passed on canonical Python 3.11.9. Commit-status and deduplication contracts unchanged. Independent fresh hosted scan remains pending. #588 comment 7747206123.",
+        "id": "PRH-109-codeql32",
         "verdict": "satisfied"
       }
     ],
@@ -48,316 +42,329 @@
       "authorization",
       "caller-controlled-time-state",
       "cutoff-history",
-      "exact-head-provenance",
       "fail-closed",
-      "fixture-fidelity",
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
-      "protected-host-activation",
-      "provider-failure",
       "replay",
       "restart-crash-retry",
-      "secret-isolation",
       "tamper-resistance",
-      "transaction-snapshot-consistency",
-      "transport-integrity",
-      "workspace-escape"
+      "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "7f6fedab4e6c81a932e4802a940d32c6e7b49495",
+    "base_sha": "0055bf443865699aecac248256be271defcbfee3",
     "defect_families": [
       {
-        "evidence": "No time source or cutoff changes. cmd_execute retains _run_context and signed authorization checks; the fixture adds only the parser-provided checkout field.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No ledger/store transaction changes. run_executor still reads the signed authorization before materialization; repair_gateway is an explicit quiesced-host operation, not a ledger writer.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "run_executor retains the ledger-derived attempt-1 execution identity; the direct-primary transport regression checks execution_id, handoff_sha256 and task_scope_sha256. No caller-supplied identity override is added.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "require_attempt_executor refuses every non-attested Codex port. The primary rejects API-key configuration and foreign workroots; repair_gateway refuses unrelated drift and symlink targets.",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No secret or prompt persistence is added. Direct-primary credential-leak regression returns SECRET_IN_RESULT with no sealed result. The request records only public evidence and test references.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No sequence/counter/restart algorithm changes. Signed ledger ordering and existing execution-attempt binding remain unchanged; no automatic model retry is added.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The original signed handoff, bound run_id/run_attempt and sealed transport checks still precede model execution. The direct-primary foreign-run regression refuses before launch.",
+        "evidence": "authorization-replay: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No digest or signature verifier changes. Result transport headers retain the signed authorization bindings; Writer Finalizer derives this request from the staged Git tree rather than old claims.",
+        "evidence": "tamper-and-history-forgery: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "This is local signed Git publication through hunter_push.py, not connector/API code ingress. No connector grant or evidence exception is changed.",
+        "evidence": "connector-provenance-evidence-lifecycle: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "The configured author and committer use approved owner identity Farhad5778 / 34549283+fafa33@users.noreply.github.com; the existing SSH signing and pre-push provenance boundary remain required.",
+        "evidence": "writer-identity-not-authorization-bound: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing 27042653 and 0430f524 signed commits remain in this linear candidate. No rewind, force-push or per-commit fabricated receipt is introduced.",
+        "evidence": "stranded-intermediate-commit-evidence: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "The inherited #794 request is replaced by a fresh #390 writer request from the actual staged range. Final committed HEAD will be checked with verify_review_request; no old reviewer authority is copied.",
+        "evidence": "stale-receipt-published: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "This document is a writer request only. No external reviewer has authenticated this new head. Operational acceptance remains pending; Draft, admission and final acceptance gates are not weakened.",
+        "evidence": "ready-without-complete-hostile-review: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Current hosted result 48885893425 is a genuine failed run at 0430f524, not mislabeled pending. A new pushed head will need its own hosted result; running prerequisites cannot count as success. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "pending-prerequisite-reported-as-failure: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-126/127 claim regression-tested implementation only. The plan expressly disclaims live persistent authentication, workflow activation and canary completion; no operational prevention claim is added.",
+        "evidence": "overclaimed-prevention-state: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The failed hosted run is used only as RED evidence. Nineteen local tests establish the fixture correction, not full proof for the next commit; hosted exact-head verification remains required. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "validation-proof-reused-without-immutable-identity: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "No legacy bootstrap, persistent-volume handling or issuer composition changes. The new primary helper uses the existing configured checkout and pinned Mac workroot. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities.",
+        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage. Verified on the staged-content checkout via canonical Python 3.11: tests/test_railway_issuer_startup.py::test_tampered_signing_key_fails_closed.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "The helper allocates one random private per-run directory under WORK_ROOT. MacCodexIsolation retains principal/idle/installation attestation; no parallel orchestrator or shared model workspace is introduced. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
+        "evidence": "live-instance-execution-ownership-isolation: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage. Verified on the staged-content checkout via canonical Python 3.11: tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "The direct-primary helper stops the existing isolation port in finally, including attestation/executor refusal. Existing launcher process-group termination remains unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
+        "evidence": "accepted-execution-shutdown-drain-safety: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage. Verified on the staged-content checkout via canonical Python 3.11: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "No merge-readiness or reviewer-controller changes. A request is not an authenticated review or merge-ready verdict; no Ready or merge action is performed by this candidate. Current staged-candidate focused selector executed successfully: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
+        "evidence": "merge-readiness-without-current-head-review-authority: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_merge_readiness_v2.py::test_a_codex_review_of_an_older_head_blocks.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization/issuer preflight path is changed. cmd_execute preserves hosted workspace-grant verification before entering _primary_executor_isolation and the existing run_executor authorization checks. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
+        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage. Verified on the staged-content checkout via canonical Python 3.11: tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "No readiness self-probe is promoted to authority. MacCodexIsolation still requires installed-byte, principal and live denial attestation; current local regression mocks are not claimed as live host proof.",
-        "family": "DFF-027",
+        "evidence": "exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "MacCodexIsolation retains distinct hunterrunner/hunteragent principals. The launcher rebuilds the model environment and receives no publisher key; publication remains in the unchanged trusted role. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority.",
-        "family": "DFF-028",
+        "evidence": "governance-authority-cutover-dependency-cycle: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior.",
+        "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "No PR is currently open for this branch. Canonical exact-head hosted Preflight must pass before Draft publication; the prior failed run cannot authorize that step. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "family": "DFF-026",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The only local correction passes the actual checkout into the lifecycle test double. No governed asset path is moved and no configuration is inferred from package installation state.",
+        "evidence": "tracked-governance-asset-not-loadable-at-its-path: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "The regression uses controlled ledger/provenance/model doubles and a temporary handoff, not live model availability. No external network or authentication is added to deterministic tests.",
+        "evidence": "transient-retry-budget-not-derived-from-operation-timeout: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record.",
+        "family": "DFF-034",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "external-precondition-asserted-inside-deterministic-test-lane: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "No workflow or dependency declaration changes. The canonical Hunter push virtual environment exists and is used; dedicated Codex stays at the pinned installation. Current staged-candidate focused selector executed successfully: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
-        "family": "DFF-036",
+        "evidence": "governance-verdict-not-machine-readable: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record.",
+        "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Registry additions retain the existing pointer-based DPM context model. No prompt renderer or family-text expansion changes; new families name bounded guards and committed selectors.",
+        "evidence": "required-governance-capability-degraded-best-effort-silently: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior.",
+        "family": "DFF-038",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "global-rest-endpoint-addressed-through-repository-scoped-seam: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_full_history_defect_scan.py::test_global_seam_is_read_only_and_allowlisted.",
+        "family": "DFF-039",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_passes_against_real_production.",
+        "family": "DFF-040",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "family": "DFF-042",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior.",
+        "family": "DFF-043",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "exact-head-initial-dispatch-not-idempotent-under-stale-status-read: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "family": "DFF-044",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing attested Mac port is mandatory for Codex; SudoIsolation is rejected for it. F6 per-run credential policy is unchanged and no persistent credential store is added.",
-        "family": "DFF-047",
+        "evidence": "lifecycle-event-wiring-asymmetry: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "The role only returns a sealed result or refusal. No COMPLETED ledger state, publication ACK or terminal-success path is modified; the canonical publisher/finalizer chain remains authoritative.",
-        "family": "DFF-049",
+        "evidence": "accepted-review-request-read-as-provider-execution: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
+        "family": "DFF-050",
         "outcome": "clear"
       },
       {
-        "evidence": "The primary helper receives arguments.checkout explicitly. The repaired test now supplies that production-parser field; no ambient site-packages fallback or DPM compilation authority change is introduced.",
-        "family": "DFF-054",
+        "evidence": "remote-green-masks-unpushed-intended-head: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
+        "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "No authenticated review finding thread exists for this branch yet. No signed Knowledge Receipt or confirmed finding disposition is fabricated; future genuine findings retain the existing receipt obligation.",
+        "evidence": "trusted-preflight-success-masks-unresolved-review-threads: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_governance_review_v2.py::test_candidate_admission_fails_closed_when_thread_evidence_is_unavailable.",
+        "family": "DFF-053",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "stale-exact-head-review-request-reconcile-terminal-error-loop: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
+        "family": "DFF-055",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "No resolver job identity, trust-root map or signing authority changes. The modified lifecycle region is executor selection only. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid.",
-        "family": "DFF-059",
+        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_helper_binds_author_and_head. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "No manual-resolution or signed-receipt adoption code changes. Future findings cannot be resolved from this writer narrative or a synthetic test judgement. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption.",
-        "family": "DFF-060",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No knowledge/resolver workflow or readiness wakeup changes. The candidate does not publish an alternative status or simulate a resolution-consumption receipt. Current staged-candidate focused selector executed successfully: tests/test_governance_api_budget.py::test_candidate_admission_substitution_keeps_only_pr_numbers.",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry: Reviewed change boundary: bounded existing status reads; missing status proof cannot become success and unknown deduplication cannot suppress a real failure. Collector unavailability does not trigger a replacement dispatch. No scheduler, lifecycle event, budget or general retry policy was changed. 41 focused cases on changed behavior. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_readiness_handoff.py::test_digest_mismatch_fails_closed. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "No PR-output serialization or shell consumer changes. Existing numeric-only producer/consumer contracts remain unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No manual-adoption planning or Issue-ledger iteration changes. No finding is adopted or resolved by the new primary helper. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation.",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No ingress, RUNNER_TEMP artifact importer or webhook wakeup changes. Primary workroot selection is restricted to the pinned Mac root and allocation stays inside it. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress: Reviewed change boundary: status transport and consumer handling only; existing exact SHA, trusted creator/workflow/receipt and independent proof authority stay authoritative. Changed consumers refuse malformed/unavailable status evidence; no issue-agent ingress, signer, writer, or workflow added. 41 focused cases cover the changed surface, not the whole family. Verified on the staged-content checkout via canonical Python 3.11: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Hosted run 48885893425 proves the single malformed SimpleNamespace fixture failure (missing checkout). The preserved one-line correction supplies the real parser field without removing token-boundary assertions; all 19 tests pass locally, with no skips. Current staged-candidate focused selector executed successfully: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
+        "evidence": "non-executable-version-specific-preventive-fixtures: Reviewed changed paths: only the shared status reader, existing callers, deterministic fixtures and DFF-130 learning entry. No runtime configuration, key, storage, deployment or engineering prompt mechanism changed; focused test evidence does not establish operational or full-family coverage. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate.",
         "family": "DFF-086",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "cmd_execute retains all existing signed workspace-grant/checkpoint transport checks before isolation entry. The candidate changes no registry lease, fencing, owner checkpoint signature or admission authority. Current staged-candidate focused selector executed successfully: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters.",
-        "family": "DFF-090",
         "outcome": "clear"
       },
       {
-        "evidence": "repair_gateway permits only the fixed gateway target from a committed checkout, after other checks pass, and re-verifies afterwards. Its refusal and failed-live-attestation tests are committed; no protected-host repair has been executed. Current staged-candidate focused selector executed successfully: tests/test_provision_codex_fallback_host.py::test_gateway_only_repair_does_not_reprovision_the_host.",
-        "family": "DFF-126",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "_executor_model_secrets refuses API-key configuration for Codex; _primary_executor_isolation reuses MacCodexIsolation and attests before X_EXEC access. Existing regression tests cover key refusal, foreign workroot and wrong isolation port. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation.",
-        "family": "DFF-127",
+        "evidence": "exact-head-status-history-must-be-consistently-observed: Exact applied patch a842cad3 with 41 focused tests on Python 3.11.9; full consumed-window revalidation, shared consumers, event-shaped provenance, typed errors, and dedupe refusal. Retained F2 RED/GREEN and 14 DPM selectors; independent review PASS is separate from hosted admission. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_merge_readiness.py::test_prh109_active_legacy_readiness_requires_stable_status_history. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change. Governance logging regression verified RED/GREEN: tests/test_hunter_governance_review_v2.py::test_prh109_publish_logs_only_status_metadata.",
+        "family": "DFF-130",
         "outcome": "repaired"
       }
     ],
     "findings": [],
-    "issue": "390",
+    "issue": "588",
     "review_target": [
       {
-        "blob_sha": "23342837a97547ebcd8a3ad5a83675b585f20d35",
-        "path": "docs/superpowers/plans/2026-12-11-codex-primary.md",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "815cf2fe351beb94d282cb3626380a81d45d053c",
-        "path": "docs/ADR/0041-issue-agent-codex-governed-fallback.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "63366f1ed2532ee00d7961db27c7ff63091d0eb1",
+        "blob_sha": "3cb9aa553f9d04869bb4fd62eeae661a2cc98a75",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a9aedb5a223dd0683127c7ff8ce13da878ef7bc5",
-        "path": "docs/ISSUE_AGENT_EXECUTION_CONTRACT.md",
+        "blob_sha": "52108216ce40c941f55fb7dda06d30e610e3692f",
+        "path": "scripts/hunter_candidate_admission.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "d89ab6e3aab8cf8abd1b70c74609155a582bf0f6",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
+        "blob_sha": "072b4ff5b149081d9fd9d311f3a4db7e62aff582",
+        "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "e88b635705bfe4b40651ed968af4300e8f68ef01",
-        "path": "scripts/issue_agent/provision_codex_fallback_host.py",
+        "blob_sha": "dd0a24763a5f814ea70a4bdc2501e9cb40a80843",
+        "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "67ac1a23efb52c7603cf62b56ebc7acda523fa32",
-        "path": "src/hunter/automation/issue_agent_roles.py",
+        "blob_sha": "1b1e8e9a7b5a52f01c09bdd5ca2cd3291202821e",
+        "path": "scripts/hunter_governance_shadow.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "cb39c02821b1cc3660f3756b1c4b1601cc4cd57c",
-        "path": "tests/test_issue_agent_fallback_executor.py",
+        "blob_sha": "ff6a7ef2653807ea6d30959f912a8fd153e5b54b",
+        "path": "scripts/hunter_merge_readiness.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "15cfb14bb90a1751f549bb1ca2782375df4a905c",
-        "path": "tests/test_issue_agent_lifecycle_cli_contract.py",
+        "blob_sha": "3a0d10ddd703c2397fafc78afacb4813d2e04370",
+        "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a93b9e7e08678015fb3115934ee0e40580a11e5d",
-        "path": "tests/test_issue_agent_provenance_budget.py",
+        "blob_sha": "8e1eebd8ee9747a9ccd81744b80a1d3edc6f84ba",
+        "path": "scripts/hunter_review_orchestrator.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "3d86aa256dd71368b2a1730bb15a50e61bb13c20",
-        "path": "tests/test_provision_codex_fallback_host.py",
+        "blob_sha": "880f8e1ec32e41fef4d0bc024b620c2490186294",
+        "path": "tests/hunter_readiness_harness.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "619c8d16bbb0fa1255d3407651438d6a4bb6d257",
+        "path": "tests/test_hunter_candidate_admission.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "36a12c1db96957a01f23b9b7b6096319677242af",
+        "path": "tests/test_hunter_governance_review_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "f929aab7564b652441c61bc29caaf6084efaa64b",
+        "path": "tests/test_hunter_governance_shadow.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "bc669d2dae0e0d40493685c77723c09048ce0ee5",
+        "path": "tests/test_hunter_merge_readiness.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "2dad6283359f50e1011e8d47f52c04da288c8371",
+        "path": "tests/test_hunter_merge_readiness_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "f5385c2d2333c8c9528849370b047ec36734c1ce",
+        "path": "tests/test_hunter_review_orchestrator.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "02a785806322d8eaebeecb7ddf6c27bf11bbfe23",
+        "path": "tests/test_review_orchestrator_collector_finalization.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "597559647f0a1124ae162be01b795a4bb50842cefb5ea9bdc10a0831e4fcfc89"
+    "review_target_digest": "595e1266c46b4a4f3f6c262aef34a9baf519d79e818197fd3250cbd73ab9f776"
   },
-  "review_eligibility": {
-    "mode": "pre_deployment",
-    "pr_number": 0,
-    "repository": "fafa33/Project-Hunter"
-  },
-  "review_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+  "review_id": "5388d13c040a0997b9bf604dbac2e67b1ac4465a6ae2989f8c5016074fcce8cb",
   "review_request": {
-    "claims_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+    "claims_id": "5388d13c040a0997b9bf604dbac2e67b1ac4465a6ae2989f8c5016074fcce8cb",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

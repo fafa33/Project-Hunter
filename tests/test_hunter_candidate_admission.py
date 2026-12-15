@@ -752,3 +752,27 @@ def test_hosted_candidate_admission_never_promotes_draft_without_owner() -> None
     assert 'if [[ "$(GH_TOKEN="${GITHUB_TOKEN}" gh api' in workflow
     assert "only the owner may mark it Ready" in workflow
     assert workflow.index('if [[ "$(GH_TOKEN=') < workflow.index('python "${BRIDGE}" candidate')
+
+
+def test_prh109_candidate_admission_requires_consistent_governance_evidence(monkeypatch):
+    import hunter_governance_review_v2 as governance
+    from hunter_candidate_admission import ready_checks
+
+    first_reads = 0
+
+    def request(_repo, _token, method, path):
+        nonlocal first_reads
+        assert method == "GET"
+        if "/check-runs?" in path:
+            return {"check_runs": []}
+        if path.endswith("&page=1"):
+            first_reads += 1
+            ceiling = 201 if first_reads == 1 else 202
+            return [{"id": n, "context": "unrelated"} for n in range(ceiling, ceiling - 100, -1)]
+        assert path.endswith("&page=2")
+        return [{"id": 101, "context": governance.CONTEXT, "state": "success"}]
+
+    monkeypatch.setattr(governance, "request_json", request)
+    state, detail = ready_checks("fixture/repo", "fixture", "a" * 40, True, 824)
+    assert state != "success"
+    assert "history changed" in detail

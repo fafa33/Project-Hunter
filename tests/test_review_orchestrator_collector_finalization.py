@@ -399,6 +399,7 @@ def _status_world(
 ):
     config = orchestrator.reviewer_pool_config_digest()
     status = {
+        "id": 101,
         "creator": {"login": creator},
         "context": f"{orchestrator.CONTEXT_PREFIX}{PR}",
         "description": f"{state}||37765294070|{config}|",
@@ -467,6 +468,7 @@ def test_a_collector_status_needs_a_dispatched_default_branch_run_and_the_truste
 def _incident_request_json(monkeypatch, *, association: bool) -> None:
     config = orchestrator.reviewer_pool_config_digest()
     status = {
+        "id": 102,
         "creator": {"login": orchestrator.TRUSTED_STATUS_CREATOR},
         "context": f"{orchestrator.CONTEXT_PREFIX}{PR}",
         "description": f"WAITING_FOR_REVIEWER||{RECONCILE_RUN_ID}|{config}|{INCIDENT_GENERATION}",

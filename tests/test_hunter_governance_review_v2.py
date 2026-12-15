@@ -945,3 +945,371 @@ def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
     assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
     assert published[0][2] == HEAD
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected", "page_count"),
+    [
+        ("page-two", "success", 4),
+        ("newer-pending", "pending", 1),
+        ("malformed-page", "failure", 2),
+        ("untrusted", "failure", 4),
+        ("cap", "failure", 2),
+        ("missing", "missing", 4),
+    ],
+)
+def test_prh109_walks_status_pages_without_reviving_stale_proof(monkeypatch, scenario, expected, page_count):
+    repo = "fafa33/Project-Hunter"
+    context = core._upgrade_status_context(824)
+    exact = {
+        "id": 100,
+        "context": context,
+        "state": "success",
+        "creator": {"login": "github-actions[bot]", "type": "Bot"},
+        "target_url": f"https://github.com/{repo}/actions/runs/99",
+        "description": "legacy yet bound trusted workflow evidence",
+    }
+    unrelated = [{"id": 201 - i, "context": "Hunter Governance Review"} for i in range(100)]
+    pages = []
+    other = []
+
+    def request(repo_arg, _token, method, path, *_args):
+        assert repo_arg == repo and method == "GET"
+        if path.startswith("commits/"):
+            pages.append(path)
+            if not path.endswith("&page=2"):
+                return (
+                    [dict(exact, id=202, state="pending")] + unrelated[:99]
+                    if scenario == "newer-pending"
+                    else unrelated
+                )
+            assert path.endswith("&page=2")
+            if scenario == "page-two":
+                return [exact]
+            if scenario == "untrusted":
+                return [dict(exact, creator={"login": "other", "type": "User"})]
+            if scenario == "malformed-page":
+                return {"not": "a status page"}
+            if scenario == "cap":
+                return unrelated
+            return []
+        other.append(path)
+        assert path == "actions/runs/99"
+        return {
+            "id": 99,
+            "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
+            "path": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+            "event": "pull_request_target",
+            "head_sha": HEAD,
+            "status": "completed",
+            "conclusion": "success",
+            "pull_requests": [{"number": 824, "head": {"sha": HEAD}}],
+        }
+
+    monkeypatch.setattr(core, "COMMIT_PAGE_CAP", 2)
+    monkeypatch.setattr(core, "request_json", request)
+    monkeypatch.setattr(core, "read_active_trusted_upgrade_run", lambda *_args: ("absent", ""))
+    assert core.read_trusted_upgrade_status(repo, "fixture", HEAD, 824)[0] == expected
+    assert len(pages) == page_count
+    assert other == (["actions/runs/99"] if scenario == "page-two" else [])
+
+
+@pytest.mark.parametrize(
+    ("scenario", "posts"),
+    [
+        ("identical", 0),
+        ("newer-success", 1),
+        ("different-failure", 1),
+        ("foreign-writer", 1),
+        ("wrong-workflow", 1),
+        ("missing", 1),
+        ("new-success", 1),
+    ],
+)
+def test_prh109_suppresses_only_unchanged_trusted_governance_failure(monkeypatch, scenario, posts):
+    repo = "fafa33/Project-Hunter"
+    description = "Candidate admission blocked: exact-head trusted preflight upgrade status is missing."
+    latest = {
+        "id": 10,
+        "context": core.CONTEXT,
+        "state": "failure",
+        "description": description,
+        "creator": {"login": "github-actions[bot]", "type": "Bot"},
+        "target_url": f"https://github.com/{repo}/actions/runs/999",
+    }
+    history = [latest]
+    if scenario == "newer-success":
+        history.insert(0, {**latest, "id": 11, "state": "success"})
+    if scenario == "different-failure":
+        latest["description"] = "a different genuine failure"
+    if scenario == "foreign-writer":
+        latest["creator"] = {"login": "other", "type": "User"}
+    if scenario == "missing":
+        history = []
+    writes = []
+
+    def request(repo_arg, _token, method, path, payload=None):
+        assert repo_arg == repo
+        if method == "POST":
+            writes.append((path, payload))
+            return {}
+        if path.startswith("commits/"):
+            assert HEAD in path
+            return history
+        assert path == "actions/runs/999"
+        return {
+            "id": 999,
+            "conclusion": "success",
+            "event": "schedule",
+            "status": "completed",
+            "head_branch": "main",
+            "repository": {"full_name": repo},
+            "head_repository": {"full_name": repo},
+            "path": (
+                ".github/workflows/hunter-governance-reconcile.yml"
+                if scenario != "wrong-workflow"
+                else ".github/workflows/other.yml"
+            ),
+        }
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "1000")
+    monkeypatch.setattr(core, "request_json", request)
+    state = "success" if scenario == "new-success" else "failure"
+    core.publish(repo, "fixture", HEAD, state, description)
+    assert len(writes) == posts
+    if posts:
+        assert writes[0][0] == f"statuses/{HEAD}" and writes[0][1]["state"] == state
+
+
+def _fixture_status(i, context="unrelated", state="success"):
+    return {"id": i, "context": context, "state": state}
+
+
+def _fixture_page(top, size=100):
+    return [_fixture_status(i) for i in range(top, top - size, -1)]
+
+
+@pytest.mark.parametrize("kind", ["changed-top", "changed-middle", "duplicate-seam", "page-3-stable"])
+def test_prh109_rejects_inconsistent_evidence_window(monkeypatch, kind):
+    context = core._upgrade_status_context(824)
+    first, second = _fixture_page(400), _fixture_page(300)
+    terminal = [_fixture_status(199, context)]
+    calls = []
+
+    def fixture(_repo, _token, _method, url):
+        page = int(url.split("&page=")[-1]) if "&page=" in url else 1
+        calls.append(page)
+        if page == 1:
+            if kind == "changed-top" and calls.count(1) > 1:
+                return [_fixture_status(401, context, "pending"), *first[:99]]
+            return first
+        if page == 2:
+            if kind == "duplicate-seam":
+                return [first[-1], *second[:99]]
+            if kind == "changed-middle" and calls.count(2) > 1:
+                changed = list(second)
+                changed[0] = _fixture_status(300, context, "failure")
+                return changed
+            return second
+        assert page == 3
+        return terminal
+
+    monkeypatch.setattr(core, "request_json", fixture)
+    if kind == "page-3-stable":
+        assert core._latest_status_for_context("fixture/repo", "fixture", HEAD, context) == terminal[0]
+        assert calls == [1, 2, 3, 3, 2, 1]
+    else:
+        with pytest.raises(ValueError, match="history|changed|duplicate"):
+            core._latest_status_for_context("fixture/repo", "fixture", HEAD, context)
+
+
+@pytest.mark.parametrize("outage", ["permanent", "exhausted"])
+def test_prh109_preserves_failure_when_optional_permanent_lookup_is_unavailable(monkeypatch, outage):
+    context = core.CONTEXT
+    calls = []
+
+    def fixture(_repo, _token, method, _url, *args):
+        calls.append(method)
+        if method == "GET":
+            error = transport.GitHubRequestError("fixture not found", category="permanent", status_code=404)
+            if outage == "exhausted":
+                raise transport.GitHubUnavailable("fixture", attempts=3, last=error)
+            raise error
+        assert args[0]["state"] == "failure" and args[0]["context"] == context
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "1000")
+    monkeypatch.setattr(core, "request_json", fixture)
+    core.publish("fixture/repo", "fixture", HEAD, "failure", "real failure")
+    assert calls == ["GET", "POST"]
+
+
+@pytest.mark.parametrize("outage", ["permanent", "exhausted"])
+def test_prh109_proof_unavailable_on_later_page_is_not_success(monkeypatch, outage):
+    def fixture(_repo, _token, _method, url):
+        if "&page=" not in url:
+            return _fixture_page(200)
+        if outage == "permanent":
+            raise transport.GitHubRequestError("fixture not found", category="permanent", status_code=404)
+        last = transport.GitHubRequestError("fixture outage", category="transport")
+        raise transport.GitHubUnavailable("fixture", attempts=3, last=last)
+
+    monkeypatch.setattr(core, "request_json", fixture)
+    verdict, detail = core.read_trusted_upgrade_status("fixture/repo", "fixture", HEAD, 824)
+    assert verdict == "failure"
+    assert "unavailable" in detail
+
+
+def test_prh109_pull_request_target_uses_canonical_head_and_repo_not_main_branch(monkeypatch):
+    repo = "fafa33/Project-Hunter"
+    writes = []
+
+    def fixture(_repo, _token, method, path, *args):
+        if method == "POST":
+            writes.append(args)
+            return {}
+        if path.startswith("commits/"):
+            return [
+                {
+                    "id": 73,
+                    "context": core.CONTEXT,
+                    "state": "failure",
+                    "description": "same result",
+                    "creator": {"login": "github-actions[bot]", "type": "Bot"},
+                    "target_url": f"https://github.com/{repo}/actions/runs/99",
+                }
+            ]
+        assert path == "actions/runs/99"
+        return {
+            "id": 99,
+            "event": "pull_request_target",
+            "status": "completed",
+            "conclusion": "success",
+            "path": ".github/workflows/hunter-governance-review.yml",
+            "head_sha": HEAD,
+            "head_branch": "issue-826-developer-evidence",
+            "repository": {"full_name": repo, "id": 120},
+            "head_repository": {"full_name": repo, "id": 120},
+            "pull_requests": [],
+        }
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "1000")
+    monkeypatch.setattr(core, "request_json", fixture)
+    core.publish(repo, "fixture", HEAD, "failure", "same result")
+    assert writes == []
+
+
+@pytest.mark.parametrize("kind", ["real-cap", "nonpositive", "boolean", "string-id", "oversized", "duplicate-id"])
+def test_prh109_rejects_malformed_or_unbounded_status_evidence(kind):
+    calls = []
+
+    def fixture(path):
+        page = int(path.split("&page=")[-1]) if "&page=" in path else 1
+        calls.append(page)
+        if kind == "real-cap":
+            return _fixture_page(4000 - (page - 1) * 100)
+        if kind == "oversized":
+            return _fixture_page(4000, 101)
+        if kind == "duplicate-id":
+            return [_fixture_status(2), _fixture_status(2)]
+        return [_fixture_status({"nonpositive": 0, "boolean": True, "string-id": "50"}[kind])]
+
+    with pytest.raises(ValueError, match="history"):
+        transport.read_stable_commit_statuses(fixture, HEAD, page_cap=30)
+    assert calls == (list(range(1, 31)) if kind == "real-cap" else [1])
+
+
+@pytest.mark.parametrize("defect", ["wrong-head", "wrong-repo", "wrong-event-binding", "run-unavailable"])
+def test_prh109_invalid_prior_provenance_never_suppresses_failure(monkeypatch, defect):
+    repo = "fafa33/Project-Hunter"
+    writes = []
+
+    def fixture(_repo, _token, method, path, *args):
+        if method == "POST":
+            writes.append(args[0])
+            return {}
+        if "/statuses?" in path:
+            return [
+                {
+                    "id": 73,
+                    "context": core.CONTEXT,
+                    "state": "failure",
+                    "description": "same result",
+                    "creator": {"login": "github-actions[bot]", "type": "Bot"},
+                    "target_url": f"https://github.com/{repo}/actions/runs/99",
+                }
+            ]
+        if defect == "run-unavailable":
+            raise transport.GitHubRequestError("fixture not found", category="permanent", status_code=404)
+        return {
+            "id": 99,
+            "event": "pull_request_target",
+            "status": "completed",
+            "conclusion": "success",
+            "path": ".github/workflows/hunter-governance-review.yml",
+            "head_sha": "c" * 40 if defect == "wrong-head" else HEAD,
+            "head_branch": "issue-826-developer-evidence",
+            "repository": {"full_name": repo, "id": 120},
+            "head_repository": {"full_name": repo, "id": 121 if defect == "wrong-repo" else 120},
+            "pull_requests": (
+                [{"head": {"sha": HEAD, "ref": "different"}, "base": {"ref": "main"}}]
+                if defect == "wrong-event-binding"
+                else []
+            ),
+        }
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "1000")
+    monkeypatch.setattr(core, "request_json", fixture)
+    core.publish(repo, "fixture", HEAD, "failure", "same result")
+    assert len(writes) == 1 and writes[0]["state"] == "failure"
+
+
+def test_prh109_distinct_long_failure_reasons_are_not_deduplicated(monkeypatch):
+    repo = "fafa33/Project-Hunter"
+    statuses = []
+
+    def fixture(_repo, _token, method, path, *args):
+        if method == "POST":
+            statuses.insert(
+                0, {**args[0], "id": len(statuses) + 1, "creator": {"login": "github-actions[bot]", "type": "Bot"}}
+            )
+            return {}
+        if "/statuses?" in path:
+            return statuses
+        assert path == "actions/runs/1000"
+        return {
+            "id": 1000,
+            "event": "schedule",
+            "status": "completed",
+            "conclusion": "success",
+            "path": ".github/workflows/hunter-governance-reconcile.yml",
+            "head_branch": "main",
+            "repository": {"full_name": repo},
+            "head_repository": {"full_name": repo},
+        }
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "1000")
+    monkeypatch.setattr(core, "request_json", fixture)
+    shared_prefix = "exact-head evidence was incomplete: " * 7
+    core.publish(repo, "fixture", HEAD, "failure", shared_prefix + "first reason")
+    core.publish(repo, "fixture", HEAD, "failure", shared_prefix + "second reason")
+    core.publish(repo, "fixture", HEAD, "failure", shared_prefix + "second reason")
+    assert len(statuses) == 2
+    assert all(len(status["description"]) <= 140 for status in statuses)
+    assert statuses[0]["description"] != statuses[1]["description"]
+
+
+def test_prh109_publish_logs_only_status_metadata(monkeypatch, capsys):
+    writes = []
+    diagnostic = "synthetic-private-diagnostic"
+
+    def request(_repo, _token, method, path, payload):
+        assert method == "POST" and path == f"statuses/{HEAD}"
+        writes.append(payload)
+
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    monkeypatch.setattr(core, "request_json", request)
+    core.publish("fafa33/Project-Hunter", "fixture", HEAD, "failure", diagnostic)
+    assert writes[0]["description"] == diagnostic
+    log = capsys.readouterr().out
+    assert diagnostic not in log
+    assert f"{HEAD[:10]} {core.CONTEXT}: failure" in log

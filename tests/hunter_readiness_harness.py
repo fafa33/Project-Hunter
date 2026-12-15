@@ -15,7 +15,9 @@ revision covers, the stamp will not match and readiness will stay pending.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from typing import Any
 
 import hunter_merge_readiness as core
@@ -335,8 +337,26 @@ class FakeGitHub:
         }
 
 
+def _install_test_oid_adapter(monkeypatch) -> None:
+    """Map old symbolic fixture IDs at the test boundary, not in production."""
+    read = core.transport.read_stable_commit_statuses
+
+    def fixture_read(fetch, sha, **options):
+        if re.fullmatch(r"[a-f0-9]{40}", sha):
+            return read(fetch, sha, **options)
+        oid = hashlib.sha256(sha.encode()).hexdigest()[:40]
+        return read(
+            lambda path: fetch(path.replace(f"commits/{oid}/", f"commits/{sha}/", 1)),
+            oid,
+            **options,
+        )
+
+    monkeypatch.setattr(core.transport, "read_stable_commit_statuses", fixture_read)
+
+
 def install(monkeypatch, gh: FakeGitHub, *, event: str = "schedule") -> None:
     """Point the controller at ``gh`` and configure its environment."""
+    _install_test_oid_adapter(monkeypatch)
     monkeypatch.setattr(core, "request_json", gh.request_json)
     monkeypatch.setattr(core, "graphql_json", gh.graphql_json)
     core.repo = "fafa33/Project-Hunter"
@@ -360,6 +380,7 @@ def drive(monkeypatch, tmp_path, gh: FakeGitHub, event_name: str, event: dict[st
     monkeypatch.setenv("GH_TOKEN", "test-token")
     monkeypatch.setenv("EVENT_NAME", event_name)
     monkeypatch.setenv("RUN_URL", "https://github.com/fafa33/Project-Hunter/actions/runs/1")
+    _install_test_oid_adapter(monkeypatch)
     monkeypatch.setattr(core, "request_json", gh.request_json)
     monkeypatch.setattr(core, "graphql_json", gh.graphql_json)
     core.main()

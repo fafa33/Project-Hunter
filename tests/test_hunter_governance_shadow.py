@@ -136,3 +136,23 @@ def test_non_draft_live_shadow_rechecks_head_after_successor_evaluation(monkeypa
     assert item["semantic_state"] == "UNKNOWN"
     assert item["reason"] == "head changed during shadow comparison"
     assert item["observed_live_head"] == "b" * 40
+
+
+def test_prh109_shadow_distinguishes_unavailable_statuses_from_empty(monkeypatch):
+    import hunter_github_transport as transport
+
+    def fake(_repo, _token, path):
+        if path.startswith("pulls/824/reviews"):
+            return []
+        if path == "pulls/824":
+            return {"head": {"sha": "a" * 40}, "draft": True, "mergeable": True}
+        if "/statuses?" in path:
+            if "&page=2" in path:
+                raise transport.GitHubRequestError("fixture forbidden", category="permanent", status_code=403)
+            return [{"id": i, "context": "unrelated"} for i in range(100, 0, -1)]
+        return {"check_runs": []}
+
+    monkeypatch.setattr(shadow, "get_json", fake)
+    snap = shadow.snapshot("fixture/repo", "fixture", 824)
+    assert snap["statuses_available"] is False
+    assert shadow.project(snap)["merge-readiness"]["semantic_state"] == "UNKNOWN"

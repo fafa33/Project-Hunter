@@ -99,7 +99,13 @@ def ready_checks(repository: str, token: str, head_sha: str, mergeable: bool | N
 
     try:
         checks = paged(f"commits/{head_sha}/check-runs?filter=all", "check_runs")
-        statuses = paged(f"commits/{head_sha}/statuses")
+        statuses = transport.read_stable_commit_statuses(
+            lambda path: governance.request_json(repository, token, "GET", path),
+            head_sha,
+            page_cap=30,
+            context=readiness.GOVERNANCE_CONTEXT,
+            explicit_first_page=True,
+        )
         governance_statuses = [s for s in statuses if s.get("context") == readiness.GOVERNANCE_CONTEXT]
         latest = max(governance_statuses, key=lambda s: int(s.get("id") or 0)) if governance_statuses else None
         # Copilot F6 (PR #737): StaticReadinessObservation no longer defaults this to success, so it

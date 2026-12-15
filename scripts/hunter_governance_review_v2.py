@@ -167,10 +167,116 @@ def request_global_json(token: str, method: str, path: str) -> Any:
     )
 
 
+def _latest_status_for_context(repository: str, token: str, sha: str, context: str) -> dict[str, Any] | None:
+    """Bounded search of GitHub's newest-first history for one exact context."""
+    history = transport.read_stable_commit_statuses(
+        lambda path: request_json(repository, token, "GET", path),
+        sha,
+        page_cap=COMMIT_PAGE_CAP,
+        context=context,
+    )
+    matching = [status for status in history if status["context"] == context]
+    return max(matching, key=lambda status: status["id"]) if matching else None
+
+
+def _same_trusted_governance_failure(repository: str, token: str, sha: str, description: str) -> bool:
+    """Suppress only an identical, still-current failure from a trusted controller."""
+    try:
+        latest = _latest_status_for_context(repository, token, sha, CONTEXT)
+        if latest is None or latest.get("state") != "failure" or latest.get("description") != description:
+            return False
+        creator = latest.get("creator")
+        if not isinstance(creator, dict) or (creator.get("login"), creator.get("type")) != (
+            TRUSTED_STATUS_CREATOR,
+            "Bot",
+        ):
+            return False
+        url = str(latest.get("target_url") or "")
+        run_id = re.fullmatch(rf"https://github\.com/{re.escape(repository)}/actions/runs/([1-9][0-9]*)", url)
+        if run_id is None:
+            return False
+        run = request_json(repository, token, "GET", f"actions/runs/{run_id[1]}")
+        if not isinstance(run, dict):
+            return False
+        workflow_events = {
+            ".github/workflows/hunter-governance-review.yml": {
+                "pull_request_target",
+                "workflow_run",
+                "workflow_dispatch",
+            },
+            ".github/workflows/hunter-governance-reconcile.yml": {
+                "push",
+                "pull_request_target",
+                "workflow_run",
+                "schedule",
+                "workflow_dispatch",
+            },
+        }
+        path = run.get("path")
+        event = run.get("event")
+        if not (
+            run.get("id") == int(run_id[1])
+            and run.get("status") == "completed"
+            and run.get("conclusion") == "success"
+            and isinstance(run.get("repository"), dict)
+            and run["repository"].get("full_name") == repository
+            and isinstance(run.get("head_repository"), dict)
+            and run["head_repository"].get("full_name") == repository
+            and isinstance(path, str)
+            and isinstance(event, str)
+            and event in workflow_events.get(path, set())
+        ):
+            return False
+        if event == "pull_request_target":
+            # GitHub reports the PR branch and SHA for this event even though
+            # the workflow is trusted on the base. The PR association can be
+            # empty. Anchor to exact SHA and both authoritative repo identities.
+            repo_id = run["repository"].get("id")
+            if (
+                run.get("head_sha") != sha
+                or type(repo_id) is not int
+                or repo_id < 1
+                or run["head_repository"].get("id") != repo_id
+            ):
+                return False
+            prs = run.get("pull_requests")
+            if not isinstance(prs, list):
+                return False
+            head_branch = run.get("head_branch")
+            return (
+                isinstance(head_branch, str)
+                and bool(head_branch)
+                and (
+                    not prs
+                    or any(
+                        isinstance(pr, dict)
+                        and isinstance(pr.get("head"), dict)
+                        and pr["head"].get("sha") == sha
+                        and pr["head"].get("ref") == head_branch
+                        and isinstance(pr.get("base"), dict)
+                        and pr["base"].get("ref") == "main"
+                        for pr in prs
+                    )
+                )
+            )
+        return run.get("head_branch") == "main"
+    except (ValueError, transport.GitHubRequestError):
+        # Deduplication is an optimization, not authority to leave a newly
+        # detected failure unpublished when the comparison is unavailable.
+        return False
+
+
 def publish(repository: str, token: str, sha: str, state: str, description: str) -> None:
     run_id = os.environ.get("GITHUB_RUN_ID") or ""
     server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
     target_url = f"{server}/{repository}/actions/runs/{run_id}" if run_id else ""
+    rendered = description[:140]
+    if state == "failure" and len(description) > 140:
+        suffix = " [sha256:" + hashlib.sha256(description.encode()).hexdigest() + "]"
+        rendered = description[: 140 - len(suffix)] + suffix
+    if state == "failure" and run_id and _same_trusted_governance_failure(repository, token, sha, rendered):
+        print(f"{sha[:10]} {CONTEXT}: unchanged trusted failure; no duplicate status")
+        return
     request_json(
         repository,
         token,
@@ -179,11 +285,12 @@ def publish(repository: str, token: str, sha: str, state: str, description: str)
         {
             "state": state,
             "context": CONTEXT,
-            "description": description[:140],
+            "description": rendered,
             "target_url": target_url,
         },
     )
-    print(f"{sha[:10]} {CONTEXT}: {state} — {description[:140]}")
+    # Keep the status diagnostic out of the broader Actions log surface.
+    print(f"{sha[:10]} {CONTEXT}: {state}")
 
 
 def read_mergeability(repository: str, token: str, pr_number: int) -> dict[str, Any]:
@@ -1960,28 +2067,27 @@ def read_trusted_upgrade_status(
     head_sha: str,
     pr_number: int,
 ) -> tuple[str, str]:
-    encoded_sha = quote(head_sha, safe="")
-    payload = request_json(repository, token, "GET", f"commits/{encoded_sha}/statuses?per_page=100")
-    if not isinstance(payload, list):
-        return "failure", "Candidate admission blocked: trusted upgrade status evidence is malformed."
-
-    context = _upgrade_status_context(pr_number)
-    matching = [
-        status for status in payload if isinstance(status, dict) and str(status.get("context") or "") == context
-    ]
-    if not matching:
+    try:
+        latest = _latest_status_for_context(repository, token, head_sha, _upgrade_status_context(pr_number))
+    except ValueError as exc:
+        return "failure", f"Candidate admission blocked: trusted upgrade {exc}."
+    except transport.GitHubRequestError:
+        return "failure", "Candidate admission blocked: trusted upgrade status evidence unavailable."
+    if latest is None:
         # Issue #417: no status yet is not the same fact as no proof path. The
         # trusted workflow publishes its status last, so an eligible run that is
         # still executing is a dependency wait, and only a genuinely absent run
         # is the missing-proof failure this branch reports.
-        active_state, active_description = read_active_trusted_upgrade_run(repository, token, head_sha, pr_number)
+        try:
+            active_state, active_description = read_active_trusted_upgrade_run(repository, token, head_sha, pr_number)
+        except transport.GitHubRequestError:
+            return "failure", "Candidate admission blocked: trusted upgrade run evidence unavailable."
         if active_state == "active":
             return "pending", active_description
         if active_state == "failure":
             return "failure", active_description
         return "missing", "Candidate admission blocked: exact-head trusted preflight upgrade status is missing."
 
-    latest = max(matching, key=lambda status: int(status.get("id") or 0))
     state = str(latest.get("state") or "").strip()
     if state == "pending":
         return "pending", "Waiting for exact-head trusted candidate preflight validation."

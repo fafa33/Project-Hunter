@@ -1374,3 +1374,21 @@ def test_green_pr_checks_never_attest_main_sonarcloud(monkeypatch):
     published_description = decision.description[:140]
     assert "Required PR checks pass" in published_description
     assert "main SonarCloud not assessed" in published_description
+
+
+def test_prh109_readiness_refuses_inconsistent_status_history(monkeypatch):
+    first_reads = 0
+
+    def request(method, path, **_kwargs):
+        nonlocal first_reads
+        assert method == "GET"
+        if path.endswith("&page=1"):
+            first_reads += 1
+            ceiling = 201 if first_reads == 1 else 202
+            return [{"id": n, "context": "unrelated"} for n in range(ceiling, ceiling - 100, -1)]
+        assert path.endswith("&page=2")
+        return [{"id": 101, "context": core.GOVERNANCE_CONTEXT, "state": "success"}]
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(ValueError, match="history changed"):
+        core.latest_status("a" * 40, core.GOVERNANCE_CONTEXT)
