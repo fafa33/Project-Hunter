@@ -360,6 +360,8 @@ def _swap_wallet_context(
         trust=trust,
         as_of=cutoff,
     )
+    # Clock-skew tolerance at verification is not permission to use a future block in analysis.
+    verified = tuple(row for row in verified if row.block_timestamp <= cutoff)
     if not verified:
         return None
     valuations = tuple(usd_valuator(row, as_of=cutoff) for row in verified) if usd_valuator is not None else ()

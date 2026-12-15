@@ -4407,18 +4407,19 @@
         "rationale": "These paths convert, verify, compare, and replay signed transfer and swap evidence. Unhandled conversion errors can abort a whole replay or repeated acquisition, and tolerance applied to post-cutoff provenance admits knowledge that did not exist at the decision time. The acquisition adapter likewise selects evidence for an as-of consumer and must filter late acquisition, normalization, or validation before it can displace an eligible row."
       },
       "id": "DFF-066",
-      "invariant": "Historical replay must convert each evidence row defensively, reject malformed rows individually without evicting valid rows, and admit a signed row only when its acquisition and receipt-verification timestamps are at or before the replay cutoff. An as-of acquisition adapter must filter retrieval, normalization and validation times before selecting the newest eligible observation.",
+      "invariant": "Historical replay must convert each evidence row defensively, reject malformed rows individually without evicting valid rows, and admit a signed row only when its acquisition and receipt-verification timestamps are at or before the replay cutoff. An as-of acquisition adapter must filter retrieval, normalization and validation times before selecting the newest eligible observation. Wallet analysis may not project a block after its decision cutoff even when signed receipt verification permits chain-clock skew.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/evidence.py::verified_capital_flow_rows",
-        "mechanism": "Include conversion in the per-row verification guard and preserved-row comparison, reject only the malformed row, reserve conflict-based rejection for verified duplicate evidence IDs, require acquisition_timestamp <= as_of and receipt_verified_at <= as_of in both the transfer and swap validators, and limit chain-skew tolerance to block_timestamp. At the acquisition adapter, exclude rows later than the cutoff at any of the three stages before grouping by subject/provider/metric."
+        "mechanism": "Include conversion in the per-row verification guard and preserved-row comparison, reject only the malformed row, reserve conflict-based rejection for verified duplicate evidence IDs, require acquisition_timestamp <= as_of and receipt_verified_at <= as_of in both the transfer and swap validators, and limit chain-skew tolerance to block_timestamp. At the acquisition adapter, exclude rows later than the cutoff at any of the three stages before grouping by subject/provider/metric. Keep chain-clock tolerance in the verifier and filter post-cutoff block timestamps in the wallet analysis projection before valuation and aggregation."
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_verified_rows_reject_malformed_context_rows_individually",
         "tests/test_onchain_capital_flow_acquisition.py::test_corrupt_stored_amount_is_rejected_without_aborting_signed_row_preservation",
         "tests/test_onchain_capital_flow_acquisition.py::test_capital_flow_evidence_hostile_cases",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_rejects_post_cutoff_provenance",
+        "tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_excludes_signed_future_block_within_rpc_clock_skew",
         "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
         "tests/test_acquisition_engine_sources.py::test_acquisition_cutoff_filters_before_selecting_latest_evidence"
       ],
