@@ -289,7 +289,8 @@ def publish(repository: str, token: str, sha: str, state: str, description: str)
             "target_url": target_url,
         },
     )
-    print(f"{sha[:10]} {CONTEXT}: {state} — {rendered}")
+    # Keep the status diagnostic out of the broader Actions log surface.
+    print(f"{sha[:10]} {CONTEXT}: {state}")
 
 
 def read_mergeability(repository: str, token: str, pr_number: int) -> dict[str, Any]:

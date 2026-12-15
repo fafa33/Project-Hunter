@@ -30,6 +30,12 @@
         "evidence": "Canonical pre-push found three red cases. Two fixture builders now supply positive numeric status IDs. The five selected collector obligations passed on Python 3.11.9 without any production or assertion change. Root cause and minimal scope recorded under #588 comment 7746018788.",
         "id": "PRH-109-collector-fixture",
         "verdict": "satisfied"
+      },
+      {
+        "criterion": "The Actions log contains status metadata but never a rendered Governance diagnostic.",
+        "evidence": "Alert 32 on 4d5c0e7c, py/clear-text-logging-sensitive-data. Synthetic diagnostic regression failed before and passed after removing log use; 11 related regressions passed on canonical Python 3.11.9. Commit-status and deduplication contracts unchanged. Independent fresh hosted scan remains pending. #588 comment 7747206123.",
+        "id": "PRH-109-codeql32",
+        "verdict": "satisfied"
       }
     ],
     "adversarial_dimensions": [
@@ -249,7 +255,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "exact-head-status-history-must-be-consistently-observed: Exact applied patch a842cad3 with 41 focused tests on Python 3.11.9; full consumed-window revalidation, shared consumers, event-shaped provenance, typed errors, and dedupe refusal. Retained F2 RED/GREEN and 14 DPM selectors; independent review PASS is separate from hosted admission. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_merge_readiness.py::test_prh109_active_legacy_readiness_requires_stable_status_history. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change.",
+        "evidence": "exact-head-status-history-must-be-consistently-observed: Exact applied patch a842cad3 with 41 focused tests on Python 3.11.9; full consumed-window revalidation, shared consumers, event-shaped provenance, typed errors, and dedupe refusal. Retained F2 RED/GREEN and 14 DPM selectors; independent review PASS is separate from hosted admission. Verified on the staged-content checkout via canonical Python 3.11: tests/test_hunter_merge_readiness.py::test_prh109_active_legacy_readiness_requires_stable_status_history. Collector fixture-only delta: all five affected preventive cases passed after supplying absent numeric status IDs; no production or expectation change. Governance logging regression verified RED/GREEN: tests/test_hunter_governance_review_v2.py::test_prh109_publish_logs_only_status_metadata.",
         "family": "DFF-130",
         "outcome": "repaired"
       }
@@ -258,7 +264,7 @@
     "issue": "588",
     "review_target": [
       {
-        "blob_sha": "d3d073f3137d39ee4777d4af057763d187506ee2",
+        "blob_sha": "3cb9aa553f9d04869bb4fd62eeae661a2cc98a75",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -276,7 +282,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "780877e9a469041a89ad134d6b96248f553b09d4",
+        "blob_sha": "dd0a24763a5f814ea70a4bdc2501e9cb40a80843",
         "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -318,7 +324,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "56c921168359da4a6afb3514a7c71c4cd26a5def",
+        "blob_sha": "36a12c1db96957a01f23b9b7b6096319677242af",
         "path": "tests/test_hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -354,11 +360,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "9a78d386f9373106dd6163712a54df98e14891004bed50c07fc7da4c3e07ca2a"
+    "review_target_digest": "595e1266c46b4a4f3f6c262aef34a9baf519d79e818197fd3250cbd73ab9f776"
   },
-  "review_id": "6d71911a919440b444249b2084022dbee6bf5b6d47f26c2dba8612a6411ab201",
+  "review_id": "5388d13c040a0997b9bf604dbac2e67b1ac4465a6ae2989f8c5016074fcce8cb",
   "review_request": {
-    "claims_id": "6d71911a919440b444249b2084022dbee6bf5b6d47f26c2dba8612a6411ab201",
+    "claims_id": "5388d13c040a0997b9bf604dbac2e67b1ac4465a6ae2989f8c5016074fcce8cb",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

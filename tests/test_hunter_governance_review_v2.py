@@ -1296,3 +1296,20 @@ def test_prh109_distinct_long_failure_reasons_are_not_deduplicated(monkeypatch):
     assert len(statuses) == 2
     assert all(len(status["description"]) <= 140 for status in statuses)
     assert statuses[0]["description"] != statuses[1]["description"]
+
+
+def test_prh109_publish_logs_only_status_metadata(monkeypatch, capsys):
+    writes = []
+    diagnostic = "synthetic-private-diagnostic"
+
+    def request(_repo, _token, method, path, payload):
+        assert method == "POST" and path == f"statuses/{HEAD}"
+        writes.append(payload)
+
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    monkeypatch.setattr(core, "request_json", request)
+    core.publish("fafa33/Project-Hunter", "fixture", HEAD, "failure", diagnostic)
+    assert writes[0]["description"] == diagnostic
+    log = capsys.readouterr().out
+    assert diagnostic not in log
+    assert f"{HEAD[:10]} {core.CONTEXT}: failure" in log
