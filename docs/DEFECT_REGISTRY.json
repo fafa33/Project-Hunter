@@ -953,12 +953,12 @@
     {
       "class": "pr592-paginate-statuses-to-avoid-missing-dispatch-proofs",
       "classification": "systemic",
-      "guard": "Finding recorded; candidate regression mapping is not independently verified as prevention.",
+      "guard": "F1-F5: use the shared stable exact-head status reader with whole-prefix reverse revalidation, event-shaped provenance, typed transport handling and targeted regression. Offline DFF-130 is not hosted closure; branch-specific #824 remains offline.",
       "guard_boundary": "Governance workflow / collector dispatch, provenance, recovery, and review lifecycle",
       "id": "PRH-109",
       "source": "PR #592 Copilot review (Previously missed summary)",
       "status": "open",
-      "test": "tests/test_hunter_review_orchestrator.py::test_commit_status_pagination_keeps_old_trusted_dispatch_proof"
+      "test": "tests/test_hunter_governance_review_v2.py::test_prh109_walks_status_pages_without_reviving_stale_proof"
     },
     {
       "class": "pr592-paginate-commit-status-checks-before-consuming-recovery-capacity",
@@ -1592,6 +1592,56 @@
     }
   ],
   "families": [
+    {
+      "id": "DFF-130",
+      "title": "exact-head-status-history-must-be-consistently-observed",
+      "invariant": "Multi-page commit statuses are not one trustworthy evidence window unless the complete consumed prefix is stable, identity-valid, and bound to the exact candidate SHA. An unknown duplicate never suppresses a real failure.",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_github_transport.py",
+          "scripts/hunter_governance_review_v2.py",
+          "scripts/hunter_governance_shadow.py",
+          "scripts/hunter_review_orchestrator.py",
+          "scripts/hunter_merge_readiness_v2.py",
+          "scripts/hunter_merge_readiness.py",
+          "scripts/hunter_candidate_admission.py",
+          "tests/test_hunter_candidate_admission.py",
+          "tests/test_hunter_governance_review_v2.py",
+          "tests/test_hunter_governance_shadow.py",
+          "tests/test_hunter_merge_readiness_v2.py",
+          "tests/test_hunter_merge_readiness.py",
+          "tests/hunter_readiness_harness.py",
+          "tests/test_hunter_review_orchestrator.py"
+        ],
+        "rationale": "These are the existing creator-bearing exact-head Governance, collector, Shadow, candidate admission and readiness readers and their regression fixtures."
+      },
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_github_transport.py::read_stable_commit_statuses",
+        "mechanism": "Read the bounded newest-first list, reject malformed or duplicate identities, then compare every consumed page in reverse order when pagination was required. Keep all existing creator, workflow, PR, HEAD and proof-digest checks. Unknown status evidence never admits; optional duplicate comparison failures cannot suppress a newly computed failure."
+      },
+      "lifecycle": "regression-tested",
+      "regression_evidence": [
+        "tests/test_hunter_governance_review_v2.py::test_prh109_rejects_inconsistent_evidence_window",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_preserves_failure_when_optional_permanent_lookup_is_unavailable",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_proof_unavailable_on_later_page_is_not_success",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_pull_request_target_uses_canonical_head_and_repo_not_main_branch",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_rejects_malformed_or_unbounded_status_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_invalid_prior_provenance_never_suppresses_failure",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_suppresses_only_unchanged_trusted_governance_failure",
+        "tests/test_hunter_governance_shadow.py::test_prh109_shadow_distinguishes_unavailable_statuses_from_empty",
+        "tests/test_hunter_review_orchestrator.py::test_prh109_orchestrator_refuses_inconsistent_status_history",
+        "tests/test_hunter_merge_readiness_v2.py::test_prh109_readiness_refuses_inconsistent_status_history",
+        "tests/test_hunter_merge_readiness.py::test_prh109_active_legacy_readiness_requires_stable_status_history",
+        "tests/test_hunter_candidate_admission.py::test_prh109_candidate_admission_requires_consistent_governance_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_prh109_distinct_long_failure_reasons_are_not_deduplicated",
+        "tests/test_hunter_review_orchestrator.py::test_prh109_unavailable_history_cannot_trigger_collector_dispatch"
+      ],
+      "sources": [
+        "Issue #588, PRH-109 independent review F1-F5 and defensive RED/GREEN; hosted closure and #824 deployment are pending.",
+        "Official GitHub Actions run 49514288433 demonstrates event-shaped pull_request_target head_branch and empty PR association."
+      ]
+    },
     {
       "applicability": {
         "changed_paths": [

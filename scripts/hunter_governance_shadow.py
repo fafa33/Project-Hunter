@@ -32,7 +32,12 @@ def snapshot(repo: str, token: str, pr_number: int) -> dict[str, Any]:
     if not head:
         raise ValueError("missing head sha")
     checks = get_json(repo, token, f"commits/{head}/check-runs?per_page=100")
-    statuses = get_json(repo, token, f"commits/{head}/statuses?per_page=100")
+    try:
+        statuses = transport.read_stable_commit_statuses(lambda path: get_json(repo, token, path), head, page_cap=30)
+        statuses_available = True
+    except (ValueError, transport.GitHubRequestError):
+        statuses = []
+        statuses_available = False
     reviews = get_json(repo, token, f"pulls/{pr_number}/reviews?per_page=100")
     return {
         "pr_number": pr_number,
@@ -40,7 +45,8 @@ def snapshot(repo: str, token: str, pr_number: int) -> dict[str, Any]:
         "draft": bool(pr.get("draft")),
         "mergeable": pr.get("mergeable"),
         "checks": (checks or {}).get("check_runs", []) if isinstance(checks, dict) else [],
-        "statuses": statuses if isinstance(statuses, list) else [],
+        "statuses": statuses,
+        "statuses_available": statuses_available,
         "reviews": reviews if isinstance(reviews, list) else [],
     }
 
@@ -54,6 +60,9 @@ def project(snap: dict[str, Any]) -> dict[str, dict[str, Any]]:
     head = snap["head_sha"]
     base = {"head_sha": head, "draft": snap["draft"], "mergeable": snap["mergeable"]}
     result = {domain: dict(base, domain=domain, semantic_state="UNKNOWN") for domain in DOMAINS}
+
+    if not snap.get("statuses_available", True):
+        return result
 
     legacy = _latest_status(snap["statuses"], readiness.CONTEXT)
     governance = _latest_status(snap["statuses"], readiness.GOVERNANCE_CONTEXT)
@@ -101,6 +110,8 @@ def compare_live_readiness(repo: str, token: str, pr_number: int, snap: dict[str
         "mergeable": snap["mergeable"],
         "domain": "merge-readiness",
     }
+    if not snap.get("statuses_available", True):
+        return {**base, "semantic_state": "UNKNOWN", "reason": "exact-head status history unavailable"}
     if legacy is None:
         return {**base, "semantic_state": "UNKNOWN", "reason": "legacy readiness status missing"}
     previous_repo, previous_token = readiness.REPO, readiness.TOKEN

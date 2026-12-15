@@ -133,6 +133,70 @@ def request_deadline(deadline: float, *, clock: Callable[[], float] = time.monot
             )
 
 
+def read_stable_commit_statuses(
+    fetch: Callable[[str], Any],
+    head_sha: str,
+    *,
+    page_cap: int,
+    context: str | None = None,
+    explicit_first_page: bool = False,
+) -> list[dict[str, Any]]:
+    """Read creator-bearing exact-head status evidence, not a proof verdict.
+
+    GitHub's newest-first offset listing is not a snapshot. If the read spans
+    pages, recheck the entire consumed prefix in reverse order,
+    including the terminal page and its termination condition. A repeated ID
+    across a page seam or any difference in the observed payload is unavailable
+    evidence. These reads certify a bounded observation, not future ref state.
+    """
+    if not re.fullmatch(r"[a-f0-9]{40}", head_sha) or type(page_cap) is not int or not 1 <= page_cap <= 30:
+        raise ValueError("invalid commit status history request")
+
+    endpoint = f"commits/{head_sha}/statuses?per_page=100"
+
+    def read_page(page: int) -> list[dict[str, Any]]:
+        path = f"{endpoint}&page={page}" if page > 1 or explicit_first_page else endpoint
+        batch = fetch(path)
+        if not isinstance(batch, list) or len(batch) > 100:
+            raise ValueError("commit status history is malformed")
+        for status in batch:
+            if (
+                not isinstance(status, dict)
+                or type(status.get("id")) is not int
+                or status["id"] < 1
+                or not isinstance(status.get("context"), str)
+                or not status["context"]
+            ):
+                raise ValueError("commit status history has a malformed identity")
+        return batch
+
+    pages: list[list[dict[str, Any]]] = []
+    fingerprints: list[str] = []
+    seen: set[int] = set()
+    for page in range(1, page_cap + 1):
+        batch = read_page(page)
+        for status in batch:
+            ident = status["id"]
+            if ident in seen:
+                raise ValueError("commit status history contains a duplicate identity")
+            seen.add(ident)
+        pages.append(batch)
+        fingerprints.append(json.dumps(batch, sort_keys=True, separators=(",", ":"), allow_nan=False))
+        if len(batch) < 100 or any(status["context"] == context for status in batch):
+            break
+    else:
+        raise ValueError("commit status history exceeds the bounded inspection window")
+
+    # Revalidate every consumed page, not just page one. Recheck newest
+    # last, which closes the observation window against concurrent prepends.
+    if len(pages) > 1:
+        for page in range(len(pages), 0, -1):
+            current = json.dumps(read_page(page), sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if current != fingerprints[page - 1]:
+                raise ValueError("commit status history changed across the bounded evidence window")
+    return [status for page in pages for status in page]
+
+
 class GitHubRequestError(RuntimeError):
     """A classified GitHub request failure.
 

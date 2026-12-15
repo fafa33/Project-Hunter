@@ -55,6 +55,7 @@ def test_read_cycle_accepts_only_current_head_trusted_workflow_status(monkeypatc
             # The status LIST endpoint, which is the one that carries the publisher.
             return [
                 {
+                    "id": 102,
                     "context": "Hunter Review Orchestration / PR #472",
                     "description": f"WAITING_FOR_REVIEWER|local|0|{'d' * 64}",
                     "target_url": "https://github.com/owner/repo/actions/runs/123",
@@ -1497,6 +1498,7 @@ def test_read_collector_completion_rejects_untrusted_or_wrong_head_run(monkeypat
         if path == f"commits/{HEAD}/statuses?per_page=100":
             return [
                 {
+                    "id": 102,
                     "state": "success",
                     "context": "Hunter Reviewer Collector / PR #472",
                     "description": "collector_run_id=777",
@@ -1751,6 +1753,7 @@ def test_collector_completion_accepts_trusted_ancestor_of_current_main(monkeypat
         if path == f"commits/{HEAD}/statuses?per_page=100":
             return [
                 {
+                    "id": 102,
                     "state": "success",
                     "context": "Hunter Reviewer Collector / PR #472",
                     "description": "collector_run_id=777",
@@ -1976,9 +1979,9 @@ def test_read_cycle_reads_the_status_list_endpoint():
     helper = inspect.getsource(orchestrator._all_commit_statuses)
     assert "_all_commit_statuses" in source
     assert source.count("commits/{head_sha}") == 0
-    assert "commits/{head_sha}/statuses?per_page=100" in helper
+    assert "transport.read_stable_commit_statuses" in helper
     assert 'f"commits/{head_sha}/status"' not in source + helper
-    assert helper.count("commits/{head_sha}") == 1
+    assert helper.count("read_stable_commit_statuses") == 1
 
 
 def test_trusted_creator_cycle_is_accepted():
@@ -2274,6 +2277,7 @@ def test_read_cycle_binds_pull_request_target_provenance(monkeypatch, case, expe
         if path == f"commits/{HEAD}/statuses?per_page=100":
             return [
                 {
+                    "id": 102,
                     "context": "Hunter Review Orchestration / PR #472",
                     "description": f"WAITING_FOR_REVIEWER|local|0|{'d' * 64}",
                     "target_url": "https://github.com/owner/repo/actions/runs/123",
@@ -2450,7 +2454,7 @@ def test_commit_status_pagination_keeps_old_trusted_dispatch_proof(monkeypatch):
     def request(_repo, _token, _method, path, _payload=None):
         calls.append(path)
         if path.endswith("page=100"):
-            return [{"id": n} for n in range(100)]
+            return [{"id": n, "context": "unrelated"} for n in range(107, 7, -1)]
         if path.endswith("page=2"):
             return [proof]
         raise AssertionError(path)
@@ -2459,7 +2463,7 @@ def test_commit_status_pagination_keeps_old_trusted_dispatch_proof(monkeypatch):
     statuses = orchestrator._all_commit_statuses("owner/repo", "token", HEAD)
     assert len(statuses) == 101
     assert proof in statuses
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 def test_pr592_defect_registry_never_claims_unverified_findings_prevented():
@@ -2595,7 +2599,10 @@ def test_commit_status_history_is_bounded_and_fails_closed(monkeypatch):
     def request(_repo, _token, _method, path, _payload=None):
         calls.append(path)
         if path.startswith(f"commits/{HEAD}/statuses"):
-            return [{"context": "x", "state": "success"}] * 100
+            return [
+                {"id": n, "context": "x", "state": "success"}
+                for n in range(500 - 100 * len(calls), 400 - 100 * len(calls), -1)
+            ]
         raise AssertionError(path)
 
     monkeypatch.setattr(orchestrator, "request_json", request)
@@ -2606,7 +2613,7 @@ def test_commit_status_history_is_bounded_and_fails_closed(monkeypatch):
 
 
 def test_an_unreadable_status_history_fails_the_cycle_closed(monkeypatch):
-    """No half-read history: an unreadable listing derives an absent cycle."""
+    """No half-read history: an unreadable listing is unavailable, not an absent cycle."""
 
     def request(_repo, _token, _method, path, _payload=None):
         if path.startswith(f"commits/{HEAD}/statuses"):
@@ -2619,7 +2626,7 @@ def test_an_unreadable_status_history_fails_the_cycle_closed(monkeypatch):
 
     monkeypatch.setattr(orchestrator, "request_json", request)
     state, cycle, diagnostic = orchestrator.read_cycle("owner/repo", "token", 472, HEAD)
-    assert (state, cycle, diagnostic) == ("absent", None, None)
+    assert (state, cycle, diagnostic) == ("unavailable", None, "exact-head status history is unavailable")
 
 
 def test_reconcile_distinguishes_exact_head_waiting_from_execution_failure():
@@ -2811,3 +2818,31 @@ def test_exact_head_codex_completion_helper_binds_author_and_head(monkeypatch):
         lambda *_args, **_kwargs: [{"user": {"login": "chatgpt-codex-connector[bot]"}, "body": wrong_head}],
     )
     assert orchestrator.exact_head_codex_completion("owner/repo", "token", 757, HEAD) is False
+
+
+def test_prh109_orchestrator_refuses_inconsistent_status_history(monkeypatch):
+    first_reads = 0
+
+    def request(_repo, _token, _method, path):
+        nonlocal first_reads
+        if not path.endswith("&page=2"):
+            first_reads += 1
+            ceiling = 201 if first_reads == 1 else 202
+            return [{"id": n, "context": "unrelated"} for n in range(ceiling, ceiling - 100, -1)]
+        return [{"id": 101, "context": "legacy proof"}]
+
+    monkeypatch.setattr(orchestrator, "request_json", request)
+    with pytest.raises(ValueError, match="history changed"):
+        orchestrator._all_commit_statuses("owner/repo", "fixture", HEAD)
+
+
+def test_prh109_unavailable_history_cannot_trigger_collector_dispatch(monkeypatch):
+    monkeypatch.setattr(orchestrator, "read_cycle", lambda *_args: ("unavailable", None, "status history changed"))
+    monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda: "a" * 64)
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("unknown history must not be interpreted as a missing collector")
+
+    monkeypatch.setattr(orchestrator, "request_json", unexpected)
+    with pytest.raises(orchestrator.transport.GitHubUnavailable, match="status history"):
+        orchestrator.ensure_collector("owner/repo", "fixture", 472, HEAD)

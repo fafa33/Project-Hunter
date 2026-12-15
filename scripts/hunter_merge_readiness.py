@@ -544,7 +544,23 @@ def all_check_runs(sha: str) -> list[dict[str, Any]]:
 
 
 def all_commit_statuses(sha: str) -> list[dict[str, Any]]:
-    return paged(f"commits/{sha}/statuses")
+    try:
+        return transport.read_stable_commit_statuses(
+            lambda path: request_json("GET", path),
+            sha,
+            page_cap=30,
+            explicit_first_page=True,
+        )
+    except transport.GitHubUnavailable:
+        raise
+    except (ValueError, transport.GitHubRequestError) as exc:
+        # Incomplete evidence is not an authoritative readiness verdict.
+        reason = (
+            exc
+            if isinstance(exc, transport.GitHubRequestError)
+            else transport.GitHubRequestError(str(exc), category="evidence")
+        )
+        raise transport.GitHubUnavailable("Commit status history", attempts=1, last=reason) from exc
 
 
 def latest_check(runs: list[dict[str, Any]], name: str) -> dict[str, Any] | None:

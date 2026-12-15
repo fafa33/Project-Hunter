@@ -507,17 +507,11 @@ COMMIT_STATUS_MAX_PAGES = 20
 
 def _all_commit_statuses(repository: str, token: str, head_sha: str) -> list[dict[str, Any]]:
     """Read the full creator-bearing status history; never lose old proofs."""
-    base = f"commits/{head_sha}/statuses?per_page=100"
-    collected: list[dict[str, Any]] = []
-    for page in range(1, COMMIT_STATUS_MAX_PAGES + 1):
-        path = base if page == 1 else f"{base}&page={page}"
-        batch = request_json(repository, token, "GET", path)
-        if not isinstance(batch, list):
-            raise ValueError("commit status history unavailable")
-        collected.extend(status for status in batch if isinstance(status, dict))
-        if len(batch) < 100:
-            return collected
-    raise ValueError("commit status history exceeds the bounded inspection window")
+    return transport.read_stable_commit_statuses(
+        lambda path: request_json(repository, token, "GET", path),
+        head_sha,
+        page_cap=COMMIT_STATUS_MAX_PAGES,
+    )
 
 
 def read_cycle(
@@ -546,11 +540,8 @@ def read_cycle(
     # and cited run are all still re-verified below and in `_parse_cycle`.
     try:
         statuses = _all_commit_statuses(repository, token, head_sha)
-    except ValueError:
-        # An unreadable listing is exactly what a malformed payload produced
-        # before paginated reading existed: no status is believed, so the state
-        # derived below stays `absent` rather than a half-read history.
-        statuses = []
+    except (ValueError, transport.GitHubRequestError):
+        return "unavailable", None, "exact-head status history is unavailable"
     repository_info = request_json(repository, token, "GET", "")
     default_branch = str((repository_info or {}).get("default_branch") or "main")
     for status in statuses:
@@ -1264,6 +1255,9 @@ def ensure_collector(
 ) -> ReviewCycle:
     digest = reviewer_pool_config_digest()
     state, existing, _error = read_cycle(repository, token, pr_number, head_sha)
+    if state == "unavailable":
+        failure = transport.GitHubRequestError("exact-head status history is unavailable", category="unavailable")
+        raise transport.GitHubUnavailable("collector status history", attempts=1, last=failure)
     # Root liveness invariant: if Codex has already completed this exact HEAD,
     # never spend another optional collector window waiting for the same provider.
     # Completion is deliberately mapped to the existing non-authoritative terminal

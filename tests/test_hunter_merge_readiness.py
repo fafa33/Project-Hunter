@@ -465,3 +465,43 @@ def test_publish_controller_failure_keeps_unavailable_distinct(gh, monkeypatch):
     core._publish_controller_failure(501, RuntimeError("boom"))
     assert recorded[-1][1] == "failure"
     assert "Readiness controller error" in recorded[-1][2]
+
+
+@pytest.mark.parametrize("case", ["stable-third-page", "shifted-middle", "http-error"])
+def test_prh109_active_legacy_readiness_requires_stable_status_history(gh, monkeypatch, case):
+    from urllib.parse import parse_qs, urlsplit
+
+    head = ready_pull_request(gh, head="a" * 40)
+    endpoint = f"commits/{head}/statuses"
+    # Newest-first pages of a synthetic response, with the trusted status on page 3.
+    first = [{"id": number, "context": "unrelated"} for number in range(400, 300, -1)]
+    second = [{"id": number, "context": "unrelated"} for number in range(300, 200, -1)]
+    reads = []
+
+    def fixture(method, path, payload=None):
+        if method != "GET" or path.split("?", 1)[0] != endpoint:
+            return gh.request_json(method, path, payload)
+        page = int(parse_qs(urlsplit(path).query).get("page", ["1"])[0])
+        reads.append(page)
+        if page == 1:
+            return first
+        if page == 2:
+            if case == "http-error":
+                raise transport.GitHubRequestError("Not Found", category="permanent", status_code=404)
+            if case == "shifted-middle" and reads.count(2) > 1:
+                return [
+                    {"id": 200, "context": "unrelated-new-observation"},
+                    *second[1:],
+                ]
+            return second
+        return list(reversed(gh.statuses[head]))
+
+    monkeypatch.setattr(core, "request_json", fixture)
+    decision = core.reconcile_pr(501)
+
+    if case == "stable-third-page":
+        assert decision.state == "success"
+        assert reads[:6] == [1, 2, 3, 3, 2, 1]
+    else:
+        assert decision.state == "pending"
+        assert [state for _, state, _ in gh.published] == ["pending"]
