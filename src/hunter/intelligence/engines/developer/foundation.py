@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,7 +17,7 @@ from hunter.intelligence.engines.contracts import (
 from hunter.intelligence.engines.evidence_contracts import evidence_satisfies_contract
 from hunter.intelligence.evidence import Evidence
 
-DEVELOPER_ANALYSIS_TRACE_VERSION = "developer-analysis-trace-v1"
+DEVELOPER_ANALYSIS_TRACE_VERSION = "developer-analysis-trace-v2"
 DEVELOPER_FINDING_TYPES = (
     "archival_state",
     "contributor_diversity",
@@ -121,14 +122,12 @@ def _repository_activity(
         for record in records
         if _present(record.payload.get("pushed_at"))
         or _present(record.payload.get("updated_at"))
-        or _number(record.payload.get("commit_count")) is not None
-        or _number(record.payload.get("commits_365d")) is not None
+        or _count(record.payload.get("commit_count")) is not None
+        or _count(record.payload.get("commits_365d")) is not None
     )
     if not relevant:
         return None
-    commits = sum(
-        _number(record.payload.get("commit_count") or record.payload.get("commits_365d")) or 0 for record in relevant
-    )
+    commits = _total(_commit_count(record.payload) for record in relevant)
     repositories = ", ".join(record.repository for record in relevant)
     explanation = f"Repository activity is evidenced for {repositories}; observed commit records: {commits}."
     return _finding(
@@ -151,14 +150,15 @@ def _release_cadence(
     relevant = tuple(
         record
         for record in records
-        if (_number(record.payload.get("releases")) or 0) > 0
+        if (count := _count(record.payload.get("releases"))) is not None
+        and count > 0
         or _present(record.payload.get("latest_release"))
         or bool(_sequence(record.payload.get("tags")))
     )
     if not relevant:
         return None
-    releases = sum(_number(record.payload.get("releases")) or 0 for record in relevant)
-    tag_count = sum(len(_sequence(record.payload.get("tags"))) for record in relevant)
+    releases = _total(_count(record.payload.get("releases")) for record in relevant)
+    tag_count = _total(_sequence_length(record.payload.get("tags")) for record in relevant)
     explanation = f"Release cadence is evidenced by {releases} release records and {tag_count} tag records."
     return _finding(
         definition,
@@ -180,13 +180,13 @@ def _contributor_diversity(
     relevant = tuple(
         record
         for record in records
-        if _number(record.payload.get("contributors_count")) is not None
-        or _number(record.payload.get("active_contributors")) is not None
+        if _count(record.payload.get("contributors_count")) is not None
+        or _count(record.payload.get("active_contributors")) is not None
     )
     if not relevant:
         return None
-    contributors = sum(_number(record.payload.get("contributors_count")) or 0 for record in relevant)
-    active = sum(_number(record.payload.get("active_contributors")) or 0 for record in relevant)
+    contributors = _total(_count(record.payload.get("contributors_count")) for record in relevant)
+    active = _total(_count(record.payload.get("active_contributors")) for record in relevant)
     explanation = f"Contributor diversity is evidenced by {contributors} contributors and {active} active contributors."
     return _finding(
         definition,
@@ -210,15 +210,15 @@ def _maintenance_state(
         for record in records
         if _present(record.payload.get("updated_at"))
         or _present(record.payload.get("pushed_at"))
-        or _number(record.payload.get("open_issues")) is not None
-        or _number(record.payload.get("closed_issues")) is not None
+        or _count(record.payload.get("open_issues")) is not None
+        or _count(record.payload.get("closed_issues")) is not None
         or record.payload.get("archived") is not None
         or record.payload.get("disabled") is not None
     )
     if not relevant:
         return None
-    open_issues = sum(_number(record.payload.get("open_issues")) or 0 for record in relevant)
-    closed_issues = sum(_number(record.payload.get("closed_issues")) or 0 for record in relevant)
+    open_issues = _total(_count(record.payload.get("open_issues")) for record in relevant)
+    closed_issues = _total(_count(record.payload.get("closed_issues")) for record in relevant)
     explanation = f"Maintenance state is evidenced by repository metadata with {open_issues} open and {closed_issues} closed issues."
     return _finding(
         definition,
@@ -240,16 +240,17 @@ def _archival_state(
     relevant = tuple(
         record
         for record in records
-        if record.payload.get("archived") is not None or record.payload.get("disabled") is not None
+        if _explicit_flag(record.payload.get("archived")) is not None
+        or _explicit_flag(record.payload.get("disabled")) is not None
     )
     if not relevant:
         return None
-    archived = tuple(record.repository for record in relevant if _bool(record.payload.get("archived")))
-    disabled = tuple(record.repository for record in relevant if _bool(record.payload.get("disabled")))
+    archived = _flag_summary(relevant, "archived")
+    disabled = _flag_summary(relevant, "disabled")
     explanation = (
         "Archival state is explicitly evidenced; "
-        f"archived repositories: {', '.join(archived) or 'none'}; "
-        f"disabled repositories: {', '.join(disabled) or 'none'}."
+        f"archived repositories: {archived}; "
+        f"disabled repositories: {disabled}."
     )
     return _finding(
         definition,
@@ -271,16 +272,16 @@ def _development_continuity(
     relevant = tuple(
         record
         for record in records
-        if _number(record.payload.get("commits_30d")) is not None
-        or _number(record.payload.get("commits_90d")) is not None
-        or _number(record.payload.get("commits_365d")) is not None
+        if _count(record.payload.get("commits_30d")) is not None
+        or _count(record.payload.get("commits_90d")) is not None
+        or _count(record.payload.get("commits_365d")) is not None
         or _present(record.payload.get("last_commit_timestamp"))
     )
     if not relevant:
         return None
-    commits_30d = sum(_number(record.payload.get("commits_30d")) or 0 for record in relevant)
-    commits_90d = sum(_number(record.payload.get("commits_90d")) or 0 for record in relevant)
-    commits_365d = sum(_number(record.payload.get("commits_365d")) or 0 for record in relevant)
+    commits_30d = _total(_count(record.payload.get("commits_30d")) for record in relevant)
+    commits_90d = _total(_count(record.payload.get("commits_90d")) for record in relevant)
+    commits_365d = _total(_count(record.payload.get("commits_365d")) for record in relevant)
     explanation = (
         "Development continuity is evidenced by commit windows: "
         f"30d={commits_30d}, 90d={commits_90d}, 365d={commits_365d}."
@@ -327,10 +328,10 @@ def _repository_health_observation(
         record
         for record in records
         if _present(record.payload.get("default_branch"))
-        or _number(record.payload.get("stars")) is not None
-        or _number(record.payload.get("stargazers_count")) is not None
-        or _number(record.payload.get("forks")) is not None
-        or _number(record.payload.get("forks_count")) is not None
+        or _count(record.payload.get("stars")) is not None
+        or _count(record.payload.get("stargazers_count")) is not None
+        or _count(record.payload.get("forks")) is not None
+        or _count(record.payload.get("forks_count")) is not None
         or _present(record.payload.get("license"))
     )
     if not relevant:
@@ -448,16 +449,38 @@ def _confidence(records: tuple[DeveloperRepositoryEvidence, ...]) -> float:
     return round(total / len(records), 4)
 
 
-def _number(value: object) -> int | None:
-    if isinstance(value, bool) or value is None:
+def _count(value: object) -> int | None:
+    if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value
-    if isinstance(value, float):
+        return value if value >= 0 else None
+    if isinstance(value, float) and value.is_integer() and value >= 0:
         return int(value)
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
+    if isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
     return None
+
+
+def _total(values: Iterable[int | None]) -> str:
+    """An incomplete total is unknown; an explicitly observed zero is a value."""
+    total = 0
+    for value in values:
+        if value is None:
+            return "unknown"
+        total += value
+    return str(total)
+
+
+def _commit_count(payload: dict[str, Any]) -> int | None:
+    explicit = _count(payload.get("commit_count"))
+    return explicit if explicit is not None else _count(payload.get("commits_365d"))
+
+
+def _sequence_length(value: object) -> int | None:
+    return len(value) if isinstance(value, (tuple, list)) else None
 
 
 def _sequence(value: object) -> tuple[object, ...]:
@@ -474,9 +497,21 @@ def _present(value: object) -> bool:
     return True
 
 
-def _bool(value: object) -> bool:
+def _explicit_flag(value: object) -> bool | None:
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes"}
-    return bool(value)
+        lowered = value.strip().lower()
+        if lowered in {"1", "true", "yes"}:
+            return True
+        if lowered in {"0", "false", "no"}:
+            return False
+    return None
+
+
+def _flag_summary(records: tuple[DeveloperRepositoryEvidence, ...], field: str) -> str:
+    flags = tuple((record.repository, _explicit_flag(record.payload.get(field))) for record in records)
+    observed = ", ".join(repository for repository, flag in flags if flag is True)
+    if any(flag is None for _, flag in flags):
+        return f"{observed} (others unknown)" if observed else "unknown"
+    return observed or "none"
