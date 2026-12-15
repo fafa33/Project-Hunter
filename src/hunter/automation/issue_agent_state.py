@@ -42,6 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from hunter.automation.issue_agent_fallback_policy import FallbackEvidence, permit_codex_fallback
+from hunter.task_scope import TaskScopeContract
 
 RECORD_SCHEMA_VERSION: Final = "hunter-issue-agent-execution-record-v1"
 INDEX_SCHEMA_VERSION: Final = "hunter-issue-agent-index-v1"
@@ -560,6 +561,32 @@ _SIGNATURE = _object(
         "value": _pattern(_SIG),
     }
 )
+_AUTHORIZED_TASK_SCOPE = _object(
+    {
+        "task_id": _pattern(_IDENT),
+        "branch_pattern": _pattern(_BRANCH_GLOB),
+        "base_ref": _exact("main"),
+        "base_sha": SHA40,
+        "allowed_paths": _list(_scope_path, maximum=256),
+        "prohibited_paths": _list(_scope_path, maximum=256),
+    }
+)
+
+
+def authorized_task_scope(scope: TaskScopeContract) -> dict[str, Any]:
+    """Project and validate an Issue Agent scope with the ledger's exact wire schema."""
+    payload = {
+        "task_id": scope.task_id,
+        "branch_pattern": scope.branch_pattern,
+        "base_ref": scope.base_ref,
+        "base_sha": scope.base_sha,
+        "allowed_paths": list(scope.allowed_paths),
+        "prohibited_paths": list(scope.prohibited_paths),
+    }
+    _AUTHORIZED_TASK_SCOPE(payload, "task_scope")
+    return payload
+
+
 EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
     AUTHORIZED: _object(
         {
@@ -574,16 +601,7 @@ EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
                     "body_sha256": SHA64,
                 }
             ),
-            "task_scope": _object(
-                {
-                    "task_id": _pattern(_IDENT),
-                    "branch_pattern": _pattern(_BRANCH_GLOB),
-                    "base_ref": _exact("main"),
-                    "base_sha": SHA40,
-                    "allowed_paths": _list(_scope_path, maximum=256),
-                    "prohibited_paths": _list(_scope_path, maximum=256),
-                }
-            ),
+            "task_scope": _AUTHORIZED_TASK_SCOPE,
             "task_scope_sha256": SHA64,
             "execution_branch": _pattern(_BRANCH),
             "base_sha": SHA40,

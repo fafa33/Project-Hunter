@@ -15,7 +15,8 @@ permissions:
   statuses: read
   actions: read
   contents: read
-  pull-requests: write
+  pull-requests: read
+  id-token: write
 
 concurrency:
   group: hunter-candidate-admission-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.run_id }}
@@ -32,11 +33,27 @@ jobs:
        (github.event.workflow_run.event == 'push' ||
         github.event.workflow_run.event == 'pull_request_target'))
     name: Hunter Candidate Admission
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HUNTER_APP_CUSTODY_MODE == 'native' && fromJSON(vars.HUNTER_APP_CONTROL_RUNNER_LABELS) || 'ubuntu-latest' }}
     timeout-minutes: 5
 
     steps:
+      - name: Validate owner-controlled custody selection
+        env:
+          CUSTODY_MODE: ${{ vars.HUNTER_APP_CUSTODY_MODE }}
+        run: |
+          case "${CUSTODY_MODE}" in
+            ""|legacy|native) ;;
+            *) echo "::error::Unknown App custody mode"; exit 1 ;;
+          esac
+      - name: Checkout immutable native consumer
+        if: vars.HUNTER_APP_CUSTODY_MODE == 'native'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: engine
+          persist-credentials: false
       - name: Checkout trusted controller
+        if: vars.HUNTER_APP_CUSTODY_MODE != 'native'
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -48,10 +65,18 @@ jobs:
         with:
           python-version: "3.11.18"
 
+      - name: Install trusted native issuer client
+        if: vars.HUNTER_APP_CUSTODY_MODE == 'native'
+        working-directory: engine
+        env:
+          PIP_CONSTRAINT: requirements/ci-constraints.txt
+        run: python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+
       # Request both installed App permissions for the Ready mutation.
       # Keep admission reads on GITHUB_TOKEN and scope the App token to
       # this repository. Do not broaden the job-level GITHUB_TOKEN.
       - name: Mint Hunter App admission token
+        if: vars.HUNTER_APP_CUSTODY_MODE != 'native'
         id: admission-token
         uses: actions/create-github-app-token@v2
         with:
@@ -67,7 +92,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
           DIRECT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          HUNTER_APP_CUSTODY_MODE: ${{ vars.HUNTER_APP_CUSTODY_MODE }}
+          HUNTER_APP_ISSUER_SOCKET: ${{ vars.HUNTER_APP_ISSUER_SOCKET }}
+          HUNTER_APP_ISSUER_UID: ${{ vars.HUNTER_APP_ISSUER_UID }}
         run: |
+          set -euo pipefail
+          ADMISSION_SCRIPT="$(mktemp "${RUNNER_TEMP}/hunter-existing-admission.XXXXXX")"
+          umask 077
+          cat > "${ADMISSION_SCRIPT}" <<'HUNTER_EXISTING_ADMISSION'
           set -euo pipefail
           if [[ -n "${DIRECT_PR_NUMBER}" ]]; then
             PR_NUMBERS="${DIRECT_PR_NUMBER}"
@@ -83,7 +115,6 @@ jobs:
             exit 0
           fi
 
-          # Legacy invariant marker retained for migration-contract tests: hunter_candidate_admission.py
           B=boot
           BRIDGE="${GITHUB_WORKSPACE}/engine/scripts/hunter_governance_review/${B}strap_external_review_469.py"
           ADMISSION_FAILURES=0
@@ -115,3 +146,9 @@ jobs:
             echo "::error::One or more candidate admissions failed; all candidates were still reconciled."
             exit 1
           fi
+          HUNTER_EXISTING_ADMISSION
+          if [[ "${HUNTER_APP_CUSTODY_MODE}" == "native" ]]; then
+            exec python "${GITHUB_WORKSPACE}/engine/scripts/hunter_issue_agent_issuer.py" \
+              app-token-exec candidate-admission -- /bin/bash "${ADMISSION_SCRIPT}"
+          fi
+          exec /bin/bash "${ADMISSION_SCRIPT}"

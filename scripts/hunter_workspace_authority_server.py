@@ -78,6 +78,39 @@ def _recovery_input_path(raw: object, option: str, roots: tuple[Path, ...]) -> P
     raise ValueError(f"{option} is outside the trusted recovery input boundary")
 
 
+def _verify_head_progression(previous: WorkspaceGrant, current: WorkspaceGrant) -> None:
+    """Verify signed forward history without accepting candidate execution or flags."""
+    previous.validate()
+    current.validate()
+    workspace = Path(current.workspace)
+    if previous.workspace != current.workspace or workspace.resolve(strict=True) != workspace:
+        raise WorkspaceAuthorityMismatch("workspace recovery HEAD progression workspace")
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ("/usr/bin/git", "-C", str(workspace), *args),
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    try:
+        if git("rev-parse", "--show-toplevel") != str(workspace):
+            raise WorkspaceAuthorityMismatch("workspace recovery HEAD progression workspace")
+        git("merge-base", "--is-ancestor", previous.head_sha, current.head_sha)
+        git("verify-commit", current.head_sha)
+        if git("rev-parse", "HEAD") != current.head_sha:
+            raise WorkspaceAuthorityMismatch("workspace recovery HEAD moved")
+    except (OSError, subprocess.SubprocessError):
+        raise WorkspaceAuthorityMismatch("workspace recovery signed HEAD progression unverified") from None
+
+
 def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path) -> None:
     workspace = Path(grant.workspace)
     if grant.repository != _REPOSITORY or checkpoint.resolve() != checkpoint:
@@ -165,6 +198,7 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
             signature=signature,
             owner_key=owner_key,
             verify_workspace=lambda candidate: _verify_manual_workspace(candidate, checkpoint_path),
+            verify_head_progression=_verify_head_progression,
         )
     except WorkspaceAuthorityMismatch:
         raise

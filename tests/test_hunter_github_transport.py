@@ -146,7 +146,7 @@ class TestExecuteWithRetry:
         assert raised.value.attempts == 3
         assert len(calls) == 3
         assert sleeps == [1.0, 2.0]
-        assert "probe" in str(raised.value)
+        assert "GitHub request unavailable after 3 attempts" in str(raised.value)
 
     def test_retry_after_honored_and_capped_at_policy_max(self):
         calls = []
@@ -286,3 +286,61 @@ class TestExecuteWithRetry:
         assert error.last.category == "transient", "the original classified error is preserved"
         assert error.last.status_code == 429
         assert error.category == "unavailable"
+
+
+@pytest.mark.parametrize("kind", ["http", "url", "typed", "cli", "json", "permanent", "label"])
+def test_588_shared_transport_diagnostics_never_expose_private_details(kind, capsys):
+    import traceback
+
+    marker = "PRIVATE_RESPONSE_CANARY_588"
+
+    def fail():
+        if kind in {"http", "label"}:
+            raise _http_error(503, marker)
+        if kind == "url":
+            raise urllib.error.URLError(marker)
+        if kind == "typed":
+            raise transport.GitHubRequestError(marker, category="transient", status_code=503)
+        if kind == "cli":
+            raise transport.classify_cli_failure("HTTP 503 " + marker)
+        if kind == "json":
+            raise json.JSONDecodeError(marker, marker, 0)
+        raise _http_error(403, marker)
+
+    with pytest.raises(transport.GitHubRequestError) as caught:
+        transport.execute_with_retry(
+            fail,
+            what=marker if kind == "label" else "credential operation",
+            sleeper=lambda _: None,
+            policy=transport.RetryPolicy(attempts=2),
+        )
+    rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
+    assert marker not in capsys.readouterr().out
+    assert marker not in rendered
+    if kind == "permanent":
+        assert caught.value.category == "permanent"
+        assert caught.value.status_code == 403
+    else:
+        assert isinstance(caught.value, transport.GitHubUnavailable)
+        assert caught.value.attempts == 2
+
+
+@pytest.mark.parametrize("public_tag", ["GET repository API request", "GET security STOP-WORK Issue state"])
+@pytest.mark.parametrize("private_suffix", ["", "/PRIVATE_OPERATION_CANARY_588", "\nPRIVATE_OPERATION_CANARY_588"])
+def test_588_public_diagnostic_tags_are_closed_constants(public_tag, private_suffix, capsys):
+    attempts = []
+
+    def retry_once():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise _http_error(503, "fixture transient failure")
+        return "verified"
+
+    assert (
+        transport.execute_with_retry(retry_once, what=public_tag + private_suffix, sleeper=lambda _: None) == "verified"
+    )
+    output = capsys.readouterr().out
+    assert "PRIVATE_OPERATION_CANARY_588" not in output
+    expected = "GitHub request" if private_suffix else public_tag
+    assert f"... {expected} failed;" in output
+    assert len(attempts) == 2

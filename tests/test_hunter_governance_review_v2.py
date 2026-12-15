@@ -945,3 +945,468 @@ def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
     assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
     assert published[0][2] == HEAD
+
+
+def _outcome_binding_588():
+    return {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 824,
+        "head_sha": "a" * 40,
+        "base_sha": "b" * 40,
+        "merge_sha": "c" * 40,
+        "merge_tree": "d" * 40,
+        "merge_parents": ["b" * 40, "a" * 40],
+        "control_sha": "e" * 40,
+        "content_identity": "tree:" + "d" * 40,
+        "definition_identity": "1" * 64,
+        "dependency_identity": "2" * 64,
+        "toolchain_identity": "3" * 64,
+        "environment_identity": "4" * 64,
+        "contract_identity": "5" * 64,
+        "tested_tree_digest": "6" * 64,
+        "workflow_definition_identity": "7" * 64,
+    }
+
+
+def test_588_canonical_outcome_binds_complete_validation_inputs():
+    binding = _outcome_binding_588()
+    record = core.build_bound_outcome(binding, run_id=91, run_attempt=1, job_id=92, conclusion="success")
+    assert record["schema"] == "hunter.trusted-candidate-outcome/2"
+    core.verify_bound_outcome(record, expected_binding=binding)
+    assert record["inputs_sha256"] == core.bound_inputs_digest(binding)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("base_sha", "f" * 40),
+        ("head_sha", "f" * 40),
+        ("merge_sha", "f" * 40),
+        ("merge_tree", "f" * 40),
+        ("control_sha", "f" * 40),
+        ("pr", 825),
+        ("dependency_identity", "f" * 64),
+        ("toolchain_identity", "f" * 64),
+        ("contract_identity", "f" * 64),
+        ("merge_parents", ["a" * 40, "b" * 40]),
+    ],
+)
+def test_588_changed_input_never_inherits_a_completed_outcome(field, value):
+    binding = _outcome_binding_588()
+    record = core.build_bound_outcome(binding, run_id=91, run_attempt=1, job_id=92, conclusion="success")
+    with pytest.raises(ValueError):
+        core.verify_bound_outcome(record, expected_binding={**binding, field: value})
+
+
+def test_588_head_only_outcome_cannot_authorize_successor():
+    with pytest.raises(ValueError):
+        core.verify_bound_outcome(
+            {"schema": "hunter.trusted-candidate-outcome/1", "head_sha": "a" * 40},
+            expected_binding=_outcome_binding_588(),
+        )
+
+
+@pytest.fixture
+def bound_api_588(monkeypatch):
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    binding = _outcome_binding_588()
+    record = core.build_bound_outcome(
+        binding, run_id=91, run_attempt=1, job_id=92, binding_job_id=93, publisher_job_id=94, conclusion="success"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("outcome.json", json.dumps(record))
+    data = buffer.getvalue()
+    run = {
+        "id": 91,
+        "run_attempt": 1,
+        "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
+        "path": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "event": "pull_request_target",
+        "head_sha": binding["head_sha"],
+        "status": "completed",
+        "conclusion": "success",
+        "pull_requests": [{"number": 824, "head": {"sha": binding["head_sha"]}}],
+    }
+    jobs = [
+        {
+            "id": ident,
+            "run_id": 91,
+            "run_attempt": 1,
+            "name": name,
+            "status": "completed",
+            "conclusion": "success",
+            "steps": [
+                {"name": "Execute immutable trusted gate chain against exact candidate", "conclusion": "success"}
+            ],
+        }
+        for ident, name in [
+            (92, "Trusted Candidate Preflight Validation"),
+            (93, "Capture Canonical Validation Inputs"),
+            (94, "Publish Exact-Head Trusted Upgrade Proof"),
+        ]
+    ]
+    artifact = {
+        "id": 95,
+        "name": "hunter-trusted-outcome-91-1",
+        "expired": False,
+        "size_in_bytes": len(data),
+        "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+        "workflow_run": {"id": 91},
+    }
+    payloads = {
+        "run": run,
+        "jobs": {"jobs": jobs, "total_count": 3},
+        "artifacts": {"artifacts": [artifact], "total_count": 1},
+    }
+
+    def request(repo, token, method, path, payload=None, **kwargs):
+        assert repo == binding["repository"] and method == "GET"
+        if path.endswith("/jobs?per_page=100&filter=all"):
+            return payloads["jobs"]
+        if path.endswith("/artifacts?per_page=100"):
+            return payloads["artifacts"]
+        if path == "actions/runs/91":
+            return payloads["run"]
+        raise AssertionError(path)
+
+    monkeypatch.setattr(core, "request_json", request)
+    monkeypatch.setattr(core.transport, "request_rest_bytes", lambda **kwargs: data)
+    return binding, record, payloads
+
+
+def test_588_full_input_reader_authenticates_actual_artifact_and_jobs(bound_api_588):
+    binding, record, _ = bound_api_588
+    assert (
+        core.load_bound_outcome(binding["repository"], "read-token", run_id=91, attempt=1, expected_binding=binding)
+        == record
+    )
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "run-head",
+        "attempt",
+        "run-failure",
+        "artifact-expired",
+        "artifact-digest",
+        "artifact-duplicate",
+        "artifact-foreign-run",
+        "jobs-truncated",
+        "job-failed",
+        "job-mode",
+        "job-duplicate",
+    ],
+)
+def test_588_full_input_reader_rejects_foreign_or_incomplete_evidence(bound_api_588, corruption):
+    binding, _, p = bound_api_588
+    if corruption == "run-head":
+        p["run"]["head_sha"] = "f" * 40
+    elif corruption == "attempt":
+        p["run"]["run_attempt"] = 2
+    elif corruption == "run-failure":
+        p["run"]["conclusion"] = "failure"
+    elif corruption == "artifact-expired":
+        p["artifacts"]["artifacts"][0]["expired"] = True
+    elif corruption == "artifact-digest":
+        p["artifacts"]["artifacts"][0]["digest"] = "sha256:" + "f" * 64
+    elif corruption == "artifact-duplicate":
+        p["artifacts"]["artifacts"] *= 2
+        p["artifacts"]["total_count"] = 2
+    elif corruption == "artifact-foreign-run":
+        p["artifacts"]["artifacts"][0]["workflow_run"]["id"] = 90
+    elif corruption == "jobs-truncated":
+        p["jobs"]["total_count"] = 4
+    elif corruption == "job-failed":
+        p["jobs"]["jobs"][0]["conclusion"] = "failure"
+    elif corruption == "job-mode":
+        p["jobs"]["jobs"][0]["steps"] = []
+    else:
+        p["jobs"]["jobs"].append(dict(p["jobs"]["jobs"][0]))
+        p["jobs"]["total_count"] = 4
+    with pytest.raises(ValueError):
+        core.load_bound_outcome(binding["repository"], "read-token", run_id=91, attempt=1, expected_binding=binding)
+
+
+def test_588_403_jobs_observation_cannot_create_an_outcome(monkeypatch):
+    binding = _outcome_binding_588()
+    monkeypatch.setattr(
+        core, "request_json", lambda *args, **kwargs: (_ for _ in ()).throw(PermissionError("HTTP 403"))
+    )
+    with pytest.raises(PermissionError):
+        core.prepare_bound_outcome(binding, "read-token", run_id=91, attempt=1, validation_result="success")
+
+
+def test_588_capture_refuses_moved_base_or_reversed_test_merge(monkeypatch):
+    binding = _outcome_binding_588()
+    pr = {
+        "state": "open",
+        "head": {"sha": binding["head_sha"], "repo": {"full_name": binding["repository"]}},
+        "base": {"sha": binding["base_sha"], "ref": "main", "repo": {"full_name": binding["repository"]}},
+        "merge_commit_sha": binding["merge_sha"],
+    }
+    commit = {
+        "sha": binding["merge_sha"],
+        "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}],
+        "tree": {"sha": binding["merge_tree"]},
+    }
+
+    def request(repo, token, method, path, **kwargs):
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": binding["base_sha"]}}
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
+    snapshot = core.capture_bound_pr(
+        binding["repository"], "read-token", 824, binding["head_sha"], binding["control_sha"]
+    )
+    assert snapshot["merge_parents"] == binding["merge_parents"]
+    pr["base"]["sha"] = "f" * 40
+    with pytest.raises(ValueError, match="parents"):
+        core.capture_bound_pr(binding["repository"], "read-token", 824, binding["head_sha"], binding["control_sha"])
+    pr["base"]["sha"] = binding["base_sha"]
+    commit["parents"].reverse()
+    with pytest.raises(ValueError, match="parents"):
+        core.capture_bound_pr(binding["repository"], "read-token", 824, binding["head_sha"], binding["control_sha"])
+
+
+def test_588_workflow_separates_capture_validation_and_privileged_publication():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )
+    jobs = workflow["jobs"]
+    capture = jobs["bind-inputs"]
+    validation = jobs["validate-candidate"]
+    publisher = jobs["publish-proof"]
+    assert all(value == "read" for value in capture["permissions"].values())
+    assert all(value == "read" for value in validation["permissions"].values())
+    execute = next(
+        step
+        for step in validation["steps"]
+        if step["name"] == "Execute immutable trusted gate chain against exact candidate"
+    )
+    assert execute["env"]["GITHUB_TOKEN"] == execute["env"]["GH_TOKEN"] == ""
+    assert validation["needs"] == "bind-inputs"
+    checkouts = [step for step in validation["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")]
+    assert checkouts[1]["with"]["ref"] == "${{ needs.bind-inputs.outputs.merge_sha }}"
+    assert publisher["needs"] == ["bind-inputs", "validate-candidate"]
+    names = [step["name"] for step in publisher["steps"]]
+    assert names.index("Persist immutable canonical bound outcome") < names.index("Publish exact-head PR-bound status")
+    assert not any(step.get("with", {}).get("path") == "candidate" for step in publisher["steps"])
+
+
+def test_588_status_reader_rechecks_exact_live_base_before_accepting(bound_api_588, monkeypatch):
+    binding, record, payloads = bound_api_588
+    original = core.request_json
+    status = {
+        "id": 101,
+        "context": core._upgrade_status_context(824),
+        "state": "success",
+        "description": "Trusted proof v2; sha256=" + core._canonical_digest(record),
+        "target_url": "https://github.com/fafa33/Project-Hunter/actions/runs/91",
+        "creator": {"login": "github-actions[bot]", "type": "Bot"},
+    }
+
+    def request(repo, token, method, path, payload=None, **kwargs):
+        if path.startswith("commits/"):
+            return [status]
+        return original(repo, token, method, path, payload, **kwargs)
+
+    monkeypatch.setattr(core, "request_json", request)
+    snapshot = {
+        key: binding[key]
+        for key in (
+            "repository",
+            "pr",
+            "head_sha",
+            "base_sha",
+            "merge_sha",
+            "merge_tree",
+            "merge_parents",
+            "control_sha",
+        )
+    }
+    monkeypatch.setattr(core, "capture_bound_pr", lambda *args: snapshot)
+    monkeypatch.setattr(core, "_live_bound_contract", lambda *args: binding["contract_identity"])
+    assert (
+        core.read_bound_trusted_outcome(
+            binding["repository"], "read-token", binding["head_sha"], 824, expected_binding=binding
+        )
+        == record
+    )
+    snapshot["base_sha"] = "f" * 40
+    with pytest.raises(ValueError, match="moved"):
+        core.read_bound_trusted_outcome(
+            binding["repository"], "read-token", binding["head_sha"], 824, expected_binding=binding
+        )
+
+
+def test_588_immutable_policy_projection_uses_canonical_identity(monkeypatch):
+    import base64
+    import hashlib
+
+    import hunter_validation_receipt as receipts
+
+    binding = _outcome_binding_588()
+    content = b'{"opaque":"candidate policy bytes, never executed"}'
+    digest = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
+    paths = []
+
+    def request(repo, token, method, path, payload=None, **kwargs):
+        paths.append(path)
+        return {"encoding": "base64", "content": base64.b64encode(content).decode(), "sha": digest}
+
+    monkeypatch.setattr(core, "request_json", request)
+
+    def identity(root, repo, token, require_live):
+        assert (root / "docs/CODE_WRITE_POLICY.json").read_bytes() == content
+        assert (root / "docs/VALIDATION_STAGE_CONTRACT.json").read_bytes() == content
+        assert require_live is True
+        return binding["contract_identity"]
+
+    monkeypatch.setattr(receipts, "live_contract_identity", identity)
+    assert core._live_bound_contract(binding, "read-token") == binding["contract_identity"]
+    assert len(paths) == 2 and all(path.endswith("?ref=" + binding["merge_sha"]) for path in paths)
+
+
+def test_588_duplicate_fields_never_become_canonical_claims():
+    with pytest.raises(ValueError, match="duplicate"):
+        core._strict_bound_document(b'{"schema":"first","schema":"second"}')
+
+
+def test_588_source_reader_authenticates_binding_when_no_external_snapshot(bound_api_588):
+    binding, record, payloads = bound_api_588
+    assert (
+        core.load_bound_outcome(binding["repository"], "read-token", run_id=91, attempt=1, expected_binding=None)
+        == record
+    )
+    payloads["run"]["pull_requests"] = [{"number": 825, "head": {"sha": binding["head_sha"]}}]
+    with pytest.raises(ValueError):
+        core.load_bound_outcome(binding["repository"], "read-token", run_id=91, attempt=1, expected_binding=None)
+
+
+def test_588_bound_producer_never_retries_unknown_status_post(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    binding = _outcome_binding_588()
+    record = core.build_bound_outcome(
+        binding, run_id=91, run_attempt=1, job_id=92, binding_job_id=93, publisher_job_id=94, conclusion="success"
+    )
+    snapshot = {
+        key: binding[key]
+        for key in (
+            "repository",
+            "pr",
+            "head_sha",
+            "base_sha",
+            "merge_sha",
+            "merge_tree",
+            "merge_parents",
+            "control_sha",
+        )
+    }
+    monkeypatch.setattr(core, "capture_bound_pr", lambda *args: snapshot)
+    monkeypatch.setattr(core, "_live_bound_contract", lambda *args: binding["contract_identity"])
+    accepted = []
+
+    def lost_response(request, **kwargs):
+        assert request.get_method() == "POST"
+        accepted.append(request.data)
+        raise urllib.error.URLError("fixture: accepted status, response lost")
+
+    monkeypatch.setattr(urllib.request, "urlopen", lost_response)
+    with pytest.raises(core.transport.GitHubUnavailable):
+        core.publish_bound_outcome(record, "fixture-token")
+    assert len(accepted) == 1
+
+
+@pytest.mark.parametrize("number", [824, 825, 999])
+@pytest.mark.parametrize("main_changed", [False, True])
+def test_588_capture_binds_current_main_ref_not_cached_pr_base(monkeypatch, number, main_changed):
+    binding = _outcome_binding_588()
+    pr = {
+        "number": number,
+        "state": "open",
+        "head": {"sha": binding["head_sha"], "repo": {"full_name": binding["repository"]}},
+        "base": {"sha": binding["base_sha"], "ref": "main", "repo": {"full_name": binding["repository"]}},
+        "merge_commit_sha": binding["merge_sha"],
+    }
+    commit = {
+        "sha": binding["merge_sha"],
+        "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}],
+        "tree": {"sha": binding["merge_tree"]},
+    }
+    calls = []
+
+    def request(repo, token, method, path, **kwargs):
+        calls.append(path)
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {
+                "ref": "refs/heads/main",
+                "object": {"type": "commit", "sha": "f" * 40 if main_changed else binding["base_sha"]},
+            }
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
+    if main_changed:
+        with pytest.raises(ValueError, match="Main"):
+            core.capture_bound_pr(binding["repository"], "fixture", number, binding["head_sha"], binding["control_sha"])
+    else:
+        snapshot = core.capture_bound_pr(
+            binding["repository"], "fixture", number, binding["head_sha"], binding["control_sha"]
+        )
+        assert snapshot["base_sha"] == binding["base_sha"]
+        assert "git/ref/heads/main" in calls
+
+
+def test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output():
+    import yaml
+
+    data = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )
+    for job in data["jobs"].values():
+        for step in job["steps"]:
+            if (
+                str(step.get("uses", "")).startswith("actions/checkout@")
+                and step.get("with", {}).get("path") != "candidate"
+            ):
+                assert step["with"]["ref"] == "${{ github.workflow_sha }}"
+
+
+def test_588_capture_rejects_an_extra_malformed_merge_parent(monkeypatch):
+    binding = _outcome_binding_588()
+    pr = {
+        "state": "open",
+        "head": {"sha": binding["head_sha"], "repo": {"full_name": binding["repository"]}},
+        "base": {"sha": binding["base_sha"], "ref": "main", "repo": {"full_name": binding["repository"]}},
+        "merge_commit_sha": binding["merge_sha"],
+    }
+    commit = {
+        "sha": binding["merge_sha"],
+        "parents": [{"sha": binding["base_sha"]}, {"sha": binding["head_sha"]}, "unknown-parent"],
+        "tree": {"sha": binding["merge_tree"]},
+    }
+
+    def request(repo, token, method, path, **kwargs):
+        if path.startswith("pulls/"):
+            return pr
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": binding["base_sha"]}}
+        return commit
+
+    monkeypatch.setattr(core, "request_json", request)
+    with pytest.raises(ValueError, match="parents"):
+        core.capture_bound_pr(binding["repository"], "fixture", 824, binding["head_sha"], binding["control_sha"])

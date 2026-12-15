@@ -1,6 +1,106 @@
 {
   "defects": [
     {
+      "id": "PRH-182",
+      "class": "privileged-checkout-controlled-through-job-output",
+      "classification": "systemic",
+      "source": "Native CodeQL check150951276408 on exact42c027f: privileged producer checkout used needs.bind-inputs.outputs.control_sha.",
+      "guard_boundary": "existing trusted upgrade controller checkout and producer identity before publication",
+      "guard": "Every trusted controller checkout selects immutable github.workflow_sha directly; publisher also binds input control SHA to that exact checkout before preparing proof. Metadata job output can never select executed privileged code. Candidate code remains in the read-only validation job.",
+      "status": "guarded",
+      "test": "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output"
+    },
+    {
+      "id": "PRH-183",
+      "class": "native-credential-response-body-reaches-retry-diagnostics",
+      "classification": "systemic",
+      "source": "Native CodeQL annotations on shared logger; three production-shaped HTTP error cases proved credential-bound response text appeared in retry logs or terminal exception. Recurrence: exact37c native CodeQL alert14 remained open after caller-only sanitization; six fresh RED cases reproduced HTTP/URL/CLI/JSON/typed and permanent-terminal disclosure at the common boundary. Exact846 SARIF2386444939 isolated four remaining flows from canonical source/ref values through caller operation label what; a seventh fresh RED canary proved label disclosure.",
+      "guard_boundary": "shared canonical GitHub transport classifiers, bounded retry diagnostics and terminal unavailable error",
+      "guard": "Classify private bodies for rate-limit/node semantics without retaining them in printable errors. Shared retry logs and terminal unavailable messages never stringify last error; typed failures are copied as classification/status/retry/quota only. Keep finite retries, cooldown/quota stop, permanent refusal and mutation attempts=1. No suppression. Arbitrary caller operation labels are never rendered by shared retry logs or terminal unavailable errors. Public fixed diagnostics retain typed category/status/attempt/quota metadata programmatically; no SARIF suppression.",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body; tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details"
+    },
+    {
+      "id": "PRH-184",
+      "class": "cached-pr-base-can-mask-live-main-drift",
+      "classification": "systemic",
+      "source": "After owner merge ofPR825, live PR824 payload still reported7f6fedab while actual Main ref was118e88b; cached Base plus old test merge cannot establish current integration.",
+      "guard_boundary": "same canonical bound-outcome capture/reader/publisher",
+      "guard": "Compare actual Main commit ref independently against test-merge Base and exactly two ordered parents. Do not stamp a later Base onto old outcome. Malformed third parent rejects. This is future schema2 input binding, not a new legacy merge prerequisite.",
+      "status": "guarded",
+      "test": "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base; tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent"
+    },
+    {
+      "id": "PRH-181",
+      "class": "canonical-outcome-lacks-complete-input-and-isolated-consumer-binding",
+      "classification": "systemic",
+      "source": "Issue #588 owner-approved remaining source amendment at published 4df282d; existing HEAD-only outcome and shared Candidate Admission key cannot authorize a successor Readiness publisher. Canonical per-file publication batch exposed a fixture import cycle hidden by successful combined collection: context freshness imported issuer tests, which eagerly imported its partially initialized fixture. Shared disposable factory is now loaded at fixture execution; isolated collection of both modules is regression tested.",
+      "guard_boundary": "existing trusted outcome producer/reader and existing native issuer/Candidate Admission edge",
+      "guard": "Schema2 binds immutable HEAD, Base, actual ordered test merge, trusted control, tested tree, definition, dependency, toolchain, environment and live contract. Authenticate immutable artifact and actual API workflow/run/attempt/jobs, strict JSON and source proof. Cross-HEAD reuse delegates to existing canonical equivalence. Optional issuer uses fixed App/install/repository/role permissions, signed GitHub OIDC and live approved native job; private kernel-UID socket and restricted existing group isolate RSA custody. Current default and all successor activation remain closed. No owner/authorization-domain signing capability or new proof authority is added.",
+      "status": "guarded",
+      "test": "tests/test_hunter_governance_review_v2.py::test_588_changed_input_never_inherits_a_completed_outcome; tests/test_hunter_governance_review_v2.py::test_588_full_input_reader_rejects_foreign_or_incomplete_evidence; tests/test_hunter_governance_review_v2.py::test_588_source_reader_authenticates_binding_when_no_external_snapshot; tests/test_hunter_governance_review_v2.py::test_588_status_reader_rechecks_exact_live_base_before_accepting; tests/test_hunter_governance_review_v2.py::test_588_duplicate_fields_never_become_canonical_claims; tests/test_hunter_governance_review_v2.py::test_588_workflow_separates_capture_validation_and_privileged_publication; tests/test_issue_agent_issuer_context_freshness.py::test_588_app_token_purposes_never_share_privileged_permissions; tests/test_issue_agent_issuer_context_freshness.py::test_588_oidc_substitution_refuses_before_app_mint; tests/test_issue_agent_issuer.py::test_588_issuer_cannot_widen_custody_or_credentials; tests/test_issue_agent_issuer.py::test_588_readiness_token_needs_retired_shared_custody_and_transfer; tests/test_issue_agent_issuer.py::test_588_private_native_endpoint_preserves_peer_boundary; tests/test_issue_agent_issuer.py::test_588_unapproved_native_group_is_rejected_without_configuration_changes; tests/test_hunter_candidate_admission.py::test_588_native_consumer_reuses_body_without_persisting_token; tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle; tests/test_hunter_governance_review_v2.py::test_588_bound_producer_never_retries_unknown_status_post; tests/test_issue_agent_issuer.py::test_588_issuer_modules_collect_independently"
+    },
+    {
+      "id": "PRH-180",
+      "class": "readiness-publication-lost-response-repeats-unrecorded-write",
+      "classification": "systemic",
+      "source": "Issue #588: production-shaped configured publisher accepted a POST then lost its response; no existing Cutover record intent prevented another write after restart, changed run URL or changed head. Independent review PRRT_kwDOTRDHr87DTWnC was confirmed offline on 4df282d: the real current transport wrapper still retries a lost-response POST three times. The existing journal does not stop retries below its callback boundary. That remaining defect is unresolved; no production guard-complete claim or successor activation is authorized. Under signed fence3 the recurrence was corrected at BOTH actual REST wrappers: read retry stays bounded; mutation attempts=1. The real urllib lost-response fixture reproduced three writes RED and now verifies one write plus exact authenticated readback for both entry points. Native review disposition awaits exact published correction evidence.",
+      "guard_boundary": "actual current and compatibility Readiness status publication inside the existing CutoverAuthority writer lock",
+      "guard": "Persist monotonic intent and unpredictable nonce in the existing transfer record before IO. Hold the fence through POST and acknowledgement persistence. Unknown results allow bounded complete authenticated readback only, with exact nonce/content/creator and one status ID; missing, foreign, ambiguous or incomplete evidence cannot issue another write. Rollback preserves unknown intent and its hold. Successor activation remains closed pending canonical full-input proof and isolated custody. A pending intent blocks the successor-enable transition itself; read-only fenced reconciliation never clears rollback_hold or restores a writer. Both real REST mutation wrappers set attempts=1; an intent callback cannot hide retries underneath itself. A bound canonical proof digest is journaled with the same nonce/writer/generation and payload. Changed Base/proof cannot deduplicate against an older success. Last-mile tuple/contract changes leave the intent held and issue no POST.",
+      "status": "guarded",
+      "test": "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back; tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post; tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher; tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent; tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history; tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication; tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold; tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody; tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles; tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post; tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader; tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated; tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post; tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
+    },
+    {
+      "id": "PRH-179",
+      "class": "expired-recovery-rejects-authenticated-forward-head",
+      "classification": "systemic",
+      "source": "Issue #575 / #588, owner-approved bounded authority maintenance at published checkpoint e95228ac7ae61963ca310f247381665826995282.",
+      "guard_boundary": "native owner-signed recovery and serialized Workspace Authority Registry transaction",
+      "guard": "Preserve signature, immutable scope/checkpoint/Base/workspace binding, inactive previous lease, 30-minute validity and exact fence increment. A changed HEAD requires native signed-commit and previous-HEAD ancestry verification before exact current local/remote lineage verification. No HTTP token or missing callback authorizes advancement. The sealed previous Issue and workspace must match their Registry index columns before evidence callbacks.",
+      "status": "guarded",
+      "test": "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence; tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor; tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding; tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
+    },
+    {
+      "class": "required-check-latest-result-crosses-publisher-identity",
+      "classification": "systemic",
+      "guard": "Select the configured integration before latest-result ordering. Missing or malformed publisher identity remains blocked, and a newer failure from the configured integration supersedes its older success. Do not equate native CodeQL App 57789 with the required Actions bridge App 15368.",
+      "guard_boundary": "HGCC-1 owner merge required-check verification",
+      "id": "PRH-177",
+      "source": "#588 recovery: unchanged owner guards for PR824 and PR825 both refused CodeQL because an unrelated newer native result displaced the successful required Actions bridge.",
+      "status": "guarded",
+      "test": "tests/test_hunter_github_contract.py::test_required_publisher_is_selected_before_latest_result; tests/test_hunter_github_contract.py::test_required_publisher_never_accepts_missing_or_malformed_identity"
+    },
+    {
+      "class": "cutover-fence-not-consumed-at-actual-readiness-publication",
+      "classification": "systemic",
+      "guard": "Both existing Readiness publishers consult the existing transfer authority before any status IO when cutover is configured. Partial legacy fences take effect immediately across restart; publication and state mutation share one trusted-host lock. No environment flag can activate successor custody or substitute for canonical proof/nonce transport.",
+      "guard_boundary": "existing Readiness status publication and CutoverAuthority fence mutation",
+      "id": "PRH-178",
+      "source": "#588 verified handoff and production-bound regressions: publisher had no CutoverAuthority wiring; partial persisted fencing still admitted the legacy writer until a later transition. Successor rollout remains held on external custody/proof dependencies.",
+      "status": "guarded",
+      "test": "tests/test_hunter_merge_readiness_v2.py::test_actual_publisher_honors_cutover_fence_before_status_io; tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_cutover_fence; tests/test_governance_cutover_authority.py::test_partial_legacy_fence_immediately_blocks_publication_after_restart; tests/test_governance_cutover_authority.py::test_fence_waits_for_inflight_publication_then_blocks_the_next_writer"
+    },
+    {
+      "class": "issue-agent-scope-admission-ledger-wire-validation-divergence",
+      "classification": "systemic",
+      "guard": "Project the Issue Agent scope through the exact existing AUTHORIZED ledger wire validator before unprivileged admission and verified preparation. Keep the independently derived Issue branch, signed exact base, and original ledger validation unchanged.",
+      "guard_boundary": "Issue Agent unprivileged scope admission and trusted authorize preparation before SPM compilation and sealing",
+      "id": "PRH-175",
+      "source": "#575 / #666 run 48840218875: a matching bracket glob passed early Scope Admission but failed the closed AUTHORIZED ledger grammar; offline replay also exposed duplicate paths, noncanonical paths and a non-main base ref.",
+      "status": "guarded",
+      "test": "tests/test_issue_scope_admission.py::test_scope_admission_reuses_the_exact_ledger_wire_rules; tests/test_issue_agent_authorize.py::test_prepare_refuses_ledger_incompatible_scope_before_state_or_spm"
+    },
+    {
+      "class": "issue-agent-green-orchestration-hides-signed-terminal-failure",
+      "classification": "systemic",
+      "guard": "Preserve Bind and Record Validation routing. The existing finalizer makes the workflow fail only when it records a terminal failure or verifies one written by the exact same run, attempt, workflow and control SHA. Missing or ambiguous evidence cannot be treated as a canonical success. Never infer outcome from GitHub job color or skip Canonical Proof.",
+      "guard_boundary": "existing trusted Issue Agent finalizer after signed state transition, without a new gate",
+      "id": "PRH-176",
+      "source": "#575 / #666 run 48845277575 finished green with NO_CHANGES; result upload and validation were skipped, while the verified anchored ledger recorded FAILED / EXECUTION_NOT_COMPLETED. Three ShellDenied were retained only as counts, so the appropriateness of those refusals and their relation to the no-op are unknown.",
+      "status": "guarded",
+      "test": "tests/test_issue_agent_lifecycle_entry.py::test_finalize_projects_only_this_runs_anchored_terminal_failure; tests/test_issue_agent_bind_gate.py"
+    },
+    {
       "class": "shadow-market-evidence-identity-mismatch",
       "classification": "systemic",
       "guard": "For each admitted subject, Shadow verifies exact contract or digest-bound native-only provider scope against signed Registry and protected Membership history. Reject wrapped/ambiguous inputs, cross-family provider collisions, and alias or ticker assignment.",
@@ -1183,12 +1283,12 @@
     {
       "class": "diagnostic-only-on-nonzero-exit-hides-the-timeout-path",
       "classification": "systemic",
-      "guard": "A timeout stops the agent container, then reports the partial stderr's closed category and structure and Kilo's own last-turn record through the existing closed vocabularies. It is diagnostic only: the timeout still propagates, and nothing is stored for a fallback or canary decision. Paired tests prove the closed output, the absence of any model or prompt text, the stop-before-read order, and that a failed stop or an absent store never masks the timeout. The broker log is read with Docker's own timestamps: each traced command reports when it ran and for how long, and the session outline reports refusals by closed type and when the broker's last line was written. The broker's 660 s session deadline sits below the 720 s model timeout, and after it every agent command fails, so the time between commands, which is model turn time, and any tool-less tail are measurable rather than inferred. The model egress gateway closes any tunnel silent for 60 s, and a local rehearsal of the pinned Kilo 7.8.18 against a silent-then-dropped stream showed it re-sends the whole request six times with backoff before failing; that cut used to leave no trace. Each tunnel now ends with one content-free line (allowlisted host, idle/eof/error, open and silent seconds, byte counts), and the executor reports the closures and every idle cut on the model's own clock, beside the broker's last line on the same clock. Per host, the gateway summary reports tunnel count, longest open time and bytes received, so a provider stream that delivered is separated from Kilo's offline-guard probes and from a benign idle pooled connection. The existing session reader also reports, in integers only, how many assistant turns there were, how many never delivered any content, the longest wait for a turn's first content, when the model last made progress, and the integer token total. A local rehearsal of the #705 free route through the real isolation left one turn without content for 235 s while its single provider tunnel stayed open; the healthy free route on the same harness recorded five turns with first content within 1 s.",
+      "guard": "A timeout stops the agent container, then reports the partial stderr's closed category and structure and Kilo's own last-turn record through the existing closed vocabularies. It is diagnostic only: the timeout still propagates, and nothing is stored for a fallback or canary decision. Paired tests prove the closed output, the absence of any model or prompt text, the stop-before-read order, and that a failed stop or an absent store never masks the timeout. The broker log is read with Docker's own timestamps: each traced command reports when it ran and for how long, and the session outline reports refusals by closed type and when the broker's last line was written. The broker's 660 s session deadline sits below the 720 s model timeout, and after it every agent command fails, so the time between commands, which is model turn time, and any tool-less tail are measurable rather than inferred. The model egress gateway closes any tunnel silent for 60 s, and a local rehearsal of the pinned Kilo 7.8.18 against a silent-then-dropped stream showed it re-sends the whole request six times with backoff before failing; that cut used to leave no trace. Each tunnel now ends with one content-free line (allowlisted host, idle/eof/error, open and silent seconds, byte counts), and the executor reports the closures and every idle cut on the model's own clock, beside the broker's last line on the same clock. Per host, the gateway summary reports tunnel count, longest open time and bytes received, so a provider stream that delivered is separated from Kilo's offline-guard probes and from a benign idle pooled connection. The existing session reader also reports, in integers only, how many assistant turns there were, how many never delivered any content, the longest wait for a turn's first content, when the model last made progress, and the integer token total. A local rehearsal of the #705 free route through the real isolation left one turn without content for 235 s while its single provider tunnel stayed open; the healthy free route on the same harness recorded five turns with first content within 1 s. A zero exit with an exactly empty trusted git delta now emits the same bounded session evidence, without upgrading an executor advisory, admitting fallback, or claiming that any previously denied command was legitimate.",
       "guard_boundary": "the trusted executor step, before the timeout propagates and the isolation is torn down",
       "id": "PRH-132",
       "source": "Issue #705 recovery run 42642658174 (authorization 39884462): Kilo ran 20 isolated commands and hit MODEL_TIMEOUT at 720 s, but KiloContainerIsolation.run printed its stderr category, stderr structure and Issue #577 session outcome only after a completed docker run, so the TimeoutExpired path left no evidence of whether the budget went to tool work or provider retries (successful run 42510436813 had itself reported stderr_category=RATE_LIMIT)",
       "status": "guarded",
-      "test": "tests/test_issue_agent_kilo_container_port.py::test_a_model_timeout_reports_its_stderr_outline_and_session_outcome; tests/test_issue_agent_kilo_container_port.py::test_a_timeout_without_any_output_or_store_is_still_reported_and_still_a_timeout; tests/test_issue_agent_kilo_container_port.py::test_a_timestamped_trace_reports_when_each_command_ran_and_for_how_long; tests/test_issue_agent_kilo_container_port.py::test_a_forged_timestamp_or_mid_line_marker_never_creates_an_entry; tests/test_model_egress_gateway.py::test_a_stream_silent_past_the_idle_limit_is_cut_and_reported_as_idle; tests/test_model_egress_gateway.py::test_a_stream_that_answers_within_the_limit_is_relayed_and_closes_by_eof; tests/test_issue_agent_kilo_container_port.py::test_gateway_tunnels_report_each_idle_cut_on_the_model_clock; tests/test_issue_agent_kilo_container_port.py::test_a_forged_or_partial_tunnel_line_is_never_counted; tests/test_issue_agent_kilo_container_port.py::test_stop_prints_how_every_tunnel_ended_before_the_gateway_is_removed; tests/test_issue_agent_kilo_container_port.py::test_the_host_breakdown_is_bounded_and_separates_delivery_from_empty_requests; tests/test_issue_agent_kilo_container_port.py::test_a_turn_that_never_delivered_content_is_reported_with_the_last_progress; tests/test_issue_agent_kilo_container_port.py::test_non_integer_token_counts_never_leave_the_reader_as_text"
+      "test": "tests/test_issue_agent_kilo_container_port.py::test_a_model_timeout_reports_its_stderr_outline_and_session_outcome; tests/test_issue_agent_kilo_container_port.py::test_a_timeout_without_any_output_or_store_is_still_reported_and_still_a_timeout; tests/test_issue_agent_kilo_container_port.py::test_a_timestamped_trace_reports_when_each_command_ran_and_for_how_long; tests/test_issue_agent_kilo_container_port.py::test_a_forged_timestamp_or_mid_line_marker_never_creates_an_entry; tests/test_model_egress_gateway.py::test_a_stream_silent_past_the_idle_limit_is_cut_and_reported_as_idle; tests/test_model_egress_gateway.py::test_a_stream_that_answers_within_the_limit_is_relayed_and_closes_by_eof; tests/test_issue_agent_kilo_container_port.py::test_gateway_tunnels_report_each_idle_cut_on_the_model_clock; tests/test_issue_agent_kilo_container_port.py::test_a_forged_or_partial_tunnel_line_is_never_counted; tests/test_issue_agent_kilo_container_port.py::test_stop_prints_how_every_tunnel_ended_before_the_gateway_is_removed; tests/test_issue_agent_kilo_container_port.py::test_the_host_breakdown_is_bounded_and_separates_delivery_from_empty_requests; tests/test_issue_agent_kilo_container_port.py::test_a_turn_that_never_delivered_content_is_reported_with_the_last_progress; tests/test_issue_agent_kilo_container_port.py::test_non_integer_token_counts_never_leave_the_reader_as_text; tests/test_issue_agent_kilo_container_port.py::test_zero_exit_with_no_trusted_delta_has_closed_session_diagnostics"
     },
     {
       "class": "flat-wall-clock-timeout-terminates-actively-progressing-kilo-execution",
@@ -1589,6 +1689,46 @@
       "source": "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on scripts/hunter_workspace_authority_server.py line 101; the local --recover and --checkpoint values flowed from argparse into recovery file reads without a trusted-root or symlink boundary.",
       "status": "guarded",
       "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+    },
+    {
+      "id": "PRH-185",
+      "class": "workflow-regression-assumptions-diverge-from-canonical-proof-contract",
+      "classification": "systemic",
+      "source": "Exact37c hosted runs49077084934 and49077086916 agreed: 8 failed/9819 passed/17 skipped. Legacy inline-producer/default-branch/head-only/reuse-step assertions no longer followed the schema2 actual capture/validation/publication path.",
+      "guard_boundary": "existing focused workflow and real canonical outcome producer regressions, selected at canonical prepush through PO588",
+      "guard": "Parse real workflow structure; assert immutable trusted controller, read-only capture/validation, exact captured integration ref, secret-free candidate execution, verified reuse, unconditional input checks and separate artifact-before-status publisher. Exercise actual schema2 prepare_bound_outcome with exact attempt, terminal and duplicate/missing/mode-negative evidence; never waive acceptance to satisfy stale literals.",
+      "status": "guarded",
+      "test": "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision; tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher; tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token; tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head; tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch; tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write; tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound; tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+    },
+    {
+      "id": "PRH-186",
+      "class": "canonical-outcome-producer-rejects-eventually-visible-current-attempt-jobs",
+      "classification": "systemic",
+      "source": "Retaining the original positive old-only -> current pending -> current terminal API sequence exposed RED in schema2 producer. Rewriting the fixture to start with a visible current job would hide this liveness regression.",
+      "guard_boundary": "same canonical prepare_bound_outcome authenticated GET loop",
+      "guard": "Observe at most five complete API snapshots with existing five-second waits; absent current capture/validation/publisher evidence may only cause bounded reads. Require exact run/attempt, unique job identity and terminal validation with mode proof before constructing outcome. Duplicate/malformed/contradictory evidence rejects; no publication occurs in preparation and timeout never becomes success.",
+      "status": "guarded",
+      "test": "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
+    },
+    {
+      "id": "PRH-187",
+      "class": "overbroad-diagnostic-sanitization-removes-safe-public-operation-tags",
+      "classification": "systemic",
+      "source": "Exact41 trusted validation151050284967: two existing STOP-WORK diagnostic cases failed while9832passed. They require fixed public operation tags without policy-derived endpoint leakage; weakening these tests would hide lost observability.",
+      "guard_boundary": "same shared retry diagnostic boundary, closed literal public-tag projection",
+      "guard": "Preserve only two exact existing public diagnostic labels by returning independent literal constants. Every arbitrary endpoint/ref label or prefix/suffix/newline spoof maps to generic public label. Private bodies/errors and terminal diagnostics remain sterile; classifications, finite retries, quota and mutation bounds unchanged. No test waiver.",
+      "status": "guarded",
+      "test": "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants; tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint"
+    },
+    {
+      "id": "PRH-188",
+      "class": "owner-merge-read-evidence-loses-cli-credential-context",
+      "classification": "systemic",
+      "source": "The canonical guard privately loaded the official authenticated CLI credential for HEAD and HGCC, but nested completion REST and GraphQL reads fell back to an absent or different ambient token. Twelve real-wrapper hostile cases reproduced the missing context before correction.",
+      "guard_boundary": "existing owner_merge_guard decision and shared read-only REST/GraphQL wrappers",
+      "guard": "Bind the existing private CLI credential to this completion decision with ContextVar and restore its previous context in finally. Explicit tokens retain precedence; sibling threads and requests outside the decision retain ambient context. No token export, global TOKEN mutation, new credential, authority, acceptance requirement or write operation.",
+      "status": "guarded",
+      "test": "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
     }
   ],
   "families": [
@@ -2158,13 +2298,30 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "Adversarial review of every ordering guarantee under frozen-clock and restart conditions, plus the PR #411 monotonicity regression."
+        "mechanism": "Adversarial review of every ordering guarantee under frozen-clock and restart conditions, plus the PR #411 monotonicity regression. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
-        "tests/test_source_handling_review_regressions.py::test_repository_admission_times_are_strictly_monotonic_with_frozen_clock_across_restart"
+        "tests/test_source_handling_review_regressions.py::test_repository_admission_times_are_strictly_monotonic_with_frozen_clock_across_restart",
+        "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back",
+        "tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post",
+        "tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher",
+        "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
+        "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
       ],
       "sources": [
-        "PR #411 independent review"
+        "PR #411 independent review",
+        "Issue #588 / PR824: eight RED transport regressions reproduced missing durable publication intent and blind repeat POST before correction; native fence2 scope resumed without successor activation."
       ],
       "title": "monotonicity-and-restart-instability"
     },
@@ -2185,15 +2342,32 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_connector_write_ingress.py::ConnectorWriteAuthorization",
-        "mechanism": "The connector authorization identity is a SHA-256 over the exact claim set including per-file operation and resulting blob, and the trusted controller re-derives every claim from trusted evidence."
+        "mechanism": "The connector authorization identity is a SHA-256 over the exact claim set including per-file operation and resulting blob, and the trusted controller re-derives every claim from trusted evidence. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
         "tests/test_connector_admission_channel.py::test_addition_cannot_replay_a_modification_authorization",
-        "tests/test_connector_admission_channel.py::test_exact_changes_are_part_of_the_authorization_identity"
+        "tests/test_connector_admission_channel.py::test_exact_changes_are_part_of_the_authorization_identity",
+        "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back",
+        "tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post",
+        "tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher",
+        "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
+        "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
       ],
       "sources": [
         "PR #408/#410 independent review",
-        "PR #411 independent review"
+        "PR #411 independent review",
+        "Issue #588 / PR824: eight RED transport regressions reproduced missing durable publication intent and blind repeat POST before correction; native fence2 scope resumed without successor activation."
       ],
       "title": "authorization-replay"
     },
@@ -2584,7 +2758,7 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_validation_receipt.py::verify",
-        "mechanism": "One place decides proof validity from identities the verifier recomputes rather than accepts: Git tree content identity, validation-definition identity, measured toolchain, and exact head. Hunter / Pre-PR Preflight is the single heavy full-suite producer for a feature-branch SHA. PR-attached Quality Gates is deliberately cheap hygiene and never polls, consumes, or duplicates the heavy lane; merge authority continues to fail closed on the existing canonical required-check contract. Main keeps a separate post-integration full validation lane. Regression guards forbid duplicate feature-head full-lane execution and cross-workflow polling/sleep."
+        "mechanism": "One place decides proof validity from identities the verifier recomputes rather than accepts: Git tree content identity, validation-definition identity, measured toolchain, and exact head. Hunter / Pre-PR Preflight is the single heavy full-suite producer for a feature-branch SHA. PR-attached Quality Gates is deliberately cheap hygiene and never polls, consumes, or duplicates the heavy lane; merge authority continues to fail closed on the existing canonical required-check contract. Main keeps a separate post-integration full validation lane. Regression guards forbid duplicate feature-head full-lane execution and cross-workflow polling/sleep. The owner-merge decision keeps every nested read in its existing official CLI authentication context and resets it on all exits, without exporting credentials or changing sibling requests."
       },
       "regression_evidence": [
         "tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree",
@@ -2638,7 +2812,23 @@
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
         "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
-        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head",
+        "tests/test_hunter_governance_review_v2.py::test_588_changed_input_never_inherits_a_completed_outcome",
+        "tests/test_hunter_governance_review_v2.py::test_588_full_input_reader_rejects_foreign_or_incomplete_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_588_source_reader_authenticates_binding_when_no_external_snapshot",
+        "tests/test_hunter_governance_review_v2.py::test_588_status_reader_rechecks_exact_live_base_before_accepting",
+        "tests/test_hunter_governance_review_v2.py::test_588_duplicate_fields_never_become_canonical_claims",
+        "tests/test_hunter_governance_review_v2.py::test_588_workflow_separates_capture_validation_and_privileged_publication",
+        "tests/test_hunter_governance_review_v2.py::test_588_bound_producer_never_retries_unknown_status_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ],
       "sources": [
         "Issue #415",
@@ -2648,7 +2838,8 @@
         "PR #562 correction 2026-10-06: waiting for another workflow made reuse itself the PR latency boundary; reuse is now one-shot and pending evidence immediately falls through to full validation.",
         "Issue #560 post-PR #562 latency correction 2026-10-06: a one-shot fallback still raced the canonical producer and duplicated the full suite. PR-attached Quality Gates is now proof-only while Pre-PR owns the feature-head full suite; main retains post-integration validation.",
         "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
-        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof."
+        "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
+        "Issue #588 / PRH-181: optional source integration is offline verified, not deployed authority; existing protected activation prerequisites remain unmet."
       ],
       "title": "validation-proof-reused-without-immutable-identity"
     },
@@ -3141,11 +3332,25 @@
         "tests/test_issue_agent_replacement_executor.py::test_rehearsal_result_can_never_reach_publisher",
         "tests/test_issue_agent_replacement_executor.py::test_publisher_uses_data_only_git_plumbing_and_create_only_lease",
         "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
-        "tests/test_issue_agent_roles.py::test_the_publisher_runs_no_hook"
+        "tests/test_issue_agent_roles.py::test_the_publisher_runs_no_hook",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_588_app_token_purposes_never_share_privileged_permissions",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_588_oidc_substitution_refuses_before_app_mint",
+        "tests/test_issue_agent_issuer.py::test_588_issuer_cannot_widen_custody_or_credentials",
+        "tests/test_issue_agent_issuer.py::test_588_readiness_token_needs_retired_shared_custody_and_transfer",
+        "tests/test_issue_agent_issuer.py::test_588_private_native_endpoint_preserves_peer_boundary",
+        "tests/test_issue_agent_issuer.py::test_588_unapproved_native_group_is_rejected_without_configuration_changes",
+        "tests/test_hunter_candidate_admission.py::test_588_native_consumer_reuses_body_without_persisting_token",
+        "tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound"
       ],
       "sources": [
         "Post-PR #519 publication-path inspection after Issue #520 canary, 2026-09-25",
-        "Recurrence carried forward from unmerged PR #558 (#558 record PRH-067) per Issue #560 owner decision B-6, 2026-10-03/04: on main, src/hunter/automation/issue_agent_replacement_executor.py::publish_create_only still runs _run_pre_push_safety, which executes a working-directory-relative candidate scripts/hunter_pre_push.py in the process holding the signing key and push token; environment scrubbing (the existing regression test) is not a credential boundary. No production caller exists. The correcting guard is ADR 0037 Slice 4 (publisher runs no hook and binds the validator's unsigned_commit_sha; CODE_WRITE_POLICY issue_agent_publisher.hooks_executed=false)."
+        "Recurrence carried forward from unmerged PR #558 (#558 record PRH-067) per Issue #560 owner decision B-6, 2026-10-03/04: on main, src/hunter/automation/issue_agent_replacement_executor.py::publish_create_only still runs _run_pre_push_safety, which executes a working-directory-relative candidate scripts/hunter_pre_push.py in the process holding the signing key and push token; environment scrubbing (the existing regression test) is not a credential boundary. No production caller exists. The correcting guard is ADR 0037 Slice 4 (publisher runs no hook and binds the validator's unsigned_commit_sha; CODE_WRITE_POLICY issue_agent_publisher.hooks_executed=false).",
+        "Issue #588 / PRH-181: optional source integration is offline verified, not deployed authority; existing protected activation prerequisites remain unmet."
       ],
       "title": "candidate-code-must-not-execute-with-publication-credentials"
     },
@@ -3171,7 +3376,8 @@
       },
       "regression_evidence": [
         "tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite",
-        "tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight"
+        "tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "tests/test_issue_agent_issuer.py::test_588_issuer_modules_collect_independently"
       ],
       "sources": [
         "PR #522, 2026-09-25: the candidate was published after focused tests while Hunter / Pre-PR Preflight, CI, and Trusted Candidate Preflight all failed from the shared deterministic preflight.",
@@ -3446,7 +3652,12 @@
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_b_fails_when_dispatch_is_unbounded",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_13_non_object_scenario_entry_is_rejected",
-        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected"
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision",
+        "tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher",
+        "tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence"
       ],
       "sources": [
         "PR #535 live CI on branch issue-534-ready-review-orchestration, 2026-09: fixes to hunter_review_orchestrator.py's exact-head collector dispatch and reviewer-opportunity timing could not be exercised by the PR's own live CI runs, because hunter-governance-review.yml / hunter-governance-reconcile.yml / hunter-reviewer-collector.yml execute only from the trusted default branch, which does not yet contain the candidate's unmerged controller-logic change -- confirmed via git diff main HEAD -- scripts/hunter_merge_readiness_v2.py showing the relevant fix code exists only on the candidate branch. Resolved by the Trusted Candidate Orchestrator Replay Harness in this contribution."
@@ -3717,23 +3928,30 @@
         "changed_paths": [
           "src/hunter/automation/",
           "scripts/hunter_issue_agent_trigger.py",
-          ".github/workflows/hunter-issue-agent-trigger.yml"
+          ".github/workflows/hunter-issue-agent-trigger.yml",
+          "scripts/hunter_issue_agent_issuer.py",
+          "scripts/hunter_github_transport.py"
         ],
         "rationale": "These surfaces launch the Issue-agent model and candidate validation on GitHub-hosted runners beside trusted job processes."
       },
       "changed_paths": [],
       "id": "DFF-047",
-      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory.",
+      "invariant": "Model or candidate code never runs as the same OS user as any process that holds or can mint a credential; an allowlisted or scrubbed child environment is not a credential boundary, because same-uid code can read every same-uid process's environment and memory. Credential-holding processes must not disclose private response bodies through shared logs or terminal errors. Caller-supplied diagnostic labels containing refs or paths are private too.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362."
+        "mechanism": "ADR 0037 Slice 4 (Issue #560): model and candidate code run only as the dedicated non-root isolation uid through sudo -n -u <uid> -- /usr/bin/env (-i for secret-free launches; secrets only via --preserve-env in the launcher environment, never argv), every uid process is killed before trusted collection, collection goes through a trusted git dir with hooks and fsmonitor disabled, and the lifecycle validator job denies the uid network. Live S0 proof: sandbox run 37161092362. Native credential-bound HTTP failures are sanitized before entering shared retry diagnostics, so isolated credentials cannot escape through logs or terminal errors. The shared transport also discards private response/CLI/JSON/URL text after classification, logs no arbitrary error string, and emits body-free terminal errors; six canary cases verify retrying and permanent paths. Arbitrary operation labels never reach retry or terminal diagnostics; a dedicated label canary covers this boundary. A closed literal projection retains the existing two public diagnostic tags; arbitrary labels, endpoint/ref data and near-match/newline spoofing never pass through. The owner-merge decision keeps every nested read in its existing official CLI authentication context and resets it on all exits, without exporting credentials or changing sibling requests."
       },
       "regression_evidence": [
         "tests/test_issue_agent_roles.py::test_the_model_secret_crosses_the_uid_boundary_only_through_the_launcher_environment",
         "tests/test_issue_agent_roles.py::test_a_secret_free_launch_inherits_nothing",
         "tests/test_issue_agent_roles.py::test_isolation_hands_over_the_workspace_and_kills_every_leftover",
-        "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user"
+        "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
+        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
+        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details",
+        "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ],
       "sources": [
         "PR #558 Copilot review, 2026-10-03 (discussion_r4171869242, discussion_r4171869279); #558 record PRH-068, carried forward per Issue #560 B-6",
@@ -3775,26 +3993,46 @@
       "applicability": {
         "changed_paths": [
           "src/hunter/automation/",
-          "scripts/hunter_issue_agent_candidate_pr.py"
+          "scripts/hunter_issue_agent_candidate_pr.py",
+          "src/hunter/governance_cutover/",
+          "scripts/hunter_merge_readiness.py",
+          "scripts/hunter_merge_readiness_v2.py"
         ],
         "rationale": "These surfaces own the Issue-agent lifecycle ledger transitions and the Draft-PR observation that ends them."
       },
       "changed_paths": [],
       "id": "DFF-049",
-      "invariant": "An execution is recorded successful only after trusted observation of its publication outcome (branch at the exact signed head and the single Draft PR); continuation state required to finish accepted work is never held only in process memory.",
+      "invariant": "An execution is recorded successful only after trusted observation of its publication outcome (branch at the exact signed head and the single Draft PR); continuation state required to finish accepted work is never held only in process memory. Readiness transport acknowledgements require one exact authenticated publication outcome and cannot create validation or merge authority.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slices 2 and 5 (Issue #560): COMPLETED is a legal transition only from PUBLISHED with an observed Draft PR at the published head and a successful exact-head Pre-PR Preflight in the signed anchored ledger; the control recorder derives continuation only from that ledger plus definitive GitHub facts."
+        "mechanism": "ADR 0037 Slices 2 and 5 (Issue #560): COMPLETED is a legal transition only from PUBLISHED with an observed Draft PR at the published head and a successful exact-head Pre-PR Preflight in the signed anchored ledger; the control recorder derives continuation only from that ledger plus definitive GitHub facts. #588: the existing CutoverAuthority persists a monotonic transport intent with an unpredictable nonce before status IO under the same writer fence. Unknown POST or ack persistence failure permits authenticated exact nonce/content/writer readback only, across restart and competing processes; it cannot start another write. Transport acknowledgement never substitutes for canonical validation outcome authority. Successor enablement also refuses unresolved publication intent; read-only reconciliation under the existing lock never releases writer fences or rollback_hold."
       },
       "regression_evidence": [
         "tests/test_issue_agent_state.py::test_completed_requires_the_observed_draft_pr_at_the_published_head",
         "tests/test_issue_agent_state.py::test_completed_requires_a_successful_exact_head_preflight",
-        "tests/test_issue_agent_control.py::test_completed_requires_the_draft_pr_and_a_successful_exact_head_preflight"
+        "tests/test_issue_agent_control.py::test_completed_requires_the_draft_pr_and_a_successful_exact_head_preflight",
+        "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back",
+        "tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post",
+        "tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher",
+        "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
+        "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
       ],
       "sources": [
         "PR #558 Codex P1 review, 2026-10-03 ('Keep the execution pending until publication is recoverable'); one occurrence, recorded under Issue #560",
-        "Issue #560 S2/S5 (PR #561): corrected in issue_agent_state.advance and issue_agent_control.step; advanced to regression-tested."
+        "Issue #560 S2/S5 (PR #561): corrected in issue_agent_state.advance and issue_agent_control.step; advanced to regression-tested.",
+        "Issue #588 / PR824: eight RED transport regressions reproduced missing durable publication intent and blind repeat POST before correction; native fence2 scope resumed without successor activation."
       ],
       "title": "terminal-success-recorded-before-trusted-publication"
     },
@@ -5284,12 +5522,12 @@
       },
       "changed_paths": [],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry. Expired signed recovery may advance HEAD only after trusted verification of signed forward ancestry, while retaining every other lineage binding and the exact next fence.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant",
-        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes."
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. For expired forward-HEAD recovery, verify the old-to-new ancestry and native Git signature inside the exclusive transaction before the unchanged exact local/remote checks; missing trusted verification refuses recovery. Compare the sealed previous Issue/workspace against the Registry lookup and unique workspace index before any recovery verifier; a relocated valid body or altered index cannot change exclusive ownership."
       },
       "regression_evidence": [
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
@@ -5307,13 +5545,21 @@
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
         "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
-        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_requires_owner_signature_and_verified_previous_head",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_without_trusted_ancestry_verifier_stays_closed",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_replay_and_concurrent_claims_have_only_one_winner",
+        "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_signed_divergence",
+        "tests/test_workspace_authority_server_575.py::test_native_head_progression_rejects_unsigned_successor",
+        "tests/test_workspace_authority_server_575.py::test_forward_recovery_entry_point_keeps_exact_remote_binding",
+        "tests/test_workspace_sqlite_backend_575.py::test_forward_recovery_rejects_reindexed_authenticated_grant"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",
         "Issue #575 comment 7620495866 and #666 run 48679607166: configured reference lacked valid originating initial checkpoint evidence; require proof before new grant or reuse.",
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
-        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract."
+        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract.",
+        "Issue #575 / #588: fence1 expired after signed canonical publication advanced PR824 from ca48130b373a4d3a990e3c68c70fac7aef8f574a to e95228ac7ae61963ca310f247381665826995282; old immutable HEAD comparison made valid forward recovery impossible. Owner approved bounded maintenance without granting a lease."
       ],
       "title": "native-workspace-admission-requires-exact-run-and-fenced-lineage"
     },
@@ -6661,6 +6907,122 @@
       ],
       "selectors": [
         "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
+      ]
+    },
+    {
+      "id": "PO-588-READINESS-PUBLICATION",
+      "families": [
+        "DFF-006",
+        "DFF-007",
+        "DFF-049"
+      ],
+      "finding_ids": [
+        "PRH-180"
+      ],
+      "changed_paths": [
+        "src/hunter/governance_cutover/",
+        "scripts/hunter_merge_readiness.py",
+        "scripts/hunter_merge_readiness_v2.py",
+        "tests/test_governance_cutover_authority.py",
+        "tests/test_hunter_merge_readiness_v2.py"
+      ],
+      "selectors": [
+        "tests/test_governance_cutover_authority.py::test_publication_intent_survives_unknown_post_and_only_reads_back",
+        "tests/test_governance_cutover_authority.py::test_ack_persistence_failure_requires_readback_without_another_post",
+        "tests/test_governance_cutover_authority.py::test_cross_process_unknown_post_blocks_competing_publisher",
+        "tests/test_hunter_merge_readiness_v2.py::test_configured_publisher_unknown_post_recovers_without_second_write",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_never_retries_unproven_ack",
+        "tests/test_hunter_merge_readiness_v2.py::test_compatibility_publisher_uses_same_durable_unknown_intent",
+        "tests/test_hunter_merge_readiness_v2.py::test_unknown_publication_readback_requires_complete_bounded_history",
+        "tests/test_governance_cutover_authority.py::test_successor_enablement_waits_for_unknown_legacy_publication",
+        "tests/test_governance_cutover_authority.py::test_read_only_reconciliation_never_releases_rollback_hold",
+        "tests/test_hunter_merge_readiness_v2.py::test_publication_nonce_requires_private_trusted_custody",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable"
+      ]
+    },
+    {
+      "id": "PO-588-CANONICAL-OUTCOME-CUSTODY",
+      "families": [
+        "DFF-016",
+        "DFF-028",
+        "DFF-029",
+        "DFF-040",
+        "DFF-047"
+      ],
+      "finding_ids": [
+        "PRH-181",
+        "PRH-182",
+        "PRH-183",
+        "PRH-184",
+        "PRH-185",
+        "PRH-186",
+        "PRH-187",
+        "PRH-188"
+      ],
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        ".github/workflows/hunter-candidate-admission.yml",
+        "tests/test_hunter_governance_review_v2.py",
+        "tests/test_issue_agent_issuer.py",
+        "tests/test_issue_agent_issuer_context_freshness.py",
+        "tests/test_hunter_candidate_admission.py",
+        "scripts/hunter_merge_readiness_v2.py",
+        "src/hunter/governance_cutover/",
+        "tests/test_hunter_merge_readiness_v2.py",
+        "tests/test_governance_cutover_authority.py",
+        "scripts/hunter_github_transport.py",
+        "tests/test_hunter_github_transport.py",
+        "tests/test_preflight_reuse_decision.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_pr376_prevention_regressions.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_governance_review_v2.py::test_588_changed_input_never_inherits_a_completed_outcome",
+        "tests/test_hunter_governance_review_v2.py::test_588_full_input_reader_rejects_foreign_or_incomplete_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_588_source_reader_authenticates_binding_when_no_external_snapshot",
+        "tests/test_hunter_governance_review_v2.py::test_588_status_reader_rechecks_exact_live_base_before_accepting",
+        "tests/test_hunter_governance_review_v2.py::test_588_duplicate_fields_never_become_canonical_claims",
+        "tests/test_hunter_governance_review_v2.py::test_588_workflow_separates_capture_validation_and_privileged_publication",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_588_app_token_purposes_never_share_privileged_permissions",
+        "tests/test_issue_agent_issuer_context_freshness.py::test_588_oidc_substitution_refuses_before_app_mint",
+        "tests/test_issue_agent_issuer.py::test_588_issuer_cannot_widen_custody_or_credentials",
+        "tests/test_issue_agent_issuer.py::test_588_readiness_token_needs_retired_shared_custody_and_transfer",
+        "tests/test_issue_agent_issuer.py::test_588_private_native_endpoint_preserves_peer_boundary",
+        "tests/test_issue_agent_issuer.py::test_588_unapproved_native_group_is_rejected_without_configuration_changes",
+        "tests/test_hunter_candidate_admission.py::test_588_native_consumer_reuses_body_without_persisting_token",
+        "tests/test_hunter_candidate_admission.py::test_588_candidate_native_migration_is_mutually_exclusive_and_keeps_lifecycle",
+        "tests/test_hunter_governance_review_v2.py::test_588_bound_producer_never_retries_unknown_status_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_real_transport_lost_post_is_single_attempt_and_reconciles",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_publisher_rechecks_complete_canonical_proof_before_post",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_actual_decision_consumes_same_canonical_outcome_reader",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_same_verdict_different_canonical_base_is_not_deduplicated",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_last_mile_base_race_keeps_pending_intent_without_post",
+        "tests/test_governance_cutover_authority.py::test_588_canonical_proof_digest_is_bound_and_legacy_intents_remain_readable",
+        "tests/test_issue_agent_issuer.py::test_588_issuer_modules_collect_independently",
+        "tests/test_hunter_governance_review_v2.py::test_588_privileged_checkout_uses_trusted_workflow_sha_not_job_output",
+        "tests/test_issue_agent_issuer.py::test_588_credential_api_retries_never_log_private_error_body",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_binds_current_main_ref_not_cached_pr_base",
+        "tests/test_hunter_governance_review_v2.py::test_588_capture_rejects_an_extra_malformed_merge_parent",
+        "tests/test_hunter_github_transport.py::test_588_shared_transport_diagnostics_never_expose_private_details",
+        "tests/test_preflight_reuse_decision.py::test_the_gate_step_only_skips_on_a_positively_reusable_decision",
+        "tests/test_preflight_reuse_decision.py::test_the_decision_never_replaces_the_structure_check_or_the_publisher",
+        "tests/test_preflight_reuse_decision.py::test_the_candidate_executing_step_never_inherits_the_reuse_token",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_still_binds_the_exact_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_upgrade_separates_untrusted_execution_from_status_write",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
+        "tests/test_hunter_github_transport.py::test_588_public_diagnostic_tags_are_closed_constants",
+        "tests/test_predeployment_review_eligibility.py::test_stop_work_lookup_retries_without_logging_policy_derived_endpoint",
+        "tests/test_hunter_merge_readiness_v2.py::test_588_owner_guard_scopes_cli_auth_for_all_read_evidence"
       ]
     }
   ],

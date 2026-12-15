@@ -531,3 +531,34 @@ def test_prepare_missing_configured_checkout_registry_fails_closed(
     deps = dependencies(world, monkeypatch, repository_checkout=checkout)
     with pytest.raises(authorize.AuthorizeRefused, match="EngineeringContextAuthorityError/DEFECT_REGISTRY_INVALID"):
         run_prepare(world, monkeypatch, "missing-registry", deps=deps)
+
+
+def test_prepare_refuses_ledger_incompatible_scope_before_state_or_spm(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = issue_body_with_scope
+
+    def legacy_scope(body: str) -> str:
+        return original(body).replace(
+            '"branch_pattern":"issue-*"', '"branch_pattern":"issue-520-' + "[0-9a-f]" * 16 + '"'
+        )
+
+    monkeypatch.setitem(document.__globals__, "issue_body_with_scope", legacy_scope)
+    signed = document()
+    deps = dependencies(world, monkeypatch)
+
+    ledger = store(world, "ledger-not-reached")
+
+    def unexpected_read(*_args: Any) -> Any:
+        pytest.fail("the scope must be refused before touching the ledger")
+
+    monkeypatch.setattr(state.GitLedgerStore, "read", unexpected_read)
+    with pytest.raises(authorize.AuthorizeRefused, match="task_scope.branch_pattern"):
+        authorize.prepare(
+            signed,
+            dependencies=deps,
+            context=context(),
+            state_store=ledger,
+            source_handling_store=ledger,
+            workdir=world["tmp"] / "out-of-contract",
+        )

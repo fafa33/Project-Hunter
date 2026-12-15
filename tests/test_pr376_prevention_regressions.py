@@ -350,20 +350,24 @@ def test_governance_required_status_succeeds_only_after_admission(monkeypatch) -
 
 
 def test_trusted_upgrade_separates_untrusted_execution_from_status_write() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-trusted-preflight-upgrade.yml"
-    ).read_text(encoding="utf-8")
+    import yaml
 
-    assert "ref: ${{ github.event.pull_request.head.sha }}" in workflow
-    assert "path: candidate" in workflow
-    assert "validate-candidate candidate" in workflow
-    assert "--run-candidate-gates candidate" in workflow
-    assert "python scripts/hunter_pr_preflight.py --mode normal" not in workflow
-    assert "cd candidate" not in workflow
-    assert 'GITHUB_TOKEN: ""' in workflow
-    assert "needs: validate-candidate" in workflow
-    assert "statuses: write" in workflow
-    assert "Hunter Trusted Preflight Upgrade / PR #" in workflow
+    jobs = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )["jobs"]
+    validator = jobs["validate-candidate"]
+    assert all(value == "read" for value in validator["permissions"].values())
+    candidate = next(step for step in validator["steps"] if step.get("with", {}).get("path") == "candidate")
+    assert candidate["with"]["ref"] == "${{ needs.bind-inputs.outputs.merge_sha }}"
+    assert candidate["with"]["persist-credentials"] is False
+    gate = next(step for step in validator["steps"] if "--run-candidate-gates candidate" in step.get("run", ""))
+    assert gate["env"]["GITHUB_TOKEN"] == gate["env"]["GH_TOKEN"] == ""
+    assert any("--validate-candidate candidate" in step.get("run", "") for step in validator["steps"])
+    publisher = jobs["publish-proof"]
+    assert publisher["needs"] == ["bind-inputs", "validate-candidate"]
+    assert publisher["permissions"]["statuses"] == "write"
+    assert not any(step.get("with", {}).get("path") == "candidate" for step in publisher["steps"])
+    assert not any("--run-candidate-gates" in step.get("run", "") for step in publisher["steps"])
 
 
 def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
@@ -418,45 +422,55 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
 
 
 def test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound() -> None:
+    """Publisher checks out only immutable trusted code, never candidate code."""
     import yaml
 
-    workflow = yaml.safe_load(
+    publisher = yaml.safe_load(
         (Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
-    )
-    publisher = workflow["jobs"]["publish-proof"]
+    )["jobs"]["publish-proof"]
     assert publisher["permissions"]["actions"] == "read"
     assert publisher["permissions"]["statuses"] == "write"
-    step = publisher["steps"][0]
-    assert "actions/checkout" not in step.get("uses", "")
-    assert "/jobs?per_page=100&filter=all" in step["run"]
-    assert "sha256=" in step["run"]
-    assert "run_attempt" in step["run"]
-    assert 'job.get("run_attempt") == attempt' in step["run"]
+    checkout = publisher["steps"][0]
+    assert checkout["with"]["ref"] == "${{ github.workflow_sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    prepare = next(
+        step for step in publisher["steps"] if step["name"] == "Prepare canonical bound outcome from GitHub facts"
+    )
+    assert "authority.prepare_bound_outcome(" in prepare["run"]
+    assert 'int(os.environ["GITHUB_RUN_ID"])' in prepare["run"]
+    assert 'int(os.environ["GITHUB_RUN_ATTEMPT"])' in prepare["run"]
+    names = [step["name"] for step in publisher["steps"]]
+    assert names.index("Persist immutable canonical bound outcome") < names.index("Publish exact-head PR-bound status")
 
 
 def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch) -> None:
-    import io
-    import time
-    import urllib.request
-
     import pytest
-    import yaml
 
-    workflow = yaml.safe_load(
-        (Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
-    )
-    script = workflow["jobs"]["publish-proof"]["steps"][0]["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
-    for key, value in {
-        "VALIDATION_RESULT": "success",
-        "RUN_ID": "3760",
-        "RUN_ATTEMPT": "2",
-        "GH_REPO": "fafa33/Project-Hunter",
-        "GITHUB_TOKEN": "test",
-        "HEAD_SHA": HEAD_A,
-        "PR_NUMBER": "376",
-        "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
-    }.items():
-        monkeypatch.setenv(key, value)
+    binding = {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 376,
+        "head_sha": HEAD_A,
+        "base_sha": "b" * 40,
+        "merge_sha": "c" * 40,
+        "merge_tree": "d" * 40,
+        "merge_parents": ["b" * 40, HEAD_A],
+        "control_sha": "e" * 40,
+        "content_identity": "tree:" + "d" * 40,
+    }
+    for index, key in enumerate(
+        (
+            "definition_identity",
+            "dependency_identity",
+            "toolchain_identity",
+            "environment_identity",
+            "contract_identity",
+            "tested_tree_digest",
+            "workflow_definition_identity",
+        ),
+        1,
+    ):
+        binding[key] = str(index) * 64
+    run = dict(_trusted_run(376), run_attempt=2)
     old = {
         "name": "Trusted Candidate Preflight Validation",
         "run_id": 3760,
@@ -466,36 +480,64 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
         "conclusion": "success",
     }
     current = dict(old, run_attempt=2, id=12, status="in_progress", conclusion=None)
-    done = dict(current, status="completed", conclusion="success")
-    for snapshots, expected in [
+    done = dict(
+        current,
+        status="completed",
+        conclusion="success",
+        steps=[{"name": "Execute immutable trusted gate chain against exact candidate", "conclusion": "success"}],
+    )
+    capture = dict(old, run_attempt=2, id=13, name="Capture Canonical Validation Inputs")
+    publisher = dict(
+        old,
+        run_attempt=2,
+        id=14,
+        name="Publish Exact-Head Trusted Upgrade Proof",
+        status="in_progress",
+        conclusion=None,
+    )
+    cases = [
         ([[old], [old, current], [old, done]], True),
         ([[old]] * 5, False),
         ([[old, current]] * 5, False),
-        ([[old, dict(done, conclusion="failure")]], False),
+        ([[dict(done, conclusion="failure")]], False),
         ([[done, done]], False),
-    ]:
+        ([[dict(done, steps=[])]], False),
+    ]
+    cases = [([[capture, publisher] + snapshot for snapshot in snapshots], expected) for snapshots, expected in cases]
+    cases.extend(
+        [
+            ([[publisher, done], [capture, publisher, done]], True),
+            ([[capture, done], [capture, publisher, done]], True),
+            ([[publisher, done]] * 5, False),
+            ([[capture, done]] * 5, False),
+            ([[capture, capture, publisher, done]], False),
+            ([[capture, publisher, publisher, done]], False),
+        ]
+    )
+    for snapshots, expected in cases:
         reads = iter(snapshots)
-        posts = []
         sleeps = []
 
-        def fake_open(request, timeout, posts=posts, reads=reads):
-            if request.get_method() == "POST":
-                posts.append(json.loads(request.data))
-                response = io.BytesIO(b"{}")
-                response.status = 201
-                return response
+        def request(_repo, _token, method, path, _payload=None, reads=reads, **_kwargs):
+            assert method == "GET", "preparation must never publish before evidence is complete"
+            if path == "actions/runs/3760":
+                return run
+            assert path == "actions/runs/3760/jobs?per_page=100&filter=all"
             jobs = next(reads)
-            return io.BytesIO(json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode())
+            return {"total_count": len(jobs), "jobs": jobs}
 
-        monkeypatch.setattr(urllib.request, "urlopen", fake_open)
-        monkeypatch.setattr(time, "sleep", sleeps.append)
+        monkeypatch.setattr(governance, "request_json", request)
+        monkeypatch.setattr(governance.time, "sleep", sleeps.append)
         if expected:
-            exec(compile(script, "trusted-publisher", "exec"), {})
-            assert len(posts) == 1
-            assert "attempt=2; validation=2; job=12;" in posts[0]["description"]
-            assert sleeps == [5, 5]
+            record = governance.prepare_bound_outcome(
+                binding, "fixture", run_id=3760, attempt=2, validation_result="success"
+            )
+            assert record["job_id"] == 12 and record["run_attempt"] == 2
+            assert record["binding_job_id"] == 13 and record["publisher_job_id"] == 14
+            assert record["conclusion"] == "success" and sleeps == [5] * (len(snapshots) - 1)
         else:
-            with pytest.raises(RuntimeError):
-                exec(compile(script, "trusted-publisher", "exec"), {})
-            assert not posts
+            with pytest.raises(ValueError):
+                governance.prepare_bound_outcome(
+                    binding, "fixture", run_id=3760, attempt=2, validation_result="success"
+                )
             assert len(sleeps) <= 4

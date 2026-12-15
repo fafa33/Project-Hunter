@@ -186,3 +186,139 @@ def test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest(
         server._recover(backend, document, checkpoint)
     with pytest.raises(WorkspaceAuthorityMismatch, match="unregistered issue"):
         backend.read_grant(_ISSUE)
+
+
+@pytest.fixture
+def signed_head_progression(tmp_path):
+    import subprocess
+
+    from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+    repository = tmp_path / "git-workspace"
+    repository.mkdir()
+    key = Ed25519PrivateKey.generate()
+    private = tmp_path / "fixture-signing-key"
+    private.write_bytes(key.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()))
+    private.chmod(0o600)
+    allowed = tmp_path / "fixture-allowed-signers"
+    allowed.write_bytes(b"fixture@example.invalid " + _owner_public(key))
+
+    def git(*args):
+        return subprocess.check_output(
+            ("/usr/bin/git", "-C", str(repository), *args), text=True, stderr=subprocess.PIPE
+        ).strip()
+
+    git("init", "--initial-branch=main")
+    for name, value in [
+        ("user.name", "Recovery Fixture"),
+        ("user.email", "fixture@example.invalid"),
+        ("gpg.format", "ssh"),
+        ("user.signingkey", str(private)),
+        ("gpg.ssh.allowedSignersFile", str(allowed)),
+        ("commit.gpgsign", "true"),
+    ]:
+        git("config", name, value)
+    git("commit", "--allow-empty", "-m", "previous signed checkpoint")
+    before = git("rev-parse", "HEAD")
+    git("commit", "--allow-empty", "-m", "published signed successor")
+    after = git("rev-parse", "HEAD")
+    return repository, before, after, git
+
+
+def test_native_head_progression_accepts_signed_forward_history(tmp_path, signed_head_progression):
+    from dataclasses import replace
+
+    repository, before, after, _git = signed_head_progression
+    previous = replace(_grant(tmp_path, "d" * 64), workspace=str(repository.resolve()), head_sha=before)
+    current = replace(previous, head_sha=after, fencing=2)
+    server._verify_head_progression(previous, current)
+
+
+def test_native_head_progression_rejects_signed_divergence(tmp_path, signed_head_progression):
+    from dataclasses import replace
+
+    repository, before, after, git = signed_head_progression
+    git("checkout", "-b", "divergent", before)
+    git("commit", "--allow-empty", "-m", "unrelated signed sibling")
+    sibling = git("rev-parse", "HEAD")
+    previous = replace(_grant(tmp_path, "d" * 64), workspace=str(repository.resolve()), head_sha=after)
+    current = replace(previous, head_sha=sibling, fencing=2)
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        server._verify_head_progression(previous, current)
+
+
+def test_native_head_progression_rejects_unsigned_successor(tmp_path, signed_head_progression):
+    from dataclasses import replace
+
+    repository, _before, after, git = signed_head_progression
+    git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "unsigned successor")
+    previous = replace(_grant(tmp_path, "d" * 64), workspace=str(repository.resolve()), head_sha=after)
+    current = replace(previous, head_sha=git("rev-parse", "HEAD"), fencing=2)
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        server._verify_head_progression(previous, current)
+
+
+def test_native_head_progression_rejects_changed_live_head(tmp_path, signed_head_progression):
+    from dataclasses import replace
+
+    repository, before, after, git = signed_head_progression
+    previous = replace(_grant(tmp_path, "d" * 64), workspace=str(repository.resolve()), head_sha=before)
+    current = replace(previous, head_sha=after, fencing=2)
+    git("commit", "--allow-empty", "-m", "later signed change")
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        server._verify_head_progression(previous, current)
+
+
+@pytest.mark.parametrize("remote_matches", [True, False])
+def test_forward_recovery_entry_point_keeps_exact_remote_binding(
+    tmp_path, monkeypatch, signed_head_progression, remote_matches
+):
+    import subprocess
+    from dataclasses import replace
+
+    repository, before, after, git = signed_head_progression
+    git("remote", "add", "origin", "https://github.com/fafa33/Project-Hunter.git")
+    root = _authority_root(tmp_path)
+    checkpoint = root / "checkpoint.md"
+    checkpoint.write_bytes(b"original owner checkpoint\n")
+    previous = replace(
+        _grant(tmp_path, hashlib.sha256(checkpoint.read_bytes()).hexdigest()),
+        workspace=str(repository.resolve()),
+        branch="main",
+        base_sha=before,
+        head_sha=before,
+        lease_expiry=(datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+    )
+    current = replace(
+        previous, head_sha=after, fencing=2, lease_expiry=(datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+    )
+    owner = Ed25519PrivateKey.generate()
+    _pin_owner_key(monkeypatch, tmp_path, _owner_public(owner))
+    document = root / "recovery.json"
+    document.write_text(json.dumps(_signed_document(current, owner)), encoding="utf-8")
+    backend = WorkspaceSQLiteBackend(root / "authority.sqlite", authority_key=b"x" * 32)
+    backend.issue_exclusive(previous)
+    native_run = subprocess.run
+    observed = []
+
+    def run(command, **kwargs):
+        if command[0] == "/usr/local/Cellar/gh/2.104.0/bin/gh":
+            observed.append(command[-1])
+            if command[-1].endswith(f"/issues/{_ISSUE}"):
+                value = {"number": _ISSUE, "state": "open"}
+            else:
+                value = {"object": {"sha": after if remote_matches else before}}
+            return subprocess.CompletedProcess(command, 0, json.dumps(value), "")
+        if command[0] == "/usr/sbin/lsof":
+            return subprocess.CompletedProcess(command, 1, "", "")
+        return native_run(command, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", run)
+    if remote_matches:
+        server._recover(backend, document, checkpoint)
+        assert backend.read_grant(_ISSUE) == current
+        assert any(path.endswith(f"/issues/{_ISSUE}") for path in observed)
+    else:
+        with pytest.raises(WorkspaceAuthorityMismatch, match="exact remote lineage"):
+            server._recover(backend, document, checkpoint)
+        assert backend.read_grant(_ISSUE) == previous

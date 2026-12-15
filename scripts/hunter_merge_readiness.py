@@ -147,6 +147,7 @@ def request_json(method: str, path: str, payload: dict[str, Any] | None = None) 
         data=data,
         token=token,
         what=f"{method} {path}",
+        policy=transport.DEFAULT_RETRY_POLICY if method in {"GET", "HEAD"} else transport.RetryPolicy(attempts=1),
         sleeper=_sleeper,
     )
 
@@ -811,6 +812,19 @@ def decide(state: CurrentState) -> ReadinessDecision:
 
 
 def publish(sha: str, state: str, description: str, published: tuple[str, str] | None) -> None:
+    # Both compatibility and current publishers share the same transfer fence.
+    from hunter_merge_readiness_v2 import Decision, _publication_guard, _publish_with_intent
+
+    with _publication_guard() as publication:
+        if publication is not None:
+            cleaned = description.replace("👍", "+1")
+            cleaned = "".join(character for character in cleaned if ord(character) <= 0xFFFF)[:140]
+            _publish_with_intent(sha, Decision(state, cleaned), publication, request_json, run_url)
+        else:
+            _publish_status(sha, state, description, published)
+
+
+def _publish_status(sha: str, state: str, description: str, published: tuple[str, str] | None) -> None:
     description = description.replace("👍", "+1")
     description = "".join(character for character in description if ord(character) <= 0xFFFF)
     description = description[:140]

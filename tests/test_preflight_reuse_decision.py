@@ -195,34 +195,44 @@ def _steps() -> list[dict[str, Any]]:
 
 
 def test_the_gate_step_only_skips_on_a_positively_reusable_decision() -> None:
+    workflow = _workflow()
+    capture = workflow["jobs"]["bind-inputs"]
+    decision_step = next(step for step in capture["steps"] if step.get("id") == "inputs")
+    assert "authority.bound_reuse_source(binding" in decision_step["run"]
+    assert "authority.verify_bound_validation_inputs(binding" in decision_step["run"]
+    assert capture["outputs"]["reusable"] == "${{ steps.inputs.outputs.reusable }}"
     steps = _steps()
-    decision_step = next(step for step in steps if step.get("id") == "reuse-decision")
-    gate_step = next(step for step in steps if "--run-candidate-gates" in str(step.get("run", "")))
-
-    assert decision_step["name"] == "Decide whether the hosted exact-head proof may be reused"
-    assert "hunter_preflight_reuse_decision.py" in str(decision_step["run"])
-    assert gate_step.get("if") == "steps.reuse-decision.outputs.reusable != 'true'"
-    assert _steps().index(decision_step) < _steps().index(gate_step)
+    gate = next(step for step in steps if "--run-candidate-gates" in str(step.get("run", "")))
+    verify = next(step for step in steps if step.get("name") == "Verify exact bound source proof")
+    assert gate["if"] == "needs.bind-inputs.outputs.reusable != 'true'"
+    assert verify["if"] == "needs.bind-inputs.outputs.reusable == 'true'"
+    assert "authority.verify_bound_source(" in verify["run"]
+    assert steps.index(verify) < steps.index(gate)
+    assert workflow["jobs"]["validate-candidate"]["needs"] == "bind-inputs"
 
 
 def test_the_decision_never_replaces_the_structure_check_or_the_publisher() -> None:
     steps = _steps()
     structure = next(step for step in steps if "--validate-candidate" in str(step.get("run", "")))
     assert "if" not in structure
-
+    checks = [step for step in steps if "authority.verify_bound_validation_inputs(" in str(step.get("run", ""))]
+    gate = next(step for step in steps if "--run-candidate-gates" in str(step.get("run", "")))
+    assert len(checks) == 2 and all("if" not in check for check in checks)
+    assert steps.index(checks[0]) < steps.index(gate) < steps.index(checks[1])
     job = _workflow()["jobs"]["publish-proof"]
-    assert job["needs"] == "validate-candidate"
-    assert str(job.get("if")) == "${{ always() && !cancelled() }}"
+    assert job["needs"] == ["bind-inputs", "validate-candidate"]
+    assert job["if"] == "${{ always() && !cancelled() && needs.bind-inputs.result == 'success' }}"
 
 
 def test_the_candidate_executing_step_never_inherits_the_reuse_token() -> None:
-    steps = _steps()
-    gate_step = next(step for step in steps if "--run-candidate-gates" in str(step.get("run", "")))
-    env = gate_step.get("env") or {}
-    assert env.get("GITHUB_TOKEN") == ""
-    assert env.get("GH_TOKEN") == ""
-    decision_step = next(step for step in steps if step.get("id") == "reuse-decision")
-    assert (decision_step.get("env") or {}).get("GITHUB_TOKEN") == "${{ github.token }}"
+    workflow = _workflow()
+    gate = next(step for step in _steps() if "--run-candidate-gates" in str(step.get("run", "")))
+    assert gate["env"]["GITHUB_TOKEN"] == gate["env"]["GH_TOKEN"] == ""
+    decision = next(step for step in workflow["jobs"]["bind-inputs"]["steps"] if step.get("id") == "inputs")
+    assert decision["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    for key in ("bind-inputs", "validate-candidate"):
+        assert all(value == "read" for value in workflow["jobs"][key]["permissions"].values())
+    assert "TOKEN" not in str(workflow["jobs"]["bind-inputs"]["outputs"]).upper()
 
 
 def test_changed_pr_head_refuses_reuse(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

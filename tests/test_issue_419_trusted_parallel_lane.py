@@ -687,19 +687,21 @@ def test_exact_head_proof_identity_is_unchanged() -> None:
 
 
 def test_the_trusted_workflow_still_binds_the_exact_candidate_head() -> None:
-    text = TRUSTED_WORKFLOW.read_text(encoding="utf-8")
-
-    assert "ref: ${{ github.event.pull_request.head.sha }}" in text
-    assert "HEAD_SHA: ${{ github.event.pull_request.head.sha }}" in text
-    assert _workflow()["name"] == governance.TRUSTED_UPGRADE_WORKFLOW_NAME
+    workflow = _workflow()
+    capture = workflow["jobs"]["bind-inputs"]
+    step = next(step for step in capture["steps"] if step.get("id") == "capture")
+    assert step["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert step["env"]["CONTROL_SHA"] == "${{ github.workflow_sha }}"
+    assert "authority.capture_bound_pr(" in step["run"]
+    validation = workflow["jobs"]["validate-candidate"]
+    candidate = next(step for step in validation["steps"] if step.get("with", {}).get("path") == "candidate")
+    assert candidate["with"]["ref"] == "${{ needs.bind-inputs.outputs.merge_sha }}"
+    assert candidate["with"]["persist-credentials"] is False
+    assert workflow["name"] == governance.TRUSTED_UPGRADE_WORKFLOW_NAME
     assert TRUSTED_WORKFLOW.relative_to(ROOT).as_posix() == governance.TRUSTED_UPGRADE_WORKFLOW_PATH
-    assert list(_workflow()[True]["pull_request_target"]["branches"]) == ["main"]
-    assert _workflow()["jobs"]["publish-proof"]["permissions"]["statuses"] == "write"
-    assert _workflow()["jobs"]["validate-candidate"]["permissions"] == {
-        "actions": "read",
-        "contents": "read",
-        "pull-requests": "read",
-    }
+    assert list(workflow[True]["pull_request_target"]["branches"]) == ["main"]
+    assert workflow["jobs"]["publish-proof"]["permissions"]["statuses"] == "write"
+    assert validation["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
 
 
 @pytest.mark.parametrize(

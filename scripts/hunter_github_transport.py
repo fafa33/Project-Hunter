@@ -170,10 +170,12 @@ class GitHubUnavailable(GitHubRequestError):
 
     def __init__(self, what: str, *, attempts: int, last: GitHubRequestError) -> None:
         super().__init__(
-            f"{what} unavailable after {attempts} attempts: {last}",
+            f"GitHub request unavailable after {attempts} attempts",
             category="unavailable",
             status_code=last.status_code,
         )
+        # Caller operation labels may contain private refs, URLs or identifiers.
+        # Keep the compatibility parameter, but never render it into diagnostics.
         self.attempts = attempts
         self.last = last
 
@@ -215,14 +217,14 @@ def _read_http_error_body(exc: urllib.error.HTTPError) -> str:
 
 
 def classify_http_error(exc: urllib.error.HTTPError) -> GitHubRequestError:
-    """Classify a raw HTTPError into a typed, retryable or permanent error."""
+    """Classify private response data without retaining it in printable errors."""
     body = _read_http_error_body(exc)
     code = exc.code
     if code in TRANSIENT_STATUS_CODES or (
         code == 403 and any(pattern.search(body) for pattern in RATE_LIMIT_403_PATTERNS)
     ):
         return GitHubRequestError(
-            f"GitHub HTTP {code}: {body[:200] or 'no response body'}",
+            f"GitHub HTTP {code}",
             category="transient",
             status_code=code,
             retry_after=parse_retry_after(exc.headers),
@@ -234,13 +236,13 @@ def classify_http_error(exc: urllib.error.HTTPError) -> GitHubRequestError:
         )
     if code == 404 and any(pattern.search(body) for pattern in NODE_RESOLUTION_404_PATTERNS):
         return GitHubRequestError(
-            f"GitHub node-resolution 404: {body[:200]}",
+            "GitHub node-resolution 404",
             category="node-resolution",
             status_code=404,
             retry_after=parse_retry_after(exc.headers),
         )
     return GitHubRequestError(
-        f"GitHub HTTP {code}: {body[:200] or 'no response body'}",
+        f"GitHub HTTP {code}",
         category="permanent",
         status_code=code,
     )
@@ -248,9 +250,8 @@ def classify_http_error(exc: urllib.error.HTTPError) -> GitHubRequestError:
 
 def classify_transport_error(exc: urllib.error.URLError) -> GitHubRequestError:
     """Classify a transport-layer failure (timeout, connection, DNS) as transient."""
-    reason = getattr(exc, "reason", None)
     return GitHubRequestError(
-        f"GitHub transport error: {reason or exc}",
+        "GitHub transport error",
         category="transport",
     )
 
@@ -268,16 +269,23 @@ def classify_cli_failure(detail: str) -> GitHubRequestError:
         code == 403 and any(pattern.search(detail) for pattern in RATE_LIMIT_403_PATTERNS)
     ):
         return GitHubRequestError(
-            f"GitHub HTTP {code}: {detail[:200]}",
+            f"GitHub HTTP {code}",
             category="transient",
             status_code=code,
             quota_exhausted=code in {403, 429} and "api rate limit exceeded for installation" in detail.lower(),
         )
     if code == 404 and any(pattern.search(detail) for pattern in NODE_RESOLUTION_404_PATTERNS):
-        return GitHubRequestError(
-            f"GitHub node-resolution 404: {detail[:200]}", category="node-resolution", status_code=404
-        )
-    return GitHubRequestError(f"external command failed: {detail[:200]}", category="permanent", status_code=code)
+        return GitHubRequestError("GitHub node-resolution 404", category="node-resolution", status_code=404)
+    return GitHubRequestError("external command failed", category="permanent", status_code=code)
+
+
+def _public_operation_label(what: str) -> str:
+    """Return only fixed public tags, never caller refs, URLs or policy IDs."""
+    if what == "GET repository API request":
+        return "GET repository API request"
+    if what == "GET security STOP-WORK Issue state":
+        return "GET security STOP-WORK Issue state"
+    return "GitHub request"
 
 
 def execute_with_retry(
@@ -305,13 +313,20 @@ def execute_with_retry(
             bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
             return result
         except GitHubRequestError as exc:
-            last_error = exc
+            # Classifications are public metadata; arbitrary exception text is not.
+            last_error = GitHubRequestError(
+                "GitHub request failed",
+                category=exc.category,
+                status_code=exc.status_code,
+                retry_after=exc.retry_after,
+                quota_exhausted=exc.quota_exhausted,
+            )
         except urllib.error.HTTPError as exc:
             last_error = classify_http_error(exc)
         except urllib.error.URLError as exc:
             last_error = classify_transport_error(exc)
-        except json.JSONDecodeError as exc:
-            last_error = GitHubRequestError(f"GitHub returned malformed JSON: {exc}", category="transport")
+        except json.JSONDecodeError:
+            last_error = GitHubRequestError("GitHub returned malformed JSON", category="transport")
 
         bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
         if not last_error.retryable:
@@ -338,10 +353,8 @@ def execute_with_retry(
             if delay is None:
                 delay = policy.delay_seconds(attempt)
             delay = min(delay, policy.max_delay_seconds)
-            print(
-                f"... {what} failed ({last_error.category}): {last_error}; "
-                f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})"
-            )
+            public_operation = _public_operation_label(what)
+            print(f"... {public_operation} failed; " f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})")
             sleeper(bounded_timeout(delay))
 
     assert last_error is not None

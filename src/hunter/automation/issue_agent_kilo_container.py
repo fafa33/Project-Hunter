@@ -867,6 +867,18 @@ class KiloContainerIsolation:
                 "isolated Kilo session outcome: " + " ".join(f"{name}={value}" for name, value in session.items()),
                 flush=True,
             )
+        elif self._workspace_changed_entries() == 0:
+            # The runner exited but the trusted workspace has no edits.
+            # This closed diagnostic never changes the exit code or grants a fallback.
+            try:
+                session = self.session_outcome()
+            except OSError:
+                session = {**_NO_SESSION, "error": "UNREADABLE"}
+            print(
+                "isolated Kilo zero-change session outcome: "
+                + " ".join(f"{name}={value}" for name, value in session.items()),
+                flush=True,
+            )
         print(
             "isolated Kilo container diagnostic: exit="
             + ("ZERO" if result.returncode == 0 else "NONZERO")

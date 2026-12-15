@@ -225,3 +225,22 @@ The optional trusted `HUNTER_AGENT_DISABLED_PROVIDERS` JSON array expresses
 unavailable providers explicitly. The default still requires the complete
 provider pool. An opted-in pool needs a real command for every enabled provider
 and an exact-head validation command. A disabled provider never starts a process.
+
+Expired-lease recovery may advance HEAD only along verified forward history.
+The owner signs the complete new grant and the exact next fence; this does not
+renew or supersede an active lease. Repository, Issue, canonical workspace,
+branch, Base, original checkpoint and TaskScope digest remain bound to the
+previous authenticated grant. A changed HEAD additionally requires the trusted
+native recovery entry point to verify previous-HEAD ancestry and the new
+commit's Git signature against the host's configured signing trust. Missing
+ancestry verification fails closed. The existing final exact local and remote
+HEAD checks, checkpoint validation and exclusive handoff still run afterward.
+All checks and the exact fence increment occur inside one immediate SQLite
+transaction; concurrent claims and replay cannot both acquire ownership.
+Recovery keeps the existing maximum 30-minute signed validity window. This
+maintenance capability is neither a workspace lease nor permission to publish,
+activate a successor, change protected settings or merge a PR.
+
+The authenticated previous grant's Issue and workspace must also match the
+Registry lookup and unique workspace index. Reindexing a valid sealed grant
+cannot authorize recovery or release its workspace for competing ownership.

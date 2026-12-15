@@ -1403,3 +1403,43 @@ def test_every_unreadable_outcome_keeps_the_same_closed_shape(tmp_path: Path) ->
 )
 def test_session_rate_limit_diagnostic_is_closed_and_fail_closed(error: str, status: str, expected: str) -> None:
     assert kilo_port._session_diagnostic_cause({"error": error, "status": status}) == expected
+
+
+@pytest.mark.parametrize("changed,unreadable", [(0, False), (1, False), (-1, False), (0, True)])
+def test_zero_exit_with_no_trusted_delta_has_closed_session_diagnostics(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, changed: int, unreadable: bool
+) -> None:
+    workspace, home = _roots(tmp_path)
+    isolation = KiloContainerIsolation(SCRIPTS)
+    isolation.workspace, isolation.home, isolation.started = workspace.resolve(), home.resolve(), True
+    monkeypatch.setattr(isolation, "_workspace_changed_entries", lambda: changed)
+
+    def session() -> dict[str, str]:
+        if unreadable:
+            raise OSError("private reader failure")
+        return {**kilo_port._NO_SESSION, "error": "ABSENT"}
+
+    monkeypatch.setattr(isolation, "session_outcome", session)
+    monkeypatch.setattr(
+        isolation,
+        "_run_supervised",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            "kilo", 0, b"PRIVATE_MODEL_OUTPUT", b"PRIVATE_PROVIDER_TEXT"
+        ),
+    )
+    assert (
+        isolation.run(
+            ("kilo", "run"),
+            cwd=workspace,
+            public_env={"KILO_CONFIG_CONTENT": POLICY},
+            secret_env={},
+            stdin=b"",
+            timeout=1,
+        )
+        == 0
+    )
+    captured = capsys.readouterr().out
+    error = "UNREADABLE" if unreadable else "ABSENT"
+    assert (f"isolated Kilo zero-change session outcome: error={error}" in captured) is (changed == 0)
+    assert "private reader failure" not in captured
+    assert "PRIVATE_MODEL_OUTPUT" not in captured and "PRIVATE_PROVIDER_TEXT" not in captured

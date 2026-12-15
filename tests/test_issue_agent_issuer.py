@@ -1458,7 +1458,20 @@ def test_issuer_edge_reuses_existing_authorities_only(tmp_path: Path, monkeypatc
     assert "_ISSUE_AGENT_PROFILE_REGISTRY" not in source
     assert "_ISSUE_AGENT_ROUTE_REGISTRY" not in source
     assert "Ed25519PrivateKey" not in source
-    assert ".sign(" not in source
+    # App JWT signing belongs only to the isolated optional RSA custody extension.
+    # The existing authorization edge still cannot mint owner/Ed25519 authority.
+    import ast
+
+    tree = ast.parse(source)
+    signers = []
+    for node in tree.body:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and any(
+            isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "sign"
+            for call in ast.walk(node)
+        ):
+            signers.append(node.name)
+    assert signers == ["NativeAppTokenIssuer"]
+    assert "official App RSA key required" in source
 
 
 # --- Bounded concurrency + finite read deadline (slowloris regressions) -----
@@ -1572,3 +1585,338 @@ def _git_repo(path: Path) -> Path:
         capture_output=True,
     )
     return path
+
+
+@pytest.fixture
+def native_app_588(tmp_path, app_oidc_588):
+    import os
+
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from hunter.governance_cutover import CutoverAuthority, CutoverEvidence, EvidenceKind
+
+    jwks, claims, signed, now = app_oidc_588
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    path = tmp_path / "fixture-app-key.pem"
+    path.write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
+    path.chmod(0o600)
+    policy = issuer.NativeAppTokenPolicy(
+        123, "a" * 40, os.geteuid() + 1000, max(os.getegid(), 1), (22,), 1, tmp_path / "cutover.json", path
+    )
+    calls = []
+    state = {
+        "permissions": {"contents": "write", "pull_requests": "write", "metadata": "read"},
+        "runner_id": 22,
+        "attempt": 1,
+        "repository_count": 1,
+    }
+
+    def api(token, method, endpoint, payload=None):
+        calls.append((method, endpoint, payload))
+        if endpoint == "/repos/fafa33/Project-Hunter":
+            return {"id": 123, "full_name": "fafa33/Project-Hunter"}
+        if endpoint.endswith("/actions/runs/91"):
+            return {
+                "id": 91,
+                "run_attempt": state["attempt"],
+                "status": "in_progress",
+                "path": ".github/workflows/hunter-candidate-admission.yml",
+                "head_repository": {"id": 123},
+                "head_branch": "event-head-is-not-control-ref",
+            }
+        if "/jobs?" in endpoint:
+            return {
+                "total_count": 1,
+                "jobs": [
+                    {
+                        "id": 92,
+                        "run_id": 91,
+                        "run_attempt": 1,
+                        "name": "Hunter Candidate Admission",
+                        "status": "in_progress",
+                        "runner_id": state["runner_id"],
+                    }
+                ],
+            }
+        if endpoint == "/app":
+            return {"id": 5314503}
+        if endpoint == "/app/installations/171332091":
+            return {
+                "id": 171332091,
+                "app_id": 5314503,
+                "repository_selection": "selected",
+                "account": {"login": "fafa33"},
+            }
+        if endpoint.endswith("/access_tokens"):
+            return {
+                "token": "fixture-installation-token",
+                "permissions": state["permissions"],
+                "expires_at": datetime.fromtimestamp(now + 3600, UTC).isoformat(),
+            }
+        if endpoint == "/installation/repositories":
+            return {
+                "total_count": state["repository_count"],
+                "repositories": [{"id": 123, "full_name": "fafa33/Project-Hunter"}],
+            }
+        if endpoint == "/installation/token" and method == "DELETE":
+            return None
+        raise AssertionError(endpoint)
+
+    broker = issuer.NativeAppTokenIssuer(
+        policy, "fixture-read-token", api=api, oidc_keys=lambda: jwks, clock=lambda: now
+    )
+    custody = {
+        "app_id": 5314503,
+        "installation_id": 171332091,
+        "repository_id": 123,
+        "control_sha": "a" * 40,
+        "issuer_uid": os.geteuid(),
+        "consumer_uid": policy.consumer_uid,
+        "consumer_gid": policy.consumer_gid,
+        "runner_ids": [22],
+        "key_sha256": broker.key_sha256,
+        "candidate_execution_isolated": True,
+        "private_native_transport": "unix-peer-uid",
+    }
+    authority = CutoverAuthority(policy.cutover_state)
+    authority.install_shadow(
+        CutoverEvidence(
+            EvidenceKind.SHADOW_PROOF,
+            "fixture-digest",
+            "2026-12-12T18:00:00Z",
+            "fixture-owner",
+            {
+                "generation": 1,
+                "implementation_sha": "a" * 40,
+                "policy_sha": "fixture-policy",
+                "authorized_by": "fafa33",
+                "app_custody": custody,
+            },
+        )
+    )
+    return broker, {"purpose": "candidate-admission", "oidc": signed(), "job_id": 92}, state, calls
+
+
+def test_588_existing_issuer_mints_only_fixed_repository_and_purpose(native_app_588):
+    broker, document, _, calls = native_app_588
+    response = broker.issue(document)
+    assert response["app_id"] == 5314503 and response["installation_id"] == 171332091
+    posts = [entry for entry in calls if entry[0] == "POST"]
+    assert posts == [
+        (
+            "POST",
+            "/app/installations/171332091/access_tokens",
+            {"repository_ids": [123], "permissions": {"contents": "write", "pull_requests": "write"}},
+        )
+    ]
+    assert "statuses" not in posts[0][2]["permissions"]
+
+
+@pytest.mark.parametrize(
+    "corruption", ["permissions", "runner", "attempt", "repository-scope", "caller-expansion", "missing-custody"]
+)
+def test_588_issuer_cannot_widen_custody_or_credentials(native_app_588, corruption):
+    broker, document, state, calls = native_app_588
+    if corruption == "permissions":
+        state["permissions"] = {"contents": "write", "pull_requests": "write", "statuses": "write"}
+    elif corruption == "runner":
+        state["runner_id"] = 23
+    elif corruption == "attempt":
+        state["attempt"] = 2
+    elif corruption == "repository-scope":
+        state["repository_count"] = 2
+    elif corruption == "caller-expansion":
+        document["permissions"] = {"administration": "write"}
+    else:
+        broker.policy.cutover_state.unlink()
+    with pytest.raises((ValueError, OSError)):
+        broker.issue(document)
+    if corruption in {"permissions", "repository-scope"}:
+        assert any(method == "DELETE" for method, _, _ in calls)
+    else:
+        assert not any(method == "POST" for method, _, _ in calls)
+
+
+def test_588_readiness_token_needs_retired_shared_custody_and_transfer(native_app_588, app_oidc_588):
+    broker, document, _, calls = native_app_588
+    _, _, signed, _ = app_oidc_588
+    document = {
+        **document,
+        "purpose": "readiness",
+        "oidc": signed(
+            {"workflow_ref": "fafa33/Project-Hunter/.github/workflows/hunter-merge-readiness.yml@refs/heads/main"}
+        ),
+    }
+    with pytest.raises(ValueError, match="closed"):
+        broker.issue(document)
+    assert calls == []
+
+
+def test_588_private_key_custody_refuses_shared_read_permissions(native_app_588):
+    broker, _, _, _ = native_app_588
+    broker.policy.app_key.chmod(0o644)
+    with pytest.raises(ValueError, match="custody"):
+        issuer._private_app_file(broker.policy.app_key)
+
+
+def test_588_native_peer_identity_is_kernel_derived():
+    import os
+
+    left, right = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        assert issuer._native_peer_uid(left) == issuer._native_peer_uid(right) == os.geteuid()
+    finally:
+        left.close()
+        right.close()
+
+
+@pytest.mark.parametrize("enabled,allowed,expected", [(False, True, 503), (True, False, 403), (True, True, 200)])
+def test_588_private_native_endpoint_preserves_peer_boundary(tmp_path, enabled, allowed, expected):
+    import os
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    calls = []
+
+    class Broker:
+        policy = SimpleNamespace(consumer_uid=os.geteuid() if allowed else os.geteuid() + 1000)
+
+        def issue(self, document):
+            calls.append(document)
+            return {"token": "fixture-only"}
+
+    class Handler(issuer._IssuerRequestHandler):
+        app_token_issuer = cast(Any, Broker()) if enabled else None
+
+    import tempfile
+
+    temporary = tempfile.TemporaryDirectory(prefix="h588-", dir="/tmp")
+    path = Path(temporary.name).resolve() / "s"
+    try:
+        server = issuer._NativeUnixIssuerServer(cast(Any, str(path)), Handler, max_workers=2)
+    except OSError:
+        temporary.cleanup()
+        pytest.fail("private native fixture could not bind its isolated Unix socket")
+    path.chmod(0o600)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    try:
+        thread.start()
+    except RuntimeError:
+        server.server_close()
+        temporary.cleanup()
+        pytest.fail("private native fixture could not start its bounded server thread")
+
+    class Connection(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.sock.connect(str(path))
+
+    connection = Connection("localhost", timeout=5)
+    try:
+        connection.request(
+            "POST", "/issue-agent/app-token", body=b'{"fixture":true}', headers={"Content-Type": "application/json"}
+        )
+        response = connection.getresponse()
+        response.read()
+        assert response.status == expected
+        assert bool(calls) == (expected == 200)
+    except TimeoutError:
+        pytest.fail("private native fixture exceeded its existing five-second transport deadline")
+    except OSError:
+        pytest.fail("private native fixture socket exchange failed")
+    except http.client.HTTPException:
+        pytest.fail("private native fixture HTTP framing failed")
+    finally:
+        connection.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        temporary.cleanup()
+
+
+def test_588_native_policy_rejects_shared_issuer_consumer_uid(tmp_path):
+    import os
+
+    policy = issuer.NativeAppTokenPolicy(
+        123, "a" * 40, os.geteuid(), max(os.getegid(), 1), (22,), 1, tmp_path / "state", tmp_path / "key"
+    )
+    with pytest.raises(ValueError, match="unisolated"):
+        policy.validate()
+
+
+def test_588_unapproved_native_group_is_rejected_without_configuration_changes(monkeypatch, tmp_path):
+    import grp
+    import os
+    import pwd
+    from types import SimpleNamespace
+
+    policy = issuer.NativeAppTokenPolicy(
+        123, "a" * 40, os.geteuid() + 1000, 9999, (22,), 1, tmp_path / "state", tmp_path / "key"
+    )
+    monkeypatch.setattr(grp, "getgrgid", lambda _: SimpleNamespace(gr_mem=["consumer", "unapproved"]))
+    monkeypatch.setattr(
+        pwd,
+        "getpwnam",
+        lambda name: SimpleNamespace(pw_uid=policy.consumer_uid if name == "consumer" else policy.consumer_uid + 1),
+    )
+    monkeypatch.setattr(pwd, "getpwall", lambda: [])
+    monkeypatch.setattr(os, "getgroups", lambda: [9999])
+    with pytest.raises(ValueError, match="restricted"):
+        issuer._verify_native_group(policy)
+
+
+@pytest.fixture
+def app_oidc_588():
+    # The canonical preventive runner collects each module independently.
+    from test_issue_agent_issuer_context_freshness import _app_oidc_fixture_588
+
+    return _app_oidc_fixture_588()
+
+
+@pytest.mark.parametrize("module", ["test_issue_agent_issuer_context_freshness", "test_issue_agent_issuer"])
+def test_588_issuer_modules_collect_independently(module):
+    import os
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", f"tests/{module}.py"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("method,status", [("GET", 503), ("GET", 403), ("POST", 503)])
+def test_588_credential_api_retries_never_log_private_error_body(monkeypatch, capsys, method, status):
+    import io
+    import urllib.error
+    import urllib.request
+
+    import hunter_github_transport as transport
+
+    marker = "fixture-private-response-not-a-real-credential"
+    calls = []
+
+    def opened(request, **kwargs):
+        calls.append(request.get_method())
+        raise urllib.error.HTTPError(request.full_url, status, "fixture error", {}, io.BytesIO(marker.encode()))
+
+    original = transport.execute_with_retry
+
+    def without_sleep(*args, **kwargs):
+        kwargs["sleeper"] = lambda _: None
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(urllib.request, "urlopen", opened)
+    monkeypatch.setattr(transport, "execute_with_retry", without_sleep)
+    with pytest.raises(transport.GitHubRequestError) as failure:
+        issuer._native_app_api("fixture-only", method, "/app")
+    output = capsys.readouterr()
+    assert marker not in output.out + output.err + str(failure.value)
+    assert len(calls) == (transport.DEFAULT_RETRY_POLICY.attempts if method == "GET" and status == 503 else 1)

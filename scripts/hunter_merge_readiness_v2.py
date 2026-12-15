@@ -13,6 +13,8 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import AbstractContextManager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cached_property
@@ -47,6 +49,7 @@ HARD_FAILURES = {"failure", "timed_out", "action_required", "startup_failure"}
 
 REPO = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY") or ""
 TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+_OWNER_EVIDENCE_TOKEN: ContextVar[str | None] = ContextVar("hunter_owner_evidence_token", default=None)
 RUN_URL = os.environ.get("RUN_URL") or ""
 
 
@@ -54,6 +57,7 @@ RUN_URL = os.environ.get("RUN_URL") or ""
 class Decision:
     state: str
     description: str
+    canonical_proof: dict[str, Any] | None = None
 
 
 # Explicit authority states consumed by the merge-readiness resolver.
@@ -177,8 +181,9 @@ def request_json(method: str, path: str, payload: dict[str, Any] | None = None, 
         method=method,
         headers={},
         data=data,
-        token=TOKEN if token is None else token,
+        token=(_OWNER_EVIDENCE_TOKEN.get() or TOKEN) if token is None else token,
         what=f"{method} {path}",
+        policy=transport.DEFAULT_RETRY_POLICY if method in {"GET", "HEAD"} else transport.RetryPolicy(attempts=1),
     )
 
 
@@ -188,7 +193,7 @@ def graphql_json(query: str, variables: dict[str, Any]) -> Any:
         headers={},
         query=query,
         variables=variables,
-        token=TOKEN,
+        token=_OWNER_EVIDENCE_TOKEN.get() or TOKEN,
         what="GraphQL query",
     )
 
@@ -1048,7 +1053,12 @@ def decide(pr_number: int) -> tuple[str, Decision] | None:
     observation = LiveReadinessObservation(pr_number, pr, head_sha)
     verdict = evaluate_completion_claim(observation)
     if verdict.accepted:
-        return head_sha, Decision("success", verdict.reason)
+        proof = None
+        if os.environ.get("HUNTER_GOVERNANCE_CUTOVER_STATE"):
+            import hunter_governance_review_v2 as governance
+
+            proof = governance.read_bound_trusted_outcome(REPO, TOKEN, head_sha, pr_number)
+        return head_sha, Decision("success", verdict.reason, canonical_proof=proof)
     decision = evaluate(observation)
     return head_sha, Decision(decision.state, verdict.reason)
 
@@ -1076,8 +1086,54 @@ def decide_completion(pr_number: int) -> CompletionVerdict | None:
     return completion
 
 
+def _publication_guard() -> AbstractContextManager[Any]:
+    """Consume the existing cutover authority at the actual status boundary.
+
+    No configuration means the existing legacy deployment. Partial or unknown
+    configuration fails closed. Successor activation is deliberately withheld:
+    isolated publisher custody and canonical proof/nonce transport are not yet
+    provisioned, and environment assertions cannot substitute for them.
+    """
+    from hunter.governance_cutover import CutoverAuthority, PublicationOwner
+
+    state = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_STATE", "")
+    owner = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_OWNER", "legacy")
+    generation = os.environ.get("HUNTER_GOVERNANCE_CUTOVER_GENERATION", "")
+    if not state:
+        if owner != "legacy" or generation:
+            raise ValueError("publication authority configuration is incomplete")
+        return nullcontext()
+    if owner != "legacy":
+        raise ValueError("successor publication custody and canonical proof transport are not provisioned")
+    if not re.fullmatch(r"[1-9][0-9]*", generation):
+        raise ValueError("publication generation is missing or malformed")
+    path = Path(state)
+    if not path.is_absolute() or path.resolve() != path or not path.is_file():
+        raise ValueError("publication authority path is unavailable or untrusted")
+    details = path.stat()
+    parent = path.parent.stat()
+    if (
+        details.st_uid != os.geteuid()
+        or details.st_mode & 0o077
+        or parent.st_uid != os.geteuid()
+        or parent.st_mode & 0o022
+    ):
+        raise ValueError("publication authority custody is untrusted")
+    return CutoverAuthority(path).publication_guard(PublicationOwner.LEGACY, int(generation))
+
+
 def publish(sha: str, decision: Decision) -> None:
     if not sha:
+        return
+    with _publication_guard() as publication:
+        _publish_status(sha, decision, publication=publication)
+
+
+def _publish_status(sha: str, decision: Decision, *, publication: Any = None) -> None:
+    if not sha:
+        return
+    if publication is not None:
+        _publish_with_intent(sha, decision, publication, request_json, RUN_URL)
         return
     description = decision.description[:140]
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
@@ -1107,6 +1163,110 @@ def publish(sha: str, decision: Decision) -> None:
         },
     )
     print(f"{sha[:10]} {CONTEXT}: {decision.state} — {description}")
+
+
+def _publish_with_intent(sha: str, decision: Decision, publication: Any, request: Any, run_url: str) -> None:
+    """One existing status publisher; the Cutover record journals transport only."""
+
+    def acknowledgement(row: Any, intent: Any) -> int | None:
+        if not isinstance(row, dict):
+            return None
+        creator = row.get("creator") or {}
+        if (
+            not isinstance(creator, dict)
+            or creator.get("login") != "github-actions[bot]"
+            or creator.get("type") != "Bot"
+            or any(row.get(name) != getattr(intent, name) for name in ("context", "state", "description", "target_url"))
+            or type(row.get("id")) is not int
+            or row["id"] < 1
+        ):
+            return None
+        return row["id"]
+
+    def readback(intent: Any) -> int | None:
+        found: set[int] = set()
+        for page in range(1, 11):
+            rows = request("GET", f"commits/{intent.sha}/statuses?per_page=100&page={page}")
+            if not isinstance(rows, list) or len(rows) > 100:
+                raise ValueError("malformed publication readback")
+            for row in rows:
+                status_id = acknowledgement(row, intent)
+                if status_id is not None:
+                    found.add(status_id)
+            if len(rows) < 100:
+                if len(found) > 1:
+                    raise ValueError("ambiguous publication readback")
+                return next(iter(found)) if found else None
+        raise ValueError("publication readback incomplete within bounded history")
+
+    proof_digest = ""
+    if decision.canonical_proof is not None:
+        import hunter_governance_review_v2 as governance
+
+        proof = decision.canonical_proof
+        binding = proof.get("binding")
+        if not isinstance(binding, dict) or binding.get("head_sha") != sha or binding.get("repository") != REPO:
+            raise ValueError("canonical publication proof has different repository/HEAD")
+        governance.verify_bound_outcome(proof, expected_binding=binding)
+        current = governance.read_bound_trusted_outcome(REPO, TOKEN, sha, binding["pr"], expected_binding=binding)
+        if current != proof:
+            raise ValueError("canonical publication outcome changed before status IO")
+        proof_digest = governance._canonical_digest(proof)
+    elif publication.owner.value == "new":
+        raise ValueError("successor publication requires canonical full-input outcome")
+    publication.reconcile_unknown(readback)
+    combined = request("GET", f"commits/{sha}/status")
+    if not isinstance(combined, dict) or not isinstance(combined.get("statuses"), list):
+        raise ValueError("malformed combined publication status")
+    description = decision.description[:140]
+    previous = next(
+        (row for row in combined["statuses"] if isinstance(row, dict) and row.get("context") == CONTEXT), None
+    )
+    if previous is not None and previous.get("state") == decision.state and previous.get("description") == description:
+        creator = previous.get("creator") or {}
+        acknowledged = publication.authority.load().publication_intent
+        same_proof = not proof_digest or (
+            acknowledged is not None
+            and acknowledged.proof_sha256 == proof_digest
+            and acknowledged.sha == sha
+            and acknowledged.status_id == previous.get("id")
+            and acknowledgement(previous, acknowledged) == acknowledged.status_id
+        )
+        if (
+            same_proof
+            and isinstance(creator, dict)
+            and creator.get("login") == "github-actions[bot]"
+            and creator.get("type") == "Bot"
+        ):
+            return
+
+    def write(intent: Any) -> int:
+        if decision.canonical_proof is not None:
+            if not isinstance(binding, dict):
+                raise ValueError("canonical publication input binding unavailable")
+            live = governance.capture_bound_pr(REPO, TOKEN, binding["pr"], sha, binding["control_sha"])
+            if (
+                any(binding[key] != value for key, value in live.items())
+                or governance._live_bound_contract(binding, TOKEN) != binding["contract_identity"]
+            ):
+                raise ValueError("canonical inputs moved at final publication boundary")
+        payload = {name: getattr(intent, name) for name in ("context", "state", "description", "target_url")}
+        response = request("POST", f"statuses/{intent.sha}", payload)
+        status_id = acknowledgement(response, intent)
+        if status_id is None:
+            raise ValueError("publication response does not match exact writer and nonce")
+        return status_id
+
+    publication.publish(
+        sha=sha,
+        context=CONTEXT,
+        state=decision.state,
+        description=description,
+        target_url=run_url,
+        proof_sha256=proof_digest,
+        readback=readback,
+        write=write,
+    )
 
 
 def open_pull_requests() -> tuple[int, ...]:
@@ -1345,7 +1505,14 @@ def owner_merge_guard(pr_number: int) -> CompletionVerdict:
     if not checks_ok:
         return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1: {checks_reason}")
 
-    readiness = decide_completion(pr_number)
+    # Reuse the official CLI credential for every read in this one decision.
+    # No environment export or global token replacement; sibling requests and
+    # all exit/error paths retain their original credential context.
+    evidence_scope = _OWNER_EVIDENCE_TOKEN.set(auth_token)
+    try:
+        readiness = decide_completion(pr_number)
+    finally:
+        _OWNER_EVIDENCE_TOKEN.reset(evidence_scope)
     # M4: completion re-reads the live PR. A successful decision for a newer
     # head must never authorize merging the earlier local/remote candidate.
     try:
