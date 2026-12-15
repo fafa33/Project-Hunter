@@ -49,6 +49,24 @@ def _canonical_checkpoint_json(value: dict[str, object]) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
+def _initial_checkpoint_payload(body: dict[str, object]) -> bytes:
+    return _INITIAL_CHECKPOINT_DOMAIN + _canonical_checkpoint_json(body)
+
+
+def _validate_initial_checkpoint_window(body: dict[str, object], now: datetime) -> None:
+    issued_raw, expires_raw = body["issued_at"], body["expires_at"]
+    if not isinstance(issued_raw, str) or not isinstance(expires_raw, str):
+        raise ValueError("invalid checkpoint timestamps")
+    issued = datetime.fromisoformat(issued_raw)
+    expires = datetime.fromisoformat(expires_raw)
+    if (
+        issued.utcoffset() != timedelta()
+        or expires.utcoffset() != timedelta()
+        or not issued <= now < expires <= issued + timedelta(days=1)
+    ):
+        raise ValueError("checkpoint validity")
+
+
 WORKSPACE_OWNER_KEY_FINGERPRINT = "SHA256:Yee9tbonym7Jvs2UbjpudVIRkv3aF1tcFlK240pXuBo"
 
 
@@ -95,7 +113,7 @@ def verify_initial_checkpoint(
         if not isinstance(envelope, dict) or set(envelope) != _INITIAL_CHECKPOINT_FIELDS | {"signature"}:
             raise ValueError("checkpoint fields")
         signature = base64.b64decode(envelope.pop("signature"), validate=True)
-        payload = _INITIAL_CHECKPOINT_DOMAIN + _canonical_checkpoint_json(envelope)
+        payload = _initial_checkpoint_payload(envelope)
         if hashlib.sha256(payload).hexdigest() != checkpoint:
             raise ValueError("checkpoint digest")
         owner_key.verify(signature, payload)
@@ -116,14 +134,7 @@ def verify_initial_checkpoint(
             raise ValueError("checkpoint version or Issue")
         if any(envelope[name] != value for name, value in expected.items()):
             raise ValueError("checkpoint scope or lineage")
-        issued = datetime.fromisoformat(envelope["issued_at"])
-        expires = datetime.fromisoformat(envelope["expires_at"])
-        if (
-            issued.utcoffset() != timedelta()
-            or expires.utcoffset() != timedelta()
-            or not issued <= now < expires <= issued + timedelta(days=1)
-        ):
-            raise ValueError("checkpoint validity")
+        _validate_initial_checkpoint_window(envelope, now)
     except (InvalidSignature, ValueError, TypeError, KeyError, OverflowError):
         raise WorkspaceAuthorityMismatch("initial checkpoint provenance invalid") from None
 

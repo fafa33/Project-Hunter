@@ -186,3 +186,137 @@ def test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest(
         server._recover(backend, document, checkpoint)
     with pytest.raises(WorkspaceAuthorityMismatch, match="unregistered issue"):
         backend.read_grant(_ISSUE)
+
+
+@pytest.mark.parametrize(
+    "case", ["valid", "noninteractive", "unapproved", "wrong_key", "modified", "expired", "replay"]
+)
+def test_initial_owner_signing_is_separate_from_admission(tmp_path, monkeypatch, case):
+    import sys
+
+    from hunter.automation.workspace_provisioning import verify_initial_checkpoint
+
+    now = datetime.now(UTC)
+    owner = Ed25519PrivateKey.generate()
+    _pin_owner_key(monkeypatch, tmp_path, _owner_public(owner))
+    base = "b" * 40
+    scope = {"base_sha": base, "allowed_paths": ["a.py"]}
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+    payload = {
+        "version": 1,
+        "repository": "fafa33/Project-Hunter",
+        "issue": 797,
+        "base_sha": base,
+        "head_sha": base,
+        "task_scope_sha256": hashlib.sha256(canonical(scope)).hexdigest(),
+        "issued_at": (now - timedelta(minutes=5)).isoformat(),
+        "expires_at": (now + timedelta(minutes=-1 if case == "expired" else 10)).isoformat(),
+    }
+    reference = hashlib.sha256(b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(payload)).hexdigest()
+    source = tmp_path / "checkpoint.UNSIGNED.json"
+    output = tmp_path / "checkpoint.signed.json"
+    if case == "modified":
+        payload["issue"] = 798
+    source.write_bytes(canonical(payload))
+    if case == "replay":
+        output.write_text("unchanged", encoding="ascii")
+    private = Ed25519PrivateKey.generate() if case == "wrong_key" else owner
+    calls = []
+
+    def sign_with_agent(key, payload):
+        calls.append(True)
+        return private.sign(payload)
+
+    def unexpected_backend(*args, **kwargs):
+        pytest.fail("signing must not open the authority backend")
+
+    monkeypatch.setattr(server, "_sign_with_owner_agent", sign_with_agent, raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: case != "noninteractive")
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: case != "noninteractive")
+    monkeypatch.setattr("builtins.input", lambda _: "no" if case == "unapproved" else reference)
+    monkeypatch.setattr(server, "WorkspaceSQLiteBackend", unexpected_backend)
+    monkeypatch.setattr(
+        sys, "argv", ["authority", "--sign-initial-checkpoint", str(source), "--checkpoint-reference", reference]
+    )
+    if case != "valid":
+        with pytest.raises(SystemExit) as exc:
+            server.main()
+        assert exc.value.code == 2
+        if case == "replay":
+            assert output.read_text(encoding="ascii") == "unchanged"
+        else:
+            assert not output.exists()
+        assert bool(calls) == (case == "wrong_key")
+        return
+
+    server.main()
+    proof = output.read_text(encoding="ascii")
+    auth = "anchored-task"
+    verify = dict(
+        repository=payload["repository"],
+        issue=797,
+        base_sha=base,
+        checkpoint=reference,
+        authorization_id=auth,
+        task_scope={**scope, "task_id": auth},
+        owner_key=owner.public_key(),
+        now=now,
+    )
+    verify_initial_checkpoint(proof, **verify)
+    assert source.read_bytes() == canonical(payload)
+    assert (output.stat().st_mode & 0o777) == 0o600
+    forged = {**json.loads(proof), "signature": base64.b64encode(b"0" * 64).decode()}
+    for invalid_proof, args in [
+        (json.dumps(forged), verify),
+        (proof, {**verify, "authorization_id": "other"}),
+        (proof, {**verify, "now": now + timedelta(hours=1)}),
+    ]:
+        with pytest.raises(WorkspaceAuthorityMismatch, match="initial checkpoint"):
+            verify_initial_checkpoint(invalid_proof, **args)
+
+
+def test_initial_signing_uses_real_ssh_agent_with_fixture_identity(tmp_path, monkeypatch):
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    import time
+
+    from cryptography.hazmat.primitives.serialization import NoEncryption, PrivateFormat
+
+    if not (shutil.which("ssh-agent") and shutil.which("ssh-add")):
+        pytest.skip("OpenSSH agent tools unavailable")
+    owner = Ed25519PrivateKey.generate()
+    _pin_owner_key(monkeypatch, tmp_path, _owner_public(owner))
+    key = Path.home() / ".ssh/id_ed25519_git_signing"
+    with key.open("xb") as stream:
+        key.chmod(0o600)
+        stream.write(owner.private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()))
+    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+        socket_path = directory + "/agent.sock"
+        agent = subprocess.Popen(
+            ["ssh-agent", "-D", "-a", socket_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        try:
+            for _ in range(50):
+                if os.path.exists(socket_path) or agent.poll() is not None:
+                    break
+                time.sleep(0.02)
+            monkeypatch.setenv("SSH_AUTH_SOCK", socket_path)
+            with pytest.raises(ValueError, match="refused"):
+                server._sign_with_owner_agent(owner.public_key(), b"fixture only")
+            subprocess.run(
+                ["ssh-add", str(key)],
+                check=True,
+                capture_output=True,
+                timeout=5,
+            )
+            payload = b"fixture only"
+            verified = server.load_workspace_owner_verifying_key(server._OWNER_KEY_FINGERPRINT)
+            verified.verify(server._sign_with_owner_agent(verified, payload), payload)
+        finally:
+            agent.terminate()
+            agent.wait(timeout=5)

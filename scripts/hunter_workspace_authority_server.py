@@ -11,13 +11,29 @@ import base64
 import hashlib
 import json
 import os
+import re
+import socket
+import stat
+import struct
 import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
+
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceGrant
 from hunter.automation.workspace_authority_http import WorkspaceAuthorityHTTPServer
 from hunter.automation.workspace_provisioning import (
+    _INITIAL_CHECKPOINT_FIELDS,
     WORKSPACE_OWNER_KEY_FINGERPRINT,
+    _canonical_checkpoint_json,
+    _checkpoint_fields,
+    _initial_checkpoint_payload,
+    _validate_initial_checkpoint_window,
     load_workspace_owner_verifying_key,
 )
 from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
@@ -172,11 +188,120 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
         raise WorkspaceAuthorityMismatch("workspace recovery evidence unavailable") from None
 
 
+def _sign_with_owner_agent(owner: Ed25519PublicKey, payload: bytes) -> bytes:
+    """Ask the existing owner SSH agent to sign the raw Ed25519 checkpoint payload."""
+    agent_path = os.environ.get("SSH_AUTH_SOCK")
+    if not agent_path or not os.path.isabs(agent_path):
+        raise ValueError("local owner SSH agent unavailable")
+    metadata = os.lstat(agent_path)
+    if not stat.S_ISSOCK(metadata.st_mode) or metadata.st_uid != os.getuid():
+        raise ValueError("invalid owner SSH agent socket")
+
+    def ssh_string(data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + data
+
+    key_blob = base64.b64decode(owner.public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH).split()[1], validate=True)
+    # OpenSSH agent protocol: SSH_AGENTC_SIGN_REQUEST, public key, data, flags.
+    request = bytes([13]) + ssh_string(key_blob) + ssh_string(payload) + bytes(4)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as agent:
+        agent.settimeout(5)
+        agent.connect(agent_path)
+        agent.sendall(ssh_string(request))
+        with agent.makefile("rb") as response:
+            prefix = response.read(4)
+            if len(prefix) != 4:
+                raise ValueError("truncated owner SSH agent response")
+            size = int.from_bytes(prefix, "big")
+            # SSH_AGENT_SIGN_RESPONSE with precisely one Ed25519 signature blob.
+            expected = bytes([14]) + struct.pack(">I", 83) + ssh_string(b"ssh-ed25519") + struct.pack(">I", 64)
+            if size != len(expected) + 64:
+                raise ValueError("owner SSH agent refused or returned an unexpected response")
+            reply = response.read(size)
+    if len(reply) != size or not reply.startswith(expected):
+        raise ValueError("malformed owner SSH agent signature")
+    return reply[len(expected) :]
+
+
+def _sign_initial_checkpoint(source: Path, reference: str) -> Path:
+    suffix = ".UNSIGNED.json"
+    if not source.name.endswith(suffix) or not re.fullmatch(r"[a-f0-9]{64}", reference):
+        raise ValueError("expected an unsigned checkpoint and exact SHA-256 reference")
+    # Read a bounded regular file; do not follow a symlink or block on a FIFO.
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("checkpoint is not a regular file")
+        data = stream.read(8193)
+    if len(data) > 8192:
+        raise ValueError("oversized checkpoint")
+    body = json.loads(data, object_pairs_hook=_checkpoint_fields)
+    if not isinstance(body, dict) or set(body) != _INITIAL_CHECKPOINT_FIELDS:
+        raise ValueError("invalid unsigned checkpoint fields")
+    base, scope = body["base_sha"], body["task_scope_sha256"]
+    if (
+        type(body["version"]) is not int
+        or body["version"] != 1
+        or type(body["issue"]) is not int
+        or body["issue"] < 1
+        or body["repository"] != _REPOSITORY
+        or not isinstance(base, str)
+        or not re.fullmatch(r"[a-f0-9]{40}", base)
+        or body["head_sha"] != base
+        or not isinstance(scope, str)
+        or not re.fullmatch(r"[a-f0-9]{64}", scope)
+    ):
+        raise ValueError("invalid initial checkpoint lineage or scope")
+    _validate_initial_checkpoint_window(body, datetime.now(UTC))
+    payload = _initial_checkpoint_payload(body)
+    if hashlib.sha256(payload).hexdigest() != reference:
+        raise ValueError("checkpoint reference mismatch")
+    output = source.with_name(source.name[: -len(suffix)] + ".signed.json")
+    if output.exists() or output.is_symlink():
+        raise ValueError("signed checkpoint already exists")
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        raise ValueError("an interactive owner terminal is required")
+    print(_canonical_checkpoint_json(body).decode("ascii"), file=sys.stderr)
+    print(f"Checkpoint SHA-256: {reference}", file=sys.stderr)
+    if input("Type the full SHA-256 to authorize signing only: ") != reference:
+        raise ValueError("owner did not authorize signing")
+    owner = load_workspace_owner_verifying_key(_OWNER_KEY_FINGERPRINT)
+    _validate_initial_checkpoint_window(body, datetime.now(UTC))
+    signature = _sign_with_owner_agent(owner, payload)
+    owner.verify(signature, payload)
+    _validate_initial_checkpoint_window(body, datetime.now(UTC))
+    proof = _canonical_checkpoint_json({**body, "signature": base64.b64encode(signature).decode("ascii")})
+    # Publish only a complete file and do not replace any existing result.
+    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".initial-checkpoint-") as stream:
+        stream.write(proof + b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+        os.link(stream.name, output)
+    return output
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--recover", type=Path)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--sign-initial-checkpoint", type=Path)
+    parser.add_argument("--checkpoint-reference")
     args = parser.parse_args()
+    if args.sign_initial_checkpoint is not None or args.checkpoint_reference is not None:
+        if not (args.sign_initial_checkpoint and args.checkpoint_reference) or args.recover or args.checkpoint:
+            parser.error("initial signing needs both signing arguments and cannot be combined with recovery")
+        try:
+            output = _sign_initial_checkpoint(args.sign_initial_checkpoint, args.checkpoint_reference)
+        except (
+            OSError,
+            EOFError,
+            ValueError,
+            TypeError,
+            InvalidSignature,
+            UnsupportedAlgorithm,
+            WorkspaceAuthorityMismatch,
+        ):
+            parser.error("initial checkpoint signing refused; no Grant or workspace was issued")
+        print(output)
+        return
     if bool(args.recover) != bool(args.checkpoint):
         parser.error("--recover and --checkpoint must be supplied together")
     # Restrict newly created SQLite files and journals to the trusted user.
