@@ -249,9 +249,20 @@ def test_unowned_factor_diagnostics_remain_missing_in_both_records(tmp_path: Pat
     plan = service.authorize(assembly, context)
     factors = plan.snapshot_write.record.payload["opportunity_snapshot"]["factors"]
     assert len(factors) == 17
-    assert sum(item["state"] == "available" for item in factors.values()) == 5
-    assert sum(item["state"] == "missing" for item in factors.values()) == 12
+    expected_available = {"confidence", "evidence_freshness", "missing_evidence", "validation_health"}
+    assert {factor for factor, item in factors.items() if item["state"] == "available"} == expected_available
+    assert {factor for factor, item in factors.items() if item["state"] == "missing"} == (
+        set(CURRENT_OPPORTUNITY_FACTORS) - expected_available
+    )
     assert all(item["value"] is None for item in factors.values() if item["state"] == "missing")
+    assert factors["risk"]["reason"] == "canonical source declares risk missing"
+    risk_trace = next(
+        item for item in plan.assessment_write.record.payload["per_factor_trace"] if item["name"] == "risk"
+    )
+    assert risk_trace["authority_state"] == "missing"
+    assert risk_trace["missing"] is True
+    assert risk_trace["evidence_references"] == []
+    assert risk_trace["contribution"] == 0.0
     assert "valuation_discount" not in assembly.snapshot.values
 
 

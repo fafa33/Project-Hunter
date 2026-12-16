@@ -247,6 +247,10 @@ class OpportunityAssessmentService:
             state: FactorState = "stale"
             value = None
             reason = f"canonical source declares {field} stale"
+        elif authority.factor == "risk" and field in record.missing_evidence:
+            state = "missing"
+            value = None
+            reason = f"canonical source declares {field} missing"
         else:
             raw = getattr(record, field, None)
             if field == "missing_evidence" and isinstance(raw, tuple):
