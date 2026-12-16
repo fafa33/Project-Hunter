@@ -3696,7 +3696,8 @@
         "tests/test_codeql_bridge_resilience.py::test_obsolete_head_error_does_not_veto_complete_merge",
         "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending",
         "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
-        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion",
+        "tests/test_codeql_bridge_resilience.py::test_default_wait_reduces_pending_api_budget_without_shortening_window"
       ],
       "sources": [
         "PR #576 (Issue #574) exact head cabe151: the dispatched reviewer collector completed with Codex and Copilot silent and Gemini/Groq unavailable, yet no reconcile followed -- none of 17 recorded collector completions (2026-10-02 to 2026-10-08) was followed by a collector-triggered Reconcile run, and the declared */30 and */5 schedules ran only every 3-7 hours -- so the exact-head cycle stayed WAITING_FOR_REVIEWER past its 2820 s budget until a manual re-run published REVIEW_TIMED_OUT. A configured workflow_run trigger is not a delivered wake-up. collector-complete now ends an exhausted pool itself (REVIEWER_UNAVAILABLE, non-blocking, authority-free). Remaining gap: a collector that dies before collector-complete still depends on a later reconcile pass (PR event, schedule or manual re-run) to publish REVIEW_TIMED_OUT.",
@@ -6328,7 +6329,8 @@
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
         "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
-        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion",
+        "tests/test_codeql_bridge_resilience.py::test_default_wait_reduces_pending_api_budget_without_shortening_window"
       ]
     },
     {
