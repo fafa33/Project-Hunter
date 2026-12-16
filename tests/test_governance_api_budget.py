@@ -9,6 +9,7 @@ import sys
 import urllib.error
 from pathlib import Path
 
+import hunter_codeql_bridge as codeql_bridge
 import hunter_github_transport as transport
 import hunter_merge_readiness_v2 as readiness
 import pytest
@@ -300,3 +301,133 @@ def test_unbound_workflow_completion_never_runs_the_open_pr_sweep(monkeypatch, e
     monkeypatch.setattr(readiness, "open_pull_requests", spy_sweep)
     assert readiness.candidate_prs() == ()
     assert sweeps == []
+
+
+def _install_live_readiness_snapshot(monkeypatch, *, request):
+    monkeypatch.setattr(readiness, "request_json", request)
+    monkeypatch.setattr(readiness, "knowledge_receipt_obligation_fingerprint", lambda _pr: "0123456789abcdef")
+    monkeypatch.setattr(readiness, "unresolved_review_threads", lambda _pr: ())
+    monkeypatch.setattr(readiness, "changes_requested_reviewers", lambda _pr: ())
+    monkeypatch.setattr(readiness, "review_authority_state", lambda *_args, **_kwargs: ("success", "reviewed"))
+    monkeypatch.setattr(readiness, "candidate_admission_state", lambda *_args, **_kwargs: ("success", "admitted"))
+    monkeypatch.setattr(readiness, "issue_acceptance_state", lambda *_args, **_kwargs: ("success", "accepted"))
+    monkeypatch.setattr(readiness, "open_prs_for_head", lambda _sha: (501,))
+
+
+def test_readiness_shares_one_exact_head_check_run_snapshot_per_decision(monkeypatch):
+    from datetime import UTC, datetime
+
+    head = "a" * 40
+    created = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    checks = [
+        {
+            "id": index,
+            "name": name,
+            "head_sha": head,
+            "status": "completed",
+            "conclusion": "success",
+            "app": {"slug": "github-actions"},
+        }
+        for index, name in enumerate(readiness.REQUIRED_CHECKS, start=1)
+    ]
+    checks.append(
+        {
+            "id": 4,
+            "name": "Hunter Knowledge Receipt / PR #501",
+            "head_sha": head,
+            "status": "completed",
+            "conclusion": "success",
+            "external_id": f"knowledge-receipt:v1:501:{head}",
+            "app": {"slug": "github-actions"},
+            "completed_at": created,
+            "output": {"summary": "1 receipt(s) verified [rt:0123456789abcdef]"},
+        }
+    )
+    calls = []
+
+    def request(method, path, payload=None):
+        calls.append((method, path))
+        return {"total_count": len(checks), "check_runs": checks}
+
+    _install_live_readiness_snapshot(monkeypatch, request=request)
+    for _ in range(2):
+        observation = readiness.LiveReadinessObservation(501, {"draft": False, "mergeable": True}, head)
+        assert readiness.evaluate(observation).state == "success"
+    check_run_gets = [path for method, path in calls if method == "GET" and "check-runs" in path]
+    # One snapshot per decision, and no cross-decision reuse of mutable GitHub state.
+    assert len(check_run_gets) == 2, check_run_gets
+
+
+def test_readiness_unavailable_check_runs_remains_pending(monkeypatch):
+    calls = []
+
+    def request(method, path, payload=None):
+        calls.append((method, path))
+        raise transport.GitHubRequestError("exact-head checks unavailable", category="transient", status_code=503)
+
+    _install_live_readiness_snapshot(monkeypatch, request=request)
+    observation = readiness.LiveReadinessObservation(501, {"draft": False, "mergeable": True}, "a" * 40)
+    decision = readiness.evaluate(observation)
+    assert decision.state == "pending"
+    assert "Knowledge Receipt" in decision.description
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion"),
+    [("queued", None), ("in_progress", None), ("completed", "failure"), ("completed", "cancelled")],
+)
+def test_reconcile_codeql_recovery_non_success_native_snapshot_stops_without_pr_reread_or_write(status, conclusion):
+    head = "a" * 40
+    checks = [
+        {
+            "id": 40,
+            "name": "CodeQL",
+            "head_sha": head,
+            "app": {"id": codeql_bridge.NATIVE_APP},
+            "status": status,
+            "conclusion": conclusion,
+        },
+        {
+            "id": 50,
+            "name": "CodeQL",
+            "head_sha": head,
+            "app": {"id": codeql_bridge.ACTIONS_APP},
+            "status": "completed",
+            "conclusion": "failure",
+            "details_url": "https://github.com/fafa33/Project-Hunter/actions/runs/60/job/70",
+        },
+    ]
+    calls = []
+
+    def request(method, path, body=None):
+        calls.append((method, path))
+        if path == "pulls/796":
+            return {
+                "state": "open",
+                "head": {"sha": head, "repo": {"full_name": "fafa33/Project-Hunter"}},
+                "base": {"ref": "main"},
+                "merge_commit_sha": "",
+            }
+        if path.startswith("commits/") and "/check-runs" in path:
+            return {"total_count": len(checks), "check_runs": checks}
+        raise AssertionError((method, path))
+
+    result = codeql_bridge.recover(request, 796, repository="fafa33/Project-Hunter", expected_head=head)
+    assert result == "waiting"
+    assert calls == [("GET", f"commits/{head}/check-runs?per_page=100&filter=latest")]
+
+
+def test_readiness_rejects_truncated_exact_head_pages(monkeypatch):
+    head = "b" * 40
+    calls = []
+
+    def request(method, path, payload=None):
+        calls.append((method, path))
+        return {"total_count": 2, "check_runs": [{"id": 42, "head_sha": head}]}
+
+    _install_live_readiness_snapshot(monkeypatch, request=request)
+    monkeypatch.setattr(readiness, "knowledge_receipt_check_bound", lambda *_args: ("success", "fixture"))
+    observation = readiness.LiveReadinessObservation(501, {"draft": False, "mergeable": True}, head)
+    assert observation.knowledge_receipt[0] == "pending"
+    assert calls == [("GET", f"commits/{head}/check-runs?per_page=100&page=1&filter=all")]

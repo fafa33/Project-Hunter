@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cached_property
@@ -212,6 +213,8 @@ def paged(path: str, *, token: str | None = None) -> list[Any]:
 def all_check_runs(sha: str, *, token: str | None = None) -> list[dict[str, Any]]:
     runs: list[dict[str, Any]] = []
     page = 1
+    expected_total: int | None = None
+    observed_ids: set[int] = set()
     while True:
         payload = request_json(
             "GET",
@@ -223,8 +226,25 @@ def all_check_runs(sha: str, *, token: str | None = None) -> list[dict[str, Any]
         batch = payload["check_runs"]
         if not all(isinstance(run, dict) for run in batch):
             raise ValueError("Malformed GitHub check-run entry")
+        if "total_count" in payload:
+            total = payload["total_count"]
+            if type(total) is not int or total < 0 or (page > 1 and total != expected_total):
+                raise ValueError("Inconsistent GitHub check-runs count")
+            expected_total = total
+        elif expected_total is not None:
+            raise ValueError("Missing GitHub check-runs count on a subsequent page")
+        if expected_total is not None:
+            for run in batch:
+                run_id = run.get("id")
+                if type(run_id) is not int or run_id < 1 or run_id in observed_ids:
+                    raise ValueError("Malformed or repeated GitHub check-run identity")
+                observed_ids.add(run_id)
+            if len(runs) + len(batch) > expected_total:
+                raise ValueError("GitHub check-runs exceed declared total")
         runs.extend(batch)
         if len(batch) < 100:
+            if expected_total is not None and len(runs) != expected_total:
+                raise ValueError("Incomplete GitHub check-runs snapshot")
             return runs
         page += 1
 
@@ -541,10 +561,13 @@ def knowledge_receipt_state(head_sha: str, pr_number: int) -> tuple[str, str]:
     return knowledge_receipt_verdict_bound(statuses, pr_number)
 
 
-def knowledge_receipt_check_state(head_sha: str, pr_number: int) -> tuple[str, str]:
+def knowledge_receipt_check_state(
+    head_sha: str, pr_number: int, load_checks: Callable[[], tuple[dict[str, Any], ...]] | None = None
+) -> tuple[str, str]:
     """Read the one authenticated mutable receipt Check Run for this exact PR/head."""
     try:
-        return knowledge_receipt_check_bound(all_check_runs(head_sha), pr_number, head_sha)
+        checks = all_check_runs(head_sha) if load_checks is None else list(load_checks())
+        return knowledge_receipt_check_bound(checks, pr_number, head_sha)
     except Exception as exc:
         return "pending", f"Knowledge Receipt evidence unavailable: {type(exc).__name__}: {exc}"
 
@@ -815,7 +838,7 @@ class LiveReadinessObservation:
 
     @cached_property
     def knowledge_receipt(self) -> tuple[str, str]:
-        return knowledge_receipt_check_state(self._head_sha, self._pr_number)
+        return knowledge_receipt_check_state(self._head_sha, self._pr_number, lambda: self.check_runs)
 
     @cached_property
     def review_authority(self) -> tuple[str, str]:

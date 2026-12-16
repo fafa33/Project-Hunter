@@ -343,6 +343,12 @@ def recover(api: API, number: int, *, repository: str, expected_head: str | None
             previous = _latest(snapshot["check_runs"], ACTIONS_APP, expected_head)
             if previous and previous.get("status") == "completed" and previous.get("conclusion") == "success":
                 return "complete"
+            # A non-successful native scan cannot authorize recovery. Use the same exact-HEAD
+            # snapshot the full observation would consume, and keep the live PR rebind on success paths.
+            native = _latest(snapshot["check_runs"], NATIVE_APP, expected_head)
+            native_state, _ = native_verdict(native)
+            if native_state != "success":
+                return "waiting"
         except (
             OSError,
             ValueError,

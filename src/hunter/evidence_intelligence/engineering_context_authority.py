@@ -42,11 +42,9 @@ ENGINEERING_CONTEXT_SCHEMA_VERSION = "engineering-context-authority-v2"
 #: both hold, because this scopes what "inspect" means to what this task
 #: actually needs, not a general audit.
 EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
-    "A fresh agent session continues from current repository state; it is not "
-    "a reason to restart repository onboarding or general architecture discovery.",
-    "Read a file only for a task-specific reason; do not scan unrelated "
-    "directories, and do not reread historical ADRs, Issues, or PRs merely for "
-    "general familiarity.",
+    "A fresh session resumes current repository state; do not restart onboarding or architecture discovery.",
+    "Read only for a task-specific reason; do not scan unrelated directories "
+    "or reread historical ADRs, Issues, or PRs for general familiarity.",
     "Do not run the full test suite for reassurance; verify this task with " "focused, scoped checks.",
     "Before any expensive test run or publication, verify the current candidate "
     "phase (committed .hunter-preflight-mode), the exact HEAD, the canonical "
@@ -61,6 +59,8 @@ EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
     "documented, evidence-based necessity; never bypass a required gate to avoid "
     "it. Do not retry an unchanged failure or restart an already-running suite: "
     "preserve the checkpoint and diagnose the first failure before acting again.",
+    "Reuse one exact-head GitHub snapshot per decision; never fetch unchanged evidence twice. "
+    "Preserve mandatory live rechecks before protected effects.",
     "Expanding scope beyond scope_allowed_paths above requires concrete "
     "evidence that the current scope is insufficient, not a preference for "
     "more context; state the evidence, the exact additional scope, and its "
