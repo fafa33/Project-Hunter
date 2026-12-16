@@ -772,13 +772,17 @@ def test_railway_single_public_port_reaches_both_isolated_authorities(
     source_environment[bootstrap.SIGNING_KEY_ENV] = deployment["private_key"].hex()
     ingress_environment = startup.ingress_environment(source_environment)
     assert bootstrap.SIGNING_KEY_ENV not in ingress_environment
-    public_ingress = subprocess.Popen(startup.ingress_argv(ports), env=ingress_environment)
+    public_ingress = None
+    provisioning_started = issuer_started = False
     try:
+        public_ingress = subprocess.Popen(startup.ingress_argv(ports), env=ingress_environment)
         # Health is not "ingress alive": it stays 503 until both authorities serve.
         _wait_until(lambda: _ingress_health(ports.public) == 503)
         provisioning_edge.start()
+        provisioning_started = True
         _wait_until(lambda: _ingress_health(ports.public) == 503)
         issuer_edge.start()
+        issuer_started = True
         _wait_until(lambda: _ingress_health(ports.public) == 200)
 
         environ_path = Path(f"/proc/{public_ingress.pid}/environ")
@@ -825,10 +829,34 @@ def test_railway_single_public_port_reaches_both_isolated_authorities(
         provisioning_edge.shutdown()
         _wait_until(lambda: _ingress_health(ports.public) == 503)
     finally:
-        public_ingress.terminate()
-        public_ingress.wait(timeout=30)
-        provisioning_edge.shutdown()
-        issuer_edge.shutdown()
+        from contextlib import ExitStack
+
+        with ExitStack() as cleanup:
+            # BaseServer.shutdown waits for serve_forever's exit event. Before
+            # start there is no serving loop: close the bound socket directly.
+            cleanup.callback(issuer_edge.shutdown if issuer_started else issuer_edge._server.server_close)
+            cleanup.callback(
+                provisioning_edge.shutdown if provisioning_started else provisioning_edge._server.server_close
+            )
+            if public_ingress is not None:
+                public_ingress.terminate()
+                try:
+                    public_ingress.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    public_ingress.kill()
+                    public_ingress.wait(timeout=5)
+                    raise
+
+
+def test_railway_topology_preserves_startup_failure_before_authorities_start(
+    tmp_path: Path, deployment: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def ingress_not_ready(_predicate: Any, *, timeout: float = 20.0) -> None:
+        raise AssertionError("injected ingress readiness timeout before authorities start")
+
+    monkeypatch.setitem(globals(), "_wait_until", ingress_not_ready)
+    with pytest.raises(AssertionError, match="injected ingress readiness timeout"):
+        test_railway_single_public_port_reaches_both_isolated_authorities(tmp_path, deployment, monkeypatch)
 
 
 def test_new_issue_revision_successor_and_idempotent_retry(deployment: dict[str, Any], edge: Any) -> None:
