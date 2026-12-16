@@ -20,6 +20,7 @@ import io
 import json
 import urllib.error
 import urllib.request
+from email.message import Message
 
 import hunter_github_transport as transport
 import pytest
@@ -286,3 +287,113 @@ class TestExecuteWithRetry:
         assert error.last.category == "transient", "the original classified error is preserved"
         assert error.last.status_code == 429
         assert error.category == "unavailable"
+
+
+def test_artifact_redirect_keeps_credential_only_on_initial_request(monkeypatch):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def observe(request):
+        assert request.get_header("Authorization") == "Bearer fixture-not-a-secret"
+        redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+            request, None, 302, "Found", {}, "https://download.example.invalid/fixture.zip"
+        )
+        assert redirected is not None
+        assert redirected.get_header("Authorization") is None
+        yield io.BytesIO(b"fixture")
+
+    monkeypatch.setattr(transport, "_observed_urlopen", observe)
+    assert (
+        transport.rest_bytes(
+            url="https://api.github.com/repos/example/project/actions/artifacts/1/zip",
+            method="GET",
+            headers={"authorization": "Bearer ignored-fixture"},
+            token="fixture-not-a-secret",
+        )
+        == b"fixture"
+    )
+
+
+def test_same_verified_core_bucket_stops_without_blocking_independent_credential(monkeypatch):
+    clock = [1000.0]
+    net = []
+    monkeypatch.setattr(transport.time, "time", lambda: clock[0])
+
+    def open_request(request, *, timeout):
+        credential = request.get_header("Authorization")
+        net.append((credential, request.full_url))
+        if len(net) == 1:
+            headers = Message()
+            headers["X-RateLimit-Remaining"] = "0"
+            headers["X-RateLimit-Reset"] = "1060"
+            headers["X-RateLimit-Resource"] = "core"
+            raise urllib.error.HTTPError(
+                request.full_url,
+                403,
+                "quota",
+                headers,
+                io.BytesIO(b'{"message":"API rate limit exceeded for installation."}'),
+            )
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", open_request)
+
+    def read(pr, credential):
+        return transport.request_rest_json(
+            url=f"https://api.github.com/repos/example/project/pulls/{pr}",
+            method="GET",
+            headers={},
+            data=None,
+            token=credential,
+            what="fixture",
+        )
+
+    with pytest.raises(transport.GitHubUnavailable, match="after 1 attempts"):
+        read(100, "fixture-a")
+    with pytest.raises(transport.GitHubUnavailable) as stop:
+        read(101, "fixture-a")
+    assert len(net) == 1, net
+    assert stop.value.last.quota_exhausted
+    assert read(102, "fixture-b") == {}
+    clock[0] = 1060.0
+    assert read(103, "fixture-a") == {}
+    assert len(net) == 3
+
+
+def test_permission_error_or_wrong_bucket_cannot_suppress_another_request(monkeypatch):
+    net = []
+    monkeypatch.setattr(transport.time, "time", lambda: 1000.0)
+
+    def open_request(request, *, timeout):
+        net.append(request.full_url)
+        if len(net) <= 2:
+            headers = Message()
+            headers["X-RateLimit-Reset"] = "1060"
+            headers["X-RateLimit-Remaining"] = "0" if len(net) == 2 else "20"
+            headers["X-RateLimit-Resource"] = "search" if len(net) == 2 else "core"
+            body = (
+                b'{"message":"API rate limit exceeded for installation."}'
+                if len(net) == 2
+                else b'{"message":"Resource not accessible."}'
+            )
+            raise urllib.error.HTTPError(request.full_url, 403, "fixture", headers, io.BytesIO(body))
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", open_request)
+
+    def read(pr):
+        return transport.request_rest_json(
+            url=f"https://api.github.com/repos/example/project/pulls/{pr}",
+            method="GET",
+            headers={},
+            data=None,
+            token="fixture-permission-case",
+            what="fixture",
+        )
+
+    with pytest.raises(transport.GitHubRequestError, match="Resource not accessible"):
+        read(200)
+    with pytest.raises(transport.GitHubUnavailable, match="after 1 attempts"):
+        read(201)
+    assert read(202) == {}
+    assert len(net) == 3

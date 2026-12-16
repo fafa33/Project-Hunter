@@ -142,8 +142,15 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
+    # Skip only failed known producer completions whose PR list is explicitly
+    # empty; successful receipts and failures with a PR binding still enter.
     assert consumer["jobs"]["controller"]["if"] == (
         "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+        " && !(github.event_name == 'workflow_run'"
+        " && (github.event.workflow_run.name == 'Hunter Governance Review Reconcile'"
+        " || github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge')"
+        " && github.event.workflow_run.conclusion != 'success'"
+        " && toJSON(github.event.workflow_run.pull_requests) == '[]')"
     )
 
 

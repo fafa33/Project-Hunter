@@ -99,7 +99,11 @@ jobs:
     name: Reconcile open pull requests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && !(github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'
+      && github.event.workflow_run.conclusion != 'success')
 
     steps:
       - name: Checkout trusted gate engine
@@ -187,10 +191,8 @@ jobs:
               failures=1
             else
               artifact_id=""
-              if ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
-                echo "::error::Cannot read resolver jobs for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
-                failures=1
-              elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
+              # With no exact-attempt artifact there is nothing to authenticate.
+              if ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
                 echo "::error::Cannot read resolver artifacts for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
                 failures=1
               else
@@ -201,6 +203,9 @@ jobs:
                 )"
                 if [[ -z "${artifact_id}" ]]; then
                   echo "::notice::No unique unexpired resolution artifact for this exact run and attempt; no wake-up."
+                elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
+                  echo "::error::Cannot read resolver jobs for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
+                  failures=1
                 elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${evidence_zip}"; then
                   echo "::error::Cannot download resolution artifact ${artifact_id}; skipping wake-up."
                   failures=1

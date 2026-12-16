@@ -29,6 +29,7 @@ Classification invariants:
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import os
 import re
@@ -427,8 +428,64 @@ def emit_api_usage_summary() -> None:
 atexit.register(emit_api_usage_summary)
 
 
+# Continuity only within this process. State is never serialized or treated as proof.
+# Deliberately recognize only the narrow GitHub REST paths whose core bucket is known.
+_CORE_REPO_QUOTA_PATH = re.compile(
+    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:pulls(?:/[1-9][0-9]*)?|statuses/[0-9a-f]{40})"
+)
+_CORE_RESET_BY_CREDENTIAL: dict[bytes, int] = {}
+_CORE_RESET_LOCK = threading.Lock()
+_MAX_TRACKED_CORE_CREDENTIALS = 64
+
+
+def _core_credential(request: urllib.request.Request) -> bytes | None:
+    url = urllib.parse.urlsplit(request.full_url)
+    if url.scheme != "https" or url.netloc != "api.github.com":
+        return None
+    if request.get_method() not in {"GET", "POST"} or _CORE_REPO_QUOTA_PATH.fullmatch(url.path) is None:
+        return None
+    auth = request.get_header("Authorization", "")
+    if not isinstance(auth, str) or not auth.startswith("Bearer ") or not auth[7:]:
+        return None
+    return hashlib.sha256(auth.encode("utf-8")).digest()
+
+
+def _confirmed_core_reset(error: urllib.error.HTTPError) -> int | None:
+    headers = error.headers
+    if (
+        error.code not in {403, 429}
+        or not headers
+        or headers.get("X-RateLimit-Resource") != "core"
+        or headers.get("X-RateLimit-Remaining") != "0"
+    ):
+        return None
+    raw = headers.get("X-RateLimit-Reset", "")
+    if not isinstance(raw, str) or re.fullmatch(r"[0-9]{1,12}", raw) is None:
+        return None
+    epoch = int(raw)
+    now = time.time()
+    return epoch if now < epoch <= now + 7200 else None
+
+
 @contextmanager
 def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
+    credential = _core_credential(request)
+    if credential is not None:
+        with _CORE_RESET_LOCK:
+            now = time.time()
+            for key, until in tuple(_CORE_RESET_BY_CREDENTIAL.items()):
+                if until <= now:
+                    del _CORE_RESET_BY_CREDENTIAL[key]
+            if credential in _CORE_RESET_BY_CREDENTIAL:
+                raise GitHubUnavailable(
+                    "GitHub REST core bucket",
+                    attempts=0,
+                    last=GitHubRequestError(
+                        "confirmed quota exhausted until provider reset",
+                        category="transient",
+                        quota_exhausted=True,
+                    ),
+                )
     tracked = os.environ.get("GITHUB_ACTIONS") == "true"
     operation = _api_operation(request) if tracked else ""
     if tracked:
@@ -438,6 +495,13 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
     try:
         response = urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS))
     except urllib.error.HTTPError as error:
+        if credential is not None and (reset := _confirmed_core_reset(error)) is not None:
+            with _CORE_RESET_LOCK:
+                if (
+                    credential in _CORE_RESET_BY_CREDENTIAL
+                    or len(_CORE_RESET_BY_CREDENTIAL) < _MAX_TRACKED_CORE_CREDENTIALS
+                ):
+                    _CORE_RESET_BY_CREDENTIAL[credential] = max(reset, _CORE_RESET_BY_CREDENTIAL.get(credential, 0))
         if tracked:
             _count_api_response(operation, error.code, error.headers)
         raise
@@ -562,10 +626,11 @@ def rest_bytes(
         method=method,
         headers={
             **_REST_HEADERS,
-            "Authorization": f"Bearer {token}",
-            **headers,
+            **{name: value for name, value in headers.items() if name.lower() != "authorization"},
         },
     )
+    # Authenticate the API request without forwarding its credential to signed storage redirects.
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
     with _observed_urlopen(request) as response:
         return response.read()
 

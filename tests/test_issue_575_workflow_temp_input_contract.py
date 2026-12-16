@@ -99,6 +99,7 @@ def _run_step(
     digest: str,
     archive: bytes,
     runner_temp_enabled: bool = True,
+    has_artifact: bool = True,
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     runner_temp = tmp_path / "runner-temp"
     workspace = tmp_path / "workspace"
@@ -106,7 +107,7 @@ def _run_step(
     for directory in (runner_temp, workspace, source_root):
         directory.mkdir()
 
-    artifacts = rr._artifacts(digest=digest)
+    artifacts = rr._artifacts(digest=digest) if has_artifact else {"artifacts": []}
     event_path = workspace / "event.json"
     jobs_path = workspace / "jobs.json"
     artifacts_path = workspace / "artifacts.json"
@@ -288,3 +289,33 @@ def test_traversal_and_symlink_inputs_still_fail_closed(tmp_path: pathlib.Path) 
     traversal = subprocess.run(argv, capture_output=True, text=True, check=False, env=monkeypatch_env)
     assert traversal.returncode == 2
     assert "trusted workflow input boundary" in traversal.stderr
+
+
+def test_resolution_without_artifact_does_not_read_jobs_or_wake(tmp_path: pathlib.Path) -> None:
+    payload, digest = rr._archive(rr._evidence(pr_numbers=[789]))
+    completed, gh_calls, created = _run_step(tmp_path, digest=digest, archive=payload, has_artifact=False)
+    assert completed.returncode == 0, completed.stderr
+    assert len(gh_calls) == 1 and "/artifacts?per_page=100" in gh_calls[0], gh_calls
+    assert all(not pathlib.Path(path).exists() for path in created), created
+    assert "handoff_ready=false" in (tmp_path / "github-output.txt").read_text()
+
+
+def test_known_noop_failed_producers_skip_before_runner_checkout() -> None:
+    reconcile = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    ready = yaml.safe_load((WORKFLOW.parent / "hunter-merge-readiness.yml").read_text(encoding="utf-8"))
+    expected = "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    proof = "github.event.workflow_run.conclusion != 'success'"
+    event = "github.event_name == 'workflow_run'"
+    name = "github.event.workflow_run.name"
+
+    def normalize(value: str) -> str:
+        return " ".join(value.split())
+
+    assert normalize(reconcile["jobs"]["reconcile"]["if"]) == (
+        f"{expected} && !({event} && {name} == 'Hunter / Issue Agent Reconcile' && {proof})"
+    )
+    assert normalize(ready["jobs"]["controller"]["if"]) == (
+        f"{expected} && !({event} && ({name} == 'Hunter Governance Review Reconcile' || "
+        f"{name} == 'Hunter / Issue Agent Knowledge') && {proof} && "
+        "toJSON(github.event.workflow_run.pull_requests) == '[]')"
+    )

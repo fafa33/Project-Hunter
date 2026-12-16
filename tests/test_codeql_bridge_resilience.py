@@ -321,8 +321,13 @@ def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
     assert workflow["permissions"]["actions"] == "write"
     assert "hunter_codeql_bridge.py --recover" in source
     assert "refs/heads/" not in str(events.get("pull_request_target", {}))
+    # Keep the trust boundary and permit only the proven no-op agent handoff
+    # to be skipped. CodeQL completion and scheduled recovery must still enter.
     assert workflow["jobs"]["reconcile"]["if"] == (
         "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+        " && !(github.event_name == 'workflow_run'"
+        " && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'"
+        " && github.event.workflow_run.conclusion != 'success')"
     )
 
 
