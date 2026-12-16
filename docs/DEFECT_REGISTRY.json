@@ -4285,6 +4285,7 @@
         "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
       },
       "regression_evidence": [
+        "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake",
@@ -4321,6 +4322,7 @@
         "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
       ],
       "sources": [
+        "Issue #844 hosted exact-HEAD run 49894310970: the formerly hosted-only Knowledge Receipt job-guard regression must run pre-push whenever the Readiness wakeup contract changes.",
         "Issue #794 after #820: hosted no-op Readiness runs 48307714569, 48308268927 and 48308561769 recorded only the empty selection, making exact producer attribution unavailable. Emit bounded workflow source metadata without extra requests, retaining fail-closed routing, authenticated producer handoff and all latest-head checks. A missing completion association and missing HEAD also fell through to broad scheduled PR enumeration; the workflow_run boundary now refuses that fallback while leaving scheduled recovery unchanged. Neither change eliminates a hosted launch.",
         "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed.",
         "Issue #794 / PR #821 Codex P2: a diagnostic in the shared selector contaminated Candidate Admission machine-readable stdout. Separate stderr telemetry from PR-number stdout; exercise the actual consumer shell substitution with no candidate and one candidate.",
@@ -6401,6 +6403,7 @@
     },
     {
       "changed_paths": [
+        "tests/test_merge_readiness_refresh_contract.py",
         ".github/workflows/hunter-governance-reconcile.yml",
         ".github/workflows/hunter-merge-readiness.yml",
         "scripts/hunter_github_transport.py",
@@ -6422,6 +6425,7 @@
       ],
       "id": "PO-794-STATE-AWARE-EXECUTION",
       "selectors": [
+        "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",

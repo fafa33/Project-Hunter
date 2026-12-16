@@ -21,7 +21,7 @@
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "41 focused regressions on first version; three stale CodeQL expectation paths pass on revised candidate. Prior canonical DPM 292 of 293 with one terminated fixture, not a pass. Unstarted fixture cleanup RED via socketserver shutdown and two focused GREEN cases (11.77s); DFF-019 and existing state-aware obligation select new case. Final exact-commit preventive/preflight evidence remains required.",
+        "evidence": "41 focused regressions on first version; three stale CodeQL expectation paths pass on revised candidate. Prior canonical DPM 292 of 293 with one terminated fixture, not a pass. Unstarted fixture cleanup RED via socketserver shutdown and two focused GREEN cases (11.77s); DFF-019 and existing state-aware obligation select new case. Predecessor 63a160c: 294 preventive selectors passed; hosted shared preflight 9730 passed / 17 skipped / one obsolete literal job-guard assertion. Targeted Readiness/Knowledge and handoff rerun after fixture correction: 25 passed. The same canonical selected test was added to DFF-063; exact new commit still requires preventive and hosted proof.",
         "id": "844-ac-4",
         "verdict": "satisfied"
       }
@@ -208,7 +208,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller (focused reproduced case).",
         "family": "DFF-063",
         "outcome": "repaired"
       },
@@ -249,7 +249,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "f0555fc4744da9bf491af3a04c564f65803544f6",
+        "blob_sha": "47c03efc4d845400c91153422971ef2217f57748",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -283,13 +283,19 @@
         "path": "tests/test_issue_agent_provisioner.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "7b1968a86954c326a34383c76c37f27fbc5309ff",
+        "path": "tests/test_merge_readiness_refresh_contract.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "9f0f095e88a24cb9934c8aab503cec6db077aa2664a4ff40116efff26e82ddd6"
+    "review_target_digest": "268e0292e3b07bd05a54b0b1634f426bf29455a9f6b5f1fb189c9de65de022bf"
   },
-  "review_id": "a9828da08b23ed9f9685966820c1bdac605d83515dcd338f41abd477078c8ada",
+  "review_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
   "review_request": {
-    "claims_id": "a9828da08b23ed9f9685966820c1bdac605d83515dcd338f41abd477078c8ada",
+    "claims_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
