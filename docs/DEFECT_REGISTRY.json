@@ -1583,12 +1583,12 @@
     {
       "class": "recovery-cli-path-reaches-file-read-without-a-trusted-root",
       "classification": "systemic",
-      "guard": "Both --recover and --checkpoint resolve only inside the trusted authority database directory, or inside an explicit host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT. The resolver rejects parent traversal, absolute escapes, symlinked components and non-regular files, then reads the canonical path. The pinned owner-key fingerprint, Ed25519 signature, checkpoint digest, exact remote/local lineage, exclusive handoff and fencing checks are unchanged, and a missing trusted root fails closed instead of widening to the caller's path.",
+      "guard": "Both --recover and --checkpoint resolve only inside the trusted authority database directory, or inside an explicit host-provisioned HUNTER_WORKSPACE_RECOVERY_ROOT. The resolver rejects parent traversal, absolute escapes, symlinked components and non-regular files, then reads the canonical path. Initial signing reuses the same roots, pins the owner-controlled directory by descriptor without following symlinks, and atomically publishes a non-overwriting result relative to that descriptor. The pinned owner-key fingerprint, Ed25519 signature, checkpoint digest, exact remote/local lineage, exclusive handoff and fencing checks are unchanged, and a missing trusted root fails closed instead of widening to the caller's path.",
       "guard_boundary": "local owner recovery entry point, before any recovery input read or signature verification",
       "id": "PRH-136",
-      "source": "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on scripts/hunter_workspace_authority_server.py line 101; the local --recover and --checkpoint values flowed from argparse into recovery file reads without a trusted-root or symlink boundary.",
+      "source": "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on scripts/hunter_workspace_authority_server.py line 101; the local --recover and --checkpoint values flowed from argparse into recovery file reads without a trusted-root or symlink boundary. Recurrence: PR #837 initial signer at 125a273f accepted paths outside those roots and retained a mutable parent pathname across interactive consent.",
       "status": "guarded",
-      "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+      "test": "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root; tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_symlink_escape; tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root; tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature; tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest; tests/test_workspace_authority_server_575.py::test_initial_signing_rejects_untrusted_paths_before_read; tests/test_workspace_authority_server_575.py::test_initial_owner_signing_is_separate_from_admission"
     }
   ],
   "families": [
@@ -5284,7 +5284,7 @@
       },
       "changed_paths": [],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. The initial owner signer confines checkpoint reads and signed output to the existing trusted recovery boundary, including across interactive consent. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -5307,7 +5307,9 @@
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
         "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
-        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
+        "tests/test_workspace_authority_server_575.py::test_initial_signing_rejects_untrusted_paths_before_read",
+        "tests/test_workspace_authority_server_575.py::test_initial_owner_signing_is_separate_from_admission"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",

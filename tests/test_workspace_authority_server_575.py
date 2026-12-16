@@ -189,7 +189,7 @@ def test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest(
 
 
 @pytest.mark.parametrize(
-    "case", ["valid", "noninteractive", "unapproved", "wrong_key", "modified", "expired", "replay"]
+    "case", ["valid", "noninteractive", "unapproved", "wrong_key", "modified", "expired", "replay", "swapped_parent"]
 )
 def test_initial_owner_signing_is_separate_from_admission(tmp_path, monkeypatch, case):
     import sys
@@ -216,8 +216,14 @@ def test_initial_owner_signing_is_separate_from_admission(tmp_path, monkeypatch,
         "expires_at": (now + timedelta(minutes=-1 if case == "expired" else 10)).isoformat(),
     }
     reference = hashlib.sha256(b"hunter-workspace-initial-checkpoint-v1\x00" + canonical(payload)).hexdigest()
-    source = tmp_path / "checkpoint.UNSIGNED.json"
-    output = tmp_path / "checkpoint.signed.json"
+    trusted = _authority_root(tmp_path)
+    monkeypatch.setenv("HUNTER_WORKSPACE_RECOVERY_ROOT", str(trusted))
+    staging = trusted / "incoming"
+    staging.mkdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    source = staging / "checkpoint.UNSIGNED.json"
+    output = staging / "checkpoint.signed.json"
     if case == "modified":
         payload["issue"] = 798
     source.write_bytes(canonical(payload))
@@ -236,7 +242,14 @@ def test_initial_owner_signing_is_separate_from_admission(tmp_path, monkeypatch,
     monkeypatch.setattr(server, "_sign_with_owner_agent", sign_with_agent, raising=False)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: case != "noninteractive")
     monkeypatch.setattr(sys.stderr, "isatty", lambda: case != "noninteractive")
-    monkeypatch.setattr("builtins.input", lambda _: "no" if case == "unapproved" else reference)
+
+    def approve(_):
+        if case == "swapped_parent":
+            staging.rename(trusted / "old")
+            staging.symlink_to(external, target_is_directory=True)
+        return "no" if case == "unapproved" else reference
+
+    monkeypatch.setattr("builtins.input", approve)
     monkeypatch.setattr(server, "WorkspaceSQLiteBackend", unexpected_backend)
     monkeypatch.setattr(
         sys, "argv", ["authority", "--sign-initial-checkpoint", str(source), "--checkpoint-reference", reference]
@@ -250,6 +263,7 @@ def test_initial_owner_signing_is_separate_from_admission(tmp_path, monkeypatch,
         else:
             assert not output.exists()
         assert bool(calls) == (case == "wrong_key")
+        assert list(external.iterdir()) == []
         return
 
     server.main()
@@ -320,3 +334,30 @@ def test_initial_signing_uses_real_ssh_agent_with_fixture_identity(tmp_path, mon
         finally:
             agent.terminate()
             agent.wait(timeout=5)
+
+
+@pytest.mark.parametrize("kind", ["outside", "parent", "directory_link", "file_link", "unconfigured"])
+def test_initial_signing_rejects_untrusted_paths_before_read(tmp_path, monkeypatch, kind):
+    trusted = _authority_root(tmp_path)
+    monkeypatch.delenv("HUNTER_WORKSPACE_SQLITE_PATH", raising=False)
+    monkeypatch.setenv("HUNTER_WORKSPACE_RECOVERY_ROOT", str(trusted))
+    external = tmp_path.resolve() / "external"
+    external.mkdir()
+    payload = external / "checkpoint.UNSIGNED.json"
+    payload.write_bytes(b"not JSON: the signer must not read this")
+    if kind == "parent":
+        payload = trusted / ".." / "external" / payload.name
+    elif kind == "directory_link":
+        link = trusted / "link"
+        link.symlink_to(external, target_is_directory=True)
+        payload = link / payload.name
+    elif kind == "file_link":
+        link = trusted / payload.name
+        link.symlink_to(payload)
+        payload = link
+    elif kind == "unconfigured":
+        monkeypatch.delenv("HUNTER_WORKSPACE_RECOVERY_ROOT")
+        payload = trusted / payload.name
+        payload.write_bytes(b"not JSON")
+    with pytest.raises(ValueError, match="trusted recovery input boundary"):
+        server._sign_initial_checkpoint(payload, "a" * 64)

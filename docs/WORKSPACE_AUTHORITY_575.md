@@ -203,6 +203,13 @@ PYTHONPATH="$PWD/src:$PWD/scripts" ~/.local/share/hunter/push-venv/bin/python \
   --checkpoint-reference APPROVED_FULL_SHA256
 ```
 
+Stage the unsigned checkpoint in the existing trusted recovery input root
+(the provisioned Authority database directory or the existing host-provisioned
+`HUNTER_WORKSPACE_RECOVERY_ROOT`). The signer does not use a CLI path to establish
+that root, does not traverse symlinks, and requires an owner-controlled staging
+directory. It writes the completed signed file beside the staged input without
+replacing any existing file.
+
 Compare the displayed Issue, repository, Base/HEAD, TaskScope digest, and
 expiry against the approved record, then type the full reference to sign.
 Use the existing local owner SSH agent with the pinned Git signing identity
