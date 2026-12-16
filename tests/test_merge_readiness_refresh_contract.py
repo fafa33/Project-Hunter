@@ -36,7 +36,7 @@ def test_merge_readiness_wakes_on_trusted_events_with_identity_only_dispatch():
         "Hunter / Trusted Preflight Upgrade",
         "CodeQL default setup bridge",
     }
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert on["schedule"] == [{"cron": "7,22,37,52 * * * *"}]
     # Recovery is the sweep plus the default-branch reconcile workflow. The manual
     # wake carries PR identity only -- no ref selection -- and no
     # `repository_dispatch` payload path exists for any caller to author.
@@ -81,7 +81,8 @@ def test_the_latency_and_recovery_are_documented_as_a_bounded_sweep():
     audit = (ROOT / "docs/ARCHITECTURE_AUDITS/HUNTER_FAST_MERGE_M1.md").read_text(encoding="utf-8")
     on = triggers(load("hunter-merge-readiness.yml"))
     assert "the cron is a recovery path, not a freshness guarantee" in audit
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert on["schedule"] == [{"cron": "7,22,37,52 * * * *"}]
+    assert "offset 15-minute direct recovery" in audit
     assert "with PR number" in audit
     assert set((on.get("workflow_dispatch") or {}).get("inputs") or {}) == {"pr_number"}
     assert "fail closed" in audit and "fail-closed rollback" in audit
@@ -160,3 +161,16 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     assert job["permissions"]["contents"] == "write"
     assert job["permissions"]["checks"] == "write"
     assert "github.ref == 'refs/heads/main'" in job["if"]
+
+
+def test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute():
+    direct = triggers(load("hunter-merge-readiness.yml"))["schedule"]
+    reconcile = triggers(load("hunter-governance-reconcile.yml"))["schedule"]
+    assert reconcile == [{"cron": "*/5 * * * *"}]
+    field, separator, recurring = direct[0]["cron"].partition(" ")
+    assert separator and recurring == "* * * *"
+    assert field == "7,22,37,52"
+    minutes = [int(value) for value in field.split(",")]
+    boundaries = [*minutes, minutes[0] + 60]
+    assert all(b - a == 15 for a, b in zip(boundaries, boundaries[1:], strict=False))
+    assert set(minutes).isdisjoint(range(0, 60, 5))

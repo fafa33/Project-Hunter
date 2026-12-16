@@ -31,8 +31,10 @@ on:
       - CodeQL default setup bridge
     types:
       - completed
+  # Exact PR events and authenticated Reconcile handoffs are the primary wakeups.
+  # Keep a bounded, independently offset sweep for missing or invalid event evidence.
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       pr_number:
