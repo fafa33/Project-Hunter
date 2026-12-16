@@ -343,6 +343,12 @@ def recover(api: API, number: int, *, repository: str, expected_head: str | None
             previous = _latest(snapshot["check_runs"], ACTIONS_APP, expected_head)
             if previous and previous.get("status") == "completed" and previous.get("conclusion") == "success":
                 return "complete"
+            # A non-successful native scan cannot authorize recovery. Use the same exact-HEAD
+            # snapshot the full observation would consume, and keep the live PR rebind on success paths.
+            native = _latest(snapshot["check_runs"], NATIVE_APP, expected_head)
+            native_state, _ = native_verdict(native)
+            if native_state != "success":
+                return "waiting"
         except (
             OSError,
             ValueError,
@@ -456,7 +462,8 @@ def observe_with_wait(
     for _ in range(attempts - 1):
         if result.state != "pending":
             break
-        time.sleep(20)
+        # Five default observations retain the 140-second span with fewer reads.
+        time.sleep(35)
         result = observe(api, number, repository=repository, expected_head=expected_head)
     return result
 
@@ -496,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
         print(recover(api, args.pr, repository=args.repository, expected_head=args.head))
         return 0
     result = observe_with_wait(
-        api, args.pr, repository=args.repository, expected_head=args.head, attempts=8 if args.wait else 1
+        api, args.pr, repository=args.repository, expected_head=args.head, attempts=5 if args.wait else 1
     )
     print(f"CodeQL {result.state}: {result.detail}")
     if args.github_output:

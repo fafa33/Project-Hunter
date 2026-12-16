@@ -3696,7 +3696,8 @@
         "tests/test_codeql_bridge_resilience.py::test_obsolete_head_error_does_not_veto_complete_merge",
         "tests/test_codeql_bridge_resilience.py::test_bridge_only_real_failure_is_not_pending",
         "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
-        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion",
+        "tests/test_codeql_bridge_resilience.py::test_default_wait_reduces_pending_api_budget_without_shortening_window"
       ],
       "sources": [
         "PR #576 (Issue #574) exact head cabe151: the dispatched reviewer collector completed with Codex and Copilot silent and Gemini/Groq unavailable, yet no reconcile followed -- none of 17 recorded collector completions (2026-10-02 to 2026-10-08) was followed by a collector-triggered Reconcile run, and the declared */30 and */5 schedules ran only every 3-7 hours -- so the exact-head cycle stayed WAITING_FOR_REVIEWER past its 2820 s budget until a manual re-run published REVIEW_TIMED_OUT. A configured workflow_run trigger is not a delivered wake-up. collector-complete now ends an exhausted pool itself (REVIEWER_UNAVAILABLE, non-blocking, authority-free). Remaining gap: a collector that dies before collector-complete still depends on a later reconcile pass (PR event, schedule or manual re-run) to publish REVIEW_TIMED_OUT.",
@@ -5934,6 +5935,34 @@
       "sources": [
         "Issue #587 offline replay and focused tests, composed candidate tree 566779c1bc4580377ce01e5c84934eb41dbd819a."
       ]
+    },
+    {
+      "id": "DFF-131",
+      "title": "exact-head-api-snapshot-reuse-and-no-effect-reconciliation",
+      "invariant": "Within one exact-HEAD decision, immutable check-run evidence is fetched once and shared by the Knowledge Receipt and required-check consumers; unavailable or malformed evidence remains pending and never reuses another snapshot. In the trusted reconciler, CodeQL recovery whose initial authenticated same-HEAD native check cannot authorize recovery returns waiting without a second PR read or any write. Exact-HEAD binding, complete pagination, publisher and fingerprint checks, and canonical proof authority remain unchanged.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          "scripts/hunter_merge_readiness_v2.py",
+          "scripts/hunter_codeql_bridge.py",
+          "tests/test_governance_api_budget.py"
+        ],
+        "rationale": "Readiness and Reconcile share the exact-HEAD GitHub evidence boundary. A change to either script or its budget regressions can reintroduce duplicate evidence reads, a second identity read on a no-effect recovery path, or cross-decision reuse of mutable state."
+      },
+      "prevention": {
+        "boundary": "hosted-gate",
+        "guard_reference": "scripts/hunter_merge_readiness_v2.py::knowledge_receipt_check_state",
+        "mechanism": "LiveReadinessObservation keeps one exact-head check-runs snapshot for the Knowledge Receipt and required-check reads, scoped to that decision only. CodeQL recovery uses its initial exact-head check-runs snapshot to reject a non-success native result before reading PR identity or writing status or dispatch."
+      },
+      "regression_evidence": [
+        "tests/test_governance_api_budget.py::test_readiness_shares_one_exact_head_check_run_snapshot_per_decision",
+        "tests/test_governance_api_budget.py::test_readiness_unavailable_check_runs_remains_pending",
+        "tests/test_governance_api_budget.py::test_readiness_rejects_truncated_exact_head_pages",
+        "tests/test_governance_api_budget.py::test_reconcile_codeql_recovery_non_success_native_snapshot_stops_without_pr_reread_or_write"
+      ],
+      "sources": [
+        "Issue #794 bounded offline measurement, 2026-12-16 (incident evidence #797 and #588): Readiness fetched exact-head check-runs twice in one decision needing Knowledge Receipt and required checks (2 -> 1 GET); Reconcile CodeQL recovery fetched PR identity twice when the initial same-HEAD native check was not success (2 -> 1 GET, 0 writes). These are offline fixture counts, not deployed production savings."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
@@ -6328,7 +6357,8 @@
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
         "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_converges_without_false_failure",
-        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
+        "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion",
+        "tests/test_codeql_bridge_resilience.py::test_default_wait_reduces_pending_api_budget_without_shortening_window"
       ]
     },
     {
@@ -6663,6 +6693,26 @@
       ],
       "selectors": [
         "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
+      ]
+    },
+    {
+      "id": "PO-794-READINESS-RECONCILE-API-BUDGET",
+      "finding_ids": [
+        "issue-794-comment-7761429311"
+      ],
+      "families": [
+        "DFF-131"
+      ],
+      "changed_paths": [
+        "scripts/hunter_merge_readiness_v2.py",
+        "scripts/hunter_codeql_bridge.py",
+        "tests/test_governance_api_budget.py"
+      ],
+      "selectors": [
+        "tests/test_governance_api_budget.py::test_readiness_shares_one_exact_head_check_run_snapshot_per_decision",
+        "tests/test_governance_api_budget.py::test_readiness_unavailable_check_runs_remains_pending",
+        "tests/test_governance_api_budget.py::test_readiness_rejects_truncated_exact_head_pages",
+        "tests/test_governance_api_budget.py::test_reconcile_codeql_recovery_non_success_native_snapshot_stops_without_pr_reread_or_write"
       ]
     }
   ],
