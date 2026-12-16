@@ -2,45 +2,9 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "one governed issue can be explicitly authorized and dispatched into the existing fallback runtime path",
-        "evidence": "The repository supports direct primary Codex through the existing attested port, but the owner withheld protected-host repair/activation. No real isolated Codex-primary canary or current live end-to-end dispatch is claimed. This criterion remains pending.",
-        "id": "390-ac-1",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "authorization and replay behavior are deterministic and fail closed",
-        "evidence": "The candidate does not alter authorization/replay ledger logic. Direct primary retains the owning-run/attempt, signed handoff and TaskScope checks and refuses foreign run IDs before launch; no additional resume or fallback chaining is added.",
-        "id": "390-ac-2",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "existing smart prompt machine and fallback authority boundaries are reused",
-        "evidence": "The full candidate reuses run_executor, MacCodexIsolation, the existing launcher, SPM/DPM lineage and unchanged validator/publisher. No second workflow/orchestrator or synthetic downstream handoff is introduced.",
-        "id": "390-ac-3",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "required secrets/configuration are documented without storing secrets in repository content",
-        "evidence": "The activation plan documents existing configuration and approval boundaries without storing credentials. The new primary path refuses paid API-key configuration. Persistent ChatGPT authentication is explicitly unproven and F6 is unchanged.",
-        "id": "390-ac-4",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "focused tests and repository ci/governance pass",
-        "evidence": "Focused correction evidence: tests/test_issue_agent_provenance_budget.py 19 passed with canonical push-venv, plus Ruff and Black passed. The prior hosted exact-head run 48885893425 had 9659 passed, 17 skipped and the one fixture failure corrected here. The next signed HEAD still requires its own successful hosted Preflight and CI/governance; no prior result is promoted to current proof.",
-        "id": "390-ac-5",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "one implementation pr only; no helper pr chain",
-        "evidence": "This continuation remains on issue-390-codex-primary with no helper branches or PR chain. No PR is currently open for this candidate; one canonical Draft is intended only after exact-head Preflight. Historic merged Issue #390 PRs are not claimed as this candidate.",
-        "id": "390-ac-6",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "no merge without separate owner approval",
-        "evidence": "No merge is performed or authorized by this writer request. The candidate does not modify owner merge control, trusted Candidate Admission or merge-readiness policy.",
-        "id": "390-ac-7",
+        "criterion": "Strict-known wallet projection excludes late signed blocks while accepting a signed block at the exact cutoff.",
+        "evidence": "Signed fixture red before correction and green after. All forty tests in test_onchain_swap_wallet_evidence.py passed on staged tree 308fb02d93ed83a2724854e4cc67844293ae3601. No live evidence or activation is claimed.",
+        "id": "587-DFF-066",
         "verdict": "satisfied"
       }
     ],
@@ -48,316 +12,221 @@
       "authorization",
       "caller-controlled-time-state",
       "cutoff-history",
-      "exact-head-provenance",
       "fail-closed",
-      "fixture-fidelity",
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
-      "protected-host-activation",
-      "provider-failure",
       "replay",
       "restart-crash-retry",
-      "secret-isolation",
       "tamper-resistance",
-      "transaction-snapshot-consistency",
-      "transport-integrity",
-      "workspace-escape"
+      "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "7f6fedab4e6c81a932e4802a940d32c6e7b49495",
+    "base_sha": "0055bf443865699aecac248256be271defcbfee3",
     "defect_families": [
       {
-        "evidence": "No time source or cutoff changes. cmd_execute retains _run_context and signed authorization checks; the fixture adds only the parser-provided checkout field.",
+        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "No ledger/store transaction changes. run_executor still reads the signed authorization before materialization; repair_gateway is an explicit quiesced-host operation, not a ledger writer.",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "run_executor retains the ledger-derived attempt-1 execution identity; the direct-primary transport regression checks execution_id, handoff_sha256 and task_scope_sha256. No caller-supplied identity override is added.",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "require_attempt_executor refuses every non-attested Codex port. The primary rejects API-key configuration and foreign workroots; repair_gateway refuses unrelated drift and symlink targets.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "No secret or prompt persistence is added. Direct-primary credential-leak regression returns SECRET_IN_RESULT with no sealed result. The request records only public evidence and test references.",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "No sequence/counter/restart algorithm changes. Signed ledger ordering and existing execution-attempt binding remain unchanged; no automatic model retry is added.",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "The original signed handoff, bound run_id/run_attempt and sealed transport checks still precede model execution. The direct-primary foreign-run regression refuses before launch.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No digest or signature verifier changes. Result transport headers retain the signed authorization bindings; Writer Finalizer derives this request from the staged Git tree rather than old claims.",
-        "family": "DFF-008",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "This is local signed Git publication through hunter_push.py, not connector/API code ingress. No connector grant or evidence exception is changed.",
-        "family": "DFF-009",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The configured author and committer use approved owner identity Farhad5778 / 34549283+fafa33@users.noreply.github.com; the existing SSH signing and pre-push provenance boundary remain required.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing 27042653 and 0430f524 signed commits remain in this linear candidate. No rewind, force-push or per-commit fabricated receipt is introduced.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "The inherited #794 request is replaced by a fresh #390 writer request from the actual staged range. Final committed HEAD will be checked with verify_review_request; no old reviewer authority is copied.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "This document is a writer request only. No external reviewer has authenticated this new head. Operational acceptance remains pending; Draft, admission and final acceptance gates are not weakened.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Current hosted result 48885893425 is a genuine failed run at 0430f524, not mislabeled pending. A new pushed head will need its own hosted result; running prerequisites cannot count as success. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-126/127 claim regression-tested implementation only. The plan expressly disclaims live persistent authentication, workflow activation and canary completion; no operational prevention claim is added.",
+        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The failed hosted run is used only as RED evidence. Nineteen local tests establish the fixture correction, not full proof for the next commit; hosted exact-head verification remains required. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
-        "family": "DFF-016",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No legacy bootstrap, persistent-volume handling or issuer composition changes. The new primary helper uses the existing configured checkout and pinned Mac workroot. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities.",
-        "family": "DFF-019",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The helper allocates one random private per-run directory under WORK_ROOT. MacCodexIsolation retains principal/idle/installation attestation; no parallel orchestrator or shared model workspace is introduced. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
-        "family": "DFF-020",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The direct-primary helper stops the existing isolation port in finally, including attestation/executor refusal. Existing launcher process-group termination remains unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
-        "family": "DFF-021",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No merge-readiness or reviewer-controller changes. A request is not an authenticated review or merge-ready verdict; no Ready or merge action is performed by this candidate. Current staged-candidate focused selector executed successfully: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization/issuer preflight path is changed. cmd_execute preserves hosted workspace-grant verification before entering _primary_executor_isolation and the existing run_executor authorization checks. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
-        "family": "DFF-023",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No readiness self-probe is promoted to authority. MacCodexIsolation still requires installed-byte, principal and live denial attestation; current local regression mocks are not claimed as live host proof.",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "MacCodexIsolation retains distinct hunterrunner/hunteragent principals. The launcher rebuilds the model environment and receives no publisher key; publication remains in the unchanged trusted role. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority.",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No PR is currently open for this branch. Canonical exact-head hosted Preflight must pass before Draft publication; the prior failed run cannot authorize that step. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The only local correction passes the actual checkout into the lifecycle test double. No governed asset path is moved and no configuration is inferred from package installation state.",
+        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "The regression uses controlled ledger/provenance/model doubles and a temporary handoff, not live model availability. No external network or authentication is added to deterministic tests.",
+        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "No workflow or dependency declaration changes. The canonical Hunter push virtual environment exists and is used; dedicated Codex stays at the pinned installation. Current staged-candidate focused selector executed successfully: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Registry additions retain the existing pointer-based DPM context model. No prompt renderer or family-text expansion changes; new families name bounded guards and committed selectors.",
+        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing attested Mac port is mandatory for Codex; SudoIsolation is rejected for it. F6 per-run credential policy is unchanged and no persistent credential store is added.",
-        "family": "DFF-047",
+        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_rejects_post_cutoff_provenance",
+        "family": "DFF-066",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices",
+        "family": "DFF-069",
         "outcome": "clear"
       },
       {
-        "evidence": "The role only returns a sealed result or refusal. No COMPLETED ledger state, publication ACK or terminal-success path is modified; the canonical publisher/finalizer chain remains authoritative.",
-        "family": "DFF-049",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_adapter_enforces_bounded_swap_rpc_budget",
+        "family": "DFF-070",
         "outcome": "clear"
       },
       {
-        "evidence": "The primary helper receives arguments.checkout explicitly. The repaired test now supplies that production-parser field; no ambient site-packages fallback or DPM compilation authority change is introduced.",
-        "family": "DFF-054",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration",
+        "family": "DFF-071",
         "outcome": "clear"
       },
       {
-        "evidence": "No authenticated review finding thread exists for this branch yet. No signed Knowledge Receipt or confirmed finding disposition is fabricated; future genuine findings retain the existing receipt obligation.",
-        "family": "DFF-057",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp",
+        "family": "DFF-072",
         "outcome": "clear"
       },
       {
-        "evidence": "No resolver job identity, trust-root map or signing authority changes. The modified lifecycle region is executor selection only. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid.",
-        "family": "DFF-059",
+        "evidence": "No RPC dispatch, retry, timeouts, budget, or provider selection changed. The new check filters a verified local tuple without I/O. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "family": "DFF-073",
         "outcome": "clear"
       },
       {
-        "evidence": "No manual-resolution or signed-receipt adoption code changes. Future findings cannot be resolved from this writer narrative or a synthetic test judgement. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption.",
-        "family": "DFF-060",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_isolates_fifo_by_exact_target_asset",
+        "family": "DFF-074",
         "outcome": "clear"
       },
       {
-        "evidence": "No knowledge/resolver workflow or readiness wakeup changes. The candidate does not publish an alternative status or simulate a resolution-consumption receipt. Current staged-candidate focused selector executed successfully: tests/test_governance_api_budget.py::test_candidate_admission_substitution_keeps_only_pr_numbers.",
-        "family": "DFF-063",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "family": "DFF-076",
         "outcome": "clear"
       },
       {
-        "evidence": "No PR-output serialization or shell consumer changes. Existing numeric-only producer/consumer contracts remain unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
-        "family": "DFF-081",
+        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness",
+        "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "No manual-adoption planning or Issue-ledger iteration changes. No finding is adopted or resolved by the new primary helper. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation.",
-        "family": "DFF-083",
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_overlapping_swap_replay_preserves_original_signed_metadata",
+        "family": "DFF-078",
         "outcome": "clear"
       },
       {
-        "evidence": "No ingress, RUNNER_TEMP artifact importer or webhook wakeup changes. Primary workroot selection is restricted to the pinned Mac root and allocation stays inside it. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
-        "family": "DFF-084",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Hosted run 48885893425 proves the single malformed SimpleNamespace fixture failure (missing checkout). The preserved one-line correction supplies the real parser field without removing token-boundary assertions; all 19 tests pass locally, with no skips. Current staged-candidate focused selector executed successfully: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
+        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed. Verified selector on exact staged product tree: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
         "family": "DFF-086",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "cmd_execute retains all existing signed workspace-grant/checkpoint transport checks before isolation entry. The candidate changes no registry lease, fencing, owner checkpoint signature or admission authority. Current staged-candidate focused selector executed successfully: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters.",
-        "family": "DFF-090",
         "outcome": "clear"
       },
       {
-        "evidence": "repair_gateway permits only the fixed gateway target from a committed checkout, after other checks pass, and re-verifies afterwards. Its refusal and failed-live-attestation tests are committed; no protected-host repair has been executed. Current staged-candidate focused selector executed successfully: tests/test_provision_codex_fallback_host.py::test_gateway_only_repair_does_not_reprovision_the_host.",
-        "family": "DFF-126",
-        "outcome": "repaired"
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration",
+        "family": "DFF-096",
+        "outcome": "clear"
       },
       {
-        "evidence": "_executor_model_secrets refuses API-key configuration for Codex; _primary_executor_isolation reuses MacCodexIsolation and attests before X_EXEC access. Existing regression tests cover key refusal, foreign workroot and wrong isolation port. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation.",
-        "family": "DFF-127",
-        "outcome": "repaired"
+        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "family": "DFF-099",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No RPC dispatch, retry, timeouts, budget, or provider selection changed. The new check filters a verified local tuple without I/O.",
+        "family": "DFF-103",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed. Verified selector on exact staged product tree: tests/test_market_validation.py::test_market_validation_boundaries",
+        "family": "DFF-109",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known",
+        "family": "DFF-124",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted",
+        "family": "DFF-129",
+        "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "390",
+    "issue": "587",
     "review_target": [
       {
-        "blob_sha": "23342837a97547ebcd8a3ad5a83675b585f20d35",
-        "path": "docs/superpowers/plans/2026-12-11-codex-primary.md",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "815cf2fe351beb94d282cb3626380a81d45d053c",
-        "path": "docs/ADR/0041-issue-agent-codex-governed-fallback.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "63366f1ed2532ee00d7961db27c7ff63091d0eb1",
+        "blob_sha": "828803711b49e5cfcb9e1b6774d78d15673699bf",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a9aedb5a223dd0683127c7ff8ce13da878ef7bc5",
-        "path": "docs/ISSUE_AGENT_EXECUTION_CONTRACT.md",
+        "blob_sha": "c2ac53b4c6e118f8c77bbac467d4ea125d21e351",
+        "path": "src/hunter/market_validation/acquisition_sources.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "d89ab6e3aab8cf8abd1b70c74609155a582bf0f6",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e88b635705bfe4b40651ed968af4300e8f68ef01",
-        "path": "scripts/issue_agent/provision_codex_fallback_host.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "67ac1a23efb52c7603cf62b56ebc7acda523fa32",
-        "path": "src/hunter/automation/issue_agent_roles.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "cb39c02821b1cc3660f3756b1c4b1601cc4cd57c",
-        "path": "tests/test_issue_agent_fallback_executor.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "15cfb14bb90a1751f549bb1ca2782375df4a905c",
-        "path": "tests/test_issue_agent_lifecycle_cli_contract.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a93b9e7e08678015fb3115934ee0e40580a11e5d",
-        "path": "tests/test_issue_agent_provenance_budget.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3d86aa256dd71368b2a1730bb15a50e61bb13c20",
-        "path": "tests/test_provision_codex_fallback_host.py",
+        "blob_sha": "7e90c69a33a84e8c0a62f45f412e4e298f7a2293",
+        "path": "tests/test_onchain_swap_wallet_evidence.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "597559647f0a1124ae162be01b795a4bb50842cefb5ea9bdc10a0831e4fcfc89"
+    "review_target_digest": "030212ffdf6c9b1c554249f908e97e8bbd92c7960ebceec1ced53837c69379d9"
   },
-  "review_eligibility": {
-    "mode": "pre_deployment",
-    "pr_number": 0,
-    "repository": "fafa33/Project-Hunter"
-  },
-  "review_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+  "review_id": "f8bd8410a3b77616fcb0b3cddca1c165b925d29ce0c00c635c68cfbfdf800a92",
   "review_request": {
-    "claims_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+    "claims_id": "f8bd8410a3b77616fcb0b3cddca1c165b925d29ce0c00c635c68cfbfdf800a92",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
