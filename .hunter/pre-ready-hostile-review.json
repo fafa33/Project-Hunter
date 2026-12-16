@@ -2,21 +2,21 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Reduce the independent Readiness recovery schedule to four offset runs per configured hour",
-        "evidence": "27 focused workflow-contract tests passed on the unchanged functional content, including test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute. This is configuration, not measured production API usage.",
-        "id": "840-ac-1",
+        "criterion": "Use the authenticated paginated open-PR inventory for full Reconcile invocations without a separate initial pull-detail request per PR",
+        "evidence": "Actual workflow shell replay counts one inventory and zero duplicate detail calls; child invocation remains scoped to the listed exact HEAD. Natural five-PR run 49823193173 establishes five removed shell reads for that workload; no operational savings claimed.",
+        "id": "842-ac-1",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Preserve event and manual recovery, five-minute Reconcile, authenticated handoff and all mandatory security and exact-HEAD checks",
-        "evidence": "Workflow YAML identical outside direct schedule; full hosted Preflight 49794539424 passed on the functional candidate. Original Reconcile and all privilege, authorization and publication logic are unchanged.",
-        "id": "840-ac-2",
+        "criterion": "Fail closed on unavailable, duplicate or malformed inventory and suppress completion when the candidate HEAD changes",
+        "evidence": "Executable shell tests refuse malformed, duplicate or unavailable inventory before child actions; the stale-head test shows return 5 suppresses completion for the moved PR. CodeQL, Governance and orchestration live HEAD checks remain unchanged.",
+        "id": "842-ac-2",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Keep rollback and operational verification documented without claiming deployment",
-        "evidence": "Issue #840 and governance audit document the reversible cron and comparable production windows. No merge, deployment or measured reduction is claimed by this request.",
-        "id": "840-ac-3",
+        "criterion": "Preserve event-scoped live reads, downstream live checks, five-minute recovery, current permissions and authenticated handoff",
+        "evidence": "Parsed Workflow is identical outside the Reconcile shell step. Scoped pulls retain their detail reads and the resolution-marker recheck is unchanged; event, cadence, authority and handoff remain intact.",
+        "id": "842-ac-3",
         "verdict": "satisfied"
       }
     ],
@@ -34,131 +34,165 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "7d5ee48c5f93345cdd2cc65e09682b979903f72b",
+    "base_sha": "613bc35e04c3872709a0df1bbc2c90750c436ce4",
     "defect_families": [
       {
-        "evidence": "Only the direct fallback schedule changes; connector admission and provenance are untouched.",
+        "evidence": "Reviewed connector-provenance-evidence-lifecycle. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "No writer identity, authorization, permission or secret changes.",
+        "evidence": "Reviewed writer-identity-not-authorization-bound. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Immediate event and manual recovery remain; independent fallback cadence stays bounded by configuration.",
+        "evidence": "Reviewed stranded-intermediate-commit-evidence. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing proof freshness, exact head and publication comparisons are untouched.",
+        "evidence": "Reviewed stale-receipt-published. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "No changes to review gates. This file requests independent review; it conveys no reviewer authority.",
+        "evidence": "Reviewed ready-without-complete-hostile-review. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Mandatory pending and fail-closed paths were not modified. Focused observed regression: tests/test_codeql_bridge_resilience.py::test_workflow_pending_is_non_success_and_verified_state_is_required.",
+        "evidence": "Reviewed pending-prerequisite-reported-as-failure. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "12 to 4 is configured direct schedule frequency, not achieved production API savings. Deployment and observation are pending.",
+        "evidence": "Reviewed overclaimed-prevention-state. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing exact-HEAD security requirements and immutable proof matching stay unchanged. Focused observed regression: tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security.",
+        "evidence": "Reviewed validation-proof-reused-without-immutable-identity. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "The predecessor inherits #390 metadata. This request is for #840; it carries no review authority. Focused observed regression: tests/test_exact_head_review_authority.py::test_inherited_base_review_artifact_is_not_candidate_review.",
-        "family": "DFF-022",
+        "evidence": "Reviewed exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
+        "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Postdeployment measurement remains a separate operational acceptance activity. Existing event, Reconcile and rollback routes remain.",
+        "evidence": "Reviewed governance-authority-cutover-dependency-cycle. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Hosted Preflight 49794539424 executed fully on the unchanged functional candidate; no production savings claimed.",
+        "evidence": "Reviewed readiness-probe-must-exercise-real-execution-boundary. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted execution and credential boundaries are not changed. Focused observed regression: tests/test_issue_agent_replacement_executor.py::test_validation_receipt_cannot_be_reused_after_definition_change.",
+        "evidence": "Reviewed candidate-code-must-not-execute-with-publication-credentials. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Full hosted Pre-PR Preflight 49794539424 passed before opening the same PR. Focused observed regression: tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite.",
+        "evidence": "Reviewed candidate-must-pass-canonical-preflight-before-pr-publication. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Parsed workflow unchanged outside schedule; pre-ready request written at the canonical repository path.",
+        "evidence": "Reviewed tracked-governance-asset-not-loadable-at-its-path. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Offline tests assert the configured schedule and event contract, not live quotas or schedule delivery.",
+        "evidence": "Reviewed external-precondition-asserted-inside-deterministic-test-lane. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "No runner dependency, environment, tool or command changed. Focused observed regression: tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer.",
+        "evidence": "Reviewed workflow-environment-dependency-not-provisioned. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing lifecycle, security and manual triggers unchanged. Trusted Reconcile retains its five-minute fallback. Focused observed regression: tests/test_hunter_review_orchestrator.py::test_reconcile_wakes_on_every_lifecycle_event_that_needs_or_moves_the_exact_head.",
+        "evidence": "Reviewed trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected.",
+        "family": "DFF-040",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery.",
+        "family": "DFF-042",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed exact-head-initial-dispatch-not-idempotent-under-stale-status-read. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
+        "family": "DFF-044",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed lifecycle-event-wiring-asymmetry. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "No workflow step command or CLI argument changed.",
+        "evidence": "Reviewed multiline-workflow-command-detaches-required-cli-arguments. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "No trusted path, authority, input or workflow output processing changed. Focused observed regression: tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path.",
+        "evidence": "Reviewed stale-exact-head-review-request-reconcile-terminal-error-loop. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran.",
+        "family": "DFF-055",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_helper_binds_author_and_head.",
+        "family": "DFF-058",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed post-resolution-readiness-wakeup-asymmetry. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_governance_api_budget.py::test_candidate_admission_substitution_keeps_only_pr_numbers.",
+        "family": "DFF-063",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed unsupported-workflow-step-output-cross-workflow-evidence. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root.",
+        "family": "DFF-080",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed producer-consumer-pr-identity-format-mismatch. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
+        "family": "DFF-081",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Reviewed untrusted-cli-and-temp-input-escape-into-trusted-ingress. The scoped change is full-sweep ingress binding only; no privilege, trigger, proof acceptance, status publication, reviewer dispatch or authenticated handoff contract changes. Exact-head and fail-closed regression suites ran. Executed registered selector: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-084",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "840",
+    "issue": "842",
     "review_target": [
       {
-        "blob_sha": "96f8e32d3f4eb81603cbd15ce89508166dc007f0",
-        "path": ".github/workflows/hunter-merge-readiness.yml",
+        "blob_sha": "00491f7bcef6574d6d90de34190e76e6329ba15c",
+        "path": ".github/workflows/hunter-governance-reconcile.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "900214032e62f4664355d7ec45030d877bd586e0",
-        "path": "docs/ARCHITECTURE_AUDITS/HUNTER_FAST_MERGE_M1.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "7835739cb79e69abb6e4f452751365dca891d726",
+        "blob_sha": "50c333bc7c5db5f922bf3464482ff574e169102b",
         "path": "tests/test_merge_readiness_refresh_contract.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "80f3cefd508561f69b69db52a409b7c2e473f2ec65c92ecd0ece3767fbcbc434"
+    "review_target_digest": "96fcd6a3f4be431f72205be6995cde072377ee876b44ba723934463e4ed64ec8"
   },
-  "review_id": "1e8c991e8acb819bece94dc1f81c62205c73cee033d871ccc79bda19f25bf003",
+  "review_id": "6f7c19db85c9fe8dee99200706970e19ccce21cd01a41def770e935880a6ce6c",
   "review_request": {
-    "claims_id": "1e8c991e8acb819bece94dc1f81c62205c73cee033d871ccc79bda19f25bf003",
+    "claims_id": "6f7c19db85c9fe8dee99200706970e19ccce21cd01a41def770e935880a6ce6c",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

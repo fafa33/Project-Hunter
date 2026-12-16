@@ -243,22 +243,43 @@ jobs:
                 --jq ".[] | select(.headRefOid == \"${EVENT_WORKFLOW_RUN_HEAD_SHA}\") | .number"
             )"
           else
-            # Paginate the complete trusted open-PR set. The default gh pr
-            # list limit silently skips later PRs during scheduled recovery.
-            pr_numbers="$(
+            # Reuse the live paginated PR inventory only for full sweeps.
+            # Downstream consumers still re-read and bind the current HEAD.
+            sweep_rows="$(
               gh api --paginate \
                 "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" \
-                --jq '.[].number'
+                --jq '.[] | [.number, .head.sha] | @tsv'
             )"
+            if [[ -n "${sweep_rows}" ]]; then
+              seen=" "
+              row_pattern=$'^([1-9][0-9]{0,9})\t([0-9a-f]{40})$'
+              while IFS= read -r row; do
+                if [[ ! "${row}" =~ ${row_pattern} ]]; then
+                  echo "::error::Cannot bind full Reconcile inventory to exact PR heads."
+                  exit 1
+                fi
+                number="${BASH_REMATCH[1]}"
+                if [[ "${seen}" == *" ${number} "* ]]; then
+                  echo "::error::Duplicate PR identity in full Reconcile inventory."
+                  exit 1
+                fi
+                seen+="${number} "
+                pr_numbers+="${number}"$'\n'
+              done <<< "${sweep_rows}"
+              pr_numbers="${pr_numbers%$'\n'}"
+            fi
           fi
 
-          while read -r pr_number; do
+          invocations="${sweep_rows:-${pr_numbers}}"
+          while IFS=$'\t' read -r pr_number listed_head; do
             [ -z "${pr_number}" ] && continue
-            # Bind each invocation's failure marker to the live candidate HEAD
-            # observed immediately before that invocation. Historical unbound
-            # markers must never be attributed to a later pushed candidate.
+            # Event-driven and resolver paths still need a separately observed live HEAD.
             invocation_head=""
-            if ! invocation_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')"; then
+            if [[ -n "${sweep_rows:-}" ]]; then
+              invocation_head="${listed_head}"
+            fi
+            if [[ -z "${invocation_head}" ]] &&
+              ! invocation_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')"; then
               echo "::error::Cannot fetch HEAD for PR #${pr_number}; continuing."
               failures=1
               continue
@@ -368,7 +389,7 @@ jobs:
             if [ "${refresh_rc}" -eq 0 ] && [ "${orchestration_rc}" -eq 0 ] && [ -f scripts/hunter_review_orchestrator.py ]; then
               echo "::notice::Reconcile invocation completed for PR #${pr_number} at ${invocation_head}; continuing."
             fi
-          done <<< "${pr_numbers}"
+          done <<< "${invocations}"
 
           # Issue #794 / DFF-063: carry the authenticated affected PR identities to
           # merge readiness. This default-branch run has no pull_requests association,

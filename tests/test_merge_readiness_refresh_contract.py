@@ -7,8 +7,11 @@ workflow more authority just to shorten a status delay, and no recovery path may
 select a ref or accept a caller-authored payload.
 """
 
+import os
 import pathlib
+import subprocess
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -174,3 +177,106 @@ def test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute():
     boundaries = [*minutes, minutes[0] + 60]
     assert all(b - a == 15 for a, b in zip(boundaries, boundaries[1:], strict=False))
     assert set(minutes).isdisjoint(range(0, 60, 5))
+
+
+def _run_reconcile_refresh(tmp_path, *, event, mode):
+    workflow = load("hunter-governance-reconcile.yml")
+    body = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
+    body = body.replace("${{ github.event_name }}", event)
+    body = body.replace("${{ github.event.pull_request.number }}", "42")
+    assert "${{" not in body
+    prelude = r"""
+gh() {
+  case "$*" in
+    *'/pulls?state=open&base=main&per_page=100'*)
+      echo 'MOCK_LIST' >&2
+      if [[ "$MODE" == error ]]; then return 44; fi
+      if [[ "$MODE" == empty ]]; then return 0; fi
+      if [[ "$*" != *'.head.sha'* ]]; then
+        printf '42\n57\n'
+        return
+      fi
+      case "$MODE" in
+        malformed) printf '42\t%s\n57\tinvalid\n' "$FIRST_HEAD" ;;
+        extra) printf '42\t%s\tignored\n' "$FIRST_HEAD" ;;
+        duplicate) printf '42\t%s\n42\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+        *) printf '42\t%s\n57\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+      esac
+      ;;
+    *'/pulls/42'*) printf 'MOCK_DETAIL 42\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
+    *'/pulls/57'*) printf 'MOCK_DETAIL 57\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
+    *) echo "Unexpected mocked API call" >&2; return 93 ;;
+  esac
+}
+python() {
+  printf 'MOCK_CHILD %s\n' "$*"
+  if [[ "$MODE" == race && "$*" == *" governance "* && "$*" == *" --pr 42 "* ]]; then
+    return 5
+  fi
+}
+"""
+    output = tmp_path / "github-output"
+    output.touch()
+    return subprocess.run(
+        ["bash", "-c", prelude + "\n" + body],
+        env={
+            "PATH": os.defpath,
+            "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
+            "GITHUB_OUTPUT": str(output),
+            "RUNNER_TEMP": "",
+            "MODE": mode,
+            "FIRST_HEAD": "1" * 40,
+            "SECOND_HEAD": "2" * 40,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+
+
+@pytest.mark.parametrize("event", ["schedule", "push", "workflow_dispatch"])
+def test_full_reconcile_uses_paginated_head_bindings_without_duplicate_gets(tmp_path, event):
+    result = _run_reconcile_refresh(tmp_path, event=event, mode="valid")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count("MOCK_LIST") == 1
+    assert "MOCK_DETAIL" not in result.stderr
+    for number, head in [(42, "1" * 40), (57, "2" * 40)]:
+        relevant = [
+            line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ") and f"--pr {number} " in line
+        ]
+        assert len(relevant) == 3
+        assert all(head in line for line in relevant)
+
+
+@pytest.mark.parametrize("mode", ["malformed", "extra", "duplicate", "error"])
+def test_incomplete_reconcile_head_inventory_fails_closed_before_children(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    assert result.returncode != 0
+    assert "MOCK_CHILD" not in result.stdout
+    assert "MOCK_DETAIL" not in result.stderr
+
+
+def test_empty_reconcile_head_inventory_has_no_children(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode="empty")
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_CHILD" not in result.stdout
+
+
+def test_scoped_reconcile_retains_fresh_detail_read(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="pull_request_target", mode="valid")
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_LIST" not in result.stderr
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert result.stdout.count("MOCK_CHILD ") == 3
+    assert all("2" * 40 in line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD "))
+
+
+def test_stale_head_from_reconcile_inventory_cannot_emit_completion(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode="race")
+    assert result.returncode != 0
+    assert "MOCK_DETAIL" not in result.stderr
+    assert "HEAD race for PR #42" in result.stdout
+    assert "invocation completed for PR #42" not in result.stdout
+    assert "invocation completed for PR #57" in result.stdout
+    assert not any(line.startswith("MOCK_CHILD ") and " ensure --pr 42 " in line for line in result.stdout.splitlines())
