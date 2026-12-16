@@ -726,7 +726,7 @@ def test_bridge_bounded_wait_converges_without_false_failure(monkeypatch):
     monkeypatch.setattr(m.time, "sleep", sleeps.append)
     result = m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3)
     assert result.state == "success"
-    assert sleeps == [20]
+    assert sleeps == [35]
 
 
 def test_bridge_bounded_wait_never_masks_failure_or_exhaustion(monkeypatch):
@@ -739,3 +739,23 @@ def test_bridge_bounded_wait_never_masks_failure_or_exhaustion(monkeypatch):
         monkeypatch.setattr(m.time, "sleep", lambda _: None)
         assert m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3).state == state
         assert len(calls) == expected_calls
+
+
+def test_default_wait_reduces_pending_api_budget_without_shortening_window(monkeypatch):
+    m = module()
+    calls = []
+    sleeps = []
+    api = API()
+
+    def request(**kwargs):
+        path = kwargs["url"].split(f"/repos/{REPO}/", 1)[1]
+        calls.append(path)
+        return api(kwargs["method"], path)
+
+    monkeypatch.setattr(m.transport, "request_rest_json", request)
+    monkeypatch.setattr(m.time, "sleep", sleeps.append)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    code = m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--wait"])
+    assert code == 75
+    assert sum(sleeps) == 140
+    assert len(calls) == 10, calls

@@ -456,7 +456,8 @@ def observe_with_wait(
     for _ in range(attempts - 1):
         if result.state != "pending":
             break
-        time.sleep(20)
+        # Five default observations retain the 140-second span with fewer reads.
+        time.sleep(35)
         result = observe(api, number, repository=repository, expected_head=expected_head)
     return result
 
@@ -496,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
         print(recover(api, args.pr, repository=args.repository, expected_head=args.head))
         return 0
     result = observe_with_wait(
-        api, args.pr, repository=args.repository, expected_head=args.head, attempts=8 if args.wait else 1
+        api, args.pr, repository=args.repository, expected_head=args.head, attempts=5 if args.wait else 1
     )
     print(f"CodeQL {result.state}: {result.detail}")
     if args.github_output:
