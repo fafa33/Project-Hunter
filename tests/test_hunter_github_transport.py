@@ -468,8 +468,96 @@ def test_usage_summary_counts_exact_repeat_reads_without_disclosing_request(monk
         transport.rest_json(url=base + suffix, method="GET", headers={}, data=None, token=token)
     transport.emit_api_usage_summary()
     output = capsys.readouterr().err
-    row = json.loads(output.split("[Hunter GitHub API usage] ", 1)[1])["operations"][0]
-    assert row["attempts"] == 4
-    assert row.get("repeat_get_attempts") == 1
-    assert row["quota"]["limit"] == 5000
+    rows = json.loads(output.split("[Hunter GitHub API usage] ", 1)[1])["operations"]
+    assert sorted(row["attempts"] for row in rows) == [1, 3]
+    assert len({row["credential"] for row in rows}) == 2
+    assert sum(row.get("repeat_get_attempts", 0) for row in rows) == 1
+    assert all(row["quota_by_resource"]["core"]["limit"] == 5000 for row in rows)
     assert base not in output and "fixture-credential" not in output and "page=" not in output
+
+
+def test_usage_separates_bucket_samples_and_counts_wire_retries(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(transport, "_USAGE", {})
+    results = iter([_http_error(503, "busy"), ("core", "487"), ("search", "12")])
+
+    def open_mock(_request, *, timeout):
+        result = next(results)
+        if isinstance(result, BaseException):
+            raise result
+        resource, remaining = result
+        response = io.BytesIO(b"{}")
+        response.headers = {"X-RateLimit-Resource": resource, "X-RateLimit-Remaining": remaining}
+        response.status = 200
+        return response
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", open_mock)
+    for _ in range(2):
+        transport.request_rest_json(
+            url="https://api.github.com/repos/example/project/pulls",
+            method="GET",
+            headers={},
+            data=None,
+            token="test-token",
+            what="fixture",
+            sleeper=lambda _: None,
+        )
+    transport.emit_api_usage_summary()
+    output = capsys.readouterr().err
+    (row,) = json.loads(output.split("[Hunter GitHub API usage] ", 1)[1])["operations"]
+    assert row["credential"] == "actions_job_token"
+    assert row["retry_attempts"] == 1
+    assert row["http_statuses"] == {"200": 2, "503": 1}
+    assert row["quota_by_resource"] == {"core": {"remaining": 487}, "search": {"remaining": 12}}
+    assert "test-token" not in output
+
+
+def test_rate_limit_retry_is_never_shorter_than_provider_cooldown():
+    calls = []
+    sleeps = []
+
+    def exhausted():
+        calls.append(1)
+        raise _http_error(429, "secondary rate limit", {"Retry-After": "30"})
+
+    with pytest.raises(transport.GitHubUnavailable) as failure:
+        transport.execute_with_retry(exhausted, what="fixture", sleeper=sleeps.append)
+    assert failure.value.attempts == 1
+    assert calls == [1] and sleeps == []
+
+
+def test_verified_successful_last_core_request_prevents_followup(monkeypatch):
+    reset = 1_800_000_060
+    monkeypatch.setattr(transport.time, "time", lambda: reset - 60)
+    monkeypatch.setattr(transport, "_CORE_RESET_BY_CREDENTIAL", {})
+    hits = []
+
+    def opened(_request, *, timeout):
+        hits.append(1)
+        response = io.BytesIO(b"{}")
+        response.status = 200
+        response.headers = {
+            "X-RateLimit-Resource": "core",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": str(reset),
+        }
+        return response
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", opened)
+
+    def read(token):
+        return transport.rest_json(
+            url="https://api.github.com/repos/example/project/pulls",
+            method="GET",
+            headers={},
+            data=None,
+            token=token,
+        )
+
+    assert read("first") == {}
+    with pytest.raises(transport.GitHubUnavailable) as failure:
+        read("first")
+    assert failure.value.attempts == 0
+    assert read("independent") == {}
+    assert hits == [1, 1]

@@ -8,7 +8,9 @@ on:
     types:
       - completed
   schedule:
-    - cron: "9,19,29,39,49,59 * * * *"
+    # Exact-head proof completions are the primary triggers. Keep a bounded
+    # fallback for evidence that arrives later or a missed completion event.
+    - cron: "9,39 * * * *"
 
 permissions:
   checks: read

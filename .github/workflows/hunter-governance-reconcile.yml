@@ -48,7 +48,7 @@ name: Hunter Governance Review Reconcile
 # current-state refresh. The resolver has no workflow authority, so this trusted
 # workflow observes its real `workflow_run` completion, accepts only the scoped
 # PR identities published after durable knowledge persistence, and rebinds the
-# exact HEAD from live GitHub state before every invocation. The 5-minute sweep
+# exact HEAD from live GitHub state before every invocation. The offset 15-minute sweep
 # remains recovery, including for thread resolutions GitHub does not emit as a
 # workflow event.
 
@@ -68,7 +68,7 @@ on:
     types:
       - completed
   # Bot-authored review events are approval-held by GitHub. The trusted
-  # 5-minute sweep is the bounded review-state-change reconciliation path,
+  # offset 15-minute sweep is the bounded review-state-change reconciliation path,
   # including human submitted/edited/dismissed reviews and inline comments;
   # no review webhook may run a privileged workflow directly. Trusted
   # pull_request_target and workflow_run remain event-driven for head changes.
@@ -79,7 +79,7 @@ on:
       - ready_for_review
       - synchronize
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -102,8 +102,17 @@ jobs:
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && !(github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Hunter Governance Review'
+      && github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'
+      && github.event.workflow_run.event == 'workflow_run')
+      && !(github.event_name == 'workflow_run'
       && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'
       && github.event.workflow_run.conclusion != 'success')
+      && (github.event_name != 'workflow_run'
+      || github.event.workflow_run.name == 'Hunter Reviewer Collector'
+      || github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'
+      || (github.event.workflow_run.head_sha != ''
+      && !github.event.workflow_run.pull_requests[1].number))
 
     steps:
       - name: Checkout trusted gate engine
@@ -121,6 +130,8 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
           EVENT_WORKFLOW_RUN_NAME: ${{ github.event.workflow_run.name }}
+          EVENT_WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
+          EVENT_WORKFLOW_RUN_PATH: ${{ github.event.workflow_run.path }}
           EVENT_WORKFLOW_RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           EVENT_WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
@@ -135,6 +146,15 @@ jobs:
           # multiplies API traffic and can exhaust the installation rate limit.
           # Scheduled/manual recovery remains the bounded full-sweep path.
           event_name="${{ github.event_name }}"
+          # Governance's only workflow_run input is Trusted Preflight Upgrade,
+          # which this workflow consumes directly. Do not redispatch via the
+          # consequence of that same proof; manual and PR review paths remain.
+          if [[ "${event_name}" == "workflow_run" &&
+            "${EVENT_WORKFLOW_RUN_NAME:-}" == "Hunter Governance Review" &&
+            "${EVENT_WORKFLOW_RUN_PATH:-}" == ".github/workflows/hunter-governance-review.yml" &&
+            "${EVENT_WORKFLOW_RUN_EVENT:-}" == "workflow_run" ]]; then
+            exit 0
+          fi
           failures=0
           bound_event_head=""
           reconcile_gh() {
@@ -173,12 +193,6 @@ jobs:
           }
           if [[ "${event_name}" == "pull_request_target" ]]; then
             pr_numbers="${{ github.event.pull_request.number }}"
-          elif [[ "${event_name}" == "workflow_run" && "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Governance Review" ]]; then
-            # A PR synchronize event runs the read-only governance workflow first.
-            # Its workflow_run association carries the triggering PR number, while
-            # this trusted default-branch workflow owns actions:write and may
-            # safely hand pending exact-head review state to the orchestrator.
-            pr_numbers="${EVENT_WORKFLOW_RUN_PR_NUMBER}"
           elif [[ "${event_name}" == "workflow_run" && "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then
             # The collector always runs from the trusted default branch, so its
             # own workflow_run.head_sha is main's SHA, never the candidate's --
@@ -259,24 +273,30 @@ jobs:
                 rm -f "${resolution_input}"
               fi
             done
-          elif [[ "${event_name}" == "workflow_run" &&
-            "${EVENT_WORKFLOW_RUN_PR_NUMBER:-}" =~ ^[1-9][0-9]{0,9}$ &&
-            -z "${EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER:-}" &&
-            "${EVENT_WORKFLOW_RUN_HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
-            # One event-associated PR needs no search. Still require a fresh
-            # open/main/repository match and rebind the event to its exact HEAD.
-            pr_numbers="${EVENT_WORKFLOW_RUN_PR_NUMBER}"
-            bound_event_head="${EVENT_WORKFLOW_RUN_HEAD_SHA}"
           elif [[ "${event_name}" == "workflow_run" ]]; then
-            pr_numbers="$(
-              reconcile_gh pr_search pr list \
-                --repo "${GITHUB_REPOSITORY}" \
-                --state open \
-                --base main \
-                --search "${EVENT_WORKFLOW_RUN_HEAD_SHA}" \
-                --json number,headRefOid \
-                --jq ".[] | select(.headRefOid == \"${EVENT_WORKFLOW_RUN_HEAD_SHA}\") | .number"
-            )"
+            # Ordinary completions may identify at most one PR at one exact
+            # candidate HEAD. Never use general search or the recovery inventory.
+            event_head="${EVENT_WORKFLOW_RUN_HEAD_SHA:-}"
+            event_pr="${EVENT_WORKFLOW_RUN_PR_NUMBER:-}"
+            if [[ "${event_head}" =~ ^[0-9a-f]{40}$ &&
+              -z "${EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER:-}" ]]; then
+              bound_event_head="${event_head}"
+              if [[ "${event_pr}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+                pr_numbers="${event_pr}"
+              elif [[ -z "${event_pr}" ]]; then
+                # A push proof can have no PR in its event payload. Read one
+                # bounded commit association page; a second association is ambiguous.
+                associated_pr="$(reconcile_gh commit_pr_association api \
+                  "repos/${GITHUB_REPOSITORY}/commits/${event_head}/pulls?per_page=2" \
+                  --jq 'if type == "array" then (if length == 1 then .[0].number else empty end) else error("invalid commit association") end')"
+                if [[ "${associated_pr}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+                  pr_numbers="${associated_pr}"
+                elif [[ -n "${associated_pr}" ]]; then
+                  echo "::error::Invalid commit association for the event HEAD."
+                  exit 1
+                fi
+              fi
+            fi
           else
             # Reuse the live paginated PR inventory only for full sweeps.
             # Downstream consumers still re-read and bind the current HEAD.
@@ -307,6 +327,7 @@ jobs:
           fi
 
           invocations="${sweep_rows:-${pr_numbers}}"
+          handoff_pr_numbers=""
           while IFS=$'\t' read -r pr_number listed_head; do
             [ -z "${pr_number}" ] && continue
             # Event-driven and resolver paths still need a separately observed live HEAD.
@@ -377,6 +398,9 @@ jobs:
                 continue
               fi
             fi
+            # Only hand off PRs admitted at their live HEAD, never stale or
+            # already-consumed receipts that were skipped above.
+            handoff_pr_numbers+="${pr_number}"$'\n'
             # Recovery is bounded and stays in this existing serialized trusted
             # lane. No analysis is rerun while evidence is pending or unchanged.
             if ! python scripts/hunter_codeql_bridge.py --recover \
@@ -445,10 +469,10 @@ jobs:
           # trusted merge-readiness controller authenticates (hunter_readiness_handoff.py).
           handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
           handoff_ready="false"
-          if [[ -n "${pr_numbers}" && -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
+          if [[ -n "${handoff_pr_numbers}" && -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
             rm -rf "${handoff_dir}"
             if mkdir -p "${handoff_dir}" \
-              && printf '%s\n' "${pr_numbers}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' > "${handoff_dir}/pr_numbers.json" \
+              && printf '%s' "${handoff_pr_numbers}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' > "${handoff_dir}/pr_numbers.json" \
               && jq -n \
                 --arg schema "hunter-readiness-handoff-v1" \
                 --arg repository "${GITHUB_REPOSITORY}" \
