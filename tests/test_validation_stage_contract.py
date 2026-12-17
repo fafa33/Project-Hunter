@@ -281,6 +281,18 @@ def test_the_parallel_lane_provisions_its_worker_plugin_before_using_it() -> Non
             for step in steps[:index]
             if DEV_EXTRA_INSTALL in str(step.get("run", "")) and PINNED_CONSTRAINTS in str(step.get("run", ""))
         ]
+        if path.name == "hunter-trusted-preflight-upgrade.yml":
+            assert not installs, "the trusted upgrade must not resolve an unlocked dev extra"
+            locked_installs = [
+                str(step.get("run", "")) for step in steps[:index] if "pip install" in str(step.get("run", ""))
+            ]
+            assert len(locked_installs) == 1
+            install = locked_installs[0]
+            assert "--ignore-installed --require-hashes --only-binary=:all:" in install
+            assert "-r requirements/trusted-preflight-lock.txt" in install
+            assert install.index("--require-hashes") < install.index("--no-deps --no-build-isolation -e .")
+            assert any("--verify-parallel-runner" in str(step.get("run", "")) for step in steps[:index])
+            continue
         assert installs, f"{path}: the parallel lane is declared without a preceding pinned dev-extra install"
 
     configuration = (ROOT / "pyproject.toml").read_text(encoding="utf-8")

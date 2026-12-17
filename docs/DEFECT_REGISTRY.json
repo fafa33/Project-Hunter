@@ -3296,6 +3296,10 @@
         "mechanism": "Recorded finding only. A correcting contribution must derive each required workflow's import closure and compare it against that workflow's provisioned requirements, failing loudly at verification time rather than at first import, before this family can advance. The precise provisioning step that omitted the dependency in the recorded instance was not established by the completed mining and must be diagnosed before this mechanism is treated as the fix."
       },
       "regression_evidence": [
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkout",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_verifies_the_runner_before_declaring_the_lane",
+        "tests/test_validation_stage_contract.py::test_the_parallel_lane_provisions_its_worker_plugin_before_using_it",
         "tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum",
         "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
         "tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree",
@@ -3314,6 +3318,7 @@
         "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
       ],
       "sources": [
+        "Issue #844 / PR #848: Sonar githubactions:S8544 findings AaKFj4B1EWRS2u7ru8MF and AaKFj4B1EWRS2u7ru8MG are inherited trusted-runner supply-chain risks. Constraints only pinned versions; the trusted dev install and separate pytest-xdist install did not verify wheel content. A complete trusted-tree wheel lock enforces SHA-256 for runtime, dev and build dependencies; the subsequent local install cannot resolve dependencies or start build isolation. Independent Linux verification checks pip consistency and the existing runner; offline regressions exercise valid, incorrect and missing hashes.",
         "Run 35962558106 (Hunter Knowledge Learning, 2026-09-24) failed with 'ModuleNotFoundError: No module named sqlalchemy', exit 1; 5 failures recorded for this workflow in the mined window. The dependency is declared (pyproject.toml 'sqlalchemy>=2.0,<3') and constrained (requirements/ci-constraints.txt 'SQLAlchemy==2.0.51'), and the workflow provisions with 'python -m pip install --only-binary :all: -c requirements/ci-constraints.txt .', so the defect is that the declared runtime dependency was not importable in the environment that required it, not that it was undeclared. Imported by src/hunter/persistence/ (experimental.py, prediction_evaluation.py, sql/base.py, sql/engine.py, sql/factory.py, sql/metadata.py, sql/session.py, sql/unit_of_work.py).",
         "Issue #794 / PR #795 hosted run 46810596937 (Codex Finding A, comment 4765201111), 2026-12-02: the secure Black constraint was raised to 26.10.1 in requirements/ci-constraints.txt and pyproject.toml, but scripts/issue_agent/Dockerfile.broker-canary still pinned black==26.3.1 against that constraint, so the broker image dependency resolution failed. DPM escape root cause: requirements/ci-constraints.txt matched no defect family (empty applicable set) and no family registered the cross-consumer Black parity test as an executable selector, so the change auto-selected no preventive obligation and the incompatibility escaped to hosted validation. The applicability now covers requirements/ and scripts/issue_agent/, the parity suite is committed regression evidence, and PO-794-BLACK-PARITY executes it before publication.",
         "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed.",
@@ -5948,6 +5953,31 @@
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
   "preventive_obligations": [
+    {
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "requirements/trusted-preflight-lock.txt",
+        "requirements/ci-constraints.txt",
+        "pyproject.toml",
+        "build_backend/",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_validation_stage_contract.py"
+      ],
+      "families": [
+        "DFF-036"
+      ],
+      "finding_ids": [
+        "AaKFj4B1EWRS2u7ru8MF",
+        "AaKFj4B1EWRS2u7ru8MG"
+      ],
+      "id": "PO-844-TRUSTED-WHEEL-INTEGRITY",
+      "selectors": [
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkout",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_verifies_the_runner_before_declaring_the_lane",
+        "tests/test_validation_stage_contract.py::test_the_parallel_lane_provisions_its_worker_plugin_before_using_it"
+      ]
+    },
     {
       "changed_paths": [
         "src/hunter/onchain/engine.py",

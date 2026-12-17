@@ -59,27 +59,20 @@ jobs:
           cache: pip
           cache-dependency-path: |
             pyproject.toml
-            requirements/ci-constraints.txt
+            requirements/trusted-preflight-lock.txt
 
       - name: Install trusted project dependencies
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+          python -m pip install --disable-pip-version-check --ignore-installed --require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
 
-      # Named explicitly rather than left to arrive with the dev extra: the lane
-      # below is only honest if this environment is the one that owns the runner.
-      # Both the install and the pin come from the trusted default-branch tree at
-      # the workspace root, so the candidate cannot reach either. The verification
-      # fails the job loudly when the runner is absent, instead of letting the
-      # gate chain discover it as an argument-parsing error mid-suite.
-      - name: Provision and verify the trusted parallel test runner
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
+      # The lock declares pytest-xdist explicitly. Do not resolve it again or
+      # accept a parallel-lane declaration without checking the trusted runner.
+      - name: Verify the trusted parallel test runner
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt pytest-xdist
           python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
 
       - name: Validate candidate gate structure with trusted code
