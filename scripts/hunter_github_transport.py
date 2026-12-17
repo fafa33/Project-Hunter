@@ -353,6 +353,8 @@ def execute_with_retry(
 
 _USAGE: dict[str, dict[str, Any]] = {}
 _USAGE_LOCK = threading.Lock()
+_SEEN_GET_REQUESTS: set[bytes] = set()
+_MAX_TRACKED_GET_REQUESTS = 8192
 _BUCKET_NAMES = frozenset({"core", "graphql", "search", "code_search", "code_scanning_upload"})
 
 
@@ -402,7 +404,7 @@ def _count_api_response(operation: str, status: object, headers: Mapping[str, st
             resource = headers.get("X-RateLimit-Resource")
             if resource in _BUCKET_NAMES:
                 sample: dict[str, Any] = {"resource": resource}
-                for key in ("remaining", "used", "reset"):
+                for key in ("limit", "remaining", "used", "reset"):
                     value = headers.get(f"X-RateLimit-{key.title()}", "")
                     if isinstance(value, str) and len(value) <= 16 and value.isascii() and value.isdecimal():
                         sample[key] = int(value)
@@ -416,6 +418,7 @@ def emit_api_usage_summary() -> None:
             return
         rows = [{"operation": operation, **row} for operation, row in sorted(_USAGE.items())]
         _USAGE.clear()
+        _SEEN_GET_REQUESTS.clear()
     record = {
         "workflow": os.environ.get("GITHUB_WORKFLOW", "")[:120],
         "job": os.environ.get("GITHUB_JOB", "")[:120],
@@ -526,6 +529,19 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
         with _USAGE_LOCK:
             bucket = _USAGE.setdefault(operation, {"attempts": 0, "responses": 0, "http_statuses": {}})
             bucket["attempts"] += 1
+            if request.get_method() == "GET" and request.data is None:
+                # The fingerprint is process-local and never emitted. Include query
+                # and headers so different pages and credentials are not conflated.
+                identity = json.dumps(
+                    (request.full_url, sorted((k.lower(), v) for k, v in request.header_items()))
+                ).encode("utf-8")
+                fingerprint = hashlib.sha256(identity).digest()
+                if fingerprint in _SEEN_GET_REQUESTS:
+                    bucket["repeat_get_attempts"] = bucket.get("repeat_get_attempts", 0) + 1
+                elif len(_SEEN_GET_REQUESTS) < _MAX_TRACKED_GET_REQUESTS:
+                    _SEEN_GET_REQUESTS.add(fingerprint)
+                else:
+                    bucket["repeat_get_tracking_capped"] = True
     try:
         response = urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS))
     except urllib.error.HTTPError as error:

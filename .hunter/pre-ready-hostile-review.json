@@ -3,26 +3,26 @@
     "acceptance_criteria": [
       {
         "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "Prior behavior and already merged acceptance are preserved on the signed base. Current targeted suites pass after updating the temporary-file fixture; three synthetic workflow stop-stage scenarios and five scoped transport cases exercise the new behavior. No operational or cross-run success is claimed.",
-        "id": "844-reconcile-1",
+        "evidence": "48 focused workflow/handoff tests passed. Provenance-ineligible unbound Knowledge events exit before runner allocation. Eligible producer artifacts and no-artifact resolver behavior remain covered; successful unbound no-op events without a job-gating payload signal are not claimed solved.",
+        "id": "844-p0-1",
         "verdict": "satisfied"
       },
       {
         "criterion": "keep artifact authentication on the original api request, strip it from redirect; require existing digest, provenance and exact-head checks unchanged",
-        "evidence": "Prior behavior and already merged acceptance are preserved on the signed base. Current targeted suites pass after updating the temporary-file fixture; three synthetic workflow stop-stage scenarios and five scoped transport cases exercise the new behavior. No operational or cross-run success is claimed.",
-        "id": "844-reconcile-2",
+        "evidence": "Artifact redirect and canonical artifact handoff behavior were exercised; the candidate does not change archive parsing or trusted download/verification contracts. The new fast path requires open state, main base, same repository and a live exact event HEAD before invoking children.",
+        "id": "844-p0-2",
         "verdict": "satisfied"
       },
       {
         "criterion": "for a confirmed primary quota reset, do not send a second request from the same process, effective credential and recognized rest core request family before the reset; preserve independent credentials and distinguish permission errors and other buckets",
-        "evidence": "Prior behavior and already merged acceptance are preserved on the signed base. Current targeted suites pass after updating the temporary-file fixture; three synthetic workflow stop-stage scenarios and five scoped transport cases exercise the new behavior. No operational or cross-run success is claimed.",
-        "id": "844-reconcile-3",
+        "evidence": "41 focused transport tests passed including verified primary reset and credential isolation. Repeat accounting observes attempts and does not change retry, authorization or quota decisions; CLI counters count invocations, not HTTP pages.",
+        "id": "844-p0-3",
         "verdict": "satisfied"
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "Prior behavior and already merged acceptance are preserved on the signed base. Current targeted suites pass after updating the temporary-file fixture; three synthetic workflow stop-stage scenarios and five scoped transport cases exercise the new behavior. No operational or cross-run success is claimed.",
-        "id": "844-reconcile-4",
+        "evidence": "Both targeted suites passed against the staged functional candidate; the existing state-aware DPM obligation now names all three new selectors. Production deployment and measured quota savings are not claimed.",
+        "id": "844-p0-4",
         "verdict": "satisfied"
       }
     ],
@@ -43,192 +43,192 @@
     "base_sha": "67ad7dacd3da7ede35948175b1c09232c0cf31b4",
     "defect_families": [
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: change confined to authorized workflow admission, one redundant PR search, diagnostics, and focused regression registration. Diff check and both scoped test suites passed; existing proof/publication hooks remain mandatory. No operational improvement, reviewer verdict, or broader prevention is asserted.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_actual_failure_remains_failure. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: change confined to authorized workflow admission, one redundant PR search, diagnostics, and focused regression registration. Diff check and both scoped test suites passed; existing proof/publication hooks remain mandatory. No operational improvement, reviewer verdict, or broader prevention is asserted.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_actual_failure_remains_failure. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted. Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_a_live_foreign_lease_is_never_failed_or_reclaimed. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_shutdown_drains_an_accepted_execution_worker. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Committed regression exercised: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_preflight_failure_creates_no_ledger_row_and_allows_retry. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: change confined to authorized workflow admission, one redundant PR search, diagnostics, and focused regression registration. Diff check and both scoped test suites passed; existing proof/publication hooks remain mandatory. No operational improvement, reviewer verdict, or broader prevention is asserted. Committed regression exercised: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_hostile_paths_fail_closed. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted. Committed regression exercised: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: change confined to authorized workflow admission, one redundant PR search, diagnostics, and focused regression registration. Diff check and both scoped test suites passed; existing proof/publication hooks remain mandatory. No operational improvement, reviewer verdict, or broader prevention is asserted. Committed regression exercised: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-034",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_ci_constraints_pin_the_secure_black_release. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted. Committed regression exercised: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Committed regression exercised: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: change confined to authorized workflow admission, one redundant PR search, diagnostics, and focused regression registration. Diff check and both scoped test suites passed; existing proof/publication hooks remain mandatory. No operational improvement, reviewer verdict, or broader prevention is asserted.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_actual_failure_remains_failure. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Static scope review only; no claim of separate operational validation. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48).",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_success_description_distinguishes_completion_without_authority. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted. Committed regression exercised: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_confirmed_reconcile_core_quota_stops_children_and_handoff. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work. Trusted-base registered regression selector passed on the unchanged candidate: tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Trusted-base registered selector passed in the full focused transport suite: tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_cli_input_paths_cannot_escape_the_trusted_workflow_root. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Committed regression exercised: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_resolve_output_contract_runs_through_the_real_shell_loop. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no wake-up source removed and genuine producer artifacts remain authenticated under the existing contract. Malformed/untrusted unbound provenance is rejected before the job; no state is promoted and stale associated HEAD never invokes children. Focused workflow/handoff suite passed (48). Committed regression exercised: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_actual_failure_remains_failure. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: no permissions, credentials, signing, Registry, or trust-source change. The new event shortcut uses numeric association only, then live open/base/repository/HEAD binding before either child; no event alone proves readiness. The telemetry's private fingerprints are never emitted. Committed regression exercised: tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_consumer_selectors_require_safe_committed_family_evidence. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Writer scope review: existing same-job quota stop, timeout, temporary-file lifetimes and retry policy are unchanged. Reconcile CLI adds only fixed-category stderr counters; stdout still flows through the original commands. Transport counts exact repeat GETs in bounded local memory. No live dependencies used by the passing focused tests. Committed regression exercised: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
         "family": "DFF-086",
         "outcome": "clear"
       }
@@ -237,47 +237,53 @@
     "issue": "844",
     "review_target": [
       {
-        "blob_sha": "ef2c807d1064b2e37068f75d7c7c3b1e89e1f97b",
+        "blob_sha": "5c41b9137f338b6e013794b7c124e2cb4ba22869",
         "path": ".github/workflows/hunter-governance-reconcile.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "94156ac49c2f146d12f362d94ca33a6ca26ccb96",
+        "blob_sha": "cd33ade8503417e779f01b5988ed57c32b2ff1dc",
+        "path": ".github/workflows/hunter-merge-readiness.yml",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "3ce7f75ee40ad9e22055c4b12b3cc762b395a670",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a3be699c557f4d4c6de653b87e1cfef1aea82516",
+        "blob_sha": "7089ab0b9a5f61251b9ff5b65bd6d22ae4b3f02f",
         "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "8355b908dc7955025abe1986a6e9693399dcda60",
+        "blob_sha": "d8916134dda9672ac06e2a938e92feb34f69ad1c",
         "path": "tests/test_hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "2acdee82f0c84bd1efbe84bbfc65d5c3385256d1",
+        "blob_sha": "5e1d02e6517d8461bffac4a25f7f031b67ebba6b",
         "path": "tests/test_issue_575_workflow_temp_input_contract.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "5d78cb61c59906f1e0f93c112f79415aadd0ca41",
+        "blob_sha": "1ec0cbf3ddb9f6f8ef7249cb745c488d91760afe",
         "path": "tests/test_merge_readiness_refresh_contract.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "0d352cd0d79bd82cc9e06b9be74ad726107149d89b289c5fdd82175181718988"
+    "review_target_digest": "f3bfb520a817fc24d4c63bd23c0c1642834cccaf17ab31660fb146bf9db8974e"
   },
-  "review_id": "04362b4f1f605e3cdff3d99cde89129c710d932f2b814f134395fdf3ea91d3dc",
+  "review_id": "626dc4dde91cf97ef3c1bb7c4cb7046874fe4f7525cda2a56394818e87e722af",
   "review_request": {
-    "claims_id": "04362b4f1f605e3cdff3d99cde89129c710d932f2b814f134395fdf3ea91d3dc",
+    "claims_id": "626dc4dde91cf97ef3c1bb7c4cb7046874fe4f7525cda2a56394818e87e722af",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

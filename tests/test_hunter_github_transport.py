@@ -440,3 +440,36 @@ def test_reconcile_exports_confirmed_quota_only_for_its_job(
             what="fixture",
         )
     assert marker.read_text() == expected
+
+
+def test_usage_summary_counts_exact_repeat_reads_without_disclosing_request(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(transport, "_USAGE", {})
+    headers = Message()
+    headers["X-RateLimit-Resource"] = "core"
+    headers["X-RateLimit-Limit"] = "5000"
+
+    def opened(request, *, timeout):
+        response = io.BytesIO(b"{}")
+        response.headers = headers
+        response.status = 200
+        return response
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", opened)
+    base = "https://api.github.com/repos/example/project/pulls/321"
+    for suffix, token in (
+        ("?page=1", "fixture-credential-a"),
+        ("?page=1", "fixture-credential-a"),
+        ("?page=2", "fixture-credential-a"),
+        ("?page=1", "fixture-credential-b"),
+    ):
+        transport.rest_json(url=base + suffix, method="GET", headers={}, data=None, token=token)
+    transport.emit_api_usage_summary()
+    output = capsys.readouterr().err
+    row = json.loads(output.split("[Hunter GitHub API usage] ", 1)[1])["operations"][0]
+    assert row["attempts"] == 4
+    assert row.get("repeat_get_attempts") == 1
+    assert row["quota"]["limit"] == 5000
+    assert base not in output and "fixture-credential" not in output and "page=" not in output

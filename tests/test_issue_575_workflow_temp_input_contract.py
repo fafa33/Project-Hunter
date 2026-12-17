@@ -317,8 +317,8 @@ def test_known_noop_failed_producers_skip_before_runner_checkout() -> None:
     assert normalize(reconcile["jobs"]["reconcile"]["if"]) == (
         f"{expected} && !({event} && {name} == 'Hunter / Issue Agent Reconcile' && {proof})"
     )
-    assert normalize(ready["jobs"]["controller"]["if"]) == (
+    assert normalize(ready["jobs"]["controller"]["if"]).startswith(
         f"{expected} && !({event} && ({name} == 'Hunter Governance Review Reconcile' || "
         f"{name} == 'Hunter / Issue Agent Knowledge') && {proof} && "
-        "toJSON(github.event.workflow_run.pull_requests) == '[]')"
+        "toJSON(github.event.workflow_run.pull_requests) == '[]') && ("
     )

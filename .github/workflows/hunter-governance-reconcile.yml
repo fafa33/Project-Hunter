@@ -124,6 +124,7 @@ jobs:
           EVENT_WORKFLOW_RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           EVENT_WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[1].number }}
           EVENT_WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           EVENT_WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT_WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
@@ -135,6 +136,13 @@ jobs:
           # Scheduled/manual recovery remains the bounded full-sweep path.
           event_name="${{ github.event_name }}"
           failures=0
+          bound_event_head=""
+          reconcile_gh() {
+            local category="$1"
+            shift
+            printf '[Hunter GitHub CLI usage] category=%s invocation=1\n' "${category}" >&2
+            gh "$@"
+          }
           # A trusted child can signal verified exhaustion for this job's own token.
           # The signal is local to this invocation and is never uploaded as proof.
           HUNTER_RECONCILE_CORE_RESET_FILE=""
@@ -206,7 +214,7 @@ jobs:
             else
               artifact_id=""
               # With no exact-attempt artifact there is nothing to authenticate.
-              if ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
+              if ! reconcile_gh artifact_list api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
                 echo "::error::Cannot read resolver artifacts for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
                 failures=1
               else
@@ -217,10 +225,10 @@ jobs:
                 )"
                 if [[ -z "${artifact_id}" ]]; then
                   echo "::notice::No unique unexpired resolution artifact for this exact run and attempt; no wake-up."
-                elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
+                elif ! reconcile_gh attempt_jobs api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
                   echo "::error::Cannot read resolver jobs for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
                   failures=1
-                elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${evidence_zip}"; then
+                elif ! reconcile_gh artifact_download api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${evidence_zip}"; then
                   echo "::error::Cannot download resolution artifact ${artifact_id}; skipping wake-up."
                   failures=1
                 else
@@ -251,9 +259,17 @@ jobs:
                 rm -f "${resolution_input}"
               fi
             done
+          elif [[ "${event_name}" == "workflow_run" &&
+            "${EVENT_WORKFLOW_RUN_PR_NUMBER:-}" =~ ^[1-9][0-9]{0,9}$ &&
+            -z "${EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER:-}" &&
+            "${EVENT_WORKFLOW_RUN_HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            # One event-associated PR needs no search. Still require a fresh
+            # open/main/repository match and rebind the event to its exact HEAD.
+            pr_numbers="${EVENT_WORKFLOW_RUN_PR_NUMBER}"
+            bound_event_head="${EVENT_WORKFLOW_RUN_HEAD_SHA}"
           elif [[ "${event_name}" == "workflow_run" ]]; then
             pr_numbers="$(
-              gh pr list \
+              reconcile_gh pr_search pr list \
                 --repo "${GITHUB_REPOSITORY}" \
                 --state open \
                 --base main \
@@ -265,6 +281,7 @@ jobs:
             # Reuse the live paginated PR inventory only for full sweeps.
             # Downstream consumers still re-read and bind the current HEAD.
             sweep_rows="$(
+              printf '[Hunter GitHub CLI usage] category=open_pr_inventory invocation=1\n' >&2
               gh api --paginate \
                 "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" \
                 --jq '.[] | [.number, .head.sha] | @tsv'
@@ -297,10 +314,18 @@ jobs:
             if [[ -n "${sweep_rows:-}" ]]; then
               invocation_head="${listed_head}"
             fi
+            head_filter='.head.sha'
+            if [[ -n "${bound_event_head}" ]]; then
+              head_filter='select(.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY) | .head.sha'
+            fi
             if [[ -z "${invocation_head}" ]] &&
-              ! invocation_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')"; then
+              ! invocation_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq "${head_filter}")"; then
               echo "::error::Cannot fetch HEAD for PR #${pr_number}; continuing."
               failures=1
+              continue
+            fi
+            if [[ -n "${bound_event_head}" && "${invocation_head}" != "${bound_event_head}" ]]; then
+              echo "::notice::Workflow completion no longer matches an open PR at the event HEAD; skipping this wake-up."
               continue
             fi
             if [[ ! "${invocation_head}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -317,7 +342,7 @@ jobs:
               # with zero; otherwise two no-match pages produce "0\n0" and the
               # first legitimate resolution wake-up is treated as a duplicate.
               marker_count="$(
-                gh api "repos/${GITHUB_REPOSITORY}/commits/${invocation_head}/statuses" \
+                reconcile_gh status_history api "repos/${GITHUB_REPOSITORY}/commits/${invocation_head}/statuses" \
                   --paginate \
                   --jq "[.[] | select(.context == \"${resolution_marker}\")] | length" \
                   | jq -s 'add // 0'
@@ -333,7 +358,7 @@ jobs:
               fi
               # This is a terminal consumption receipt, not a governance verdict.
               # The actual refresh and orchestration publish their own outcomes.
-              if ! gh api "repos/${GITHUB_REPOSITORY}/statuses/${invocation_head}" \
+              if ! reconcile_gh status_write api "repos/${GITHUB_REPOSITORY}/statuses/${invocation_head}" \
                 -f state=success \
                 -f context="${resolution_marker}" \
                 -f description="Resolution wake-up consumed at this exact HEAD" \
@@ -345,7 +370,7 @@ jobs:
               # Re-read the trusted PR after writing the marker. A push between
               # the two reads makes this invocation stale; the new head keeps its
               # own scheduled/event-driven path and is never refreshed here.
-              recheck_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')" || recheck_head=""
+              recheck_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')" || recheck_head=""
               if [[ "${recheck_head}" != "${invocation_head}" ]]; then
                 echo "::warning::Reconcile HEAD race after marker for PR #${pr_number}; suppressing invocation outcome markers."
                 failures=1

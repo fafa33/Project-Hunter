@@ -142,16 +142,15 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
-    # Skip only failed known producer completions whose PR list is explicitly
-    # empty; successful receipts and failures with a PR binding still enter.
-    assert consumer["jobs"]["controller"]["if"] == (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        " && !(github.event_name == 'workflow_run'"
-        " && (github.event.workflow_run.name == 'Hunter Governance Review Reconcile'"
-        " || github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge')"
-        " && github.event.workflow_run.conclusion != 'success'"
-        " && toJSON(github.event.workflow_run.pull_requests) == '[]')"
-    )
+    admission = consumer["jobs"]["controller"]["if"]
+    assert admission.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert "github.event.workflow_run.conclusion != 'success'" in admission
+    assert "toJSON(github.event.workflow_run.pull_requests) == '[]'" in admission
+    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge'" in admission
+    assert "github.event.workflow_run.head_branch == github.event.repository.default_branch" in admission
+    assert ".github/workflows/hunter-issue-agent-knowledge.yml" in admission
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in admission
+    assert "github.event.workflow_run.event == 'schedule'" not in admission
 
 
 def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
@@ -186,7 +185,7 @@ def test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute():
     assert set(minutes).isdisjoint(range(0, 60, 5))
 
 
-def _run_reconcile_refresh(tmp_path, *, event, mode):
+def _run_reconcile_refresh(tmp_path, *, event, mode, bound=False):
     workflow = load("hunter-governance-reconcile.yml")
     body = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
     body = body.replace("${{ github.event_name }}", event)
@@ -210,6 +209,7 @@ gh() {
         *) printf '42\t%s\n57\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
       esac
       ;;
+    'pr list '*) printf 'MOCK_SEARCH\n' >&2; printf '42\n' ;;
     *'/pulls/42'*) printf 'MOCK_DETAIL 42\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *'/pulls/57'*) printf 'MOCK_DETAIL 57\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *) echo "Unexpected mocked API call" >&2; return 93 ;;
@@ -239,6 +239,10 @@ python() {
             "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
+            "EVENT_WORKFLOW_RUN_NAME": "CodeQL default setup bridge",
+            "EVENT_WORKFLOW_RUN_HEAD_SHA": ("1" if mode == "stale_event" else "2") * 40,
+            "EVENT_WORKFLOW_RUN_PR_NUMBER": "42" if bound else "",
+            "EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER": "",
             "SECOND_HEAD": "2" * 40,
         },
         capture_output=True,
@@ -308,3 +312,20 @@ def test_confirmed_reconcile_core_quota_stops_children_and_handoff(tmp_path, mod
     assert all("--pr 42 " in line and "1" * 40 in line for line in mock_children)
     assert (tmp_path / "github-output").read_text() == ""
     assert not list(tmp_path.glob("hunter-reconcile-core.*"))
+
+
+@pytest.mark.parametrize("mode", ["valid", "stale_event"])
+def test_bound_completion_omits_search_but_requires_live_exact_head(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_SEARCH" not in result.stderr
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert ("MOCK_CHILD" in result.stdout) == (mode == "valid")
+
+
+def test_unbound_completion_preserves_search_fallback(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="valid")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count("MOCK_SEARCH") == 1
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert "MOCK_CHILD" in result.stdout
