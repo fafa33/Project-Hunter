@@ -30,10 +30,12 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import hmac
 import json
 import os
 import re
 import signal
+import stat
 import sys
 import threading
 import time
@@ -467,6 +469,38 @@ def _confirmed_core_reset(error: urllib.error.HTTPError) -> int | None:
     return epoch if now < epoch <= now + 7200 else None
 
 
+def _report_reconcile_core_reset(request: urllib.request.Request, reset: int) -> None:
+    """Emit an invocation-local stop hint, never a proof or a shared quota lease."""
+    marker = os.environ.get("HUNTER_RECONCILE_CORE_RESET_FILE", "")
+    runner_temp = os.environ.get("RUNNER_TEMP", "")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or not marker
+        or not runner_temp
+        or not repository
+        or not token
+        or not os.path.isabs(marker)
+        or os.path.realpath(os.path.dirname(marker)) != os.path.realpath(runner_temp)
+        or not urllib.parse.urlsplit(request.full_url).path.startswith(f"/repos/{repository}/")
+        or not hmac.compare_digest(request.get_header("Authorization", "").encode(), f"Bearer {token}".encode())
+    ):
+        return
+    try:
+        # The trusted shell pre-creates this private file in the runner's temp directory.
+        fd = os.open(marker, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
+                os.write(fd, f"{reset}\n".encode("ascii"))
+        finally:
+            os.close(fd)
+    except OSError:
+        # Retain the original typed unavailable outcome even if local signaling fails.
+        print("[Hunter GitHub API usage] Reconcile quota hint unavailable", file=sys.stderr)
+
+
 @contextmanager
 def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
     credential = _core_credential(request)
@@ -502,6 +536,7 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
                     or len(_CORE_RESET_BY_CREDENTIAL) < _MAX_TRACKED_CORE_CREDENTIALS
                 ):
                     _CORE_RESET_BY_CREDENTIAL[credential] = max(reset, _CORE_RESET_BY_CREDENTIAL.get(credential, 0))
+            _report_reconcile_core_reset(request, reset)
         if tracked:
             _count_api_response(operation, error.code, error.headers)
         raise

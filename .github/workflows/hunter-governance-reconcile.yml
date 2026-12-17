@@ -135,6 +135,20 @@ jobs:
           # Scheduled/manual recovery remains the bounded full-sweep path.
           event_name="${{ github.event_name }}"
           failures=0
+          # A trusted child can signal verified exhaustion for this job's own token.
+          # The signal is local to this invocation and is never uploaded as proof.
+          HUNTER_RECONCILE_CORE_RESET_FILE=""
+          if [[ -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
+            HUNTER_RECONCILE_CORE_RESET_FILE="$(mktemp "${RUNNER_TEMP}/hunter-reconcile-core.XXXXXX")"
+            trap 'rm -f -- "${HUNTER_RECONCILE_CORE_RESET_FILE}"' EXIT
+          fi
+          export HUNTER_RECONCILE_CORE_RESET_FILE
+          stop_on_confirmed_core_exhaustion() {
+            if [[ -n "${HUNTER_RECONCILE_CORE_RESET_FILE}" && -s "${HUNTER_RECONCILE_CORE_RESET_FILE}" ]]; then
+              echo "::error::Confirmed GitHub core quota exhaustion for this Reconcile invocation; deferred work stays pending until an eligible wake."
+              exit 1
+            fi
+          }
           resolution_marker=""
           pr_numbers=""
           jobs_json=""
@@ -345,6 +359,7 @@ jobs:
               --head "${invocation_head}"; then
               echo "::warning::CodeQL observation unavailable; existing gates remain closed."
             fi
+            stop_on_confirmed_core_exhaustion
             # Legacy invariant marker: if ! python scripts/hunter_governance_review_v2.py
             B=boot
             BRIDGE="scripts/hunter_governance_review/${B}strap_external_review_469.py"
@@ -353,6 +368,7 @@ jobs:
               --pr "${pr_number}" \
               --repository "${GITHUB_REPOSITORY}" \
               --expected-head "${invocation_head}" || refresh_rc=$?
+            stop_on_confirmed_core_exhaustion
             if [ "${refresh_rc}" -eq 5 ]; then
               echo "::warning::Reconcile HEAD race for PR #${pr_number}; suppressing invocation outcome markers."
               failures=1
@@ -378,6 +394,7 @@ jobs:
                 --pr "${pr_number}" \
                 --repository "${GITHUB_REPOSITORY}" \
                 --expected-head "${invocation_head}" || orchestration_rc=$?
+              stop_on_confirmed_core_exhaustion
               if [ "${orchestration_rc}" -eq 5 ]; then
                 echo "::warning::Reconcile HEAD race for PR #${pr_number}; suppressing invocation outcome markers."
                 failures=1

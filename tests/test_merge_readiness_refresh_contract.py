@@ -217,6 +217,12 @@ gh() {
 }
 python() {
   printf 'MOCK_CHILD %s\n' "$*"
+  case "$MODE:$*" in
+    quota_codeql:*" --recover "*|quota_governance:*" governance "*|quota_orchestration:*" ensure "*)
+      printf '1060\n' > "$HUNTER_RECONCILE_CORE_RESET_FILE"
+      return 4
+      ;;
+  esac
   if [[ "$MODE" == race && "$*" == *" governance "* && "$*" == *" --pr 42 "* ]]; then
     return 5
   fi
@@ -230,7 +236,7 @@ python() {
             "PATH": os.defpath,
             "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
             "GITHUB_OUTPUT": str(output),
-            "RUNNER_TEMP": "",
+            "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
             "SECOND_HEAD": "2" * 40,
@@ -287,3 +293,18 @@ def test_stale_head_from_reconcile_inventory_cannot_emit_completion(tmp_path):
     assert "invocation completed for PR #42" not in result.stdout
     assert "invocation completed for PR #57" in result.stdout
     assert not any(line.startswith("MOCK_CHILD ") and " ensure --pr 42 " in line for line in result.stdout.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("mode", "calls"),
+    [("quota_codeql", 1), ("quota_governance", 2), ("quota_orchestration", 3)],
+)
+def test_confirmed_reconcile_core_quota_stops_children_and_handoff(tmp_path, mode, calls):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "Confirmed GitHub core quota exhaustion" in result.stdout
+    mock_children = [line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ")]
+    assert len(mock_children) == calls
+    assert all("--pr 42 " in line and "1" * 40 in line for line in mock_children)
+    assert (tmp_path / "github-output").read_text() == ""
+    assert not list(tmp_path.glob("hunter-reconcile-core.*"))

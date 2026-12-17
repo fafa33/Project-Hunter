@@ -4286,6 +4286,9 @@
       },
       "regression_evidence": [
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
+        "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake",
@@ -6427,6 +6430,9 @@
       "selectors": [
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start",
+        "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake",

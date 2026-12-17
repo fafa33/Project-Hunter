@@ -183,7 +183,10 @@ def _run_step(
 
 
 def _assert_trusted_temp_files(runner_temp: pathlib.Path, created: list[str]) -> None:
-    assert len(created) == 3, created
+    assert len(created) == 4, created
+    names = [pathlib.Path(raw).name for raw in created]
+    assert sum(name.startswith("hunter-reconcile-core.") for name in names) == 1, names
+    assert sum(name.startswith("hunter-resolution-") for name in names) == 3, names
     trusted = runner_temp.resolve()
     for raw in created:
         path = pathlib.Path(raw)
