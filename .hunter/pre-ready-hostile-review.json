@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "Focused offline evidence: 82 workflow/admission checks previously passed; 46 exact-tree governance contract checks passed after updating both obsolete assertions. Source inspection confirms the Trusted Upgrade alias exits before runner work and an ambiguous or stale ordinary wake cannot hand off to readiness. The trusted resolver artifact gate and bounded recovery remain in place. The exact three test-only follow-up paths restore agreement with the approved 15-minute cadence and live-HEAD-validated handoff split. Four focused cases passed (0.43 s) and the two unchanged dependent canonicalization cases passed (84.49 s) in isolated local Git. These results do not replace the required full canonical DPM gate or hosted exact-HEAD proof.",
+        "evidence": "Focused offline evidence: 82 workflow/admission checks previously passed; 46 exact-tree governance contract checks passed after updating both obsolete assertions. Source inspection confirms the Trusted Upgrade alias exits before runner work and an ambiguous or stale ordinary wake cannot hand off to readiness. The trusted resolver artifact gate and bounded recovery remain in place. Both remote preflights on 518cc46 failed the same five pytest nodes, all absent from its local DPM exact selectors. The four approved test files address those five nodes without changing product behavior. Seven local cases passed; existing PO-794-STATE-AWARE-EXECUTION now names exactly the omitted nodes as regression evidence of DFF-063 and DFF-039. No hosted pass or independent-review verdict is asserted.",
         "id": "844-live-1",
         "verdict": "satisfied"
       },
@@ -21,7 +21,7 @@
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "Four transport regression cases failed before their fixes and 62 transport/budget checks passed; the two legacy workflow assertions were separately checked and the final module passed all 46 tests. Exact selectors are registered in the existing DPM obligation. No hosted result or external reviewer verdict is asserted. The exact three test-only follow-up paths restore agreement with the approved 15-minute cadence and live-HEAD-validated handoff split. Four focused cases passed (0.43 s) and the two unchanged dependent canonicalization cases passed (84.49 s) in isolated local Git. These results do not replace the required full canonical DPM gate or hosted exact-HEAD proof.",
+        "evidence": "Four transport regression cases failed before their fixes and 62 transport/budget checks passed; the two legacy workflow assertions were separately checked and the final module passed all 46 tests. Exact selectors are registered in the existing DPM obligation. No hosted result or external reviewer verdict is asserted. Both remote preflights on 518cc46 failed the same five pytest nodes, all absent from its local DPM exact selectors. The four approved test files address those five nodes without changing product behavior. Seven local cases passed; existing PO-794-STATE-AWARE-EXECUTION now names exactly the omitted nodes as regression evidence of DFF-063 and DFF-039. No hosted pass or independent-review verdict is asserted.",
         "id": "844-live-4",
         "verdict": "satisfied"
       }
@@ -236,6 +236,11 @@
         "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
         "family": "DFF-086",
         "outcome": "clear"
+      },
+      {
+        "evidence": "The #575 test edit only supplies the shell wrapper in the marker pagination fixture; it does not change mutable checkout targets. Committed regression exercised: tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer (1 passed in 2.39 seconds).",
+        "family": "DFF-091",
+        "outcome": "clear"
       }
     ],
     "findings": [],
@@ -260,7 +265,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "cfeb949a681ff6fd27b7d6d5e16c2b0008b9d0d3",
+        "blob_sha": "1e098661a441ea764595f93ed87a1cacb0a07a6f",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -274,6 +279,12 @@
       {
         "blob_sha": "ad7fcceddb94ec439474bb15e75b4c527f7b2bf3",
         "path": "tests/test_codeql_bridge_resilience.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "519b6717c77dd3b0f9c60aa811b3083a4b1c9514",
+        "path": "tests/test_full_history_defect_scan.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -296,8 +307,26 @@
         "status": "modified"
       },
       {
+        "blob_sha": "19ad2a05456463970a81f3d2ab015244ef0e892e",
+        "path": "tests/test_hunter_governance_revision.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "040edd499547ec2b1ef1782ce78bfec24f3fbbdc",
         "path": "tests/test_hunter_readiness_handoff.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "d2961dabcad1b4d128a14bc6f4da01a0f157db33",
+        "path": "tests/test_hunter_review_orchestrator.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "5bbcdf17090f30214b19b58bfdc3097e97db4664",
+        "path": "tests/test_issue_575_root_cause_boundaries.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -320,11 +349,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "c255376840bccf0310d6e12d20e510c3df9a07c4a09cb9fbb4a2f7fe151fa48e"
+    "review_target_digest": "f6787a6e9864998f4c07c2eca362c22780cd9dcb7f872b0f0e1cc5436f769bc6"
   },
-  "review_id": "d9fb27f70d379717cee9a19297484267aa6bc361ccc49054e9191994c1b51c52",
+  "review_id": "dc20b061f604b241b3a4914f901a490369e52638555ed7c115e5b95b5f35d1a5",
   "review_request": {
-    "claims_id": "d9fb27f70d379717cee9a19297484267aa6bc361ccc49054e9191994c1b51c52",
+    "claims_id": "dc20b061f604b241b3a4914f901a490369e52638555ed7c115e5b95b5f35d1a5",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

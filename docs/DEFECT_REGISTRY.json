@@ -4337,7 +4337,11 @@
         "tests/test_hunter_knowledge_learning_workflow.py::test_knowledge_producer_publishes_the_authenticated_readiness_handoff",
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
-        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation",
+        "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
+        "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
+        "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
       ],
       "sources": [
         "Issue #844 hosted exact-HEAD run 49894310970: the formerly hosted-only Knowledge Receipt job-guard regression must run pre-push whenever the Readiness wakeup contract changes.",
@@ -6429,7 +6433,11 @@
         "scripts/hunter_github_transport.py",
         "tests/test_hunter_github_transport.py",
         "tests/test_issue_575_workflow_temp_input_contract.py",
-        "tests/test_issue_agent_provisioner.py"
+        "tests/test_issue_agent_provisioner.py",
+        "tests/test_full_history_defect_scan.py",
+        "tests/test_hunter_governance_revision.py",
+        "tests/test_hunter_review_orchestrator.py",
+        "tests/test_issue_575_root_cause_boundaries.py"
       ],
       "consumer_selectors": [
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
@@ -6438,7 +6446,8 @@
       "families": [
         "DFF-019",
         "DFF-034",
-        "DFF-063"
+        "DFF-063",
+        "DFF-039"
       ],
       "finding_ids": [
         "issuecomment-7777905605"
@@ -6470,7 +6479,12 @@
         "tests/test_merge_readiness_refresh_contract.py::test_invalid_completion_never_searches_or_sweeps",
         "tests/test_merge_readiness_refresh_contract.py::test_generic_ambiguous_completion_is_rejected_before_runner",
         "tests/test_merge_readiness_refresh_contract.py::test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset",
-        "tests/test_hunter_github_transport.py::test_usage_summary_counts_exact_repeat_reads_without_disclosing_request"
+        "tests/test_hunter_github_transport.py::test_usage_summary_counts_exact_repeat_reads_without_disclosing_request",
+        "tests/test_full_history_defect_scan.py::test_global_seam_preserves_transient_retry_then_exhaustion",
+        "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
+        "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
+        "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
       ]
     },
     {
