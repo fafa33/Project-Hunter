@@ -156,7 +156,42 @@ jobs:
           import json
           import os
           import time
+          import urllib.error
           import urllib.request
+
+          def open_github(request, *, operation, timeout):
+              try:
+                  return urllib.request.urlopen(request, timeout=timeout)
+              except urllib.error.HTTPError as error:
+                  # Never log the body, credential, or arbitrary header values.
+                  meta = {}
+                  for name in ("X-RateLimit-Limit", "X-RateLimit-Used",
+                               "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
+                      value = error.headers.get(name, "")
+                      if len(value) <= 16 and value.isascii() and value.isdecimal():
+                          meta[name.lower()] = int(value)
+                  resource = error.headers.get("X-RateLimit-Resource", "")
+                  if resource in {"core", "search", "graphql", "integration_manifest", "code_search", "dependency_snapshots"}:
+                      meta["x-ratelimit-resource"] = resource
+                  try:
+                      payload = json.loads(error.read(4096))
+                      message = payload.get("message", "") if isinstance(payload, dict) else ""
+                      message = message.lower() if isinstance(message, str) else ""
+                  except (ValueError, OSError):
+                      message = ""
+                  finally:
+                      error.close()
+                  reason = "unclassified"
+                  if error.code in {403, 429}:
+                      if "secondary rate limit" in message:
+                          reason = "secondary_rate_limit"
+                      elif meta.get("x-ratelimit-remaining") == 0:
+                          reason = "primary_rate_limit"
+                      elif "resource not accessible by integration" in message:
+                          reason = "integration_access_denied"
+                  print(json.dumps({"operation": operation, "http_status": error.code,
+                                    "reason": reason, **meta}, sort_keys=True), flush=True)
+                  raise SystemExit(1) from None
 
           result = os.environ["VALIDATION_RESULT"]
           state = "success" if result == "success" else "failure"
@@ -174,7 +209,7 @@ jobs:
           # The jobs API can lag behind needs.validate-candidate.result.
           # Wait only for exact-attempt terminal evidence; never borrow old jobs.
           for observation in range(5):
-              with urllib.request.urlopen(urllib.request.Request(jobs_url, headers=headers), timeout=5) as response:
+              with open_github(urllib.request.Request(jobs_url, headers=headers), operation="list_validation_jobs", timeout=5) as response:
                   jobs_payload = json.load(response)
               records = jobs_payload.get("jobs")
               count = jobs_payload.get("total_count")
@@ -231,7 +266,7 @@ jobs:
                   "Content-Type": "application/json",
               },
           )
-          with urllib.request.urlopen(request, timeout=30) as response:
+          with open_github(request, operation="publish_exact_head_status", timeout=30) as response:
               if response.status != 201:
                   raise RuntimeError(f"status publication returned HTTP {response.status}")
           PY
