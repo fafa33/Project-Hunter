@@ -440,10 +440,10 @@ def _count_api_response(key: tuple[str, str], status: object, headers: Mapping[s
             resource = headers.get("X-RateLimit-Resource")
             if resource in _BUCKET_NAMES:
                 sample: dict[str, int] = {}
-                for key in ("limit", "remaining", "used", "reset"):
-                    value = headers.get(f"X-RateLimit-{key.title()}", "")
+                for metric in ("limit", "remaining", "used", "reset"):
+                    value = headers.get(f"X-RateLimit-{metric.title()}", "")
                     if isinstance(value, str) and len(value) <= 16 and value.isascii() and value.isdecimal():
-                        sample[key] = int(value)
+                        sample[metric] = int(value)
                 if sample:
                     bucket.setdefault("quota_by_resource", {})[resource] = sample
 

@@ -266,7 +266,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "6cfa95e7d6907e1ed6eb2fabc89549e329e4d91a",
+        "blob_sha": "aaf306d937f20654b7f879fc0dbcf45cd678a631",
         "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
@@ -302,11 +302,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "eeef0f3aa5b30a7e774b4c36e877c218e4513af60a822fc52f49957d7bfbe069"
+    "review_target_digest": "0f783bb4babe1aba11038c670360fe1e6d234f2072130c4eaeb8ce331943a599"
   },
-  "review_id": "1015e6afa110d18c192a8a4e21313bca49ce42cfbc2aac899e387e3478bf5e6b",
+  "review_id": "a52ef854ec08f231bf01eae6f66d0f8cf00e8f1fb4fa35eadcd30d3b22947984",
   "review_request": {
-    "claims_id": "1015e6afa110d18c192a8a4e21313bca49ce42cfbc2aac899e387e3478bf5e6b",
+    "claims_id": "a52ef854ec08f231bf01eae6f66d0f8cf00e8f1fb4fa35eadcd30d3b22947984",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
