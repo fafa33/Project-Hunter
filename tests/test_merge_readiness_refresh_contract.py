@@ -7,6 +7,7 @@ workflow more authority just to shorten a status delay, and no recovery path may
 select a ref or accept a caller-authored payload.
 """
 
+import itertools
 import os
 import pathlib
 import subprocess
@@ -142,16 +143,15 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
-    # Skip only failed known producer completions whose PR list is explicitly
-    # empty; successful receipts and failures with a PR binding still enter.
-    assert consumer["jobs"]["controller"]["if"] == (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        " && !(github.event_name == 'workflow_run'"
-        " && (github.event.workflow_run.name == 'Hunter Governance Review Reconcile'"
-        " || github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge')"
-        " && github.event.workflow_run.conclusion != 'success'"
-        " && toJSON(github.event.workflow_run.pull_requests) == '[]')"
-    )
+    admission = consumer["jobs"]["controller"]["if"]
+    assert admission.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert "github.event.workflow_run.conclusion != 'success'" in admission
+    assert "toJSON(github.event.workflow_run.pull_requests) == '[]'" in admission
+    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge'" in admission
+    assert "github.event.workflow_run.head_branch == github.event.repository.default_branch" in admission
+    assert ".github/workflows/hunter-issue-agent-knowledge.yml" in admission
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in admission
+    assert "github.event.workflow_run.event == 'schedule'" not in admission
 
 
 def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
@@ -164,7 +164,10 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     on = triggers(workflow)
     assert on["schedule"] == [{"cron": "*/5 * * * *"}]
     assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Governance Review"}
+    assert set(on["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Governance Review",
+    }
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
@@ -173,20 +176,20 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     assert "github.ref == 'refs/heads/main'" in job["if"]
 
 
-def test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute():
+def test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset():
     direct = triggers(load("hunter-merge-readiness.yml"))["schedule"]
     reconcile = triggers(load("hunter-governance-reconcile.yml"))["schedule"]
-    assert reconcile == [{"cron": "*/5 * * * *"}]
+    assert reconcile == [{"cron": "3,18,33,48 * * * *"}]
     field, separator, recurring = direct[0]["cron"].partition(" ")
     assert separator and recurring == "* * * *"
     assert field == "7,22,37,52"
     minutes = [int(value) for value in field.split(",")]
     boundaries = [*minutes, minutes[0] + 60]
-    assert all(b - a == 15 for a, b in zip(boundaries, boundaries[1:], strict=False))
-    assert set(minutes).isdisjoint(range(0, 60, 5))
+    assert all(b - a == 15 for a, b in itertools.pairwise(boundaries))
+    assert set(minutes).isdisjoint({3, 18, 33, 48})
 
 
-def _run_reconcile_refresh(tmp_path, *, event, mode):
+def _run_reconcile_refresh(tmp_path, *, event, mode, bound=False):
     workflow = load("hunter-governance-reconcile.yml")
     body = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
     body = body.replace("${{ github.event_name }}", event)
@@ -210,6 +213,13 @@ gh() {
         *) printf '42\t%s\n57\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
       esac
       ;;
+    *'/pulls?per_page=2'*)
+      printf 'MOCK_ASSOCIATION\n' >&2
+      if [[ "$MODE" == association_error ]]; then return 44; fi
+      if [[ "$MODE" == ambiguous || "$MODE" == empty ]]; then return 0; fi
+      printf '42\n'
+      ;;
+    'pr list '*) printf 'MOCK_SEARCH\n' >&2; printf '42\n' ;;
     *'/pulls/42'*) printf 'MOCK_DETAIL 42\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *'/pulls/57'*) printf 'MOCK_DETAIL 57\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *) echo "Unexpected mocked API call" >&2; return 93 ;;
@@ -217,6 +227,12 @@ gh() {
 }
 python() {
   printf 'MOCK_CHILD %s\n' "$*"
+  case "$MODE:$*" in
+    quota_codeql:*" --recover "*|quota_governance:*" governance "*|quota_orchestration:*" ensure "*)
+      printf '1060\n' > "$HUNTER_RECONCILE_CORE_RESET_FILE"
+      return 4
+      ;;
+  esac
   if [[ "$MODE" == race && "$*" == *" governance "* && "$*" == *" --pr 42 "* ]]; then
     return 5
   fi
@@ -230,9 +246,19 @@ python() {
             "PATH": os.defpath,
             "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
             "GITHUB_OUTPUT": str(output),
-            "RUNNER_TEMP": "",
+            "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") or mode == "stale_handoff" else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
+            "EVENT_WORKFLOW_RUN_NAME": (
+                "Hunter Governance Review" if mode in {"alias", "manual_review"} else "CodeQL default setup bridge"
+            ),
+            "EVENT_WORKFLOW_RUN_EVENT": "workflow_run" if mode == "alias" else "workflow_dispatch",
+            "EVENT_WORKFLOW_RUN_PATH": ".github/workflows/hunter-governance-review.yml",
+            "EVENT_WORKFLOW_RUN_HEAD_SHA": (
+                "bad" if mode == "malformed_sha" else ("1" if mode in {"stale_event", "stale_handoff"} else "2") * 40
+            ),
+            "EVENT_WORKFLOW_RUN_PR_NUMBER": (("bad" if mode == "malformed_association" else "42") if bound else ""),
+            "EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER": "57" if mode == "multiple" else "",
             "SECOND_HEAD": "2" * 40,
         },
         capture_output=True,
@@ -287,3 +313,86 @@ def test_stale_head_from_reconcile_inventory_cannot_emit_completion(tmp_path):
     assert "invocation completed for PR #42" not in result.stdout
     assert "invocation completed for PR #57" in result.stdout
     assert not any(line.startswith("MOCK_CHILD ") and " ensure --pr 42 " in line for line in result.stdout.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("mode", "calls"),
+    [("quota_codeql", 1), ("quota_governance", 2), ("quota_orchestration", 3)],
+)
+def test_confirmed_reconcile_core_quota_stops_children_and_handoff(tmp_path, mode, calls):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "Confirmed GitHub core quota exhaustion" in result.stdout
+    mock_children = [line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ")]
+    assert len(mock_children) == calls
+    assert all("--pr 42 " in line and "1" * 40 in line for line in mock_children)
+    assert (tmp_path / "github-output").read_text() == ""
+    assert not list(tmp_path.glob("hunter-reconcile-core.*"))
+
+
+@pytest.mark.parametrize("mode", ["valid", "stale_event"])
+def test_bound_completion_omits_search_but_requires_live_exact_head(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_SEARCH" not in result.stderr
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert ("MOCK_CHILD" in result.stdout) == (mode == "valid")
+
+
+@pytest.mark.parametrize("mode", ["valid", "stale_event", "ambiguous", "empty", "association_error"])
+def test_unbound_completion_uses_one_bounded_exact_commit_lookup(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode)
+    assert (result.returncode != 0) == (mode == "association_error"), result.stderr
+    assert result.stderr.count("MOCK_ASSOCIATION") == 1
+    assert "MOCK_SEARCH" not in result.stderr and "MOCK_LIST" not in result.stderr
+    assert ("MOCK_DETAIL 42" in result.stderr) == (mode in {"valid", "stale_event"})
+    assert ("MOCK_CHILD" in result.stdout) == (mode == "valid")
+
+
+@pytest.mark.parametrize("mode", ["malformed_sha", "malformed_association", "multiple"])
+def test_invalid_completion_never_searches_or_sweeps(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_" not in result.stdout + result.stderr
+
+
+def test_generic_ambiguous_completion_is_rejected_before_runner():
+    condition = load("hunter-governance-reconcile.yml")["jobs"]["reconcile"]["if"]
+    assert "!github.event.workflow_run.pull_requests[1].number" in condition
+    assert "github.event.workflow_run.head_sha != ''" in condition
+
+
+def test_governance_alias_does_not_repeat_trusted_upgrade_work(tmp_path):
+    for attempt in (tmp_path / "first", tmp_path / "redelivery"):
+        attempt.mkdir()
+        result = _run_reconcile_refresh(attempt, event="workflow_run", mode="alias", bound=True)
+        assert result.returncode == 0, result.stderr
+        assert "MOCK_" not in result.stdout + result.stderr
+    manual = tmp_path / "manual"
+    manual.mkdir()
+    result = _run_reconcile_refresh(manual, event="workflow_run", mode="manual_review", bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_CHILD" in result.stdout
+
+
+def test_duplicate_upgrade_chain_is_excluded_before_job():
+    workflow = load("hunter-governance-reconcile.yml")
+    assert "Hunter / Trusted Preflight Upgrade" in triggers(workflow)["workflow_run"]["workflows"]
+    assert "Hunter Governance Review" in triggers(workflow)["workflow_run"]["workflows"]
+    reviewer = triggers(load("hunter-governance-review.yml"))
+    assert reviewer["workflow_run"] == {
+        "workflows": ["Hunter / Trusted Preflight Upgrade"],
+        "types": ["completed"],
+    }
+    assert "workflow_dispatch" in reviewer
+    condition = workflow["jobs"]["reconcile"]["if"]
+    assert "github.event.workflow_run.event == 'workflow_run'" in condition
+    assert ".github/workflows/hunter-governance-review.yml" in condition
+
+
+def test_stale_completion_has_no_readiness_handoff(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="stale_handoff", bound=True)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "MOCK_CHILD" not in result.stdout
+    assert (tmp_path / "github-output").read_text() == "handoff_ready=false\n"
+    assert not (tmp_path / "hunter-readiness-handoff").exists()

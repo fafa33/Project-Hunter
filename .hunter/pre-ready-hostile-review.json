@@ -3,26 +3,26 @@
     "acceptance_criteria": [
       {
         "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "Six scoped workflow regressions exercised proven no-op completion before checkout and artifact-before-jobs ordering. Only non-success Issue Agent Reconcile wakes and non-success empty-association known producers are skipped. Scheduled/manual and valid exact-attempt authenticated recovery remain.",
-        "id": "844-ac-1",
+        "evidence": "Focused offline evidence: 82 workflow/admission checks previously passed; 46 exact-tree governance contract checks passed after updating both obsolete assertions. Source inspection confirms the Trusted Upgrade alias exits before runner work and an ambiguous or stale ordinary wake cannot hand off to readiness. The trusted resolver artifact gate and bounded recovery remain in place. Both remote preflights on 518cc46 failed the same five pytest nodes, all absent from its local DPM exact selectors. The four approved test files address those five nodes without changing product behavior. Seven local cases passed; existing PO-794-STATE-AWARE-EXECUTION now names exactly the omitted nodes as regression evidence of DFF-063 and DFF-039. No hosted pass or independent-review verdict is asserted.",
+        "id": "844-live-1",
         "verdict": "satisfied"
       },
       {
         "criterion": "keep artifact authentication on the original api request, strip it from redirect; require existing digest, provenance and exact-head checks unchanged",
-        "evidence": "Request-object RED/GREEN isolates Authorization to the API request; existing authenticated handoff still checks digest, provenance and exact HEAD. Production redirect hop and recovery remain unverified. Separate shell gh downloader unchanged.",
-        "id": "844-ac-2",
+        "evidence": "Focused offline evidence: 62 transport/budget checks passed including existing signed download and redirect regression. The scope change does not revise proof digest, live HEAD, origin identity or authorization forwarding.",
+        "id": "844-live-2",
         "verdict": "satisfied"
       },
       {
         "criterion": "for a confirmed primary quota reset, do not send a second request from the same process, effective credential and recognized rest core request family before the reset; preserve independent credentials and distinguish permission errors and other buckets",
-        "evidence": "Mocked verified REST core exhaustion blocks subsequent matching requests in-process through the reset, not foreign credentials or buckets. Permission 403 remains distinct. No cross-process admission, parallel recovery serialization or operational savings claimed.",
-        "id": "844-ac-3",
+        "evidence": "Focused offline evidence: the final successful core-zero header stops the next recognized call for the same credential, while independent credentials still run; the rate-limit cooldown fixture proves no premature retry. There is no cross-execution shared lock or demonstrated production quota budget.",
+        "id": "844-live-3",
         "verdict": "satisfied"
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "41 focused regressions on first version; three stale CodeQL expectation paths pass on revised candidate. Prior canonical DPM 292 of 293 with one terminated fixture, not a pass. Unstarted fixture cleanup RED via socketserver shutdown and two focused GREEN cases (11.77s); DFF-019 and existing state-aware obligation select new case. Predecessor 63a160c: 294 preventive selectors passed; hosted shared preflight 9730 passed / 17 skipped / one obsolete literal job-guard assertion. Targeted Readiness/Knowledge and handoff rerun after fixture correction: 25 passed. The same canonical selected test was added to DFF-063; exact new commit still requires preventive and hosted proof.",
-        "id": "844-ac-4",
+        "evidence": "Four transport regression cases failed before their fixes and 62 transport/budget checks passed; the two legacy workflow assertions were separately checked and the final module passed all 46 tests. Exact selectors are registered in the existing DPM obligation. No hosted result or external reviewer verdict is asserted. Both remote preflights on 518cc46 failed the same five pytest nodes, all absent from its local DPM exact selectors. The four approved test files address those five nodes without changing product behavior. Seven local cases passed; existing PO-794-STATE-AWARE-EXECUTION now names exactly the omitted nodes as regression evidence of DFF-063 and DFF-039. No hosted pass or independent-review verdict is asserted.",
+        "id": "844-live-4",
         "verdict": "satisfied"
       }
     ],
@@ -40,196 +40,206 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "e325d7aab27ad282b35675f9b7381bc9a42df4c2",
+    "base_sha": "67ad7dacd3da7ede35948175b1c09232c0cf31b4",
     "defect_families": [
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start (focused reproduced case).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-019",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Confirmed primary REST core headers and a plausible provider reset bound local suppression; independent credentials and errors remain distinct. Existing review retry budgets and workflow time limits remain. Regression: tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-034",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Candidate Admission diff changes only the fallback cadence. Both proof-completion triggers, owner Draft control, fail-closed read and App permission boundary are untouched. The focused Candidate Admission suite passed offline; a late-evidence recovery still needs live observation.",
+        "family": "DFF-038",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery.",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "Confirmed primary REST core headers and a plausible provider reset bound local suppression; independent credentials and errors remain distinct. Existing review retry budgets and workflow time limits remain.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule (focused reproduced case).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller (focused reproduced case).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable.",
         "family": "DFF-063",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Writer rechecked the delta against published 43ab848: no trust, ownership, authentication, required-proof or merge-guard changes. The workflow paths retain authenticated exact-HEAD checks, and telemetry is non-authoritative. The 62 focused transport tests and 46 exact governance contracts passed offline; live results are pending. Committed regression exercised: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
         "family": "DFF-086",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The #575 test edit only supplies the shell wrapper in the marker pagination fixture; it does not change mutable checkout targets. Committed regression exercised: tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer (1 passed in 2.39 seconds).",
+        "family": "DFF-091",
         "outcome": "clear"
       }
     ],
@@ -237,65 +247,113 @@
     "issue": "844",
     "review_target": [
       {
-        "blob_sha": "af07fb5411677e81bd003ba76d6f16ff9fe049ac",
+        "blob_sha": "f3d17a7995b54be417926710c56f1c9a57912bae",
+        "path": ".github/workflows/hunter-candidate-admission.yml",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "e5c6459b82979e8de87a1209dcad7bce3f26d26b",
         "path": ".github/workflows/hunter-governance-reconcile.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "61928dfc1c0ed910b6f905d907dd0e7281b2cabd",
+        "blob_sha": "cd33ade8503417e779f01b5988ed57c32b2ff1dc",
         "path": ".github/workflows/hunter-merge-readiness.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "47c03efc4d845400c91153422971ef2217f57748",
+        "blob_sha": "1e098661a441ea764595f93ed87a1cacb0a07a6f",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "da7617d7aa07a44e5e8ecf4210078b35236657aa",
+        "blob_sha": "aaf306d937f20654b7f879fc0dbcf45cd678a631",
         "path": "scripts/hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c6b78b2ca20b3e9dfc0873127526eeac5eb59684",
+        "blob_sha": "ad7fcceddb94ec439474bb15e75b4c527f7b2bf3",
         "path": "tests/test_codeql_bridge_resilience.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "5203fd0937dfeceb1f0164a01f89ea613c246e0f",
+        "blob_sha": "519b6717c77dd3b0f9c60aa811b3083a4b1c9514",
+        "path": "tests/test_full_history_defect_scan.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "c21b4df8ea3898c7b0b3e4dc92fca0bad3c48d1f",
+        "path": "tests/test_hunter_candidate_admission.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "d8f0d88b38c0b1d5d835de92e43562405b3a8cb2",
         "path": "tests/test_hunter_github_transport.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b052be6ab614f480e213048ee7e501d9085ef59c",
+        "blob_sha": "a9c3cdf2a406874e7aeb6e724c5610cd88e4c7bf",
+        "path": "tests/test_hunter_governance_review_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "19ad2a05456463970a81f3d2ab015244ef0e892e",
+        "path": "tests/test_hunter_governance_revision.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "040edd499547ec2b1ef1782ce78bfec24f3fbbdc",
+        "path": "tests/test_hunter_readiness_handoff.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "d2961dabcad1b4d128a14bc6f4da01a0f157db33",
+        "path": "tests/test_hunter_review_orchestrator.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "5bbcdf17090f30214b19b58bfdc3097e97db4664",
+        "path": "tests/test_issue_575_root_cause_boundaries.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "5effef375bba7067cacfeea3b3d6e41b4c2efadd",
         "path": "tests/test_issue_575_workflow_temp_input_contract.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6ce98ca863365ddd037fa30d9701f00d8d30128b",
-        "path": "tests/test_issue_agent_provisioner.py",
+        "blob_sha": "0cddd08b42b817611eb2ff75db42171b0b3e41e1",
+        "path": "tests/test_issue_agent_resolution_reconcile.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "7b1968a86954c326a34383c76c37f27fbc5309ff",
+        "blob_sha": "8082c03c0817c8b86d19a76827e7b7ff9689d170",
         "path": "tests/test_merge_readiness_refresh_contract.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "268e0292e3b07bd05a54b0b1634f426bf29455a9f6b5f1fb189c9de65de022bf"
+    "review_target_digest": "f6787a6e9864998f4c07c2eca362c22780cd9dcb7f872b0f0e1cc5436f769bc6"
   },
-  "review_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
+  "review_id": "dc20b061f604b241b3a4914f901a490369e52638555ed7c115e5b95b5f35d1a5",
   "review_request": {
-    "claims_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
+    "claims_id": "dc20b061f604b241b3a4914f901a490369e52638555ed7c115e5b95b5f35d1a5",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

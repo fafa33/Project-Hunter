@@ -212,8 +212,8 @@ case "${GH_FAKE_MODE}" in
   failure) exit 1 ;;
   *) exit 64 ;;
 esac
-printf '%s\\n' "${first}" | /usr/bin/jq -r "${filter}"
-printf '%s\\n' "${second}" | /usr/bin/jq -r "${filter}"
+printf '%s\\n' "${first}" | jq -r "${filter}"
+printf '%s\\n' "${second}" | jq -r "${filter}"
 """,
         encoding="utf-8",
     )
@@ -226,7 +226,12 @@ printf '%s\\n' "${second}" | /usr/bin/jq -r "${filter}"
         env["GITHUB_REPOSITORY"] = "fafa33/Project-Hunter"
         env["invocation_head"] = "a" * 40
         env["resolution_marker"] = "hunter-resolution-reconcile/1/1"
-        script = "set -euo pipefail\n" + statement + "\n" + "printf '%s\\n' \"$marker_count\""
+        script = (
+            'set -euo pipefail\nreconcile_gh() { shift; gh "$@"; }\n'
+            + statement
+            + "\n"
+            + "printf '%s\\n' \"$marker_count\""
+        )
         completed = subprocess.run(
             ("bash", "-c", script),
             cwd=ROOT,

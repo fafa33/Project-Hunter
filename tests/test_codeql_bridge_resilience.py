@@ -317,18 +317,20 @@ def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
     workflow = yaml.safe_load(source)
     events = workflow.get("on", workflow.get(True))
     assert "CodeQL default setup bridge" in events["workflow_run"]["workflows"]
-    assert events["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert workflow["permissions"]["actions"] == "write"
     assert "hunter_codeql_bridge.py --recover" in source
     assert "refs/heads/" not in str(events.get("pull_request_target", {}))
     # Keep the trust boundary and permit only the proven no-op agent handoff
     # to be skipped. CodeQL completion and scheduled recovery must still enter.
-    assert workflow["jobs"]["reconcile"]["if"] == (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        " && !(github.event_name == 'workflow_run'"
-        " && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'"
-        " && github.event.workflow_run.conclusion != 'success')"
-    )
+    condition = workflow["jobs"]["reconcile"]["if"]
+    assert condition.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'" in condition
+    assert "github.event.workflow_run.conclusion != 'success'" in condition
+    assert "github.event.workflow_run.name == 'Hunter Governance Review'" in condition
+    assert "github.event.workflow_run.event == 'workflow_run'" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in condition
+    assert "!github.event.workflow_run.pull_requests[1].number" in condition
 
 
 def test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history():

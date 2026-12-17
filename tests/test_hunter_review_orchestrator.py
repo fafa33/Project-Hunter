@@ -1656,8 +1656,15 @@ def _run_prerequisite_wake_body(tmp_path, head_sha: str, stub_output: str, pr_nu
     )
     gh.chmod(0o755)
     args_file = tmp_path / "gh-args"
+    args_file.unlink(missing_ok=True)
     result = subprocess.run(
-        ["bash", "-c", "set -euo pipefail\n" + _prerequisite_wake_branch_body() + '\nprintf "%s" "$pr_numbers"'],
+        [
+            "bash",
+            "-c",
+            "set -euo pipefail\npr_numbers=''\nreconcile_gh() { shift; gh \"$@\"; }\n"
+            + _prerequisite_wake_branch_body()
+            + '\nprintf "%s" "$pr_numbers"',
+        ],
         env={
             "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
             "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
@@ -1670,35 +1677,28 @@ def _run_prerequisite_wake_body(tmp_path, head_sha: str, stub_output: str, pr_nu
         capture_output=True,
         text=True,
     )
-    return result.stdout, args_file.read_text(encoding="utf-8").splitlines()
+    return result.stdout, args_file.read_text(encoding="utf-8").splitlines() if args_file.exists() else []
 
 
 def test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity(tmp_path):
-    """Collector liveness (thread PRRT_kwDOTRDHr86rUzHk): when the exact-head
-    preflight completes, the wake must find the candidate PR from the run's
-    head_sha -- the identity a push-triggered preflight run genuinely carries --
-    and never from workflow_run.pull_requests, which is empty for such runs."""
-
+    """Unbound runs get one bounded association; event PRs need the live exact-HEAD guard."""
     body = _prerequisite_wake_branch_body()
-    assert "EVENT_WORKFLOW_RUN_PR_NUMBER" not in body
-    assert '--search "${EVENT_WORKFLOW_RUN_HEAD_SHA}"' in body
     assert "gh api --paginate" not in body
-
+    assert "--search" not in body
     head = "e" * 40
     output, args = _run_prerequisite_wake_body(tmp_path, head, "592", "")
     assert output == "592"
-    assert args[:2] == ["pr", "list"]
-    assert args[args.index("--state") + 1] == "open"
-    assert args[args.index("--base") + 1] == "main"
-    assert args[args.index("--search") + 1] == head
-    assert args[args.index("--json") + 1] == "number,headRefOid"
-    assert head in args[args.index("--jq") + 1]
+    assert args[:2] == ["api", f"repos/fafa33/Project-Hunter/commits/{head}/pulls?per_page=2"]
+    assert "length == 1" in args[args.index("--jq") + 1]
 
-    # Adversarial: a wake whose head no open PR points at resolves to no PR
-    # even when the event payload also carries a foreign PR number -- the
-    # branch cannot be steered into reconciling an unrelated pull request.
-    miss_output, _miss_args = _run_prerequisite_wake_body(tmp_path, "f" * 40, "", "9999")
-    assert miss_output == ""
+    assert _run_prerequisite_wake_body(tmp_path, head, "", "")[0] == ""
+    assert _run_prerequisite_wake_body(tmp_path, head, "592", "9999") == ("9999", [])
+    assert _run_prerequisite_wake_body(tmp_path, "invalid", "592", "9999") == ("", [])
+    script = _reconcile_run_script()
+    recheck = script.index('"${invocation_head}" != "${bound_event_head}"')
+    assert '.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY' in script
+    assert recheck < script.index("handoff_pr_numbers+=", recheck)
+    assert recheck < script.index("python scripts/hunter_review_orchestrator.py ensure", recheck)
 
 
 def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded():
@@ -1706,7 +1706,7 @@ def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bou
     continuation for a head whose exact-head preflight was pending when
     orchestration last ran. Completion of either prerequisite the dispatch
     decision consults wakes the only actions:write gate, which re-enters the
-    trusted orchestrator scoped to the candidate head, and the 5-minute sweep
+    trusted orchestrator scoped to the candidate head, and the 15-minute sweep
     is the bounded backstop -- no new trigger, no polling loop, no privilege."""
 
     document = yaml.safe_load(RECONCILE_WORKFLOW.read_text(encoding="utf-8"))
@@ -1715,9 +1715,8 @@ def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bou
     assert workflow_run["types"] == ["completed"]
     script = _reconcile_run_script()
     assert "python scripts/hunter_review_orchestrator.py ensure" in script
-    assert '--search "${EVENT_WORKFLOW_RUN_HEAD_SHA}"' in script
-    text = RECONCILE_WORKFLOW.read_text(encoding="utf-8")
-    assert 'cron: "*/5 * * * *"' in text
+    assert "${event_head}/pulls?per_page=2" in script
+    assert document[True]["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert document["permissions"]["actions"] == "write"
     assert document["jobs"]["reconcile"]["timeout-minutes"] == 15
     checkout = document["jobs"]["reconcile"]["steps"][0]

@@ -20,8 +20,8 @@ Classification invariants:
   and is never retried.
 - Transport failures (timeouts, connection refusal/reset, DNS) are transient
   and retryable.
-- ``Retry-After`` is honored when present, capped at the policy's maximum
-  delay so CI runs stay bounded.
+- A provider rate-limit delay is never shortened; if it exceeds the
+  bounded retry policy, leave recovery to a later eligible wake.
 - After bounded exhaustion a :class:`GitHubUnavailable` is raised carrying
   the typed unavailable category; callers must fail closed on it.
 """
@@ -30,10 +30,12 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import hmac
 import json
 import os
 import re
 import signal
+import stat
 import sys
 import threading
 import time
@@ -281,6 +283,9 @@ def classify_cli_failure(detail: str) -> GitHubRequestError:
     return GitHubRequestError(f"external command failed: {detail[:200]}", category="permanent", status_code=code)
 
 
+_RETRY_ATTEMPT: ContextVar[int] = ContextVar("hunter_retry_attempt", default=1)
+
+
 def execute_with_retry(
     fn: Callable[[], Any],
     *,
@@ -293,16 +298,18 @@ def execute_with_retry(
     Raises :class:`GitHubUnavailable` after ``policy.attempts`` attempts when
     every failure was retryable. Permanent failures are raised immediately.
 
-    A server-provided ``Retry-After`` exceeding ``MAX_SERVER_COOLDOWN_SECONDS``
-    (e.g. GitHub's 3600s rate-limit reset) is treated as permanent exhaustion:
-    the request fails immediately without retrying, because CI runs cannot
-    wait for an hour-long cooldown.
+    Rate-limit cooldowns outside the bounded policy produce typed unavailable
+    immediately rather than sleeping too briefly or occupying a runner.
     """
     last_error: GitHubRequestError | None = None
     for attempt in range(1, policy.attempts + 1):
         try:
             bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
-            result = fn()
+            attempt_token = _RETRY_ATTEMPT.set(attempt)
+            try:
+                result = fn()
+            finally:
+                _RETRY_ATTEMPT.reset(attempt_token)
             bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
             return result
         except GitHubRequestError as exc:
@@ -317,15 +324,11 @@ def execute_with_retry(
         bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
         if not last_error.retryable:
             raise last_error
-        # Rate-limit exhaustion (403/429 with rate-limit patterns) with a server cooldown
-        # exceeding MAX_SERVER_COOLDOWN_SECONDS (e.g. 3600s) is treated as permanent
-        # exhaustion: CI runs cannot wait for an hour-long reset. Other transient errors
-        # (503, 502, etc.) still respect Retry-After but cap at policy max delay.
-        is_rate_limit = (
-            last_error.status_code in {403, 429}
-            and last_error.category == "transient"
-            and last_error.retry_after is not None
-            and last_error.retry_after > MAX_SERVER_COOLDOWN_SECONDS
+        # Never shorten a provider throttle to the local CI delay cap.
+        # With no usable delay, leave recovery to an eligible later wake.
+        is_rate_limit = last_error.status_code in {403, 429} and (
+            last_error.retry_after is None
+            or not 0 <= last_error.retry_after <= min(policy.max_delay_seconds, MAX_SERVER_COOLDOWN_SECONDS)
         )
         if last_error.quota_exhausted or is_rate_limit:
             # Stop retrying immediately (CI cannot wait out an hour-long cooldown),
@@ -349,8 +352,26 @@ def execute_with_retry(
     raise GitHubUnavailable(what, attempts=policy.attempts, last=last_error)
 
 
-_USAGE: dict[str, dict[str, Any]] = {}
+_USAGE: dict[tuple[str, str], dict[str, Any]] = {}
+_USAGE_CREDENTIALS: dict[bytes, str] = {}
+_USAGE_COMPONENTS = frozenset(
+    {
+        "hunter_candidate_admission",
+        "hunter_codeql_bridge",
+        "hunter_governance_preflight",
+        "hunter_governance_review_v2",
+        "hunter_merge_readiness_v2",
+        "hunter_merge_readiness",
+        "hunter_review_orchestrator",
+        "hunter_readiness_handoff",
+        "hunter_resolution_reconcile_ingress",
+        "hunter_governance_shadow",
+        "bootstrap_external_review_469",
+    }
+)
 _USAGE_LOCK = threading.Lock()
+_SEEN_GET_REQUESTS: set[bytes] = set()
+_MAX_TRACKED_GET_REQUESTS = 8192
 _BUCKET_NAMES = frozenset({"core", "graphql", "search", "code_search", "code_scanning_upload"})
 
 
@@ -389,22 +410,42 @@ def _api_operation(request: urllib.request.Request) -> str:
     return f"{method} {resource}"
 
 
-def _count_api_response(operation: str, status: object, headers: Mapping[str, str] | None) -> None:
+def _usage_credential(request: urllib.request.Request) -> str:
+    """Called under _USAGE_LOCK. No credential identifier leaves this process."""
+    auth = request.get_header("Authorization", "")
+    if not auth:
+        return "identity_unattributed"
+    job_token = os.environ.get("GITHUB_TOKEN", "")
+    if job_token and hmac.compare_digest(auth.encode(), f"Bearer {job_token}".encode()):
+        return "actions_job_token"
+    fingerprint = hashlib.sha256(auth.encode()).digest()
+    label = _USAGE_CREDENTIALS.get(fingerprint)
+    if label is not None:
+        return label
+    if len(_USAGE_CREDENTIALS) >= _MAX_TRACKED_CORE_CREDENTIALS:
+        return "identity_unattributed"
+    label = f"other_credential_{len(_USAGE_CREDENTIALS) + 1}"
+    _USAGE_CREDENTIALS[fingerprint] = label
+    return label
+
+
+def _count_api_response(key: tuple[str, str], status: object, headers: Mapping[str, str] | None) -> None:
     with _USAGE_LOCK:
-        bucket = _USAGE[operation]
+        bucket = _USAGE[key]
         bucket["responses"] += 1
         if type(status) is int and 100 <= status <= 599:
             codes = bucket["http_statuses"]
             codes[str(status)] = codes.get(str(status), 0) + 1
-        if headers:
+        if headers and key[1] != "identity_unattributed":
             resource = headers.get("X-RateLimit-Resource")
             if resource in _BUCKET_NAMES:
-                sample: dict[str, Any] = {"resource": resource}
-                for key in ("remaining", "used", "reset"):
-                    value = headers.get(f"X-RateLimit-{key.title()}", "")
+                sample: dict[str, int] = {}
+                for metric in ("limit", "remaining", "used", "reset"):
+                    value = headers.get(f"X-RateLimit-{metric.title()}", "")
                     if isinstance(value, str) and len(value) <= 16 and value.isascii() and value.isdecimal():
-                        sample[key] = int(value)
-                bucket["quota"] = sample
+                        sample[metric] = int(value)
+                if sample:
+                    bucket.setdefault("quota_by_resource", {})[resource] = sample
 
 
 def emit_api_usage_summary() -> None:
@@ -412,8 +453,19 @@ def emit_api_usage_summary() -> None:
     with _USAGE_LOCK:
         if not _USAGE:
             return
-        rows = [{"operation": operation, **row} for operation, row in sorted(_USAGE.items())]
+        component = os.path.basename(sys.argv[0]).removesuffix(".py") if sys.argv else ""
+        rows = [
+            {
+                "operation": operation,
+                "credential": credential,
+                "component": component if component in _USAGE_COMPONENTS else "unattributed",
+                **row,
+            }
+            for (operation, credential), row in sorted(_USAGE.items())
+        ]
         _USAGE.clear()
+        _SEEN_GET_REQUESTS.clear()
+        _USAGE_CREDENTIALS.clear()
     record = {
         "workflow": os.environ.get("GITHUB_WORKFLOW", "")[:120],
         "job": os.environ.get("GITHUB_JOB", "")[:120],
@@ -450,10 +502,10 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
     return hashlib.sha256(auth.encode("utf-8")).digest()
 
 
-def _confirmed_core_reset(error: urllib.error.HTTPError) -> int | None:
-    headers = error.headers
+def _confirmed_core_reset(status: object, headers: Mapping[str, str] | None) -> int | None:
     if (
-        error.code not in {403, 429}
+        type(status) is not int
+        or not (200 <= status < 300 or status in {403, 429})
         or not headers
         or headers.get("X-RateLimit-Resource") != "core"
         or headers.get("X-RateLimit-Remaining") != "0"
@@ -465,6 +517,49 @@ def _confirmed_core_reset(error: urllib.error.HTTPError) -> int | None:
     epoch = int(raw)
     now = time.time()
     return epoch if now < epoch <= now + 7200 else None
+
+
+def _report_reconcile_core_reset(request: urllib.request.Request, reset: int) -> None:
+    """Emit an invocation-local stop hint, never a proof or a shared quota lease."""
+    marker = os.environ.get("HUNTER_RECONCILE_CORE_RESET_FILE", "")
+    runner_temp = os.environ.get("RUNNER_TEMP", "")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or not marker
+        or not runner_temp
+        or not repository
+        or not token
+        or not os.path.isabs(marker)
+        or os.path.realpath(os.path.dirname(marker)) != os.path.realpath(runner_temp)
+        or not urllib.parse.urlsplit(request.full_url).path.startswith(f"/repos/{repository}/")
+        or not hmac.compare_digest(request.get_header("Authorization", "").encode(), f"Bearer {token}".encode())
+    ):
+        return
+    try:
+        # The trusted shell pre-creates this private file in the runner's temp directory.
+        fd = os.open(marker, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
+                os.write(fd, f"{reset}\n".encode("ascii"))
+        finally:
+            os.close(fd)
+    except OSError:
+        # Retain the original typed unavailable outcome even if local signaling fails.
+        print("[Hunter GitHub API usage] Reconcile quota hint unavailable", file=sys.stderr)
+
+
+def _record_core_reset(
+    request: urllib.request.Request, credential: bytes | None, status: object, headers: Mapping[str, str] | None
+) -> None:
+    if credential is None or (reset := _confirmed_core_reset(status, headers)) is None:
+        return
+    with _CORE_RESET_LOCK:
+        if credential in _CORE_RESET_BY_CREDENTIAL or len(_CORE_RESET_BY_CREDENTIAL) < _MAX_TRACKED_CORE_CREDENTIALS:
+            _CORE_RESET_BY_CREDENTIAL[credential] = max(reset, _CORE_RESET_BY_CREDENTIAL.get(credential, 0))
+    _report_reconcile_core_reset(request, reset)
 
 
 @contextmanager
@@ -486,28 +581,47 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
                         quota_exhausted=True,
                     ),
                 )
-    tracked = os.environ.get("GITHUB_ACTIONS") == "true"
-    operation = _api_operation(request) if tracked else ""
+    url = urllib.parse.urlsplit(request.full_url)
+    tracked = os.environ.get("GITHUB_ACTIONS") == "true" and url.scheme == "https" and url.netloc == "api.github.com"
+    key = ("", "")
     if tracked:
         with _USAGE_LOCK:
-            bucket = _USAGE.setdefault(operation, {"attempts": 0, "responses": 0, "http_statuses": {}})
+            key = (_api_operation(request), _usage_credential(request))
+            bucket = _USAGE.setdefault(key, {"attempts": 0, "responses": 0, "http_statuses": {}, "retry_attempts": 0})
             bucket["attempts"] += 1
+            if _RETRY_ATTEMPT.get() > 1:
+                bucket["retry_attempts"] += 1
+            if request.get_method() == "GET" and request.data is None:
+                # The fingerprint is process-local and never emitted. Include query
+                # and headers so different pages and credentials are not conflated.
+                identity = json.dumps(
+                    (request.full_url, sorted((k.lower(), v) for k, v in request.header_items()))
+                ).encode("utf-8")
+                fingerprint = hashlib.sha256(identity).digest()
+                if fingerprint in _SEEN_GET_REQUESTS:
+                    bucket["repeat_get_attempts"] = bucket.get("repeat_get_attempts", 0) + 1
+                elif len(_SEEN_GET_REQUESTS) < _MAX_TRACKED_GET_REQUESTS:
+                    _SEEN_GET_REQUESTS.add(fingerprint)
+                else:
+                    bucket["repeat_get_tracking_capped"] = True
     try:
         response = urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS))
     except urllib.error.HTTPError as error:
-        if credential is not None and (reset := _confirmed_core_reset(error)) is not None:
-            with _CORE_RESET_LOCK:
-                if (
-                    credential in _CORE_RESET_BY_CREDENTIAL
-                    or len(_CORE_RESET_BY_CREDENTIAL) < _MAX_TRACKED_CORE_CREDENTIALS
-                ):
-                    _CORE_RESET_BY_CREDENTIAL[credential] = max(reset, _CORE_RESET_BY_CREDENTIAL.get(credential, 0))
+        _record_core_reset(request, credential, error.code, error.headers)
         if tracked:
-            _count_api_response(operation, error.code, error.headers)
+            _count_api_response(key, error.code, error.headers)
         raise
     with response as opened:
+        status = getattr(opened, "status", None)
+        response_url = opened.geturl() if hasattr(opened, "geturl") else request.full_url
+        origin = urllib.parse.urlsplit(response_url)
+        # Signed artifact storage redirects do not report GitHub API quota.
+        quota_headers = (
+            getattr(opened, "headers", None) if (origin.scheme, origin.netloc) == ("https", "api.github.com") else None
+        )
+        _record_core_reset(request, credential, status, quota_headers)
         if tracked:
-            _count_api_response(operation, getattr(opened, "status", None), getattr(opened, "headers", None))
+            _count_api_response(key, status, quota_headers)
         yield opened
 
 

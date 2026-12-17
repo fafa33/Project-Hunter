@@ -3226,6 +3226,9 @@
         "mechanism": "Recorded finding only. A correcting contribution must establish one explicit overall dispatch deadline covering authorization and dispatch endpoints together, derive each request timeout/retry/backoff decision from the remaining deadline, and classify deadline/retry exhaustion separately from terminal refusal before this family can advance."
       },
       "regression_evidence": [
+        "tests/test_hunter_github_transport.py::test_rate_limit_retry_is_never_shorter_than_provider_cooldown",
+        "tests/test_hunter_github_transport.py::test_usage_separates_bucket_samples_and_counts_wire_retries",
+        "tests/test_hunter_github_transport.py::test_verified_successful_last_core_request_prevents_followup",
         "tests/test_governance_api_budget.py::test_installation_quota_error_without_retry_after_is_not_replayed",
         "tests/test_governance_api_budget.py::test_governed_http_metrics_count_attempts_without_identifiers_or_secrets",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
@@ -4282,10 +4285,25 @@
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::cmd_resolve",
-        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
+        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the offset 15-minute Reconcile sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
       },
       "regression_evidence": [
+        "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
+        "tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials",
+        "tests/test_merge_readiness_refresh_contract.py::test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset",
+        "tests/test_merge_readiness_refresh_contract.py::test_duplicate_upgrade_chain_is_excluded_before_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_generic_ambiguous_completion_is_rejected_before_runner",
+        "tests/test_merge_readiness_refresh_contract.py::test_governance_alias_does_not_repeat_trusted_upgrade_work",
+        "tests/test_merge_readiness_refresh_contract.py::test_invalid_completion_never_searches_or_sweeps",
+        "tests/test_merge_readiness_refresh_contract.py::test_stale_completion_has_no_readiness_handoff",
+        "tests/test_merge_readiness_refresh_contract.py::test_bound_completion_omits_search_but_requires_live_exact_head",
+        "tests/test_merge_readiness_refresh_contract.py::test_unbound_completion_uses_one_bounded_exact_commit_lookup",
+        "tests/test_hunter_github_transport.py::test_usage_summary_counts_exact_repeat_reads_without_disclosing_request",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
+        "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake",
@@ -4319,7 +4337,11 @@
         "tests/test_hunter_knowledge_learning_workflow.py::test_knowledge_producer_publishes_the_authenticated_readiness_handoff",
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
-        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation"
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_empty_and_invalid_evidence_never_wake_reconciliation",
+        "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
+        "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
+        "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
       ],
       "sources": [
         "Issue #844 hosted exact-HEAD run 49894310970: the formerly hosted-only Knowledge Receipt job-guard regression must run pre-push whenever the Readiness wakeup contract changes.",
@@ -6404,12 +6426,18 @@
     {
       "changed_paths": [
         "tests/test_merge_readiness_refresh_contract.py",
+        ".github/workflows/hunter-candidate-admission.yml",
+        "tests/test_hunter_candidate_admission.py",
         ".github/workflows/hunter-governance-reconcile.yml",
         ".github/workflows/hunter-merge-readiness.yml",
         "scripts/hunter_github_transport.py",
         "tests/test_hunter_github_transport.py",
         "tests/test_issue_575_workflow_temp_input_contract.py",
-        "tests/test_issue_agent_provisioner.py"
+        "tests/test_issue_agent_provisioner.py",
+        "tests/test_full_history_defect_scan.py",
+        "tests/test_hunter_governance_revision.py",
+        "tests/test_hunter_review_orchestrator.py",
+        "tests/test_issue_575_root_cause_boundaries.py"
       ],
       "consumer_selectors": [
         "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
@@ -6418,21 +6446,45 @@
       "families": [
         "DFF-019",
         "DFF-034",
-        "DFF-063"
+        "DFF-063",
+        "DFF-039"
       ],
       "finding_ids": [
         "issuecomment-7777905605"
       ],
       "id": "PO-794-STATE-AWARE-EXECUTION",
       "selectors": [
+        "tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
+        "tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials",
+        "tests/test_hunter_github_transport.py::test_usage_separates_bucket_samples_and_counts_wire_retries",
+        "tests/test_hunter_github_transport.py::test_rate_limit_retry_is_never_shorter_than_provider_cooldown",
+        "tests/test_hunter_github_transport.py::test_verified_successful_last_core_request_prevents_followup",
+        "tests/test_merge_readiness_refresh_contract.py::test_governance_alias_does_not_repeat_trusted_upgrade_work",
+        "tests/test_merge_readiness_refresh_contract.py::test_duplicate_upgrade_chain_is_excluded_before_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_stale_completion_has_no_readiness_handoff",
+        "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start",
+        "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
+        "tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff",
+        "tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake",
         "tests/test_issue_575_workflow_temp_input_contract.py::test_known_noop_failed_producers_skip_before_runner_checkout",
         "tests/test_hunter_github_transport.py::test_artifact_redirect_keeps_credential_only_on_initial_request",
-        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "tests/test_merge_readiness_refresh_contract.py::test_bound_completion_omits_search_but_requires_live_exact_head",
+        "tests/test_merge_readiness_refresh_contract.py::test_unbound_completion_uses_one_bounded_exact_commit_lookup",
+        "tests/test_merge_readiness_refresh_contract.py::test_invalid_completion_never_searches_or_sweeps",
+        "tests/test_merge_readiness_refresh_contract.py::test_generic_ambiguous_completion_is_rejected_before_runner",
+        "tests/test_merge_readiness_refresh_contract.py::test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset",
+        "tests/test_hunter_github_transport.py::test_usage_summary_counts_exact_repeat_reads_without_disclosing_request",
+        "tests/test_full_history_defect_scan.py::test_global_seam_preserves_transient_retry_then_exhaustion",
+        "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
+        "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
+        "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
       ]
     },
     {

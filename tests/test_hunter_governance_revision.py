@@ -269,7 +269,7 @@ def test_trusted_governance_review_changes_have_bounded_approval_free_reconcilia
     from pathlib import Path
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert 'cron: "*/5 * * * *"' in workflow
+    assert 'cron: "3,18,33,48 * * * *"' in workflow
     assert "  pull_request_review:" not in workflow
     assert "  pull_request_review_comment:" not in workflow
     assert "  pull_request_target:" in workflow

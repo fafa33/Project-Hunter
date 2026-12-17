@@ -213,7 +213,7 @@ def test_candidate_admission_workflow_is_trusted_and_reconciles_after_preflight(
     assert "pull_request_target:" not in workflow
     assert "workflow_run:" in workflow
     assert "schedule:" in workflow
-    assert 'cron: "9,19,29,39,49,59 * * * *"' in workflow
+    assert 'cron: "9,39 * * * *"' in workflow
     assert "Hunter / Pre-PR Preflight" in workflow
     assert "completed" in workflow
     assert "ready_for_review" not in workflow
@@ -656,7 +656,7 @@ def test_candidate_admission_schedule_reconciles_late_pre_ready_evidence() -> No
     import yaml
 
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    assert workflow[True]["schedule"] == [{"cron": "9,19,29,39,49,59 * * * *"}]
+    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]
     script = workflow["jobs"]["candidate-admission"]["steps"][-1]["run"]
     assert 'if [[ -n "${EVENT_HEAD_SHA}" ]]' in script
     assert '--head-sha "${EVENT_HEAD_SHA}"' in script

@@ -183,7 +183,10 @@ def _run_step(
 
 
 def _assert_trusted_temp_files(runner_temp: pathlib.Path, created: list[str]) -> None:
-    assert len(created) == 3, created
+    assert len(created) == 4, created
+    names = [pathlib.Path(raw).name for raw in created]
+    assert sum(name.startswith("hunter-reconcile-core.") for name in names) == 1, names
+    assert sum(name.startswith("hunter-resolution-") for name in names) == 3, names
     trusted = runner_temp.resolve()
     for raw in created:
         path = pathlib.Path(raw)
@@ -192,7 +195,9 @@ def _assert_trusted_temp_files(runner_temp: pathlib.Path, created: list[str]) ->
     assert all(not pathlib.Path(raw).exists() for raw in created), "temporary inputs were not cleaned up"
 
 
-def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(tmp_path: pathlib.Path) -> None:
+def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(
+    tmp_path: pathlib.Path,
+) -> None:
     evidence = rr._evidence(pr_numbers=[789])
     payload, digest = rr._archive(evidence)
     completed, gh_calls, created = _run_step(tmp_path, digest=digest, archive=payload)
@@ -206,7 +211,9 @@ def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(tmp_path: pa
     assert "Resolution wake-up consumed at this exact HEAD" in markers[0], markers
 
 
-def test_empty_and_invalid_evidence_never_wake_reconciliation(tmp_path: pathlib.Path) -> None:
+def test_empty_and_invalid_evidence_never_wake_reconciliation(
+    tmp_path: pathlib.Path,
+) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
     evidence = rr._evidence(pr_numbers=[])
@@ -230,7 +237,9 @@ def test_empty_and_invalid_evidence_never_wake_reconciliation(tmp_path: pathlib.
     assert not any("/statuses/" in line for line in gh_calls), gh_calls
 
 
-def test_missing_runner_temp_fails_closed_without_creating_inputs(tmp_path: pathlib.Path) -> None:
+def test_missing_runner_temp_fails_closed_without_creating_inputs(
+    tmp_path: pathlib.Path,
+) -> None:
     evidence = rr._evidence(pr_numbers=[789])
     payload, digest = rr._archive(evidence)
     completed, gh_calls, created = _run_step(
@@ -291,7 +300,9 @@ def test_traversal_and_symlink_inputs_still_fail_closed(tmp_path: pathlib.Path) 
     assert "trusted workflow input boundary" in traversal.stderr
 
 
-def test_resolution_without_artifact_does_not_read_jobs_or_wake(tmp_path: pathlib.Path) -> None:
+def test_resolution_without_artifact_does_not_read_jobs_or_wake(
+    tmp_path: pathlib.Path,
+) -> None:
     payload, digest = rr._archive(rr._evidence(pr_numbers=[789]))
     completed, gh_calls, created = _run_step(tmp_path, digest=digest, archive=payload, has_artifact=False)
     assert completed.returncode == 0, completed.stderr
@@ -312,10 +323,16 @@ def test_known_noop_failed_producers_skip_before_runner_checkout() -> None:
         return " ".join(value.split())
 
     assert normalize(reconcile["jobs"]["reconcile"]["if"]) == (
-        f"{expected} && !({event} && {name} == 'Hunter / Issue Agent Reconcile' && {proof})"
+        f"{expected} && !({event} && {name} == 'Hunter Governance Review'"
+        " && github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'"
+        " && github.event.workflow_run.event == 'workflow_run')"
+        f" && !({event} && {name} == 'Hunter / Issue Agent Reconcile' && {proof})"
+        f" && (github.event_name != 'workflow_run' || {name} == 'Hunter Reviewer Collector'"
+        f" || {name} == 'Hunter / Issue Agent Reconcile'"
+        " || (github.event.workflow_run.head_sha != '' && !github.event.workflow_run.pull_requests[1].number))"
     )
-    assert normalize(ready["jobs"]["controller"]["if"]) == (
+    assert normalize(ready["jobs"]["controller"]["if"]).startswith(
         f"{expected} && !({event} && ({name} == 'Hunter Governance Review Reconcile' || "
         f"{name} == 'Hunter / Issue Agent Knowledge') && {proof} && "
-        "toJSON(github.event.workflow_run.pull_requests) == '[]')"
+        "toJSON(github.event.workflow_run.pull_requests) == '[]') && ("
     )

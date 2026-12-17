@@ -488,7 +488,7 @@ def test_manual_thread_resolution_without_a_trusted_artifact_is_recovery_only() 
 def test_scheduled_sweep_remains_the_recovery_path_only() -> None:
     document = yaml.safe_load((ROOT / ".github/workflows/hunter-governance-reconcile.yml").read_text())
     on = _triggers(document)
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert on["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert document["concurrency"]["cancel-in-progress"] is False
 
 
