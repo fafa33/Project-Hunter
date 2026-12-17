@@ -208,7 +208,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_confirmed_reconcile_core_quota_stops_children_and_handoff. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work.",
+        "evidence": "Reviewed exact bounded change: only authenticated REST core response with zero remaining, a valid reset and matching repository/job credential can signal. Private runner-temp marker is not a proof, has no credential data and is removed at exit. Children stop before subsequent dependent invocations or handoff. No new authority, credentials, permissions, workflow events, scheduling or proof semantics. Shell-only requests and cross-run quota state remain outside this slice. Executed selector: test_confirmed_reconcile_core_quota_stops_children_and_handoff. The file starts empty for each invocation, carries only a plausible provider reset and cannot confer evidence from a previous run. A completed child cannot erase an observed exhaustion or advance the current invocation into dependent work. Trusted-base registered regression selector passed on the unchanged candidate: tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential.",
         "family": "DFF-063",
         "outcome": "clear"
       },
@@ -275,9 +275,9 @@
     ],
     "review_target_digest": "0d352cd0d79bd82cc9e06b9be74ad726107149d89b289c5fdd82175181718988"
   },
-  "review_id": "24119e92c76ec1694f310ac5ead61e6794af704d74ae68c9b15627cc637318d4",
+  "review_id": "04362b4f1f605e3cdff3d99cde89129c710d932f2b814f134395fdf3ea91d3dc",
   "review_request": {
-    "claims_id": "24119e92c76ec1694f310ac5ead61e6794af704d74ae68c9b15627cc637318d4",
+    "claims_id": "04362b4f1f605e3cdff3d99cde89129c710d932f2b814f134395fdf3ea91d3dc",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
