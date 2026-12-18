@@ -3209,6 +3209,7 @@
     {
       "applicability": {
         "changed_paths": [
+          ".github/workflows/hunter-trusted-preflight-upgrade.yml",
           "scripts/hunter_issue_agent_trigger.py",
           "scripts/hunter_github_transport.py",
           ".github/workflows/hunter-issue-agent-trigger.yml",
@@ -3226,6 +3227,7 @@
         "mechanism": "Recorded finding only. A correcting contribution must establish one explicit overall dispatch deadline covering authorization and dispatch endpoints together, derive each request timeout/retry/backoff decision from the remaining deadline, and classify deadline/retry exhaustion separately from terminal refusal before this family can advance."
       },
       "regression_evidence": [
+        "tests/test_validation_stage_contract.py::test_trusted_publisher_classifies_installation_limit_without_leaking_provider_message",
         "tests/test_governance_api_budget.py::test_installation_quota_error_without_retry_after_is_not_replayed",
         "tests/test_governance_api_budget.py::test_governed_http_metrics_count_attempts_without_identifiers_or_secrets",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
@@ -3235,6 +3237,7 @@
         "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration"
       ],
       "sources": [
+        "Issue #844 / PR #848: the publisher classified an explicit GitHub installation-quota error as unclassified if the remaining-budget header was absent. Recognize the bounded provider signature only without a contradictory header; refuse publication and never log the body or installation identity.",
         "Hosted preflight 48818312478: the approved run ID contained the digits of the test PR number. The old substring assertion treated allowed run metadata as data leakage. The regression deliberately collides the numbers, validates the allowed run fields/schema, and still rejects repository, query cursor, credential and PR number in the transport operation data. Runtime metrics are unchanged.",
         "scripts/hunter_issue_agent_trigger.py@9eda014 declares TRANSIENT_HTTP_STATUS_CODES = {502, 503, 504} (line 52) and DEFAULT_TRANSPORT_ATTEMPTS = 4 (line 54) with backoff min(base_delay * 2**(attempt-1), max_delay) (line 379), giving a 2s/4s/8s total budget, while .github/workflows/hunter-issue-agent-trigger.yml sets HUNTER_ISSUE_AGENT_WEBHOOK_TIMEOUT_SECONDS to 900. Observed: run 36186705581 'issue-agent trigger rejected: issue-agent webhook remained unavailable after 4 attempts: issue-agent webhook answered transient HTTP 503' (exit 2); the same _RetryBudgetExhaustedError signature in run 36173092199 (CI) and run 36173057865 (Hunter / Pre-PR Preflight). Workflow failure volume 2026-09: Governed Issue Agent Trigger 34, CI 44, Pre-PR Preflight 49. Unlanded fix tracked as OPEN Issue #457.",
         "Issue #560 S5 (PR #561): the trigger's webhook/provisioning retry transport this family describes was removed (ADR 0037 D9); the trigger now only mints. The family stays recorded for any future long-running dispatch.",
@@ -5953,6 +5956,22 @@
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
   "preventive_obligations": [
+    {
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "tests/test_validation_stage_contract.py"
+      ],
+      "families": [
+        "DFF-034"
+      ],
+      "finding_ids": [
+        "issuecomment-7818630176"
+      ],
+      "id": "PO-844-TRUSTED-PUBLISHER-RATE-DIAGNOSTIC",
+      "selectors": [
+        "tests/test_validation_stage_contract.py::test_trusted_publisher_classifies_installation_limit_without_leaking_provider_message"
+      ]
+    },
     {
       "changed_paths": [
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",

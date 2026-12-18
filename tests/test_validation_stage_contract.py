@@ -373,3 +373,65 @@ def test_merge_control_stages_remain_human_terminated() -> None:
 
     assert human["boundary"] == "human"
     assert "auto-merge" in human["must_not"]
+
+
+@pytest.mark.parametrize(
+    ("message", "remaining", "expected"),
+    [
+        ("API rate limit exceeded for installation ID 12345.", None, "primary_rate_limit"),
+        (
+            "API rate limit exceeded for installation. If you reach out to GitHub Support, include the request ID CASE-12345.",
+            None,
+            "primary_rate_limit",
+        ),
+        ("API rate limit exceeded for installation ID 12345.", "25", "unclassified"),
+        ("You have exceeded a secondary rate limit.", None, "secondary_rate_limit"),
+        ("Resource not accessible by integration", None, "integration_access_denied"),
+        ("This workflow run cannot be retried", None, "unclassified"),
+    ],
+)
+def test_trusted_publisher_classifies_installation_limit_without_leaking_provider_message(
+    monkeypatch, capsys, message, remaining, expected
+):
+    import io
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+
+    import yaml
+
+    path = ROOT / ".github" / "workflows" / "hunter-trusted-preflight-upgrade.yml"
+    published = yaml.safe_load(path.read_text())["jobs"]["publish-proof"]
+    script = published["steps"][0]["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    for key, value in {
+        "VALIDATION_RESULT": "success",
+        "RUN_ID": "8480",
+        "RUN_ATTEMPT": "1",
+        "GH_REPO": "fafa33/Project-Hunter",
+        "GITHUB_TOKEN": "fixture-no-log",
+    }.items():
+        monkeypatch.setenv(key, value)
+    verbs = []
+    headers = Message()
+    if remaining is not None:
+        headers["X-RateLimit-Remaining"] = remaining
+    headers["X-Untrusted"] = "fixture-no-log"
+
+    def deny(request, *, timeout):
+        verbs.append(request.get_method())
+        body = json.dumps({"message": message, "debug": "fixture-no-log"}).encode()
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", headers, io.BytesIO(body))
+
+    monkeypatch.setattr(urllib.request, "urlopen", deny)
+    with pytest.raises(SystemExit) as failure:
+        exec(compile(script, "trusted-publisher", "exec"), {})
+    assert failure.value.code == 1
+    assert verbs == ["GET"]
+    output = capsys.readouterr().out
+    assert "fixture-no-log" not in output
+    assert "12345" not in output
+    assert message not in output
+    diagnostic = json.loads(output)
+    assert diagnostic["operation"] == "list_validation_jobs"
+    assert diagnostic["http_status"] == 403
+    assert diagnostic["reason"] == expected

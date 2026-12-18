@@ -148,6 +148,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           import time
           import urllib.error
           import urllib.request
@@ -178,7 +179,10 @@ jobs:
                   if error.code in {403, 429}:
                       if "secondary rate limit" in message:
                           reason = "secondary_rate_limit"
-                      elif meta.get("x-ratelimit-remaining") == 0:
+                      elif meta.get("x-ratelimit-remaining") == 0 or (
+                          "x-ratelimit-remaining" not in meta
+                          and re.match(r"^api rate limit exceeded for installation(?: id [0-9]+)?(?:\.|$)", message)
+                      ):
                           reason = "primary_rate_limit"
                       elif "resource not accessible by integration" in message:
                           reason = "integration_access_denied"
