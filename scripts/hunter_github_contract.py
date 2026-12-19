@@ -178,32 +178,78 @@ def verify_required_checks(
     target_ref: str | None = None,
     statuses: list[dict[str, Any]] | None = None,
     exclude_context: str | None = None,
+    expected_head: str | None = None,
+    native_pr: dict[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """Only real successful check-runs from the configured app satisfy a requirement."""
+    """Evaluate the latest exact-head result from each required publisher."""
     checks = required_checks(contract, target_ref=target_ref)
-    # Excluding the publisher's own context must not turn a self-only
-    # contract into an empty, automatically successful verification.
     if exclude_context is not None:
         checks.pop(exclude_context, None)
     if not checks:
         return False, "No independent required checks found in effective contract"
     for name, app_id in checks.items():
-        matches = [run for run in runs if run.get("name") == name]
-        if not matches:
-            status_matches = [item for item in (statuses or []) if item.get("context") == name]
-            if not status_matches:
-                return False, f"Required check missing: {name}"
-            latest_status = max(status_matches, key=lambda item: int(item.get("id") or 0))
-            if latest_status.get("state") != "success":
-                return False, f"Required commit status not successful: {name}"
-            if app_id is not None:
-                # Commit status creator.id is a user ID, not a GitHub App ID.
-                # Without verifiable App provenance, do not authorize this fallback.
-                return False, f"Required status publisher App identity unverifiable: {name}"
+        named = [
+            run
+            for run in runs
+            if run.get("name") == name and (expected_head is None or run.get("head_sha") == expected_head)
+        ]
+        matches = [
+            run
+            for run in named
+            if app_id is None or (isinstance(run.get("app"), dict) and run["app"].get("id") == app_id)
+        ]
+        # Readiness is a commit status. Its App pin is enforced at native merge.
+        official_readiness = name == "Hunter Merge Readiness"
+        if official_readiness and named:
+            return False, "Readiness check-run collides with required commit status"
+        if matches:
+            if any(type(r.get("id")) is not int or r["id"] <= 0 for r in matches):
+                return False, f"Required check identity malformed: {name}"
+            latest_id = max(r["id"] for r in matches)
+            latest = [r for r in matches if r["id"] == latest_id]
+            if len(latest) != 1:
+                return False, f"Required check identity ambiguous: {name}"
+            if latest[0].get("status") != "completed" or latest[0].get("conclusion") != "success":
+                return False, f"Required check not successful: {name}"
             continue
-        latest = max(matches, key=lambda run: int(run.get("id") or 0))
-        if latest.get("status") != "completed" or latest.get("conclusion") != "success":
-            return False, f"Required check not successful: {name}"
-        if app_id is not None and (latest.get("app") or {}).get("id") != app_id:
+        if named and not official_readiness:
             return False, f"Required check publisher mismatch: {name}"
-    return True, "Required checks and publisher identities verified"
+        status_matches = [item for item in (statuses or []) if item.get("context") == name]
+        if not status_matches:
+            return False, f"Required check missing: {name}"
+        if any(type(item.get("id")) is not int or item["id"] <= 0 for item in status_matches):
+            return False, f"Required commit-status identity malformed: {name}"
+        latest_id = max(item["id"] for item in status_matches)
+        latest = [item for item in status_matches if item["id"] == latest_id]
+        if len(latest) != 1 or latest[0].get("state") != "success":
+            return False, f"Required commit status not successful or ambiguous: {name}"
+        if official_readiness:
+            repo = contract.get("repository")
+            if not (
+                app_id == 15368
+                and target_ref == "refs/heads/main"
+                and isinstance(repo, str)
+                and repo
+                and expected_head
+                and latest[0].get("url") == f"https://api.github.com/repos/{repo}/statuses/{expected_head}"
+                and native_ready(native_pr, expected_head)
+            ):
+                return False, "Readiness native GitHub contract not satisfied"
+        elif app_id is not None:
+            return False, f"Required status publisher App identity unverifiable: {name}"
+    return True, "Required checks verified; Readiness App enforcement delegated to GitHub"
+
+
+def native_ready(pr: dict[str, Any] | None, head: str) -> bool:
+    """Precondition only. The protected GitHub merge remains authoritative."""
+    return (
+        isinstance(pr, dict)
+        and pr.get("state") == "open"
+        and pr.get("draft") is False
+        and pr.get("mergeable") is True
+        and pr.get("mergeable_state") == "clean"
+        and isinstance(pr.get("head"), dict)
+        and pr["head"].get("sha") == head
+        and isinstance(pr.get("base"), dict)
+        and pr["base"].get("ref") == "main"
+    )

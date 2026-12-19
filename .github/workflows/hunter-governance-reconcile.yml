@@ -155,13 +155,74 @@ jobs:
             "${EVENT_WORKFLOW_RUN_EVENT:-}" == "workflow_run" ]]; then
             exit 0
           fi
+          # Review and authenticated thread-resolution events do not produce
+          # CodeQL evidence. Leave optional recovery to the CodeQL completion
+          # and existing bounded sweep lanes. Mandatory governance/orchestration
+          # still runs at the live HEAD; no CodeQL status is inferred here.
+          codeql_recovery="true"
+          if [[ "${event_name}" == "workflow_run" ]]; then
+            case "${EVENT_WORKFLOW_RUN_NAME:-}:${EVENT_WORKFLOW_RUN_PATH:-}" in
+              "Hunter Reviewer Collector:.github/workflows/hunter-reviewer-collector.yml" | \
+              "Hunter / Issue Agent Reconcile:.github/workflows/hunter-issue-agent-reconcile.yml")
+                codeql_recovery="false"
+                ;;
+            esac
+          fi
           failures=0
           bound_event_head=""
           reconcile_gh() {
             local category="$1"
             shift
-            printf '[Hunter GitHub CLI usage] category=%s invocation=1\n' "${category}" >&2
+            local paginated=false arg
+            for arg in "$@"; do
+              if [[ "${arg}" == "--paginate" ]]; then
+                paginated=true
+              fi
+            done
+            printf '[Hunter GitHub CLI usage] category=%s invocation=1 paginated=%s wire_requests=unknown\n' "${category}" "${paginated}" >&2
             gh "$@"
+          }
+          collect_open_pr_inventory() {
+            local page payload count rows
+            # One request on the normal small-repo path. A full final page
+            # cannot establish completeness; do not process any partial sweep.
+            for ((page=1; page<=10; page++)); do
+              payload="$(reconcile_gh open_pr_inventory api \
+                "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100&page=${page}")" || return 1
+              count="$(jq -ers 'if length == 1 and (.[0] | type == "array" and length <= 100)
+                then .[0] | length else error("invalid open PR inventory page") end' <<< "${payload}")" || return 1
+              rows="$(jq -r '.[] | [.number, .head.sha] | @tsv' <<< "${payload}")" || return 1
+              if [[ -n "${rows}" ]]; then
+                printf '%s\n' "${rows}"
+              fi
+              if (( count < 100 )); then
+                return 0
+              fi
+            done
+            echo "::error::Open PR inventory exceeded its 10-page bound; no partial sweep accepted." >&2
+            return 1
+          }
+          lookup_resolution_marker() {
+            local head="$1" marker="$2" page payload observation
+            # A matching page proves presence; absence needs a complete read.
+            for ((page=1; page<=30; page++)); do
+              payload="$(reconcile_gh status_history api \
+                "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100&page=${page}")" || return 1
+              observation="$(jq -ers --arg marker "${marker}" '
+                if length == 1 and (.[0] | type == "array" and length <= 100 and
+                    all(.[]; type == "object" and (.context | type == "string" and length > 0)))
+                then .[0] | if any(.[]; .context == $marker) then "present"
+                  elif length < 100 then "absent" else "more" end
+                else error("invalid resolution status page") end' <<< "${payload}")" || return 1
+              case "${observation}" in
+                present) printf '1\n'; return 0 ;;
+                absent) printf '0\n'; return 0 ;;
+                more) ;;
+                *) return 1 ;;
+              esac
+            done
+            echo "::error::Resolution marker history exceeded its 30-page bound." >&2
+            return 1
           }
           # A trusted child can signal verified exhaustion for this job's own token.
           # The signal is local to this invocation and is never uploaded as proof.
@@ -300,12 +361,7 @@ jobs:
           else
             # Reuse the live paginated PR inventory only for full sweeps.
             # Downstream consumers still re-read and bind the current HEAD.
-            sweep_rows="$(
-              printf '[Hunter GitHub CLI usage] category=open_pr_inventory invocation=1\n' >&2
-              gh api --paginate \
-                "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" \
-                --jq '.[] | [.number, .head.sha] | @tsv'
-            )"
+            sweep_rows="$(collect_open_pr_inventory)"
             if [[ -n "${sweep_rows}" ]]; then
               seen=" "
               row_pattern=$'^([1-9][0-9]{0,9})\t([0-9a-f]{40})$'
@@ -335,14 +391,17 @@ jobs:
             if [[ -n "${sweep_rows:-}" ]]; then
               invocation_head="${listed_head}"
             fi
-            head_filter='.head.sha'
-            if [[ -n "${bound_event_head}" ]]; then
-              head_filter='select(.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY) | .head.sha'
-            fi
+            # A queued review, resolution, or PR lifecycle wake may no
+            # longer target an open PR on this repository's main.
+            head_filter='select(.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY) | .head.sha'
             if [[ -z "${invocation_head}" ]] &&
               ! invocation_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq "${head_filter}")"; then
               echo "::error::Cannot fetch HEAD for PR #${pr_number}; continuing."
               failures=1
+              continue
+            fi
+            if [[ -z "${invocation_head}" && -z "${sweep_rows:-}" ]]; then
+              echo "::notice::Wake-up no longer resolves to an open PR targeting this repository's main; no child or handoff."
               continue
             fi
             if [[ -n "${bound_event_head}" && "${invocation_head}" != "${bound_event_head}" ]]; then
@@ -358,16 +417,7 @@ jobs:
               # One source run/attempt may reconcile a given exact head only once.
               # The global concurrency group serializes this check with marker
               # publication, so a duplicate event sees the existing marker.
-              # gh --paginate applies --jq per page, so each page emits its own
-              # scalar. Aggregate those scalars into one count before comparing
-              # with zero; otherwise two no-match pages produce "0\n0" and the
-              # first legitimate resolution wake-up is treated as a duplicate.
-              marker_count="$(
-                reconcile_gh status_history api "repos/${GITHUB_REPOSITORY}/commits/${invocation_head}/statuses" \
-                  --paginate \
-                  --jq "[.[] | select(.context == \"${resolution_marker}\")] | length" \
-                  | jq -s 'add // 0'
-              )" || marker_count=""
+              marker_count="$(lookup_resolution_marker "${invocation_head}" "${resolution_marker}")" || marker_count=""
               if [[ -z "${marker_count}" ]]; then
                 echo "::error::Cannot read resolution reconcile marker for PR #${pr_number}; continuing."
                 failures=1
@@ -391,7 +441,7 @@ jobs:
               # Re-read the trusted PR after writing the marker. A push between
               # the two reads makes this invocation stale; the new head keeps its
               # own scheduled/event-driven path and is never refreshed here.
-              recheck_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')" || recheck_head=""
+              recheck_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq "${head_filter}")" || recheck_head=""
               if [[ "${recheck_head}" != "${invocation_head}" ]]; then
                 echo "::warning::Reconcile HEAD race after marker for PR #${pr_number}; suppressing invocation outcome markers."
                 failures=1
@@ -403,12 +453,14 @@ jobs:
             handoff_pr_numbers+="${pr_number}"$'\n'
             # Recovery is bounded and stays in this existing serialized trusted
             # lane. No analysis is rerun while evidence is pending or unchanged.
-            if ! python scripts/hunter_codeql_bridge.py --recover \
-              --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
-              --head "${invocation_head}"; then
-              echo "::warning::CodeQL observation unavailable; existing gates remain closed."
+            if [[ "${codeql_recovery}" == "true" ]]; then
+              if ! python scripts/hunter_codeql_bridge.py --recover \
+                --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
+                --head "${invocation_head}"; then
+                echo "::warning::CodeQL observation unavailable; existing gates remain closed."
+              fi
+              stop_on_confirmed_core_exhaustion
             fi
-            stop_on_confirmed_core_exhaustion
             # Legacy invariant marker: if ! python scripts/hunter_governance_review_v2.py
             B=boot
             BRIDGE="scripts/hunter_governance_review/${B}strap_external_review_469.py"

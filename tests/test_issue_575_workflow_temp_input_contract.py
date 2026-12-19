@@ -56,7 +56,7 @@ case "$api_path" in
   */actions/runs/*/artifacts?*) cat "$ARTIFACTS_SOURCE" ;;
   */actions/artifacts/*/zip) cat "$ARCHIVE_SOURCE" ;;
   */pulls/*) printf '%s\\n' "$EXPECTED_HEAD" ;;
-  */commits/*/statuses) printf '0\\n' ;;
+  */commits/*/statuses[?]*) printf '[]\\n' ;;
   */statuses/*) printf '{}\\n' ;;
   *) printf '{}\\n' ;;
 esac
@@ -149,6 +149,7 @@ def _run_step(
             "GITHUB_SHA": rr.HEAD,
             "GITHUB_OUTPUT": str(tmp_path / "github-output.txt"),
             "EVENT_WORKFLOW_RUN_NAME": rr.WORKFLOW_NAME,
+            "EVENT_WORKFLOW_RUN_PATH": ".github/workflows/hunter-issue-agent-reconcile.yml",
             "EVENT_WORKFLOW_RUN_TITLE": "",
             "EVENT_WORKFLOW_RUN_HEAD_SHA": rr.HEAD,
             "EVENT_WORKFLOW_RUN_PR_NUMBER": "789",
@@ -209,6 +210,9 @@ def test_workflow_creates_ingress_inputs_inside_trusted_runner_temp(
     assert len(markers) == 1, markers
     assert "state=success" in markers[0], markers
     assert "Resolution wake-up consumed at this exact HEAD" in markers[0], markers
+    calls = (tmp_path / "python-calls.jsonl").read_text()
+    assert "hunter_codeql_bridge.py" not in calls
+    assert "governance" in calls
 
 
 def test_empty_and_invalid_evidence_never_wake_reconciliation(

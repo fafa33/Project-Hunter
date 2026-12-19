@@ -654,3 +654,40 @@ def test_issue_545_rejects_publish_range_failure_before_preflight(monkeypatch, t
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: pytest.fail("must block before preflight"))
     with pytest.raises(RuntimeError, match="not an ancestor"):
         hunter_pre_push.enforce_pre_push([f"refs/heads/feature {HEAD_A} refs/heads/feature {HEAD_B}\n"])
+
+
+def test_stale_review_request_is_diagnosed_before_expensive_push_checks(monkeypatch, tmp_path, capsys) -> None:
+    def fake_git(*args: str) -> str:
+        if args == ("rev-parse", "--show-toplevel"):
+            return str(tmp_path)
+        if args == ("rev-parse", "HEAD"):
+            return HEAD_A
+        if args == ("status", "--porcelain=v1", "--untracked-files=normal"):
+            return ""
+        raise AssertionError(args)
+
+    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
+    report = hunter_pre_push.report_pre_ready_review_state
+    _stub_issue_412_boundaries(monkeypatch)
+    monkeypatch.setattr(hunter_pre_push, "report_pre_ready_review_state", report)
+    monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
+    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda _head: HEAD_B)
+    monkeypatch.setattr(hunter_pre_push, "_governing_issue_criteria", lambda _updates: ("844", (), ""))
+    monkeypatch.setattr(
+        hunter_pre_push.review,
+        "verify_local",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            ok=False, state="stale", reason="inherited request describes different content"
+        ),
+    )
+    checked = []
+
+    def costly_check() -> int:
+        checked.append(True)
+        assert "inherited request describes different content" in capsys.readouterr().out
+        return 9
+
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", costly_check)
+    assert hunter_pre_push.enforce_pre_push(_update()) == 9
+    assert checked == [True]

@@ -95,6 +95,76 @@ A generic GitHub approval is not treated as the repository owner's approval, and
 
 Known legacy decisions: the retained five-minute schedule is a recovery path, not a freshness guarantee; the tracked `hunter-governance-shadow` workflow keeps comparing old and new decisions without being a gate, and any disagreement it reports is treated as a defect to explain, not as authority.
 
+## Governance recoverability and simplification (Issues #532 / #844)
+
+The `governance_recovery` contract in `docs/CODE_WRITE_POLICY.json` is a permanent
+constraint on maintenance design, not a write grant, approval, or alternate
+merge route. A governance change must establish that an independently reviewed,
+authorized repair remains possible when the component being repaired is
+unavailable. The candidate must never evaluate or authorize itself.
+
+Use native GitHub protections as the authoritative enforcement wherever the
+existing rules establish equivalent security; retain Hunter-specific checks
+for obligations not established natively. Prove equivalence and independently
+approve any policy migration before changing an enforced requirement. In
+particular, publisher provenance, signed exact revision, current Base and HEAD,
+mandatory checks and the owner's explicit merge approval remain necessary.
+Each additional Hunter control must document the specific gap in native
+coverage, demonstrable security value, operational cost (API attempts, runner
+execution, delay), and an independent recovery route. A control without that
+case is a simplification candidate, not permission to disable an enforced gate.
+
+Use one current-state decision without duplicating evidence reads. Bound API
+attempts and scope recovery to the affected candidate. In #844, retain exact-HEAD
+publisher proof, Knowledge validation, and the final HEAD/Base recheck.
+Hosted Readiness and the owner guard must never poll advisory review providers.
+Reviewer availability belongs in the review report. It cannot change a live
+status description or trigger a new publication. Governance and Readiness use
+one disposition check for validated findings. Both retain their independent
+enforcement boundaries. Unresolved threads, requested changes, Knowledge
+receipts and required publisher evidence still block acceptance when invalid.
+A rejected verdict ends the decision without a second evaluation or a final
+PR read. Every acceptance still requires the final HEAD and Base check.
+
+Preserve GitHub rules
+and publisher pins. Replacing an internal check with a native one requires
+verified equivalence at the enforcement boundary, not a green UI or a fixture.
+
+**Native Readiness enforcement (#532/#844).** GitHub enforces the required
+App (15368) on protected main at merge. Hunter checks the active no-bypass
+ruleset, the latest unique successful status on the exact repository and HEAD,
+and a clean, open, non-draft PR before and after the independent live decision.
+The final read must retain the same HEAD and main Base. A clean snapshot is
+neither authorization nor an atomic lock. Only protected native merge with
+explicit owner approval is permitted. No administrative override is allowed.
+
+The status does not establish a specific workflow or attempt within the same
+App. This accepted distinction applies only to Readiness. Hunter recomputes
+the underlying gates independently. Never infer identity from a bot login,
+avatar or target URL. No custom Readiness artifact, step marker or forced
+republication is required. Knowledge and Preflight proofs are unchanged.
+
+**First independent release:** The already trusted review and signing path
+must authorize the exact release commit, source ref, repository, Workflow,
+publisher and permitted operation before execution. The release must be
+reviewed separately from the product candidate. The existing publication fence
+must consume one authorization at the effect boundary. A protected ref name,
+successful rehearsal or green commit status alone proves none of these things.
+Keep the existing GitHub protections and canonical exact-HEAD proof checks in
+force; neither the defective controller nor the candidate can authorize the
+first independent release. If no pre-existing trusted write boundary can admit
+that exact release, stop before a dispatch, tag creation or publication.
+
+**Current recovery disposition:** the existing Readiness publisher/owner-guard
+pair identified in #844 has no independently verified official upgrade path.
+This policy amendment and its local regression checks do not prove one. Keep
+that deployment blocked until the authorized independent route and operational
+evidence are established; do not make a status green, relax a ruleset, or give
+a candidate write authority to manufacture recovery. Unrelated authorized
+product work may continue in its existing offline lane while publication stays
+subject to the existing protections. A governance change is not operationally
+complete merely because its local policy, tests, or package pass.
+
 ## Final rule
 
 Do not merge until all required checks on the final code head are green and no real blocker remains. Automation reports readiness; a human performs the merge.

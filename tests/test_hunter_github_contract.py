@@ -223,3 +223,73 @@ def test_applicable_main_ruleset_requires_no_bypass_actors(bypass):
         ruleset["bypass_actors"] = bypass
     with pytest.raises(ValueError, match="bypass actors"):
         hgcc.required_checks({"rulesets": [ruleset]}, target_ref="refs/heads/main")
+
+
+def test_required_codeql_is_selected_by_exact_head_and_pinned_publisher_before_latest():
+    h = "a" * 40
+    checks = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": "CodeQL", "integration_id": 15368}]},
+                    }
+                ]
+            }
+        ]
+    }
+    current = {
+        "id": 1,
+        "name": "CodeQL",
+        "head_sha": h,
+        "status": "completed",
+        "conclusion": "success",
+        "app": {"id": 15368},
+    }
+    foreign = {**current, "id": 20, "app": {"id": 57789}}
+    older_head = {**current, "id": 30, "head_sha": "b" * 40}
+    assert hgcc.verify_required_checks(checks, [current, foreign, older_head], expected_head=h)[0]
+    assert not hgcc.verify_required_checks(checks, [foreign, older_head], expected_head=h)[0]
+    later_red = {**current, "id": 10, "conclusion": "failure"}
+    assert not hgcc.verify_required_checks(checks, [current, later_red, foreign], expected_head=h)[0]
+    assert not hgcc.verify_required_checks(checks, [current, later_red | {"id": 1}], expected_head=h)[0]
+
+
+def test_native_readiness_requires_app_pin_and_exact_status():
+    h = "a" * 40
+    name = "Hunter Merge Readiness"
+    repo = "fafa33/Project-Hunter"
+    pin = {"context": name, "integration_id": 15368}
+    rule = {"type": "required_status_checks", "parameters": {"required_status_checks": [pin]}}
+    scope = {
+        "target": "branch",
+        "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+        "bypass_actors": [],
+        "rules": [rule],
+    }
+    contract = {"repository": repo, "rulesets": [scope]}
+    status = {"id": 5, "context": name, "state": "success", "url": f"https://api.github.com/repos/{repo}/statuses/{h}"}
+    pr = {
+        "head": {"sha": h},
+        "base": {"ref": "main", "sha": "b" * 40},
+        "mergeable_state": "clean",
+        "state": "open",
+        "draft": False,
+        "mergeable": True,
+    }
+
+    def accepted(rows, snapshot=pr):
+        return hgcc.verify_required_checks(
+            contract, [], statuses=rows, expected_head=h, native_pr=snapshot, target_ref="refs/heads/main"
+        )[0]
+
+    assert accepted([status])
+    assert not accepted([status], None)
+    assert not accepted([status], pr | {"head": {"sha": "c" * 40}})
+    assert not accepted([status | {"url": "wrong"}])
+    assert not accepted([status, status])
+    assert not accepted([status, status | {"id": 6, "state": "failure"}])
+    for app in (None, 57789):
+        pin["integration_id"] = app
+        assert not accepted([status])

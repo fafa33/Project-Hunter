@@ -46,6 +46,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 TRANSIENT_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
@@ -197,17 +198,31 @@ class RetryPolicy:
 DEFAULT_RETRY_POLICY = RetryPolicy()
 
 
-def parse_retry_after(headers: Mapping[str, str] | None) -> float | None:
-    """Parse ``Retry-After`` seconds from response headers, if present."""
-    value = (headers or {}).get("Retry-After")
-    if not value:
-        return None
+def _http_date_timestamp(value: str) -> float | None:
     try:
-        return float(value)
-    except ValueError:
-        # HTTP-date form has no seconds semantics for our deterministic
-        # backoff; callers fall back to the policy delay.
+        date = parsedate_to_datetime(value)
+        return date.timestamp() if date.utcoffset() is not None else None
+    except (ValueError, TypeError, OverflowError, OSError):
         return None
+
+
+def parse_retry_after(headers: Mapping[str, str] | None) -> float | None:
+    """Parse server delay-seconds or HTTP-date without shortening the cooldown."""
+    if not headers:
+        return None
+    normalized = {key.lower(): value for key, value in headers.items()}
+    value = normalized.get("retry-after", "").strip()
+    if re.fullmatch(r"[0-9]+", value):
+        digits = value.lstrip("0") or "0"
+        return float(digits) if len(digits) <= 12 else float("inf")
+    target = _http_date_timestamp(value)
+    if target is None:
+        return None
+    now = time.time()
+    server = _http_date_timestamp(normalized.get("date", ""))
+    # Clock skew (or transit time) must not shorten the provider's interval.
+    reference = min(now, server) if server is not None else now
+    return max(0.0, target - reference)
 
 
 def _read_http_error_body(exc: urllib.error.HTTPError) -> str:
@@ -324,13 +339,17 @@ def execute_with_retry(
         bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
         if not last_error.retryable:
             raise last_error
-        # Never shorten a provider throttle to the local CI delay cap.
-        # With no usable delay, leave recovery to an eligible later wake.
-        is_rate_limit = last_error.status_code in {403, 429} and (
-            last_error.retry_after is None
-            or not 0 <= last_error.retry_after <= min(policy.max_delay_seconds, MAX_SERVER_COOLDOWN_SECONDS)
+        # Never shorten an explicit provider cooldown to fit a local limit.
+        # A throttle without a usable delay requires an eligible later wake.
+        delay_hint = last_error.retry_after
+        outside_budget = delay_hint is not None and not 0 <= delay_hint <= min(
+            policy.max_delay_seconds, MAX_SERVER_COOLDOWN_SECONDS
         )
-        if last_error.quota_exhausted or is_rate_limit:
+        if (
+            last_error.quota_exhausted
+            or outside_budget
+            or (last_error.status_code in {403, 429} and delay_hint is None)
+        ):
             # Stop retrying immediately (CI cannot wait out an hour-long cooldown),
             # but surface the typed fail-closed outcome so callers keep their
             # infrastructure-unavailable handling instead of treating the exhausted
@@ -341,12 +360,14 @@ def execute_with_retry(
             delay = last_error.retry_after
             if delay is None:
                 delay = policy.delay_seconds(attempt)
-            delay = min(delay, policy.max_delay_seconds)
+            sleep_for = bounded_timeout(delay)
+            if delay_hint is not None and sleep_for < delay:
+                raise RequestDeadlineExceeded("provider cooldown exceeds the remaining request deadline")
             print(
                 f"... {what} failed ({last_error.category}): {last_error}; "
                 f"retrying in {delay:.1f}s (attempt {attempt}/{policy.attempts})"
             )
-            sleeper(bounded_timeout(delay))
+            sleeper(sleep_for)
 
     assert last_error is not None
     raise GitHubUnavailable(what, attempts=policy.attempts, last=last_error)
@@ -429,6 +450,20 @@ def _usage_credential(request: urllib.request.Request) -> str:
     return label
 
 
+def _api_usage_row(key: tuple[str, str]) -> dict[str, Any]:
+    """Get the counters while the usage lock is held."""
+    return _USAGE.setdefault(key, {"attempts": 0, "responses": 0, "http_statuses": {}, "retry_attempts": 0})
+
+
+def _count_budget_deferral(request: urllib.request.Request, reason: str) -> None:
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    with _USAGE_LOCK:
+        key = (_api_operation(request), _usage_credential(request))
+        counts = _api_usage_row(key).setdefault("budget_deferrals", {})
+        counts[reason] = counts.get(reason, 0) + 1
+
+
 def _count_api_response(key: tuple[str, str], status: object, headers: Mapping[str, str] | None) -> None:
     with _USAGE_LOCK:
         bucket = _USAGE[key]
@@ -485,7 +520,15 @@ atexit.register(emit_api_usage_summary)
 _CORE_REPO_QUOTA_PATH = re.compile(
     r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:pulls(?:/[1-9][0-9]*)?|statuses/[0-9a-f]{40})"
 )
+# Trusted proof reads only this narrow Actions job-list surface.
+_CORE_PROOF_JOB_LIST_PATH = re.compile(
+    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[1-9][0-9]*/" r"(?:attempts/[1-9][0-9]*/)?jobs"
+)
+_CORE_RECOVERY_READ_PATH = re.compile(
+    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:commits/[0-9a-f]{40}/(?:check-runs|status)|actions/runs/[1-9][0-9]*)"
+)
 _CORE_RESET_BY_CREDENTIAL: dict[bytes, int] = {}
+_CORE_RESERVE_SAMPLE: dict[bytes, tuple[int, int]] = {}
 _CORE_RESET_LOCK = threading.Lock()
 _MAX_TRACKED_CORE_CREDENTIALS = 64
 
@@ -494,7 +537,15 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
     url = urllib.parse.urlsplit(request.full_url)
     if url.scheme != "https" or url.netloc != "api.github.com":
         return None
-    if request.get_method() not in {"GET", "POST"} or _CORE_REPO_QUOTA_PATH.fullmatch(url.path) is None:
+    method = request.get_method()
+    known_core = (method in {"GET", "POST"} and _CORE_REPO_QUOTA_PATH.fullmatch(url.path) is not None) or (
+        method == "GET"
+        and (
+            _CORE_PROOF_JOB_LIST_PATH.fullmatch(url.path) is not None
+            or _CORE_RECOVERY_READ_PATH.fullmatch(url.path) is not None
+        )
+    )
+    if not known_core:
         return None
     auth = request.get_header("Authorization", "")
     if not isinstance(auth, str) or not auth.startswith("Bearer ") or not auth[7:]:
@@ -562,8 +613,40 @@ def _record_core_reset(
     _report_reconcile_core_reset(request, reset)
 
 
+def _record_core_reserve_sample(credential: bytes | None, status: object, headers: Mapping[str, str] | None) -> None:
+    if (
+        credential is None
+        or type(status) is not int
+        or not 200 <= status < 300
+        or not headers
+        or headers.get("X-RateLimit-Resource") != "core"
+    ):
+        return
+    reset = headers.get("X-RateLimit-Reset", "")
+    remaining = headers.get("X-RateLimit-Remaining", "")
+    if not all(isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}", value) for value in (reset, remaining)):
+        return
+    now = time.time()
+    epoch, available = int(reset), int(remaining)
+    if not now < epoch <= now + 7200:
+        return
+    with _CORE_RESET_LOCK:
+        for key, (until, _) in tuple(_CORE_RESERVE_SAMPLE.items()):
+            if until <= now:
+                del _CORE_RESERVE_SAMPLE[key]
+        previous = _CORE_RESERVE_SAMPLE.get(credential)
+        if previous is None and len(_CORE_RESERVE_SAMPLE) >= _MAX_TRACKED_CORE_CREDENTIALS:
+            return
+        if previous is not None:
+            if previous[0] > epoch:
+                return
+            if previous[0] == epoch:
+                available = min(available, previous[1])
+        _CORE_RESERVE_SAMPLE[credential] = (epoch, available)
+
+
 @contextmanager
-def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
+def _observed_urlopen(request: urllib.request.Request, *, core_reserve: int = 0) -> Iterator[Any]:
     credential = _core_credential(request)
     if credential is not None:
         with _CORE_RESET_LOCK:
@@ -572,6 +655,7 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
                 if until <= now:
                     del _CORE_RESET_BY_CREDENTIAL[key]
             if credential in _CORE_RESET_BY_CREDENTIAL:
+                _count_budget_deferral(request, "confirmed_core_exhaustion")
                 raise GitHubUnavailable(
                     "GitHub REST core bucket",
                     attempts=0,
@@ -581,13 +665,33 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
                         quota_exhausted=True,
                     ),
                 )
+            sample = _CORE_RESERVE_SAMPLE.get(credential)
+            if core_reserve and sample is not None and now < sample[0] and sample[1] <= core_reserve:
+                _count_budget_deferral(request, "protected_core_reserve")
+                raise GitHubUnavailable(
+                    "optional GitHub REST core read",
+                    attempts=0,
+                    last=GitHubRequestError("observed capacity reserved for essential work", category="unavailable"),
+                )
+            if sample is not None and now < sample[0] and sample[1] > 0:
+                # Reserve the slot before releasing the lock. A timeout does not
+                # establish that GitHub did not charge the request.
+                _CORE_RESERVE_SAMPLE[credential] = (sample[0], sample[1] - 1)
     url = urllib.parse.urlsplit(request.full_url)
     tracked = os.environ.get("GITHUB_ACTIONS") == "true" and url.scheme == "https" and url.netloc == "api.github.com"
+    # Reject known expired requests before counting a transport handoff.
+    # An admitted handoff is not necessarily a network request or provider charge.
+    try:
+        timeout = bounded_timeout(_REQUEST_TIMEOUT_SECONDS)
+    except RequestDeadlineExceeded:
+        if tracked:
+            _count_budget_deferral(request, "request_deadline_exhausted")
+        raise
     key = ("", "")
     if tracked:
         with _USAGE_LOCK:
             key = (_api_operation(request), _usage_credential(request))
-            bucket = _USAGE.setdefault(key, {"attempts": 0, "responses": 0, "http_statuses": {}, "retry_attempts": 0})
+            bucket = _api_usage_row(key)
             bucket["attempts"] += 1
             if _RETRY_ATTEMPT.get() > 1:
                 bucket["retry_attempts"] += 1
@@ -605,7 +709,7 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
                 else:
                     bucket["repeat_get_tracking_capped"] = True
     try:
-        response = urllib.request.urlopen(request, timeout=bounded_timeout(_REQUEST_TIMEOUT_SECONDS))
+        response = urllib.request.urlopen(request, timeout=timeout)
     except urllib.error.HTTPError as error:
         _record_core_reset(request, credential, error.code, error.headers)
         if tracked:
@@ -620,9 +724,37 @@ def _observed_urlopen(request: urllib.request.Request) -> Iterator[Any]:
             getattr(opened, "headers", None) if (origin.scheme, origin.netloc) == ("https", "api.github.com") else None
         )
         _record_core_reset(request, credential, status, quota_headers)
+        _record_core_reserve_sample(credential, status, quota_headers)
         if tracked:
             _count_api_response(key, status, quota_headers)
         yield opened
+
+
+def workflow_pr_input(number: int) -> str:
+    """Encode a positive PR number as a GitHub workflow-dispatch input."""
+    if type(number) is not int or number <= 0:
+        raise ValueError("workflow dispatch pr_number must be a positive integer before encoding")
+    return str(number)
+
+
+def _validate_workflow_dispatch_pr_input(url: str, method: str, data: bytes | None) -> None:
+    origin = urllib.parse.urlsplit(url)
+    if (
+        method.upper() != "POST"
+        or (origin.scheme, origin.netloc) != ("https", "api.github.com")
+        or not re.fullmatch(r"/repos/[^/]+/[^/]+/actions/workflows/[^/]+/dispatches", origin.path)
+        or data is None
+    ):
+        return
+    try:
+        payload = json.loads(data)
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError("workflow dispatch body is not valid JSON") from exc
+    inputs = payload.get("inputs") if isinstance(payload, dict) else None
+    if isinstance(inputs, dict) and "pr_number" in inputs:
+        value = inputs["pr_number"]
+        if not isinstance(value, str) or not re.fullmatch(r"[1-9][0-9]*", value):
+            raise ValueError("workflow dispatch pr_number must be a canonical positive decimal string")
 
 
 def rest_json(
@@ -632,8 +764,12 @@ def rest_json(
     headers: Mapping[str, str],
     data: bytes | None,
     token: str,
+    core_reserve: int = 0,
 ) -> Any:
     """Perform one REST request and return the decoded JSON payload."""
+    _validate_workflow_dispatch_pr_input(url, method, data)
+    if type(core_reserve) is not int or core_reserve < 0 or (core_reserve and method != "GET"):
+        raise ValueError("core_reserve must be nonnegative and may only be set for optional GETs")
     request = urllib.request.Request(
         url,
         data=data,
@@ -644,7 +780,7 @@ def rest_json(
             **headers,
         },
     )
-    with _observed_urlopen(request) as response:
+    with _observed_urlopen(request, core_reserve=core_reserve) as response:
         raw_body = response.read().decode("utf-8")
         if not raw_body:
             return None
@@ -661,10 +797,17 @@ def request_rest_json(
     what: str,
     policy: RetryPolicy = DEFAULT_RETRY_POLICY,
     sleeper: Callable[[float], None] = time.sleep,
+    core_reserve: int = 0,
 ) -> Any:
     """REST request with the shared bounded-retry boundary."""
+    # A missing response does not prove that the reviewer was not assigned.
+    # This mutation has no delivery idempotency key and must not be replayed.
+    if method.upper() == "POST" and re.fullmatch(
+        r"/repos/[^/]+/[^/]+/pulls/[1-9][0-9]*/requested_reviewers", urllib.parse.urlsplit(url).path
+    ):
+        policy = RetryPolicy(attempts=1)
     return execute_with_retry(
-        lambda: rest_json(url=url, method=method, headers=headers, data=data, token=token),
+        lambda: rest_json(url=url, method=method, headers=headers, data=data, token=token, core_reserve=core_reserve),
         what=what,
         policy=policy,
         sleeper=sleeper,

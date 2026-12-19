@@ -151,3 +151,7 @@ def select_handoff_pull_requests(
 
 def _handoff_document(archive: bytes) -> dict[str, Any] | None:
     return _evidence_document(archive, expected_file=HANDOFF_FILE)
+
+
+OWNER_WORKFLOW_PATH = ".github/workflows/hunter-merge-readiness.yml"
+OWNER_EVENTS = frozenset({"workflow_dispatch", "workflow_run", "schedule", "pull_request_target"})

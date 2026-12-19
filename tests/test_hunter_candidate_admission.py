@@ -752,3 +752,17 @@ def test_hosted_candidate_admission_never_promotes_draft_without_owner() -> None
     assert 'if [[ "$(GH_TOKEN="${GITHUB_TOKEN}" gh api' in workflow
     assert "only the owner may mark it Ready" in workflow
     assert workflow.index('if [[ "$(GH_TOKEN=') < workflow.index('python "${BRIDGE}" candidate')
+
+
+def test_admission_completion_is_filtered_before_a_runner_or_app_token():
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
+    condition = workflow["jobs"]["candidate-admission"]["if"]
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    assert "github.event.workflow_run.head_sha != ''" in condition
+    assert "github.event.workflow_run.pull_requests[1] == null" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-pre-pr-preflight.yml'" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml'" in condition
+    assert "github.event_name == 'schedule'" in condition
+    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]

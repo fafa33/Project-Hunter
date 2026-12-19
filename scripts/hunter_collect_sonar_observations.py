@@ -95,8 +95,9 @@ def collect(project: str, pr: int, head: str, base: str, *, get_json: JsonGetter
         raw_issues = open_payload["issues"] + fixed_payload["issues"]
         if any(not isinstance(item, dict) or not isinstance(item.get("key"), str) for item in raw_issues):
             return _unavailable(pr, head, base, "Sonar issue payload contains a malformed issue")
-        combined = {item["key"]: item for item in raw_issues}
-        issues_payload = {"issues": list(combined.values()), "total": len(combined)}
+        combined: dict[str, list[dict[str, Any]]] = {}
+        for item in raw_issues:
+            combined.setdefault(item["key"], []).append(item)
         # Sonar quality-gate duplication is a metric, not an issues/search issue.
         # Capture it as an observation, never as independent remediation authority.
         measures = get_json(
@@ -189,19 +190,12 @@ def collect(project: str, pr: int, head: str, base: str, *, get_json: JsonGetter
     except Exception:  # noqa: BLE001 -- optional external sensor must degrade to bounded unavailability evidence
         return _unavailable(pr, head, base, "SonarQube Cloud is unavailable")
 
-    issues = issues_payload.get("issues") if isinstance(issues_payload, dict) else None
-    total = issues_payload.get("total") if isinstance(issues_payload, dict) else None
-    if not isinstance(issues, list) or type(total) is not int or total < 0:
-        return _unavailable(pr, head, base, "Sonar issue payload is malformed")
-    if total > MAX_ISSUES or len(issues) > MAX_ISSUES:
+    if len(combined) > MAX_ISSUES:
         return _unavailable(pr, head, base, f"Sonar issue set exceeds bounded limit {MAX_ISSUES}")
-    if len(issues) != total:
-        return _unavailable(pr, head, base, "Sonar issue count is inconsistent")
 
     observations: list[dict[str, Any]] = []
-    for item in issues:
-        if not isinstance(item, dict) or type(item.get("key")) is not str:
-            return _unavailable(pr, head, base, "Sonar issue payload contains a malformed issue")
+    for versions in combined.values():
+        item = versions[0]
         component = str(item.get("component") or "")
         path = component.split(":", 1)[1] if ":" in component else None
         line = item.get("line") if type(item.get("line")) is int and item["line"] > 0 else None
@@ -211,11 +205,31 @@ def collect(project: str, pr: int, head: str, base: str, *, get_json: JsonGetter
         # Historical findings must survive a successful remediation. The provider
         # identity is stable across subsequent analyses; status is evidence only.
         issue_status = str(item.get("issueStatus") or item.get("status") or "UNKNOWN")
+        # A key seen more than once cannot establish disposition: the two
+        # non-atomic views may have changed between reads. Never overwrite a
+        # material provider category with the last row for that key.
+        if len(versions) > 1:
+            issue_status = "UNKNOWN"
+        legacy = {"VULNERABILITY": "security", "BUG": "correctness", "SECURITY_HOTSPOT": "security"}
+        qualities = {"SECURITY": "security", "RELIABILITY": "correctness"}
+        categories = set()
+        for version in versions:
+            kind = version.get("type")
+            if isinstance(kind, str) and kind in legacy:
+                categories.add(legacy[kind])
+            impacts = version.get("impacts")
+            if isinstance(impacts, list):
+                for impact in impacts:
+                    quality = impact.get("softwareQuality") if isinstance(impact, dict) else None
+                    if isinstance(quality, str) and quality in qualities:
+                        categories.add(qualities[quality])
         observations.append(
             {
                 "source": "sonar",
                 "provider": "sonar",
                 "event_id": f"sonar-issue-{item['key']}",
+                "sonar_material_categories": sorted(categories),
+                "sonar_provider_status": issue_status,
                 "source_pr": pr,
                 "reviewed_head_sha": head,
                 "reviewed_base_sha": base,

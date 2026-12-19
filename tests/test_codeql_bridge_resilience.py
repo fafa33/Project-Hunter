@@ -746,3 +746,26 @@ def test_bridge_bounded_wait_never_masks_failure_or_exhaustion(monkeypatch):
         monkeypatch.setattr(m.time, "sleep", lambda _: None)
         assert m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3).state == state
         assert len(calls) == expected_calls
+
+
+def test_recovery_core_reserve_applies_only_before_first_mutation(monkeypatch):
+    m = module()
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic-only")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    calls = []
+
+    def fetch(**kwargs):
+        calls.append((kwargs["method"], kwargs.get("core_reserve", 0)))
+        return {}
+
+    def recover(api, number, *, repository, expected_head):
+        api("GET", f"pulls/{number}")
+        api("POST", f"statuses/{expected_head}", {})
+        api("GET", f"pulls/{number}")
+        api("POST", "actions/jobs/42/rerun", {})
+        return "fixture"
+
+    monkeypatch.setattr(m.transport, "request_rest_json", fetch)
+    monkeypatch.setattr(m, "recover", recover)
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--recover", "--core-reserve", "12"]) == 0
+    assert calls == [("GET", 12), ("POST", 0), ("GET", 0), ("POST", 0)]

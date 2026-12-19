@@ -65,6 +65,12 @@ EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
     "evidence that the current scope is insufficient, not a preference for "
     "more context; state the evidence, the exact additional scope, and its "
     "expected cost before acting on it, never after.",
+    "For governance maintenance, prove independent recovery with the component under repair unavailable; "
+    "Use native GitHub protections first and retain Hunter-specific controls only for documented uncovered "
+    "needs, with demonstrable security value, proportionate operational cost, and independent recovery. "
+    "Remove or combine redundant controls only after equivalent protection is verified. "
+    "The recovery contract does not authorize live action or candidate self-approval. "
+    "Keep unproven recovery blocked without blocking unrelated authorized offline product work.",
     "Acceptance criteria and mission scope are immutable to the agent: an "
     "agent may not silently omit, defer, reinterpret, or narrow a criterion "
     "it was given. A completion report that does so is not authoritative -- "

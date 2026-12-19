@@ -185,6 +185,126 @@ def test_defect_prevention_guard_validates_code_write_policy() -> None:
     assert prevention.validate_code_write_policy() == []
 
 
+def test_governance_recovery_contract_preserves_independence_and_existing_authority() -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    contract = policy["governance_recovery"]
+    assert contract["authorizes_live_action"] is False
+    assert contract["requires_independent_recovery_when_component_unavailable"] is True
+    assert contract["requires_verified_equivalent_protection_before_migration"] is True
+    assert contract["requires_operational_proof"] is True
+    assert prevention.validate_governance_recovery_contract(policy) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("authorizes_live_action", True),
+        ("requires_independent_recovery_when_component_unavailable", False),
+        ("requires_verified_equivalent_protection_before_migration", False),
+        ("requires_operational_proof", False),
+        ("requires_independent_review", False),
+        ("candidate_can_authorize_itself", True),
+        ("requires_existing_authorization", False),
+        ("requires_all_mandatory_gates", False),
+        ("requires_owner_merge_approval", False),
+        ("requires_exact_head_and_base", False),
+        ("requires_publisher_provenance", False),
+        ("requires_bounded_api", False),
+        ("requires_authorized_independent_release_path", False),
+        ("requires_native_controls_first", False),
+        ("scope", "all-product-writes"),
+        ("authority", "candidate"),
+        ("allows_unrelated_product_block", True),
+        ("requires_independent_review", 1),
+    ],
+)
+def test_governance_recovery_contract_rejects_weakened_requirements(field, invalid) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    policy["governance_recovery"][field] = invalid
+    assert prevention.validate_governance_recovery_contract(policy)
+
+
+@pytest.mark.parametrize(
+    "criterion",
+    [
+        "requires_documented_uncovered_need",
+        "requires_demonstrable_security_value",
+        "requires_proportionate_operational_cost",
+        "requires_independent_recovery_path",
+    ],
+)
+def test_governance_recovery_requires_justification_of_hunter_specific_controls(criterion):
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    assert not prevention.validate_governance_recovery_contract(policy)
+    policy["governance_recovery"]["hunter_specific_controls"][criterion] = False
+    assert prevention.validate_governance_recovery_contract(policy)
+
+
+def test_governance_recovery_contract_rejects_missing_or_injected_authority(monkeypatch, tmp_path) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    contract = policy.pop("governance_recovery")
+    assert prevention.validate_governance_recovery_contract(policy)
+    target = tmp_path / "CODE_WRITE_POLICY.json"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
+    assert any("governance_recovery" in error for error in prevention.validate_code_write_policy())
+    policy["governance_recovery"] = {**contract, "bypass": True}
+    assert prevention.validate_governance_recovery_contract(policy)
+
+
+@pytest.mark.parametrize(
+    ("component", "defect", "expected"),
+    [
+        ("readiness_publisher", "", ""),
+        ("owner_merge_guard", "", ""),
+        ("readiness_publisher", "failed_component", "unavailable"),
+        ("owner_merge_guard", "failed_component", "unavailable"),
+        ("readiness_publisher", "candidate", "untrusted"),
+        ("owner_merge_guard", "cycle", "cycle"),
+        ("readiness_publisher", "missing_gate", "required gates"),
+        ("owner_merge_guard", "false_gate", "failed/malformed"),
+        ("readiness_publisher", "orphan_verifier", "does not require"),
+        ("owner_merge_guard", "verify_after_upgrade", "upgrading first"),
+    ],
+)
+def test_governance_recovery_rehearsal_preserves_independent_gates(component, defect, expected):
+    def node(requires=(), gates=None):
+        return {"requires": list(requires), "gate_results": gates or {}}
+
+    upgrade = f"upgrade_{component}"
+    gates = {gate: True for gate in prevention.RECOVERY_GATES}
+    nodes = {
+        "verify_independently": node(["evidence"]),
+        "evidence": node(gates=gates),
+        upgrade: node(["verify_independently"]),
+    }
+    if defect == "failed_component":
+        nodes["evidence"]["requires"] = [component]
+        nodes[component] = node()
+    elif defect == "candidate":
+        nodes["evidence"]["requires"] = ["candidate_as_authority"]
+        nodes["candidate_as_authority"] = node()
+    elif defect == "cycle":
+        nodes["evidence"]["requires"] = ["verify_independently"]
+    elif defect == "missing_gate":
+        del gates["publisher_provenance"]
+    elif defect == "false_gate":
+        gates["github_branch_protection"] = False
+    elif defect == "orphan_verifier":
+        nodes[upgrade]["requires"] = []
+    elif defect == "verify_after_upgrade":
+        nodes[upgrade]["requires"] = []
+        nodes["verify_independently"]["requires"].append(upgrade)
+
+    errors = prevention.verify_governance_recovery_rehearsal(
+        {"kind": "offline-recovery-rehearsal-v1", "component": component, "nodes": nodes}
+    )
+    if expected:
+        assert len(errors) == 1 and expected in errors[0]
+    else:
+        assert errors == []
+
+
 def test_code_write_policy_grants_only_a_narrow_connector_write_ingress() -> None:
     policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
     grant = policy["connector_write_ingress"]

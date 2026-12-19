@@ -473,7 +473,10 @@ def test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head(
     assert "resolved_pr_numbers=" not in text
     assert 'pr_numbers="${resolution_output#pr_numbers=}"' not in text
     assert "hunter-resolution-reconcile/${EVENT_WORKFLOW_RUN_ID}/${EVENT_WORKFLOW_RUN_ATTEMPT}" in text
-    assert "select(.context ==" in text and "${resolution_marker}" in text
+    assert '.context == $marker) then "present"' in text
+    assert 'lookup_resolution_marker "${invocation_head}" "${resolution_marker}"' in text
+    assert "invalid resolution status page" in text
+    assert "Resolution marker history exceeded its 30-page bound" in text
     assert "recheck_head" in text
     assert '[[ "${recheck_head}" != "${invocation_head}" ]]' in text
     assert '--expected-head "${invocation_head}"' in text

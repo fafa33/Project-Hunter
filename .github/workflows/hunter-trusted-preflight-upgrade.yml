@@ -59,27 +59,20 @@ jobs:
           cache: pip
           cache-dependency-path: |
             pyproject.toml
-            requirements/ci-constraints.txt
+            requirements/trusted-preflight-lock.txt
 
       - name: Install trusted project dependencies
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
+          python -m pip install --disable-pip-version-check --ignore-installed --require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
 
-      # Named explicitly rather than left to arrive with the dev extra: the lane
-      # below is only honest if this environment is the one that owns the runner.
-      # Both the install and the pin come from the trusted default-branch tree at
-      # the workspace root, so the candidate cannot reach either. The verification
-      # fails the job loudly when the runner is absent, instead of letting the
-      # gate chain discover it as an argument-parsing error mid-suite.
-      - name: Provision and verify the trusted parallel test runner
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
+      # The lock declares pytest-xdist explicitly. Do not resolve it again or
+      # accept a parallel-lane declaration without checking the trusted runner.
+      - name: Verify the trusted parallel test runner
         run: |
           set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt pytest-xdist
           python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
 
       - name: Validate candidate gate structure with trusted code
@@ -155,8 +148,49 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           import time
+          import urllib.error
           import urllib.request
+
+          def open_github(request, *, operation, timeout):
+              try:
+                  return urllib.request.urlopen(request, timeout=timeout)
+              except urllib.error.HTTPError as error:
+                  # Never log the body, credential, or arbitrary header values.
+                  meta = {}
+                  for name in ("X-RateLimit-Limit", "X-RateLimit-Used",
+                               "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
+                      value = (error.headers or {}).get(name, "")
+                      if len(value) <= 16 and value.isascii() and value.isdecimal():
+                          meta[name.lower()] = int(value)
+                  resource = (error.headers or {}).get("X-RateLimit-Resource", "")
+                  if resource in {"core", "search", "graphql", "integration_manifest", "code_search", "dependency_snapshots"}:
+                      meta["x-ratelimit-resource"] = resource
+                  try:
+                      payload = json.loads(error.read(4096)) if error.fp is not None else {}
+                      message = payload.get("message", "") if isinstance(payload, dict) else ""
+                      message = message.lower() if isinstance(message, str) else ""
+                  except (ValueError, OSError):
+                      message = ""
+                  finally:
+                      error.close()
+                  reason = "unclassified"
+                  if error.code in {403, 429}:
+                      if "secondary rate limit" in message:
+                          reason = "secondary_rate_limit"
+                      elif meta.get("x-ratelimit-remaining") == 0 or (
+                          "x-ratelimit-remaining" not in meta
+                          and re.match(r"^api rate limit exceeded for installation(?: id [0-9]+)?(?:\.|$)", message)
+                      ):
+                          reason = "primary_rate_limit"
+                      elif "resource not accessible by integration" in message:
+                          reason = "integration_access_denied"
+                  print(json.dumps({"operation": operation, "http_status": error.code,
+                                    "reason": reason, **meta}, sort_keys=True), flush=True)
+                  if operation == "list_validation_jobs":
+                      raise SystemExit(1) from None
+                  raise
 
           result = os.environ["VALIDATION_RESULT"]
           state = "success" if result == "success" else "failure"
@@ -165,7 +199,7 @@ jobs:
           if run_id <= 0 or attempt <= 0:
               raise RuntimeError("invalid trusted workflow run/attempt")
           jobs_url = (f"https://api.github.com/repos/{os.environ['GH_REPO']}"
-                      f"/actions/runs/{run_id}/jobs?per_page=100&filter=all")
+                      f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
           headers = {
               "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
               "Accept": "application/vnd.github+json",
@@ -174,7 +208,7 @@ jobs:
           # The jobs API can lag behind needs.validate-candidate.result.
           # Wait only for exact-attempt terminal evidence; never borrow old jobs.
           for observation in range(5):
-              with urllib.request.urlopen(urllib.request.Request(jobs_url, headers=headers), timeout=5) as response:
+              with open_github(urllib.request.Request(jobs_url, headers=headers), operation="list_validation_jobs", timeout=5) as response:
                   jobs_payload = json.load(response)
               records = jobs_payload.get("jobs")
               count = jobs_payload.get("total_count")
@@ -231,7 +265,50 @@ jobs:
                   "Content-Type": "application/json",
               },
           )
-          with urllib.request.urlopen(request, timeout=30) as response:
-              if response.status != 201:
-                  raise RuntimeError(f"status publication returned HTTP {response.status}")
+          def publish_once():
+              with open_github(request, operation="publish_exact_head_status", timeout=30) as response:
+                  if response.status != 201:
+                      raise RuntimeError(f"status publication returned HTTP {response.status}")
+
+          def already_delivered():
+              # One readback only: a lost response is not authority to write again.
+              url = f"https://api.github.com/repos/{os.environ['GH_REPO']}/commits/{os.environ['HEAD_SHA']}/status"
+              try:
+                  with open_github(urllib.request.Request(url, headers=headers), operation="verify_existing_receipt", timeout=5) as response:
+                      snapshot = json.load(response)
+              except (OSError, ValueError):
+                  return False
+              if not isinstance(snapshot, dict) or snapshot.get("sha") != os.environ["HEAD_SHA"]:
+                  return False
+              rows = snapshot.get("statuses")
+              if not isinstance(rows, list) or len(rows) > 100:
+                  return False
+              expected = json.loads(payload)
+              matched = [row for row in rows if isinstance(row, dict) and row.get("context") == expected["context"]]
+              if len(matched) != 1:
+                  return False
+              row = matched[0]
+              creator = row.get("creator")
+              return (
+                  isinstance(creator, dict)
+                  and creator.get("type") == "Bot"
+                  and creator.get("login") == "github-actions[bot]"
+                  and all(row.get(field) == expected[field] for field in ("state", "description", "target_url"))
+              )
+
+          try:
+              publish_once()
+          except urllib.error.HTTPError as error:
+              # A GET readback is still traffic to the same API. Never issue it
+              # during an explicit cooldown or documented core exhaustion.
+              limits = {key.lower(): value for key, value in (error.headers or {}).items()}
+              deferred = (
+                  "retry-after" in limits
+                  or (limits.get("x-ratelimit-resource") == "core" and limits.get("x-ratelimit-remaining") == "0")
+              )
+              if deferred or error.code not in {500, 502, 503, 504} or not already_delivered():
+                  raise SystemExit(1) from None
+          except (TimeoutError, urllib.error.URLError, ConnectionError):
+              if not already_delivered():
+                  raise
           PY

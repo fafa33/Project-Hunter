@@ -1213,7 +1213,7 @@
     {
       "class": "trusted-upgrade-rerun-publisher-reuses-prior-validation-job",
       "classification": "systemic",
-      "guard": "Run 45376425177 attempt 1 reproduced the API visibility race: validation completed at 10:47:18Z but publisher failed three seconds later. Publisher observes at most five snapshots with five-second intervals and five-second request timeouts, requires complete job listing and unique same-attempt terminal evidence, and refuses contradictory terminal outcomes or ambiguous identity. Earlier attempts cannot authorize publication. Governance remains unchanged.",
+      "guard": "Run 45376425177 attempt 1 reproduced the API visibility race: validation completed at 10:47:18Z but publisher failed three seconds later. Publisher observes at most five snapshots with five-second intervals and five-second request timeouts, requires complete job listing and unique same-attempt terminal evidence, and refuses contradictory terminal outcomes or ambiguous identity. The publisher queries only the current run attempt; earlier attempts cannot authorize publication or consume the bounded job listing. Governance remains unchanged.",
       "guard_boundary": "trusted exact-head proof publisher, before committing any status for a rerun attempt",
       "id": "PRH-135",
       "source": "Issue #587 / PR #786, hosted workflow run 45363081133 attempt 2: the status publisher emitted attempt=2 with validation_attempt=1 and job_id=138337775808 even though attempt-2 validation job 138355137709 completed successfully. The canonical governance consumer correctly rejected the stale validation identity and kept the PR blocked.",
@@ -2587,6 +2587,12 @@
         "mechanism": "One place decides proof validity from identities the verifier recomputes rather than accepts: Git tree content identity, validation-definition identity, measured toolchain, and exact head. Hunter / Pre-PR Preflight is the single heavy full-suite producer for a feature-branch SHA. PR-attached Quality Gates is deliberately cheap hygiene and never polls, consumes, or duplicates the heavy lane; merge authority continues to fail closed on the existing canonical required-check contract. Main keeps a separate post-integration full validation lane. Regression guards forbid duplicate feature-head full-lane execution and cross-workflow polling/sleep."
       },
       "regression_evidence": [
+        "tests/test_pr376_prevention_regressions.py::test_terminal_exact_head_run_without_published_proof_stays_blocked",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_composition_reports_redacted_403_and_does_not_post",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_recovers_only_a_previously_delivered_exact_receipt",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install",
         "tests/test_validation_proof_reuse.py::test_a_receipt_for_one_commit_is_refused_on_another_commit_with_the_same_tree",
         "tests/test_validation_proof_reuse.py::test_verification_cannot_be_asked_to_skip_the_head_binding",
         "tests/test_validation_proof_reuse.py::test_changed_head_invalidates_reusable_proof",
@@ -2641,6 +2647,7 @@
         "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
       ],
       "sources": [
+        "Issue #844 release review: #848 locked the trusted dependency tree and added redacted publisher diagnostics, while #847 required exact-attempt proof, bounded readback and quota cooldown. Their workflow overlapped; the composed producer must preserve all four invariants on the same path.",
         "Issue #415",
         "PR #416 independent owner review on 2026-09-06",
         "PR #526 Codex P1, 2026-09-26: the historical reconstruction resume path admitted a finalized per-PR disposition on the registry and rule digests alone, although the disposition was also decided from the owner login, the resolved integration-base commit, the invariant and recurrence verdicts, and the frozen record itself -- the same shape as the PR #416 defect, where one of two reuse paths bound fewer identities than the decision depended on. Corrected by binding every such input plus the frozen record digest, failing closed when that digest is absent.",
@@ -3213,7 +3220,9 @@
           "scripts/hunter_github_transport.py",
           ".github/workflows/hunter-issue-agent-trigger.yml",
           "scripts/hunter_preflight_reuse_decision.py",
-          "tests/test_preflight_reuse_decision.py"
+          "tests/test_preflight_reuse_decision.py",
+          ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+          "tests/test_validation_stage_contract.py"
         ],
         "rationale": "These surfaces carry both webhook endpoints, their retry/backoff behavior, and the workflow-level deadline. The governing budget is the overall dispatch deadline across both retry loops; a per-request timeout is only a consumer of that budget, never its source."
       },
@@ -3226,6 +3235,17 @@
         "mechanism": "Recorded finding only. A correcting contribution must establish one explicit overall dispatch deadline covering authorization and dispatch endpoints together, derive each request timeout/retry/backoff decision from the remaining deadline, and classify deadline/retry exhaustion separately from terminal refusal before this family can advance."
       },
       "regression_evidence": [
+        "tests/test_validation_stage_contract.py::test_trusted_publisher_classifies_installation_limit_without_leaking_provider_message",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "tests/test_hunter_github_transport.py::TestClassification::test_retry_after_http_date_honors_server_clock",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_retry_after_outside_policy_defers_without_shortening",
+        "tests/test_hunter_github_transport.py::test_budget_telemetry_separates_deferred_requests_from_wire_attempts",
+        "tests/test_hunter_github_transport.py::test_concurrent_optional_reads_cannot_both_spend_last_unreserved_slot",
+        "tests/test_hunter_github_transport.py::test_malformed_rate_limit_retry_after_does_not_retry",
+        "tests/test_hunter_github_transport.py::test_optional_rest_read_preserves_observed_core_reserve",
+        "tests/test_hunter_github_transport.py::test_retry_after_is_not_clipped_to_request_deadline",
+        "tests/test_hunter_github_transport.py::test_trusted_proof_job_exhaustion_defers_same_credential_write_until_reset",
+        "tests/test_hunter_github_transport.py::test_trusted_proof_job_reads_respect_confirmed_core_quota",
         "tests/test_hunter_github_transport.py::test_rate_limit_retry_is_never_shorter_than_provider_cooldown",
         "tests/test_hunter_github_transport.py::test_usage_separates_bucket_samples_and_counts_wire_retries",
         "tests/test_hunter_github_transport.py::test_verified_successful_last_core_request_prevents_followup",
@@ -3299,6 +3319,10 @@
         "mechanism": "Recorded finding only. A correcting contribution must derive each required workflow's import closure and compare it against that workflow's provisioned requirements, failing loudly at verification time rather than at first import, before this family can advance. The precise provisioning step that omitted the dependency in the recorded instance was not established by the completed mining and must be diagnosed before this mechanism is treated as the fix."
       },
       "regression_evidence": [
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkout",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_verifies_the_runner_before_declaring_the_lane",
+        "tests/test_validation_stage_contract.py::test_the_parallel_lane_provisions_its_worker_plugin_before_using_it",
         "tests/test_black_toolchain_parity.py::test_pyproject_requires_the_secure_black_minimum",
         "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
         "tests/test_black_toolchain_parity.py::test_pyproject_and_ci_constraints_cannot_disagree",
@@ -3317,6 +3341,7 @@
         "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
       ],
       "sources": [
+        "Issue #844 / PR #848: Sonar githubactions:S8544 findings AaKFj4B1EWRS2u7ru8MF and AaKFj4B1EWRS2u7ru8MG are inherited trusted-runner supply-chain risks. Constraints only pinned versions; the trusted dev install and separate pytest-xdist install did not verify wheel content. A complete trusted-tree wheel lock enforces SHA-256 for runtime, dev and build dependencies; the subsequent local install cannot resolve dependencies or start build isolation. Independent Linux verification checks pip consistency and the existing runner; offline regressions exercise valid, incorrect and missing hashes.",
         "Run 35962558106 (Hunter Knowledge Learning, 2026-09-24) failed with 'ModuleNotFoundError: No module named sqlalchemy', exit 1; 5 failures recorded for this workflow in the mined window. The dependency is declared (pyproject.toml 'sqlalchemy>=2.0,<3') and constrained (requirements/ci-constraints.txt 'SQLAlchemy==2.0.51'), and the workflow provisions with 'python -m pip install --only-binary :all: -c requirements/ci-constraints.txt .', so the defect is that the declared runtime dependency was not importable in the environment that required it, not that it was undeclared. Imported by src/hunter/persistence/ (experimental.py, prediction_evaluation.py, sql/base.py, sql/engine.py, sql/factory.py, sql/metadata.py, sql/session.py, sql/unit_of_work.py).",
         "Issue #794 / PR #795 hosted run 46810596937 (Codex Finding A, comment 4765201111), 2026-12-02: the secure Black constraint was raised to 26.10.1 in requirements/ci-constraints.txt and pyproject.toml, but scripts/issue_agent/Dockerfile.broker-canary still pinned black==26.3.1 against that constraint, so the broker image dependency resolution failed. DPM escape root cause: requirements/ci-constraints.txt matched no defect family (empty applicable set) and no family registered the cross-consumer Black parity test as an executable selector, so the change auto-selected no preventive obligation and the incompatibility escaped to hosted validation. The applicability now covers requirements/ and scripts/issue_agent/, the parity suite is committed regression evidence, and PO-794-BLACK-PARITY executes it before publication.",
         "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed.",
@@ -3518,17 +3543,19 @@
           "scripts/hunter_reviewer_collector.py",
           "scripts/hunter_github_transport.py",
           "scripts/hunter_review_orchestrator.py",
+          "scripts/hunter_merge_readiness_v2.py",
           ".github/workflows/hunter-reviewer-collector.yml"
         ],
         "rationale": "These are the policy, runtime and workflow boundaries where a reviewer chain's timing lives: the pool's own per-agent ack_timeout_seconds/review_timeout_seconds and pool-wide timeout_policy.max_seconds cap; the validator in hunter_pre_ready_review.py that bounds them; the trusted orchestrator's own pending-cycle opportunity budget; and the collector workflow's static job-level timeout-minutes. Changing any one of these in isolation -- raising an agent's budget without raising the pool cap, the workflow lifetime, or the orchestrator's opportunity budget together -- reintroduces exactly this defect."
       },
       "changed_paths": [],
       "id": "DFF-043",
-      "invariant": "A reviewer opportunity budget, the collector workflow's declared lifetime, and any independent pending-cycle timeout that all govern the same ordered reviewer chain must derive from one canonical, pool-declared budget rather than duplicated, independently hand-set magic numbers; none of the three may silently fall below what the chain's own configured per-agent budgets require, triggering, blocking HTTP bodies and retry waits must consume the same monotonic attempt deadline, terminal verdicts received at or after it must be rejected, and interrupted progress must never impersonate a completed review receipt; a comment-triggered reviewer's acknowledgement deadline may not be shorter than its review deadline when its only acknowledgement signal is the same evidence as its formal response.",
+      "invariant": "A reviewer opportunity budget, the collector workflow's declared lifetime, and any independent pending-cycle timeout that all govern the same ordered reviewer chain must derive from one canonical, pool-declared budget rather than duplicated, independently hand-set magic numbers; none of the three may silently fall below what the chain's own configured per-agent budgets require, triggering, blocking HTTP bodies and retry waits must consume the same monotonic attempt deadline, terminal verdicts received at or after it must be rejected, and interrupted progress must never impersonate a completed review receipt; a comment-triggered reviewer's acknowledgement deadline may not be shorter than its review deadline when its only acknowledgement signal is the same evidence as its formal response. For native GitHub review assignment, distinguish invocation comment, verified named GitHub assignment, provider-start acknowledgement and exact-HEAD terminal response. Do not infer receipt from a comment, quota denial from an unverified assignment, or a full-window wait after a terminal response. Use one fresh reviews snapshot per Codex observation; do not retry assignment on ambiguity. Prefer a verified exact-head native Ready opportunity ahead of Collector in the Codex-only pool; allow one bounded recovery dispatch only after the native opportunity elapses without a result. A native completion summary is never structured review authority. Readiness diagnostics must not report authenticated exact-head provider completion as reviewer absence or approval. Keep the required Knowledge Receipt and live blocker checks independent of reviewer availability.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "Runtime enforcement now starts before trigger execution, applies a main-thread POSIX hard deadline across blocking HTTP/body reads and retry waits, and rechecks before accepting terminal verdicts. Interrupted or ambiguous triggers fail closed, with atomic diagnostic progress stored under a separate non-receipt schema and artifact. The job reserves bounded cleanup time beyond the canonical collection deadline. hunter_pre_ready_review.reviewer_chain_worst_case_seconds(pool) is the single canonical derivation: the worst-case sum of every enabled agent's review_timeout_seconds across its configured attempts, plus a named fixed orchestration-overhead constant. hunter_review_orchestrator.independent_review_opportunity_seconds() calls it directly instead of carrying its own hardcoded constant, and a structural regression test parses the collector workflow's static timeout-minutes and asserts it is not below the same computed value, so the three can never drift back out of sync. The pool validator's previously-hardcoded 300-second ack ceiling for github-pr-comment-triggered reviewers was also replaced with a derivation from the pool's own declared timeout_policy.max_seconds, removing a second, disconnected copy of the same magic number. This is the same abstract invariant DFF-034 already recorded for the issue-agent-trigger webhook retry surface (a per-request timeout must be a consumer of one shared overall budget, never its independent source); DFF-034's own applicability (the webhook retry/backoff loop) remains a separate, still-open instance (Issue #457) and is not resolved by this family."
+        "mechanism": "Runtime enforcement now starts before trigger execution, applies a main-thread POSIX hard deadline across blocking HTTP/body reads and retry waits, and rechecks before accepting terminal verdicts. Interrupted or ambiguous triggers fail closed, with atomic diagnostic progress stored under a separate non-receipt schema and artifact. The job reserves bounded cleanup time beyond the canonical collection deadline. hunter_pre_ready_review.reviewer_chain_worst_case_seconds(pool) is the single canonical derivation: the worst-case sum of every enabled agent's review_timeout_seconds across its configured attempts, plus a named fixed orchestration-overhead constant. hunter_review_orchestrator.independent_review_opportunity_seconds() calls it directly instead of carrying its own hardcoded constant, and a structural regression test parses the collector workflow's static timeout-minutes and asserts it is not below the same computed value, so the three can never drift back out of sync. The pool validator's previously-hardcoded 300-second ack ceiling for github-pr-comment-triggered reviewers was also replaced with a derivation from the pool's own declared timeout_policy.max_seconds, removing a second, disconnected copy of the same magic number. This is the same abstract invariant DFF-034 already recorded for the issue-agent-trigger webhook retry surface (a per-request timeout must be a consumer of one shared overall budget, never its independent source); DFF-034's own applicability (the webhook retry/backoff loop) remains a separate, still-open instance (Issue #457) and is not resolved by this family. On native assignment the collector retains a bounded response diagnostic, treats missing target as unconfirmed, and records explicit observed-start separately from the legacy elapsed field. Known transport failure never impersonates provider denial; authenticated late or missing results remain subject to the existing deadline. Codex clear and matching native reviews share one decision snapshot. Reconcile authenticates the default-branch Ready event, defers assignment via the existing exact-head/generation status, and writes a one-shot recovery marker before dispatch. The fallback uses at most minute-based observation after the first minute. Authenticated native results use the existing reconciler; no approval-held review event is given a new privileged trigger.",
+        "guard_reference": "scripts/hunter_reviewer_collector.py::collect_attempts"
       },
       "regression_evidence": [
         "tests/test_reviewer_collector_deadlines.py::test_trigger_execution_is_accounted_in_attempt_elapsed",
@@ -3541,11 +3568,22 @@
         "tests/test_hunter_review_orchestrator.py::test_independent_review_opportunity_matches_the_same_canonical_budget",
         "tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
         "tests/test_code_write_policy.py::test_reviewer_requires_distinct_ack_and_review_budgets",
-        "tests/test_hunter_reviewer_collector.py::test_codex_policy_uses_github_native_review_request_with_bounded_review_budget"
+        "tests/test_hunter_reviewer_collector.py::test_codex_policy_uses_github_native_review_request_with_bounded_review_budget",
+        "tests/test_hunter_reviewer_collector.py::test_native_review_assignment_and_provider_response_are_distinct",
+        "tests/test_hunter_reviewer_collector.py::test_native_assignment_permission_rejection_is_not_provider_quota",
+        "tests/test_hunter_reviewer_collector.py::test_native_assignment_ambiguous_transport_does_not_repeat_post",
+        "tests/test_hunter_reviewer_collector.py::test_native_review_observation_reads_the_reviews_snapshot_once",
+        "tests/test_hunter_review_orchestrator.py::test_trusted_native_ready_requires_exact_repository_pr_and_head",
+        "tests/test_hunter_merge_readiness_v2.py::test_native_completion_is_not_reported_as_missing_review_or_formal_clear",
+        "tests/test_hunter_review_orchestrator.py::test_native_ready_defers_collector_and_recovers_only_once",
+        "tests/test_hunter_review_orchestrator.py::test_native_unreadable_recovery_expires_without_dispatch_or_clear",
+        "tests/test_hunter_reviewer_collector.py::test_native_recovery_review_reads_are_bounded_against_848_baseline",
+        "tests/test_hunter_reviewer_collector.py::test_native_codex_request_waits_full_review_budget_without_fabricated_ack"
       ],
       "sources": [
         "PR #740 collector run 43363684430: authoritative check annotation reports maximum execution time of 47m0s. Focused RED reproductions demonstrated trigger time omitted, blocking polls beyond review deadlines, and late clear verdicts accepted. Owner authorized this limited correction within Issue #739 / PR #740.",
-        "PR #535 exact HEAD 0553514f411a9ef16053bce75678b5357c78d403, live evidence: docs/CODE_WRITE_POLICY.json's reviewer_pool declared codex ack_timeout_seconds=300 and review_timeout_seconds=300 (capped there by timeout_policy.max_seconds=300 and a validator-hardcoded 300-second ceiling for github-pr-comment-triggered reviewers), while Codex's own normal hosted latency on this repository is roughly 20-30 minutes: PR #529 triggered @codex review at 07:47:35, formal review posted 08:16:32 (~29 min); PR #530 triggered at 07:56:23, formal review posted 08:17:48 (~21 min). hunter_reviewer_collector.collect_attempts computes both an agent's acknowledgement deadline and its review deadline from the same start time, so equal 300-second budgets left Codex with no real time between an acknowledgement signal and completing its review; the collector accordingly failed over Codex -> Copilot -> Gemini -> Groq after ~5 minutes on live PR #535, where Gemini returned HTTP 503 and Groq HTTP 403. hunter-reviewer-collector.yml's own timeout-minutes (15) and hunter_review_orchestrator.INDEPENDENT_REVIEW_OPPORTUNITY_SECONDS (900, hardcoded independently of the pool) were already too short to let Codex's real latency complete even had its own per-agent budget alone been raised."
+        "PR #535 exact HEAD 0553514f411a9ef16053bce75678b5357c78d403, live evidence: docs/CODE_WRITE_POLICY.json's reviewer_pool declared codex ack_timeout_seconds=300 and review_timeout_seconds=300 (capped there by timeout_policy.max_seconds=300 and a validator-hardcoded 300-second ceiling for github-pr-comment-triggered reviewers), while Codex's own normal hosted latency on this repository is roughly 20-30 minutes: PR #529 triggered @codex review at 07:47:35, formal review posted 08:16:32 (~29 min); PR #530 triggered at 07:56:23, formal review posted 08:17:48 (~21 min). hunter_reviewer_collector.collect_attempts computes both an agent's acknowledgement deadline and its review deadline from the same start time, so equal 300-second budgets left Codex with no real time between an acknowledgement signal and completing its review; the collector accordingly failed over Codex -> Copilot -> Gemini -> Groq after ~5 minutes on live PR #535, where Gemini returned HTTP 503 and Groq HTTP 403. hunter-reviewer-collector.yml's own timeout-minutes (15) and hunter_review_orchestrator.INDEPENDENT_REVIEW_OPPORTUNITY_SECONDS (900, hardcoded independently of the pool) were already too short to let Codex's real latency complete even had its own per-agent budget alone been raised.",
+        "Issue #844 / PR #848 exact HEAD 7b4dccbdbdef0e6d7bcc2084f743728548fe7fd0, Collector 50404483739: trusted invocation comment 7855503411 at 2026-12-18T22:46:41Z was visible before any GitHub assignment event or Codex response; the historic collector dropped the POST response and conflated request errors with provider quota. Three offline RED tests independently reproduce these diagnostic gaps and duplicate review-list reads. Final readback: GitHub accepted one assignment POST with HTTP 201 (reported core remaining 4958) but the named-reviewer response body was discarded. Digest-verified attempt 50404483739/1 timed out at 1800 seconds, and no exact-head native response or provider-start acknowledgement was observed. Collection measured 439 calls including 216 review GETs; finalization used 24 more. Neither the HTTP status nor the successful workflow proves delivery or a substantive review."
       ],
       "title": "reviewer-chain-timeout-not-derived-from-canonical-budget"
     },
@@ -3618,6 +3656,9 @@
         "changed_paths": [
           ".github/workflows/",
           "scripts/hunter_pre_push.py",
+          "tests/test_hunter_pre_push.py",
+          "scripts/hunter_governance_review_v2.py",
+          "tests/test_hunter_governance_review_v2.py",
           "scripts/hunter_review_orchestrator.py",
           "scripts/hunter_merge_readiness_v2.py",
           "scripts/hunter_codeql_bridge.py",
@@ -3637,14 +3678,17 @@
       },
       "changed_paths": [],
       "id": "DFF-046",
-      "invariant": "If a downstream gate reacts to a lifecycle transition and requires an upstream trusted artifact or cycle to already exist, that transition must also have a trusted event-driven path that creates or reconciles the prerequisite, and every legitimate state that path can report -- including an in-progress wait, not only success or absence -- must be a state the consumer explicitly recognizes. This binds every lifecycle transition the downstream gate reacts to, and it binds in particular the two classes of transition that can invalidate an existing prerequisite: one that makes review *required* (Draft -> Ready for Review), and one that changes the *exact HEAD* the prerequisite is bound to (synchronize, i.e. a push). A transition of either class must be wired directly on the trusted prerequisite producer; a schedule or an unrelated producer's `workflow_run` completion is a bounded recovery fallback, never the primary mechanism, because a fallback that depends on some other workflow completing first is silent about the case where that workflow never completes. A trigger existing is not sufficient, a workflow step exiting SUCCESS is not proof of materialization, a fallback path is not a primary path, and a classifier that treats any unrecognized-but-legitimate producer state as failure is this same asymmetry wearing a consumer gap instead of a missing trigger.",
+      "invariant": "If a downstream gate reacts to a lifecycle transition and requires an upstream trusted artifact or cycle to already exist, that transition must also have a trusted event-driven path that creates or reconciles the prerequisite, and every legitimate state that path can report -- including an in-progress wait, not only success or absence -- must be a state the consumer explicitly recognizes. This binds every lifecycle transition the downstream gate reacts to, and it binds in particular the two classes of transition that can invalidate an existing prerequisite: one that makes review *required* (Draft -> Ready for Review), and one that changes the *exact HEAD* the prerequisite is bound to (synchronize, i.e. a push). A transition of either class must be wired directly on the trusted prerequisite producer; a schedule or an unrelated producer's `workflow_run` completion is a bounded recovery fallback, never the primary mechanism, because a fallback that depends on some other workflow completing first is silent about the case where that workflow never completes. A trigger existing is not sufficient, a workflow step exiting SUCCESS is not proof of materialization, a fallback path is not a primary path, and a classifier that treats any unrecognized-but-legitimate producer state as failure is this same asymmetry wearing a consumer gap instead of a missing trigger. When independent review is requested, verify the content-bound request before publication; a missing trusted cycle means review has not started, not that a reviewer is active.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
         "guard_reference": "scripts/hunter_merge_readiness_v2.py::resolve_review_authority",
-        "mechanism": "Structural regression tests assert that the trusted workflow driving privileged reviewer orchestration (hunter-governance-reconcile.yml) has an event-driven trigger for the Draft to Ready for Review transition -- the same transition hunter-merge-readiness.yml already reacts to immediately -- so readiness evaluation can never wake before its prerequisite orchestration cycle has a chance to exist. The trigger is `pull_request_target`, not `pull_request`: GitHub resolves a `pull_request_target` workflow from the base branch's copy of the file, so it stays on the trusted-default-branch execution path already proven non-candidate-controlled by the existing `test_candidate_controlled_triggers_are_read_from_every_declaration_shape` guard. A second regression asserts the orchestrator itself never dispatches review for a Draft PR. Root cause 2 (live, PR #535): the trigger alone was not sufficient. `ensure_current` requires an exact-head-bound `.hunter/pre-ready-hostile-review.json` review-request document (content-bound via `hunter_pre_ready_review.verify_review_request`) before it will call `ensure_collector`; nothing in this repository auto-generates or regenerates that document -- it is committed by the contributor via `hunter_pre_ready_review.py --request`, a step `hunter_pre_push.py`'s own docstring falsely claimed happened 'opportunistically' via trusted orchestration. Corrected: the docstring now states the true producer/consumer contract, and the push-time NOTE for exactly the `missing` verdict state names the command to run, so the signal is actionable instead of a dismissible NOTE. Root cause 3 (live, PR #535, same exact HEAD c05da168545c5fa95fe300706eccaac2228fc391): after root causes 1 and 2 were both fixed, `hunter-governance-reconcile.yml` correctly ran on `ready_for_review`, correctly found a valid review-request document, and correctly published a `Hunter Review Orchestration / PR #535` commit status reporting the legitimate WAITING_FOR_REVIEWER cycle state -- but Hunter Merge Readiness still reported hard `failure`. `hunter_governance_review_v2.verify_pre_ready_hostile_review` legitimately returns a third status, `pending`, via `pending_review_authority_state` (an unadopted-but-orchestrated review request is neither success nor a terminal failure). `hunter_merge_readiness_v2.resolve_review_authority`, the sole classifier of that verifier's result, only ever branched on `status == \"success\"`; any other status -- including this legitimate `pending` -- fell into a loop that searches `detail` for a REVIEW_AUTHORITY_STATES prefix, none of which a pending WAITING_FOR_REVIEWER/REVIEW_IN_PROGRESS/FAILOVER_IN_PROGRESS detail ever contains, so it silently defaulted to a hard MALFORMED_REVIEW failure -- masking the exact live-progress state the sibling `review_wait_state`/`NON_RED_REVIEW_STATES` mechanism a few lines later in the same caller exists specifically to project as pending, and pre-empting that mechanism from ever running. Corrected: `resolve_review_authority` now classifies a `pending` status as `MISSING_REVIEW_AUTHORITY`, the same no-authority-yet outcome a missing document already produces, letting the caller's existing orchestration-state fallback correctly project it to pending instead of failure. Root cause 4 (live, PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795): the fix above only covered one of the two transition classes this family binds. `synchronize` is the exact-HEAD-changing transition Merge Readiness also reacts to immediately, and hunter-governance-reconcile.yml still declared `types: [ready_for_review]` only, so a pushed head had no trusted event-driven path to the orchestrator that must produce its exact-head cycle. A push at 2026-09-28T07:40:33Z woke Merge Readiness, Trusted Preflight Upgrade and Governance Agent Preflight but not reconcile; the only reconciliations that did run (36393517015, 36393716517) came from `workflow_run` completions of other workflows and the 30-minute schedule -- recovery, not a primary mechanism -- and Merge Readiness run 36393772215 correctly published MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published. Corrected: `synchronize` was added to the same `pull_request_target` trigger, and the regression now asserts the producer/consumer trigger sets cannot drift apart again for either class. Adding `synchronize` does not weaken the boundary, and the Draft guard had to move with it: unlike `ready_for_review` (which GitHub fires only on leaving Draft), `synchronize` also fires for pushes to a Draft branch, so the trigger is no longer itself the Draft guard. The guard is the trusted orchestrator's own draft short-circuit in `ensure_current`, which returns before the review-request lookup and before any dispatch, and both Draft regressions now cover it. Exact-head binding is untouched: the privileged step passes only `--pr`, and the orchestrator re-derives the current HEAD from the pull-request API on every call, so a pushed head is reconciled against what GitHub reports rather than against the event payload or a head the workflow chose."
+        "mechanism": "Structural regression tests assert that the trusted workflow driving privileged reviewer orchestration (hunter-governance-reconcile.yml) has an event-driven trigger for the Draft to Ready for Review transition -- the same transition hunter-merge-readiness.yml already reacts to immediately -- so readiness evaluation can never wake before its prerequisite orchestration cycle has a chance to exist. For any candidate requiring an independent review, prepare and verify its current content-bound request before spending hosted validation or reviewer capacity. Missing, stale, inherited or malformed requests are actionable prerequisites, not evidence that a review began; leave the deterministic gate and trusted hosted authority intact. Test the actual push hook before its costly stage. The trigger is `pull_request_target`, not `pull_request`: GitHub resolves a `pull_request_target` workflow from the base branch's copy of the file, so it stays on the trusted-default-branch execution path already proven non-candidate-controlled by the existing `test_candidate_controlled_triggers_are_read_from_every_declaration_shape` guard. A second regression asserts the orchestrator itself never dispatches review for a Draft PR. Root cause 2 (live, PR #535): the trigger alone was not sufficient. `ensure_current` requires an exact-head-bound `.hunter/pre-ready-hostile-review.json` review-request document (content-bound via `hunter_pre_ready_review.verify_review_request`) before it will call `ensure_collector`; nothing in this repository auto-generates or regenerates that document -- it is committed by the contributor via `hunter_pre_ready_review.py --request`, a step `hunter_pre_push.py`'s own docstring falsely claimed happened 'opportunistically' via trusted orchestration. Corrected: the docstring now states the true producer/consumer contract, and the push-time NOTE for exactly the `missing` verdict state names the command to run, so the signal is actionable instead of a dismissible NOTE. Root cause 3 (live, PR #535, same exact HEAD c05da168545c5fa95fe300706eccaac2228fc391): after root causes 1 and 2 were both fixed, `hunter-governance-reconcile.yml` correctly ran on `ready_for_review`, correctly found a valid review-request document, and correctly published a `Hunter Review Orchestration / PR #535` commit status reporting the legitimate WAITING_FOR_REVIEWER cycle state -- but Hunter Merge Readiness still reported hard `failure`. `hunter_governance_review_v2.verify_pre_ready_hostile_review` legitimately returns a third status, `pending`, via `pending_review_authority_state` (an unadopted-but-orchestrated review request is neither success nor a terminal failure). `hunter_merge_readiness_v2.resolve_review_authority`, the sole classifier of that verifier's result, only ever branched on `status == \"success\"`; any other status -- including this legitimate `pending` -- fell into a loop that searches `detail` for a REVIEW_AUTHORITY_STATES prefix, none of which a pending WAITING_FOR_REVIEWER/REVIEW_IN_PROGRESS/FAILOVER_IN_PROGRESS detail ever contains, so it silently defaulted to a hard MALFORMED_REVIEW failure -- masking the exact live-progress state the sibling `review_wait_state`/`NON_RED_REVIEW_STATES` mechanism a few lines later in the same caller exists specifically to project as pending, and pre-empting that mechanism from ever running. Corrected: `resolve_review_authority` now classifies a `pending` status as `MISSING_REVIEW_AUTHORITY`, the same no-authority-yet outcome a missing document already produces, letting the caller's existing orchestration-state fallback correctly project it to pending instead of failure. Root cause 4 (live, PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795): the fix above only covered one of the two transition classes this family binds. `synchronize` is the exact-HEAD-changing transition Merge Readiness also reacts to immediately, and hunter-governance-reconcile.yml still declared `types: [ready_for_review]` only, so a pushed head had no trusted event-driven path to the orchestrator that must produce its exact-head cycle. A push at 2026-09-28T07:40:33Z woke Merge Readiness, Trusted Preflight Upgrade and Governance Agent Preflight but not reconcile; the only reconciliations that did run (36393517015, 36393716517) came from `workflow_run` completions of other workflows and the 30-minute schedule -- recovery, not a primary mechanism -- and Merge Readiness run 36393772215 correctly published MALFORMED_REVIEW: WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published. Corrected: `synchronize` was added to the same `pull_request_target` trigger, and the regression now asserts the producer/consumer trigger sets cannot drift apart again for either class. Adding `synchronize` does not weaken the boundary, and the Draft guard had to move with it: unlike `ready_for_review` (which GitHub fires only on leaving Draft), `synchronize` also fires for pushes to a Draft branch, so the trigger is no longer itself the Draft guard. The guard is the trusted orchestrator's own draft short-circuit in `ensure_current`, which returns before the review-request lookup and before any dispatch, and both Draft regressions now cover it. Exact-head binding is untouched: the privileged step passes only `--pr`, and the orchestrator re-derives the current HEAD from the pull-request API on every call, so a pushed head is reconciled against what GitHub reports rather than against the event payload or a head the workflow chose."
       },
       "regression_evidence": [
+        "tests/test_hunter_governance_review_v2.py::test_absent_exact_head_cycle_is_not_a_started_independent_review",
+        "tests/test_hunter_merge_readiness_v2.py::test_readiness_describes_a_review_that_has_not_started_without_changing_the_gate",
+        "tests/test_hunter_pre_push.py::test_stale_review_request_is_diagnosed_before_expensive_push_checks",
         "tests/test_hunter_review_orchestrator.py::test_reconcile_wakes_when_a_pr_becomes_ready_for_review",
         "tests/test_hunter_review_orchestrator.py::test_reconcile_wakes_when_a_pr_head_is_pushed",
         "tests/test_hunter_review_orchestrator.py::test_reconcile_wakes_on_every_lifecycle_event_that_needs_or_moves_the_exact_head",
@@ -3704,6 +3748,7 @@
         "tests/test_codeql_bridge_resilience.py::test_bridge_bounded_wait_never_masks_failure_or_exhaustion"
       ],
       "sources": [
+        "Issue #844 / PR #848: pre-push must distinguish a stale inherited review request from a real in-flight review before expensive validation. When independent review is requested, the Writer prepares and validates the bound request before publication; an advisory never mints a review verdict or removes mandatory checks.",
         "PR #576 (Issue #574) exact head cabe151: the dispatched reviewer collector completed with Codex and Copilot silent and Gemini/Groq unavailable, yet no reconcile followed -- none of 17 recorded collector completions (2026-10-02 to 2026-10-08) was followed by a collector-triggered Reconcile run, and the declared */30 and */5 schedules ran only every 3-7 hours -- so the exact-head cycle stayed WAITING_FOR_REVIEWER past its 2820 s budget until a manual re-run published REVIEW_TIMED_OUT. A configured workflow_run trigger is not a delivered wake-up. collector-complete now ends an exhausted pool itself (REVIEWER_UNAVAILABLE, non-blocking, authority-free). Remaining gap: a collector that dies before collector-complete still depends on a later reconcile pass (PR event, schedule or manual re-run) to publish REVIEW_TIMED_OUT.",
         "Issue #534, discovered via PR #533 exact HEAD 1184dac8cf6d87bf879a81a8a5fdb8858237ae95: transitioning PR #533 from Draft to Ready for Review caused Hunter / Merge Readiness to wake immediately (it listens for `ready_for_review`), but hunter-governance-reconcile.yml -- the only workflow that runs the privileged `hunter_review_orchestrator.py ensure` -- had no trigger for that transition, so Merge Readiness published WAITING_FOR_REVIEWER: no trusted exact-head orchestration cycle has been published, and no reviewer opportunity had actually started.",
         "Issue #534 root cause 2, live evidence: after the ready_for_review trigger was added and pushed (PR #535 exact HEAD 9c02a1e8c45b80943e9c459b85ddc9668c2ed692), a manually re-run trusted Hunter Governance Review Reconcile (run 36335901035, attempt 2, against trusted main HEAD 156ed2fad8638dabc9bd1c45a4efbfece2b2d69c) completed SUCCESS but still published no orchestration cycle and dispatched no collector run for PR #535. GitHub Contents API confirmed the cause: `.hunter/pre-ready-hostile-review.json` at that exact head was a leftover review-request document from an unrelated, already-merged candidate (Issue #532's content, base_sha c25b48228f422a7a4e3e85112bd9ffdc216da849, an entirely different review_target), so `hunter_governance_review_v2.valid_current_review_request` correctly found it stale/invalid for PR #535's actual content and `ensure_current` correctly no-op'd. No PR for #535 or #532 had ever committed a review-request document that actually described its own content.",
@@ -4030,6 +4075,13 @@
         "mechanism": "The signed, insert-only `knowledge_receipt` ledger kind (ADR 0039 L11); `receipt_writes` mints it deterministically from the same authenticated owner disposition reply the collector already parses, independent of thread-resolution timing, and only after `receipt_schema_problems` -- the single source of truth for schema conformance, reused by the collector's own eligibility gate -- confirms every field already satisfies the ledger's exact patterns (an abbreviated SHA or a too-short invariant is refused before a write is ever built, never aborting the rest of the batch). `receipt_obligations` counts a confirmed-and-resolved finding `finding_from_observation` cannot even identify as a permanently unresolvable obligation, never as an absence. `receipt_verdict`, derived only from the already-applied signed ledger view, is published as the PR-scoped `Hunter Knowledge Receipt / PR #<N>` commit status by the trusted knowledge-ingest role (`github-actions[bot]`) -- a transport, never an independent proof authority. `hunter_merge_readiness_v2.evaluate()` fails closed when that status reports a missing obligation; accepts only an authenticated, PR-bound, fresh (bounded by the producer's own cadence) status; treats its absence, a read failure, an untrusted publisher, a cross-PR mismatch, or staleness as pending (never a silently satisfied obligation); and passes a legacy or no-obligation PR through unchanged. Every production `StaticReadinessObservation` constructor (candidate admission, workflow state, shadow comparison) supplies this evidence explicitly -- the dataclass itself no longer defaults it to success. A receipt's own family link (named only in the owner's disposition reply -- the realistic case, since the original finding comment rarely knows the family) also mints the same `finding_classified` record `ingestion_writes`'s tag-in-message path would, so DPM/SPM prevention sees the match either way (Issue #586 requirement 3); it is skipped whenever a deterministic classification already exists or the existing pure ingestion planner has planned one, including a fingerprint-inherited match from another finding. Literal tags from non-authority reviewers cannot suppress authenticated owner classification. Both writers consult the same ingestion plan, so first classification wins without competing insert-only keys. The owner-authorized PR #737 replay is a separate default-off input on the existing trusted-main knowledge workflow, not an extension of the historical-assessment allowlist. The existing writer refuses foreign repositories, changed historical heads/bases/merge commits, partial/duplicate/extra findings, changed paths/providers/source heads, or missing exact-head hosted preflight before append; it reuses the existing signed insert-only ledger and never promotes historical GREEN checks to finding_proven. `issue_agent_knowledge.review_thread_fingerprint` is a pure digest over the same `{opening comment id: isResolved}` facts the collector already reads; `cmd_knowledge_ingest` now fetches that snapshot unconditionally and `_publish_knowledge_receipt_status` embeds it as a `[rt:<16 hex>]` suffix, which also makes the status non-idempotent-skippable whenever the live thread landscape moves even if the human-readable verdict text is unchanged. `hunter_merge_readiness_v2.knowledge_receipt_verdict_bound` re-derives the identical fingerprint from its own independent live GraphQL read and downgrades a `success` or `failure` whose embedded snapshot no longer matches the live one to `pending`, in either direction, immediately and regardless of age; a verdict with no embedded snapshot (every status published before this hardening) falls back unmodified to the unchanged age-bounded result. This hardened entry point replaces the bare verdict reader at every production consumer that evaluates a live, as-of-now decision -- `knowledge_receipt_state` (the live Merge Readiness gate and `hunter_workflow_state.observe_pull_request`) and `hunter_candidate_admission.ready_checks` (the privileged Draft-to-Ready promotion path) -- while `hunter_governance_shadow.project`, a documented parity-comparison placeholder with no live GitHub calls of its own, is left unchanged rather than given a new network dependency it was never designed to have. Residual, documented boundary: the fingerprint does not detect a disposition reply added to a thread already resolved before the verdict was computed (no further `isResolved` transition occurs), which still falls back to the bare freshness bound alone. A second TOCTOU window remains even when every fingerprint matches, between the live check and the separate human merge action it informs; verified against live infrastructure (not assumed), `hunter-merge-readiness.yml` reconciles every open PR on a `*/5 * * * *` cron plus PR-lifecycle/workflow-completion events, re-running this exact live check each time, so the `Hunter Merge Readiness` status self-corrects within at most one 5-minute tick -- tighter than the producer's own ~30-minute cadence. But the live `Protect main` branch-protection ruleset (id 20523851, checked 2026-11-13) requires only `Quality Gates`, `dependency-review`, `CodeQL` and `Hunter Pre-PR Preflight` as GitHub-native required status checks; it excludes `Hunter Governance Review` and `Hunter Merge Readiness`, so that 5-minute bound is enforced procedurally (owner observation, Candidate Admission's own gating) rather than by a GitHub-native merge-button block for those two contexts. Closing the reply-after-resolve gap would need an event-driven trigger or a second obligation authority inside the readiness controller; closing the ruleset gap would mean adding those two contexts to branch protection -- a distinct, repository-wide policy change. Both are reported for owner decision, not applied unilaterally by this hardening. Issue #588 / PR #747: the trusted producer now updates one PR/head-scoped GitHub Check Run in place; consumers verify GitHub Actions app, exact external_id/head, completion freshness, and live review-thread fingerprint, failing closed on missing or stale proof."
       },
       "regression_evidence": [
+        "tests/test_knowledge_receipt_mutable_check.py::test_one_check_survives_1001_polls_and_changed_verdict",
+        "tests/test_knowledge_receipt_mutable_check.py::test_receipt_inventory_stops_at_budget_without_writing",
+        "tests/test_sonar_learning_observations.py::test_material_sonar_finding_requires_exact_signed_resolution_in_existing_verdict",
+        "tests/test_sonar_learning_observations.py::test_sonar_preserves_material_finding_category_and_status_without_adjudication",
+        "tests/test_issue_agent_knowledge.py::test_sonar_material_continuity_reads_signed_history",
+        "tests/test_knowledge_receipt_mutable_check.py::test_sonar_unavailability_cannot_overwrite_known_material_failure",
+        "tests/test_sonar_learning_observations.py::test_disputed_sonar_status_cannot_erase_an_observed_material_finding",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_valid_familyless_owner_disposition_accepts_pending_adjudication",
@@ -4079,6 +4131,7 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_without_a_fingerprint_is_unchanged"
       ],
       "sources": [
+        "Issue #844 release review: exact-head Sonar disappeared from a later successful response. Persist material identity in the existing signed Knowledge ledger; refuse an incomplete, missing, stale or unrelated observation and reuse only exact-head signed regression evidence. A count-only prior failure is not migration evidence.",
         "Issue #527: PR #526 showed a confirmed implementation gap reaching merge from outside the canonical SPM/DPM ingress, with no mechanical requirement that a confirmed, corrected finding produce durable knowledge before completion.",
         "PR #737 Copilot review, 2026-11-12 (discussion_r4553826778, r4553826901, r4553826979, r4553827043, r4553827094, r4553827147, r4553827202, r4553827261): 8 High findings -- stale success surviving thread resolution or a failed status post, an abbreviated SHA/short invariant marked receipt-eligible and able to abort ingestion, a SHA-scoped status with no PR dimension, an unauthenticated publisher, a fail-open StaticReadinessObservation default, and a refused observation silently discarding its obligation -- all threads owner-resolved after hardening on the same branch. Targeted Issue #586 verification found F1/F3 bounded by a 45-minute expiry, not proven fully eliminated; resolved GitHub threads must not be equated with signed finding proof.",
         "PR #738 targeted verification: reproductions demonstrated conflicting deterministic classifications when ingestion inherited another finding's fingerprint match, and missing owner classification when a non-authority original message carried a family tag. The regression pair exercises real signed ledger append and replay; receipt planning now consults the existing ingestion planner instead of using literal-tag presence as a proxy.",
@@ -4273,6 +4326,11 @@
           "scripts/hunter_merge_readiness_v2.py",
           "docs/CODE_WRITE_POLICY.json",
           "scripts/hunter_readiness_handoff.py",
+          "scripts/hunter_github_contract.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "scripts/hunter_github_transport.py",
+          "scripts/hunter_review_orchestrator.py",
+          "scripts/hunter_reviewer_collector.py",
           "tests/test_issue_575_workflow_temp_input_contract.py",
           "tests/test_issue_agent_resolution_reconcile.py"
         ],
@@ -4280,14 +4338,40 @@
       },
       "changed_paths": [],
       "id": "DFF-063",
-      "invariant": "A verified thread resolution or Knowledge Receipt transport that changes the inputs to a downstream readiness gate must have an event-driven path from the trusted producer to that gate. The resolver must publish only affected PR identities after durable knowledge persistence, and the knowledge producer must publish only open PR identities whose receipt it successfully transported; a trusted workflow_run completion may wake privileged reconciliation only when the producer job succeeded and published unambiguous identities. Failed, ambiguous, duplicate or stale-head events must produce no readiness refresh, and github events that do not exist (such as an owner resolving a thread in the UI) must remain on the bounded scheduled sweep rather than being claimed as immediate. The exact-head resolution consumption receipt is terminal and distinct from governance outcomes; it must never leave a permanent pending commit status. Before any jobs or ZIP read, require a unique eligible exact-attempt resolution artifact. Skip dispatch for proven non-success producer events that cannot identify affected PRs, without disabling mandatory checks or authenticated event recovery. Missing, unchanged or UNKNOWN evidence never authorizes a fresh PASS. Keep retry budgets bounded and tied to the authenticated resource; a changed HEAD or verified evidence, expiry or bounded scheduled recovery can reopen evaluation.",
+      "invariant": "A verified thread resolution or Knowledge Receipt transport that changes the inputs to a downstream readiness gate must have an event-driven path from the trusted producer to that gate. The resolver must publish only affected PR identities after durable knowledge persistence, and the knowledge producer must publish only open PR identities whose receipt it successfully transported; a trusted workflow_run completion may wake privileged reconciliation only when the producer job succeeded and published unambiguous identities. Failed, ambiguous, duplicate or stale-head events must produce no readiness refresh, and github events that do not exist (such as an owner resolving a thread in the UI) must remain on the bounded scheduled sweep rather than being claimed as immediate. The exact-head resolution consumption receipt is terminal and distinct from governance outcomes; it must never leave a permanent pending commit status. Before any jobs or ZIP read, require a unique eligible exact-attempt resolution artifact. Skip dispatch for proven non-success producer events that cannot identify affected PRs, without disabling mandatory checks or authenticated event recovery. Missing, unchanged or UNKNOWN evidence never authorizes a fresh PASS. Keep retry budgets bounded and tied to the authenticated resource; a changed HEAD or verified evidence, expiry or bounded scheduled recovery can reopen evaluation. Manual or recovery workflow dispatch must validate the trusted workflow input contract and serialize pr_number as a positive decimal JSON string, even when the workflow declares the parsed input as number. A GitHub 422 input rejection is not a run, and does not authorize an automatic retry or a sweep. OWNER-READY and the final merge guard must use the same live contract: filter exact HEAD and the configured check publisher before ordering that publisher's results. A status that lacks App identity, even with a GitHub Actions bot author, cannot establish authority without evidence from the trusted publishing workflow and authenticated App-bound job. A successful preliminary status and GitHub CLEAN do not by themselves establish OWNER-READY. A candidate HEAD must never be its own deployed controller revision, even if candidate-provided run metadata is internally consistent. For a controller cutover, a missing prior trusted proof producer is a blocked deployment dependency, not authorization to use the pending candidate.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_issue_agent_lifecycle.py::cmd_resolve",
-        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the offset 15-minute Reconcile sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
+        "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the offset 15-minute Reconcile sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep. PR #848 live regression: the trusted main workflow defined pr_number as required number, but passing the integer JSON representation elicited a permanent 422 Invalid value for input pr_number and created zero runs. The shared REST transport rejects noncanonical pr_number wire values locally and the orchestrator and Collector both use the same decimal-string encoder. Keep 422 distinct from a run failure or quota event."
       },
       "regression_evidence": [
+        "tests/test_hunter_merge_readiness_v2.py::test_native_readiness_final_recheck",
+        "tests/test_hunter_github_contract.py::test_required_codeql_is_selected_by_exact_head_and_pinned_publisher_before_latest",
+        "tests/test_hunter_merge_readiness_v2.py::test_live_codeql_requires_pinned_head_and_app",
+        "tests/test_hunter_merge_readiness_v2.py::test_live_codeql_preserves_native_veto",
+        "tests/test_hunter_merge_readiness_v2.py::test_readiness_single_rejected_decision",
+        "tests/test_hunter_merge_readiness_v2.py::test_hosted_readiness_skips_advisory_provider_io",
+        "tests/test_hunter_merge_readiness_v2.py::test_shared_disposition_veto_reaches_readiness",
+        "tests/test_hunter_merge_readiness_v2.py::test_rejected_guard_stops_before_final_read",
+        "tests/test_hunter_github_contract.py::test_native_readiness_requires_app_pin_and_exact_status",
+        "tests/test_merge_readiness_refresh_contract.py::test_native_readiness_uses_trusted_controller_without_receipt",
+        "tests/test_hunter_merge_readiness_v2.py::test_hosted_green_cannot_overrule_blocked_native_merge",
+        "tests/test_hunter_merge_readiness_v2.py::test_readiness_accepts_clean_native_pr_without_workflow_artifact",
+        "tests/test_hunter_merge_readiness_v2.py::test_dispatch_requires_one_explicit_pr",
+        "tests/test_hunter_merge_readiness_v2.py::test_dispatch_recovery_is_scoped_to_input",
+        "tests/test_hunter_merge_readiness_v2.py::test_incomplete_hosted_publisher_stops_before_api",
+        "tests/test_hunter_merge_readiness_v2.py::test_scoped_recovery_skips_unchanged_native_status",
+        "tests/test_hunter_github_transport.py::test_workflow_dispatch_rejects_noncanonical_pr_wire_type_before_network",
+        "tests/test_hunter_github_transport.py::test_workflow_dispatch_preserves_required_number_as_decimal_json_string",
+        "tests/test_hunter_candidate_admission.py::test_admission_completion_is_filtered_before_a_runner_or_app_token",
+        "tests/test_issue_agent_workflows.py::test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner",
+        "tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_at_limit_fails_without_partial_processing",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_collects_two_pages_without_an_extra_probe",
+        "tests/test_merge_readiness_refresh_contract.py::test_review_only_completion_omits_optional_codeql_but_keeps_live_governance",
         "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
         "tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
         "tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials",
@@ -4344,6 +4428,8 @@
         "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
       ],
       "sources": [
+        "Issue #844 / PR #848 7b4dccbdbdef0e6d7bcc2084f743728548fe7fd0: owner guard HGCC-1 refused CodeQL because higher ID 155497875553 (App 57789) shadowed successful required App 15368 check 155497562784. Required ruleset 20523851 pins both CodeQL and Readiness. Successful Readiness status 62060083320 from run 50475780867 exposed a bot identity but no App identity; branch state CLEAN was not equivalent to OWNER-READY.",
+        "Issue #844: the scheduled-only unsigned Learning artifact producer cannot satisfy exact PR/head admission for the signed Knowledge receiver. Remove its completion edge; keep the authenticated Governance edge. Admission rejects foreign, ambiguous or mismatched completion sources before runner/token creation; scheduled late-evidence recovery remains bounded.",
         "Issue #844 hosted exact-HEAD run 49894310970: the formerly hosted-only Knowledge Receipt job-guard regression must run pre-push whenever the Readiness wakeup contract changes.",
         "Issue #794 after #820: hosted no-op Readiness runs 48307714569, 48308268927 and 48308561769 recorded only the empty selection, making exact producer attribution unavailable. Emit bounded workflow source metadata without extra requests, retaining fail-closed routing, authenticated producer handoff and all latest-head checks. A missing completion association and missing HEAD also fell through to broad scheduled PR enumeration; the workflow_run boundary now refuses that fallback while leaving scheduled recovery unchanged. Neither change eliminates a hosted launch.",
         "Issue #575 / PR #789, 2026-11-27: cmd_resolve explicitly deferred readiness refresh to the trusted 5-minute sweep after successful resolution. Owner-authorized scope extension recorded on Issue #575 required immediate post-resolution reconciliation without granting the resolver workflow authority. Issue #588 M1 knowledge and DFF-046 establish that a downstream gate's lifecycle transition must have an event-driven trusted prerequisite path and that schedules are recovery, not freshness guarantees. The fix reuses the existing privileged governance reconciler and its workflow_run mechanism; no new credential, privileged candidate execution path, merge authorization or production activation is claimed.",
@@ -5966,10 +6052,132 @@
       "sources": [
         "Issue #587 offline replay and focused tests, composed candidate tree 566779c1bc4580377ce01e5c84934eb41dbd819a."
       ]
+    },
+    {
+      "id": "DFF-130",
+      "title": "governance-recovery-circular-authority",
+      "invariant": "A governance component must not be its own sole repair authority; prove an authorized independent release path with the failed component unavailable, preserving the existing mandatory gates and exact-revision publisher evidence. Neither a local policy pass nor an offline simulation authorizes recovery or proves that the live path exists.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          "docs/CODE_WRITE_POLICY.json",
+          "scripts/hunter_defect_prevention_preflight.py",
+          "scripts/hunter_github_contract.py",
+          "scripts/hunter_merge_readiness_v2.py",
+          "scripts/hunter_readiness_handoff.py",
+          ".github/workflows/hunter-merge-readiness.yml",
+          "src/hunter/evidence_intelligence/engineering_context_authority.py"
+        ],
+        "rationale": "The publisher, owner guard, trust policy and shared evidence contract caused the #844 circular deployment dependency; the same scoped requirement governs their maintenance."
+      },
+      "prevention": {
+        "boundary": "review",
+        "guard_reference": "scripts/hunter_defect_prevention_preflight.py::validate_governance_recovery_contract",
+        "mechanism": "The existing policy validator rejects missing or weakened non-authorizing recovery invariants; DPM selects focused contract regressions and SPM carries the independent-recovery rule. Actual prevention of a deployment deadlock still requires proof of a functioning, authorized independent path; no live enforcement is claimed."
+      },
+      "regression_evidence": [
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_weakened_requirements",
+        "tests/test_code_write_policy.py::test_governance_recovery_requires_justification_of_hunter_specific_controls",
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_missing_or_injected_authority",
+        "tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
+        "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
+        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
+      ],
+      "sources": [
+        "Issue #532 owner-approved architecture reform and Issue #844 independent recovery audit at trusted base 67ad7dac; the current recovery deployment remains blocked."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
   "preventive_obligations": [
+    {
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "tests/test_validation_stage_contract.py"
+      ],
+      "families": [
+        "DFF-034"
+      ],
+      "finding_ids": [
+        "issuecomment-7818630176"
+      ],
+      "id": "PO-844-TRUSTED-PUBLISHER-RATE-DIAGNOSTIC",
+      "selectors": [
+        "tests/test_validation_stage_contract.py::test_trusted_publisher_classifies_installation_limit_without_leaking_provider_message"
+      ]
+    },
+    {
+      "changed_paths": [
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "src/hunter/automation/issue_agent_knowledge.py",
+        "scripts/hunter_collect_sonar_observations.py",
+        "tests/test_issue_agent_knowledge.py",
+        "tests/test_knowledge_receipt_mutable_check.py"
+      ],
+      "families": [
+        "DFF-057"
+      ],
+      "finding_ids": [
+        "issuecomment-7823828925"
+      ],
+      "id": "PO-844-SONAR-SIGNED-CONTINUITY",
+      "selectors": [
+        "tests/test_issue_agent_knowledge.py::test_sonar_material_continuity_reads_signed_history",
+        "tests/test_knowledge_receipt_mutable_check.py::test_sonar_unavailability_cannot_overwrite_known_material_failure",
+        "tests/test_sonar_learning_observations.py::test_disputed_sonar_status_cannot_erase_an_observed_material_finding"
+      ]
+    },
+    {
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "requirements/trusted-preflight-lock.txt",
+        "tests/test_pr376_prevention_regressions.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_validation_stage_contract.py"
+      ],
+      "families": [
+        "DFF-036",
+        "DFF-016"
+      ],
+      "finding_ids": [
+        "issuecomment-7818630176"
+      ],
+      "id": "PO-844-PUBLISHER-COMPOSITION",
+      "selectors": [
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_composition_reports_redacted_403_and_does_not_post",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_waits_for_exact_attempt_terminal_evidence",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_recovers_only_a_previously_delivered_exact_receipt",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install"
+      ]
+    },
+    {
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "requirements/trusted-preflight-lock.txt",
+        "requirements/ci-constraints.txt",
+        "pyproject.toml",
+        "build_backend/",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_validation_stage_contract.py"
+      ],
+      "families": [
+        "DFF-036"
+      ],
+      "finding_ids": [
+        "AaKFj4B1EWRS2u7ru8MF",
+        "AaKFj4B1EWRS2u7ru8MG"
+      ],
+      "id": "PO-844-TRUSTED-WHEEL-INTEGRITY",
+      "selectors": [
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkout",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_trusted_dependency_install_verifies_hash_before_install",
+        "tests/test_issue_419_trusted_parallel_lane.py::test_the_trusted_workflow_verifies_the_runner_before_declaring_the_lane",
+        "tests/test_validation_stage_contract.py::test_the_parallel_lane_provisions_its_worker_plugin_before_using_it"
+      ]
+    },
     {
       "changed_paths": [
         "src/hunter/onchain/engine.py",
@@ -6430,6 +6638,16 @@
         "tests/test_hunter_candidate_admission.py",
         ".github/workflows/hunter-governance-reconcile.yml",
         ".github/workflows/hunter-merge-readiness.yml",
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "tests/test_knowledge_receipt_mutable_check.py",
+        "scripts/hunter_codeql_bridge.py",
+        "tests/test_codeql_bridge_resilience.py",
+        ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "tests/test_issue_agent_workflows.py",
+        "scripts/hunter_collect_sonar_observations.py",
+        "tests/test_sonar_learning_observations.py",
+        "src/hunter/automation/issue_agent_knowledge.py",
+        "tests/test_issue_agent_lifecycle_entry.py",
         "scripts/hunter_github_transport.py",
         "tests/test_hunter_github_transport.py",
         "tests/test_issue_575_workflow_temp_input_contract.py",
@@ -6447,17 +6665,46 @@
         "DFF-019",
         "DFF-034",
         "DFF-063",
-        "DFF-039"
+        "DFF-039",
+        "DFF-057",
+        "DFF-016"
       ],
       "finding_ids": [
         "issuecomment-7777905605"
       ],
       "id": "PO-794-STATE-AWARE-EXECUTION",
       "selectors": [
+        "tests/test_hunter_candidate_admission.py::test_admission_completion_is_filtered_before_a_runner_or_app_token",
+        "tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff",
+        "tests/test_merge_readiness_refresh_contract.py::test_review_only_completion_omits_optional_codeql_but_keeps_live_governance",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery",
+        "tests/test_knowledge_receipt_mutable_check.py::test_one_check_survives_1001_polls_and_changed_verdict",
+        "tests/test_knowledge_receipt_mutable_check.py::test_sonar_unavailability_cannot_overwrite_known_material_failure",
+        "tests/test_knowledge_receipt_mutable_check.py::test_receipt_inventory_stops_at_budget_without_writing",
+        "tests/test_issue_agent_workflows.py::test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner",
+        "tests/test_sonar_learning_observations.py::test_sonar_preserves_material_finding_category_and_status_without_adjudication",
+        "tests/test_sonar_learning_observations.py::test_material_sonar_finding_requires_exact_signed_resolution_in_existing_verdict",
+        "tests/test_sonar_learning_observations.py::test_disputed_sonar_status_cannot_erase_an_observed_material_finding",
+        "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
+        "tests/test_hunter_github_transport.py::test_optional_rest_read_preserves_observed_core_reserve",
+        "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_at_limit_fails_without_partial_processing",
+        "tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_collects_two_pages_without_an_extra_probe",
+        "tests/test_pr376_prevention_regressions.py::test_terminal_exact_head_run_without_published_proof_stays_blocked",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_publisher_recovers_only_a_previously_delivered_exact_receipt",
+        "tests/test_hunter_github_transport.py::test_budget_telemetry_separates_deferred_requests_from_wire_attempts",
+        "tests/test_hunter_github_transport.py::test_concurrent_optional_reads_cannot_both_spend_last_unreserved_slot",
+        "tests/test_hunter_github_transport.py::test_trusted_proof_job_reads_respect_confirmed_core_quota",
+        "tests/test_hunter_github_transport.py::test_trusted_proof_job_exhaustion_defers_same_credential_write_until_reset",
         "tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
         "tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials",
         "tests/test_hunter_github_transport.py::test_usage_separates_bucket_samples_and_counts_wire_retries",
         "tests/test_hunter_github_transport.py::test_rate_limit_retry_is_never_shorter_than_provider_cooldown",
+        "tests/test_hunter_github_transport.py::TestClassification::test_retry_after_http_date_honors_server_clock",
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_retry_after_outside_policy_defers_without_shortening",
+        "tests/test_hunter_github_transport.py::test_malformed_rate_limit_retry_after_does_not_retry",
+        "tests/test_hunter_github_transport.py::test_retry_after_is_not_clipped_to_request_deadline",
         "tests/test_hunter_github_transport.py::test_verified_successful_last_core_request_prevents_followup",
         "tests/test_merge_readiness_refresh_contract.py::test_governance_alias_does_not_repeat_trusted_upgrade_work",
         "tests/test_merge_readiness_refresh_contract.py::test_duplicate_upgrade_chain_is_excluded_before_job",
@@ -6759,6 +7006,34 @@
       ],
       "selectors": [
         "tests/test_historical_point_in_time_validation.py::test_historical_outcome_and_benchmark_respect_replay_as_of"
+      ]
+    },
+    {
+      "id": "PO-532-GOVERNANCE-RECOVERY-CONTRACT",
+      "families": [
+        "DFF-130"
+      ],
+      "finding_ids": [
+        "issue-844-governance-recovery-circular-authority"
+      ],
+      "changed_paths": [
+        "docs/CODE_WRITE_POLICY.json",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "scripts/hunter_github_contract.py",
+        "scripts/hunter_merge_readiness_v2.py",
+        "scripts/hunter_readiness_handoff.py",
+        ".github/workflows/hunter-merge-readiness.yml",
+        "src/hunter/evidence_intelligence/engineering_context_authority.py"
+      ],
+      "selectors": [
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_weakened_requirements",
+        "tests/test_code_write_policy.py::test_governance_recovery_requires_justification_of_hunter_specific_controls",
+        "tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_missing_or_injected_authority",
+        "tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
+        "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
+        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
       ]
     }
   ],

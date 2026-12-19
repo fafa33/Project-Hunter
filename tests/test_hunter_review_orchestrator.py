@@ -976,8 +976,8 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
 
     assert targets == [(535, pushed)]
 
-    # Exercise the real workflow shell: a CodeQL expected-head argument must
-    # not be mistaken for an orchestrator-supplied admission head.
+    # Exercise the real readiness handoff: the orchestrator rebinds the live
+    # head without spending optional CodeQL recovery on a resolver completion.
     import json
 
     import test_issue_575_workflow_temp_input_contract as shell_contract
@@ -994,7 +994,7 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
     assert not any(arg == "--head" or arg.startswith("--head=") for arg in arguments)
     assert any("/pulls/535" in call for call in gh_calls), gh_calls
     recovery = [args for args in calls if args and args[0].endswith("/hunter_codeql_bridge.py")]
-    assert len(recovery) == 1 and "--head" in recovery[0]
+    assert recovery == []
 
 
 def _assert_draft_pr_starts_no_review(monkeypatch, pr_number):
@@ -2810,3 +2810,88 @@ def test_exact_head_codex_completion_helper_binds_author_and_head(monkeypatch):
         lambda *_args, **_kwargs: [{"user": {"login": "chatgpt-codex-connector[bot]"}, "body": wrong_head}],
     )
     assert orchestrator.exact_head_codex_completion("owner/repo", "token", 757, HEAD) is False
+
+
+def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch, tmp_path):
+    import json
+
+    repo = "owner/repo"
+    path = tmp_path / "event.json"
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", repo)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
+    )
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    payload = {
+        "action": "ready_for_review",
+        "number": 472,
+        "repository": {"full_name": repo, "default_branch": "main"},
+        "pull_request": {
+            "state": "open",
+            "draft": False,
+            "head": {"sha": HEAD},
+            "base": {"ref": "main", "repo": {"full_name": repo}},
+        },
+    }
+    path.write_text(json.dumps(payload))
+    assert orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+    assert not orchestrator.trusted_native_ready_event(repo, 473, HEAD)
+    assert not orchestrator.trusted_native_ready_event(repo, 472, "b" * 40)
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/topic"
+    )
+    assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+
+
+def test_native_ready_defers_collector_and_recovers_only_once(monkeypatch):
+    prior = None
+    clock = [False]
+    dispatches = []
+
+    def store(_repo, _token, _head, *, cycle):
+        nonlocal prior
+        prior = cycle
+
+    monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda: "d" * 64)
+    monkeypatch.setattr(orchestrator, "read_cycle", lambda *_args: ("present" if prior else "absent", prior, None))
+    monkeypatch.setattr(orchestrator, "current_run_id", lambda: 777)
+    monkeypatch.setattr(orchestrator, "trusted_native_ready_event", lambda *_args: True)
+    monkeypatch.setattr(orchestrator, "_codex_only_native_pool", lambda: True)
+    monkeypatch.setattr(orchestrator, "_older_than", lambda *_args: clock[0])
+    monkeypatch.setattr(orchestrator, "collector_liveness", lambda *_args: ("missing", 0))
+    monkeypatch.setattr(orchestrator, "publish_cycle", store)
+    monkeypatch.setattr(orchestrator, "dispatch_collector", lambda *_args: dispatches.append(prior.provider_id))
+    monkeypatch.setattr(orchestrator, "completed_collector_settled", lambda *_args: False)
+    monkeypatch.setattr(orchestrator, "_active_collector_still_running", lambda *_args: False)
+    monkeypatch.setattr(orchestrator, "collector_runs", lambda *_args: [])
+
+    def reconcile():
+        return orchestrator.ensure_collector("owner/repo", "token", 472, HEAD)
+
+    assert reconcile().provider_id == "native-codex"
+    assert reconcile().state == "WAITING_FOR_REVIEWER"
+    assert dispatches == []
+    clock[0] = True
+    assert reconcile().provider_id == "native-codex-recovery"
+    reconcile()
+    assert dispatches == ["native-codex-recovery"]
+
+
+def test_native_unreadable_recovery_expires_without_dispatch_or_clear(monkeypatch):
+    prior = make_cycle(provider_id="native-codex", trigger_id=777)
+    writes = []
+
+    def unreadable(*_args):
+        raise transport.GitHubRequestError("unreadable", category="transport")
+
+    monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda: prior.config_digest)
+    monkeypatch.setattr(orchestrator, "read_cycle", lambda *_args: ("present", prior, None))
+    monkeypatch.setattr(orchestrator, "_older_than", lambda *_args: True)
+    monkeypatch.setattr(orchestrator, "collector_liveness", unreadable)
+    monkeypatch.setattr(orchestrator, "publish_cycle", lambda *_args, cycle: writes.append(cycle))
+    monkeypatch.setattr(orchestrator, "dispatch_collector", lambda *_args: pytest.fail("unreadable is not absence"))
+    result = orchestrator.ensure_collector("owner/repo", "token", 472, HEAD)
+    assert result.state == "REVIEW_TIMED_OUT"
+    assert writes == [result]

@@ -1,6 +1,32 @@
 {
   "version": 1,
   "purpose": "Canonical code-write ingress policy. Code-changing candidates must cross the repository-owned pre-push boundary before review progression.",
+  "governance_recovery": {
+    "governing_issue": "532",
+    "scope": "governance-maintenance-only",
+    "authority": "existing-owner-and-protected-review",
+    "authorizes_live_action": false,
+    "candidate_can_authorize_itself": false,
+    "requires_existing_authorization": true,
+    "requires_independent_review": true,
+    "requires_independent_recovery_when_component_unavailable": true,
+    "requires_authorized_independent_release_path": true,
+    "requires_verified_equivalent_protection_before_migration": true,
+    "requires_native_controls_first": true,
+    "hunter_specific_controls": {
+      "requires_documented_uncovered_need": true,
+      "requires_demonstrable_security_value": true,
+      "requires_proportionate_operational_cost": true,
+      "requires_independent_recovery_path": true
+    },
+    "requires_operational_proof": true,
+    "requires_all_mandatory_gates": true,
+    "requires_owner_merge_approval": true,
+    "requires_exact_head_and_base": true,
+    "requires_publisher_provenance": true,
+    "requires_bounded_api": true,
+    "allows_unrelated_product_block": false
+  },
   "code_write_paths": {
     "local_git_push": {
       "allowed": true,

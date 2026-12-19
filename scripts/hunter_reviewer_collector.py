@@ -613,7 +613,13 @@ def collect_attempts(
                         if now >= review_deadline:
                             state = "timed_out"
                             break
-                        if acknowledged or native_review_request:
+                        if native_review_request:
+                            # Fast initial observation, then at most one snapshot
+                            # per minute during the bounded recovery opportunity.
+                            elapsed = now - start
+                            interval = 15 if elapsed < 30 else 30 if elapsed < 60 else 60
+                            backend.sleep(min(interval, review_deadline - now))
+                        elif acknowledged:
                             backend.sleep(min(15, review_deadline - now))
                         else:
                             backend.sleep(min(5, ack_deadline - now))
@@ -646,27 +652,35 @@ def collect_attempts(
                     "collector_run_attempt": int(
                         trigger.get("collector_run_attempt") or getattr(backend, "run_attempt", 0)
                     ),
+                    # The legacy elapsed field also records observation time when
+                    # there is no separate provider-start signal.
                     "ack_elapsed_seconds": ack_elapsed,
+                    "provider_start_ack_observed": acknowledged,
+                    **({"github_assignment": trigger["github_assignment"]} if "github_assignment" in trigger else {}),
                     "elapsed_seconds": backend.now() - start,
                     "outcome": state,
                     "reason_code": (
                         "INVALID_REVIEW_RESULT"
                         if state == "unavailable" and trigger.get("invalid_result") is True
                         else (
-                            "QUOTA_OR_USAGE_LIMIT"
-                            if state == "unavailable" and agent.get("id") == "codex"
-                            else {
-                                "unacknowledged": "NO_ACK_TIMEOUT",
-                                "timed_out": "REVIEW_TIMEOUT",
-                                "unavailable": (
-                                    "PROVIDER_CONFIG_BLOCKED"
-                                    if trigger.get("config_blocked") is True
-                                    else "PROVIDER_UNAVAILABLE"
-                                ),
-                                "completed_without_authority": "PROVIDER_COMPLETED_WITHOUT_AUTHORITY",
-                                "blocking": "BLOCKING_FINDINGS",
-                                "clear": "CLEAR",
-                            }[state]
+                            trigger["request_error"]
+                            if state == "unavailable" and "request_error" in trigger
+                            else (
+                                "QUOTA_OR_USAGE_LIMIT"
+                                if state == "unavailable" and agent.get("id") == "codex"
+                                else {
+                                    "unacknowledged": "NO_ACK_TIMEOUT",
+                                    "timed_out": "REVIEW_TIMEOUT",
+                                    "unavailable": (
+                                        "PROVIDER_CONFIG_BLOCKED"
+                                        if trigger.get("config_blocked") is True
+                                        else "PROVIDER_UNAVAILABLE"
+                                    ),
+                                    "completed_without_authority": "PROVIDER_COMPLETED_WITHOUT_AUTHORITY",
+                                    "blocking": "BLOCKING_FINDINGS",
+                                    "clear": "CLEAR",
+                                }[state]
+                            )
                         )
                     ),
                     "config_reason": trigger.get("config_reason"),
@@ -1244,7 +1258,7 @@ class GitHubBackend:
                 {
                     "ref": self.default_branch(),
                     "inputs": {
-                        "pr_number": str(self.pr),
+                        "pr_number": governance.transport.workflow_pr_input(self.pr),
                         "head_sha": self.expected_head,
                         "claims_id": self.claims_id,
                         "correlation_id": correlation,
@@ -1350,20 +1364,55 @@ class GitHubBackend:
                 )
             )
             reviewer = method_target(agent)
+            assignment = "unconfirmed"
+            http_status = None
             try:
-                governance.request_json(
+                response = governance.request_json(
                     self.repository,
                     self.token,
                     "POST",
                     f"pulls/{self.pr}/requested_reviewers",
                     {"reviewers": [reviewer]},
                 )
+                reviewers = response.get("requested_reviewers") if isinstance(response, dict) else None
+                if isinstance(reviewers, list) and any(
+                    isinstance(item, dict) and str(item.get("login") or "").lower() == reviewer.lower()
+                    for item in reviewers
+                ):
+                    assignment = "confirmed"
+            except transport.RequestDeadlineExceeded:
+                # The POST may have landed; preserve the existing ambiguous-invocation path.
+                raise
             except Exception as exc:
-                trigger["collector_run_id"] = self.run_id
+                failure = exc.last if isinstance(exc, transport.GitHubUnavailable) else exc
+                if isinstance(failure, transport.GitHubRequestError):
+                    http_status = failure.status_code
                 trigger["state"] = "unavailable"
-                trigger["request_error"] = type(exc).__name__
-                return trigger
+                trigger["request_error"] = (
+                    "GITHUB_ASSIGNMENT_QUOTA_LIMIT"
+                    if isinstance(failure, transport.GitHubRequestError) and failure.quota_exhausted
+                    else "GITHUB_ASSIGNMENT_UNCONFIRMED"
+                )
             trigger["collector_run_id"] = self.run_id
+            trigger["github_assignment"] = assignment
+            # This bounded diagnostic is available before the final receipt. It
+            # never claims Codex started and never prints payloads or error text.
+            print(
+                "[Hunter reviewer delivery] "
+                + json.dumps(
+                    {
+                        "run_id": self.run_id,
+                        "run_attempt": self.run_attempt,
+                        "trigger_id": trigger["id"],
+                        "head_sha": self.expected_head,
+                        "github_assignment": assignment,
+                        "http_status": http_status,
+                        "request_error": trigger.get("request_error"),
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
             return trigger
         if method.startswith("api:"):
             provider = method.split(":", 1)[1]
@@ -1468,7 +1517,7 @@ class GitHubBackend:
             return True
         return False
 
-    def _exact_head_native_clear(self) -> bool:
+    def _exact_head_native_clear(self, reviews: list[dict[str, Any]]) -> bool:
         """Whether authenticated Codex already cleared this exact HEAD.
 
         A clear is bound to the commit it names, not to when it was written. The
@@ -1488,7 +1537,7 @@ class GitHubBackend:
         # clear counts here only if it is the newest admissible Codex review and
         # governance would adopt it. A malformed collection raises, as it does in
         # governance, rather than being skipped.
-        reviews = _pages(self.repository, self.token, f"pulls/{self.pr}/reviews")
+        # The current observation is shared by the clear and response checks.
         # The current collector invocation is the trusted provenance boundary;
         # bind only while evaluating its own response, never as a global/manual
         # dispatch-suppression shortcut.
@@ -1507,11 +1556,12 @@ class GitHubBackend:
             return str(result["verdict"])
         login = governance.reviewer_login(agent)
         created = str(trigger["created_at"])
-        if agent.get("id") == "codex" and self._exact_head_native_clear():
+        reviews = _pages(self.repository, self.token, f"pulls/{self.pr}/reviews")
+        if agent.get("id") == "codex" and self._exact_head_native_clear(reviews):
             return "clear"
         matching_reviews = [
             item
-            for item in _pages(self.repository, self.token, f"pulls/{self.pr}/reviews")
+            for item in reviews
             if (item.get("user") or {}).get("login", "").lower() == login
             and str(item.get("submitted_at") or "") >= created
             and item.get("commit_id") == self.expected_head

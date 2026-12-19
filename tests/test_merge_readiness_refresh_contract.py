@@ -120,7 +120,7 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     knowledge = load("hunter-issue-agent-knowledge.yml")
     on = triggers(knowledge)
     assert "pull_request_target" not in on
-    assert {"Hunter Knowledge Learning", "Hunter Governance Review"} <= set(on["workflow_run"]["workflows"])
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
     assert "completed" in on["workflow_run"]["types"]
     assert "workflow_dispatch" in on
     assert on["schedule"] == [{"cron": "*/5 * * * *"}]
@@ -164,10 +164,7 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     on = triggers(workflow)
     assert on["schedule"] == [{"cron": "*/5 * * * *"}]
     assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {
-        "Hunter Knowledge Learning",
-        "Hunter Governance Review",
-    }
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
@@ -201,16 +198,17 @@ gh() {
     *'/pulls?state=open&base=main&per_page=100'*)
       echo 'MOCK_LIST' >&2
       if [[ "$MODE" == error ]]; then return 44; fi
-      if [[ "$MODE" == empty ]]; then return 0; fi
-      if [[ "$*" != *'.head.sha'* ]]; then
-        printf '42\n57\n'
+      if [[ "$MODE" == cap ]]; then
+        local page="${2##*page=}"
+        jq -cn --arg sha "$FIRST_HEAD" --argjson page "$page" '[range(1;101) | {number: (($page - 1) * 100 + .), head: {sha: $sha}}]'
         return
       fi
       case "$MODE" in
-        malformed) printf '42\t%s\n57\tinvalid\n' "$FIRST_HEAD" ;;
-        extra) printf '42\t%s\tignored\n' "$FIRST_HEAD" ;;
-        duplicate) printf '42\t%s\n42\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
-        *) printf '42\t%s\n57\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+        empty) printf '[]\n' ;;
+        malformed) printf '{"not":"an array"}\n' ;;
+        extra) printf '[{"number":42,"head":{"sha":"%s\\tignored"}}]\n' "$FIRST_HEAD" ;;
+        duplicate) printf '[{"number":42,"head":{"sha":"%s"}},{"number":42,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+        *) printf '[{"number":42,"head":{"sha":"%s"}},{"number":57,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
       esac
       ;;
     *'/pulls?per_page=2'*)
@@ -220,7 +218,11 @@ gh() {
       printf '42\n'
       ;;
     'pr list '*) printf 'MOCK_SEARCH\n' >&2; printf '42\n' ;;
-    *'/pulls/42'*) printf 'MOCK_DETAIL 42\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
+    *'/pulls/42'*)
+      printf 'MOCK_DETAIL 42\n' >&2
+      if [[ "$MODE" == reviewer_closed && "$*" == *'.state == "open"'* ]]; then return 0; fi
+      printf '%s\n' "$SECOND_HEAD"
+      ;;
     *'/pulls/57'*) printf 'MOCK_DETAIL 57\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *) echo "Unexpected mocked API call" >&2; return 93 ;;
   esac
@@ -240,6 +242,12 @@ python() {
 """
     output = tmp_path / "github-output"
     output.touch()
+    producer_name, producer_path = {
+        "alias": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
+        "manual_review": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
+        "reviewer_completion": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
+        "reviewer_closed": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
+    }.get(mode, ("CodeQL default setup bridge", ".github/workflows/codeql-default-setup-bridge.yml"))
     return subprocess.run(
         ["bash", "-c", prelude + "\n" + body],
         env={
@@ -249,11 +257,12 @@ python() {
             "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") or mode == "stale_handoff" else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
-            "EVENT_WORKFLOW_RUN_NAME": (
-                "Hunter Governance Review" if mode in {"alias", "manual_review"} else "CodeQL default setup bridge"
-            ),
+            "EVENT_WORKFLOW_RUN_NAME": producer_name,
             "EVENT_WORKFLOW_RUN_EVENT": "workflow_run" if mode == "alias" else "workflow_dispatch",
-            "EVENT_WORKFLOW_RUN_PATH": ".github/workflows/hunter-governance-review.yml",
+            "EVENT_WORKFLOW_RUN_PATH": producer_path,
+            "EVENT_WORKFLOW_RUN_TITLE": (
+                "Hunter Reviewer Collector PR 42" if mode in {"reviewer_completion", "reviewer_closed"} else ""
+            ),
             "EVENT_WORKFLOW_RUN_HEAD_SHA": (
                 "bad" if mode == "malformed_sha" else ("1" if mode in {"stale_event", "stale_handoff"} else "2") * 40
             ),
@@ -396,3 +405,109 @@ def test_stale_completion_has_no_readiness_handoff(tmp_path):
     assert "MOCK_CHILD" not in result.stdout
     assert (tmp_path / "github-output").read_text() == "handoff_ready=false\n"
     assert not (tmp_path / "hunter-readiness-handoff").exists()
+
+
+def test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts():
+    import subprocess
+
+    workflow = load("hunter-governance-reconcile.yml")
+    code = next(
+        step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if "reconcile_gh() {" in step.get("run", "")
+    )
+    wrapper = "reconcile_gh() {" + code.split("reconcile_gh() {", 1)[1].split("\n}", 1)[0] + "\n}"
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -eu\n"
+            "gh() { printf '%s\\n' data; }\n" + wrapper + '\nreconcile_gh pull_detail api "private-path"\n'
+            'reconcile_gh status_history api --paginate "private-path"\n',
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stdout.splitlines() == ["data", "data"]
+    assert "category=pull_detail invocation=1 paginated=false wire_requests=unknown" in result.stderr
+    assert "category=status_history invocation=1 paginated=true wire_requests=unknown" in result.stderr
+    assert "private-path" not in result.stderr
+    assert "reconcile_gh open_pr_inventory api" in code
+    assert "reconcile_gh open_pr_inventory api --paginate" not in code
+
+
+def test_reconcile_inventory_at_limit_fails_without_partial_processing(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode="cap")
+    assert result.stderr.count("MOCK_LIST") == 10
+    assert "Open PR inventory exceeded its 10-page bound" in result.stderr
+    assert result.returncode != 0
+    assert "MOCK_CHILD" not in result.stdout
+    assert "MOCK_DETAIL" not in result.stderr
+
+
+def test_reconcile_inventory_collects_two_pages_without_an_extra_probe():
+    workflow = load("hunter-governance-reconcile.yml")
+    code = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
+    helper = (
+        "collect_open_pr_inventory() {" + code.split("collect_open_pr_inventory() {", 1)[1].split("\n}", 1)[0] + "\n}"
+    )
+    fixture = r"""
+reconcile_gh() {
+  printf '%s\n' "${3}" >&2
+  case "${3}" in
+    *page=1) jq -cn '[range(1;101) | {number: ., head: {sha: ("a"*40)}}]' ;;
+    *page=2) jq -cn '[{number: 101, head: {sha: ("b"*40)}}]' ;;
+    *) return 80 ;;
+  esac
+}
+"""
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -eu\nGITHUB_REPOSITORY=example/hunter\n" + fixture + helper + "\ncollect_open_pr_inventory",
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    assert [line.rsplit("=", 1)[1] for line in result.stderr.splitlines()] == ["1", "2"]
+    assert result.stdout.splitlines() == [*(f"{i}\t{'a' * 40}" for i in range(1, 101)), f"101\t{'b' * 40}"]
+
+
+def test_review_only_completion_omits_optional_codeql_but_keeps_live_governance(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="reviewer_completion")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert "MOCK_LIST" not in result.stderr
+    assert "hunter_codeql_bridge.py --recover" not in result.stdout
+    assert " governance --pr 42 " in result.stdout
+    assert ("--expected-head " + "2" * 40) in result.stdout
+
+
+def test_codeql_completion_keeps_canonical_recovery(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="valid", bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "hunter_codeql_bridge.py --recover" in result.stdout
+    assert " governance --pr 42 " in result.stdout
+
+
+def test_closed_pr_from_review_completion_uses_no_child_and_no_handoff(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="reviewer_closed")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert "MOCK_CHILD" not in result.stdout
+    assert (tmp_path / "github-output").read_text() == "handoff_ready=false\n"
+
+
+def test_native_readiness_uses_trusted_controller_without_receipt():
+    workflow = load("hunter-merge-readiness.yml")
+    controller = workflow["jobs"]["controller"]
+    assert {k for k, v in workflow["permissions"].items() if v == "write"} == {"statuses"}
+    assert "permissions" not in controller
+    assert controller["if"].startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    checkout = controller["steps"][0]
+    assert checkout["with"]["ref"] == "${{ github.workflow_sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    assert len(controller["steps"]) == 2
+    assert controller["steps"][1]["run"].endswith("bootstrap_external_review_469.py readiness")
+    assert "upload-artifact" not in str(controller)

@@ -223,7 +223,7 @@ def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_rec
     assert "bound_event_head" in event_path
     assert "gh pr list" not in event_path
     assert "--paginate" not in event_path
-    assert "gh api --paginate" in recovery_path
+    assert 'sweep_rows="$(collect_open_pr_inventory)"' in recovery_path
     assert "Hunter / Trusted Preflight Upgrade" in workflow
     assert "workflow_dispatch:" in workflow
     assert "EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}" in workflow
@@ -235,7 +235,8 @@ def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_rec
         'elif [[ "${event_name}" == "workflow_run" '
         '&& "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then'
     ) in workflow
-    assert "gh api --paginate" in workflow
+    assert "page<=10" in workflow
+    assert "collect_open_pr_inventory" not in event_path
 
 
 def test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials():
@@ -750,12 +751,12 @@ def test_connector_github_unavailable_is_pending_not_semantic_failure(monkeypatc
     assert "temporarily unavailable" in description
 
 
-def test_scheduled_governance_sweeps_all_open_pr_pages():
+def test_scheduled_governance_uses_bounded_open_pr_inventory():
     from pathlib import Path
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert "gh api --paginate" in workflow
-    assert "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" in workflow
+    assert 'sweep_rows="$(collect_open_pr_inventory)"' in workflow
+    assert "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100&page=${page}" in workflow
 
 
 def test_copilot_review_gets_trigger_claims_id_from_collector_trigger(monkeypatch):
@@ -944,3 +945,15 @@ def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
     assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
     assert published[0][2] == HEAD
+
+
+def test_absent_exact_head_cycle_is_not_a_started_independent_review(monkeypatch):
+    import hunter_review_orchestrator as orchestration
+
+    monkeypatch.setattr(orchestration, "read_cycle", lambda *_args: ("absent", None, None))
+    state, detail = core.review_orchestration_state("owner/repo", "token", 473, HEAD)
+    assert state == "REVIEW_NOT_STARTED"
+    assert "no trusted exact-head orchestration cycle" in detail
+    result, description = core.pending_review_authority_state("owner/repo", "token", 473, HEAD)
+    assert result == "pending"
+    assert description.startswith("REVIEW_NOT_STARTED:")

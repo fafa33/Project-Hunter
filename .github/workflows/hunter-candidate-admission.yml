@@ -31,8 +31,15 @@ jobs:
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_run' &&
-       (github.event.workflow_run.event == 'push' ||
-        github.event.workflow_run.event == 'pull_request_target'))
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_sha != '' &&
+       github.event.workflow_run.pull_requests[1] == null &&
+       ((github.event.workflow_run.name == 'Hunter / Pre-PR Preflight' &&
+         github.event.workflow_run.path == '.github/workflows/hunter-pre-pr-preflight.yml' &&
+         github.event.workflow_run.event == 'push') ||
+        (github.event.workflow_run.name == 'Hunter / Trusted Preflight Upgrade' &&
+         github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml' &&
+         github.event.workflow_run.event == 'pull_request_target')))
     name: Hunter Candidate Admission
     runs-on: ubuntu-latest
     timeout-minutes: 5
