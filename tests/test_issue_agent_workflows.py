@@ -858,3 +858,11 @@ def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner(
     assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in expression
     assert "github.event_name == 'schedule'" in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
+
+
+def test_knowledge_install_uses_locked_wheels_and_offline_project_build():
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
+    install = next(step for step in steps(job) if step.get("name") == "Install pinned runtime")
+    wheels, project = install["run"].strip().splitlines()
+    assert "--require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt" in wheels
+    assert "--no-index --no-deps --no-build-isolation ." in project

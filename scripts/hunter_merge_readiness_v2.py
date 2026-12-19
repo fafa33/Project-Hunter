@@ -1005,9 +1005,9 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
     description = "Required PR checks pass; main SonarCloud not assessed"
-    if isinstance(observation, StaticReadinessObservation):
-        state, detail = observation.review_authority
-        description += "; " + review_disposition_phrase(state, detail)
+    # Live observations must not fetch extra advisory evidence.
+    state, detail = observation.review_authority if isinstance(observation, StaticReadinessObservation) else ("", "")
+    description += "; " + review_disposition_phrase(state, detail)
     return Decision("success", description)
 
 

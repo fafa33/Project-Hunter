@@ -1955,7 +1955,7 @@ def read_active_trusted_upgrade_run(
     if latest.get("status") == "completed":
         return (
             "terminal",
-            "Candidate admission blocked: exact-head trusted workflow completed without a verified publication.",
+            "Candidate admission blocked: exact-head trusted workflow completed without a verified publication (proof missing).",
         )
     return "absent", ""
 
@@ -2349,7 +2349,7 @@ def pending_review_authority_state(repository: str, token: str, pr_number: int, 
     cycle_state, detail = review_orchestration_state(repository, token, pr_number, head_sha)
     if cycle_state == REVIEW_NOT_STARTED:
         # No successful disposition or live reviewer is inferred from absent evidence.
-        return "pending", f"{cycle_state}: {detail}"
+        return "pending", f"WAITING_FOR_REVIEWER: {cycle_state}: {detail}"
     if cycle_state in {"REVIEW_IN_PROGRESS", "FAILOVER_IN_PROGRESS"}:
         return "pending", f"{cycle_state}: {detail}"
     if cycle_state == "WAITING_FOR_REVIEWER":

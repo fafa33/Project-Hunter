@@ -721,9 +721,11 @@ def test_a_supplied_observation_decides_identically_to_the_live_one(monkeypatch)
     assert supplied == live
 
 
-def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
+def test_sweep_isolates_failure_to_one_pull_request(monkeypatch, tmp_path):
+    _install_hosted_publisher(monkeypatch, tmp_path)
     published = []
     monkeypatch.setattr(core, "candidate_prs", lambda: (501, 502))
+    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "closed"})
 
     def fake_decide(number: int):
         if number == 501:
@@ -1290,8 +1292,10 @@ def test_malformed_check_run_response_fails_closed(monkeypatch, payload):
         core.all_check_runs("a" * 40)
 
 
-def test_controller_replaces_stale_success_after_malformed_evidence(monkeypatch):
+def test_controller_replaces_stale_success_after_malformed_evidence(monkeypatch, tmp_path):
     import sys
+
+    _install_hosted_publisher(monkeypatch, tmp_path)
 
     head = "a" * 40
     monkeypatch.setattr(core, "candidate_prs", lambda: (605,))
@@ -1504,10 +1508,8 @@ def test_incomplete_hosted_publisher_stops_before_api(monkeypatch):
     assert core.main() == 1
 
 
-def test_scoped_recovery_skips_unchanged_native_status(monkeypatch, tmp_path):
-
+def _install_hosted_publisher(monkeypatch, tmp_path):
     repo = "fafa33/Project-Hunter"
-    head = "7b4dccbdbdef0e6d7bcc2084f743728548fe7fd0"
     url = f"https://github.com/{repo}/actions/runs/99"
     for key, value in {
         "GITHUB_ACTIONS": "true",
@@ -1523,6 +1525,11 @@ def test_scoped_recovery_skips_unchanged_native_status(monkeypatch, tmp_path):
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(core, "REPO", repo)
     monkeypatch.setattr(core, "RUN_URL", url)
+
+
+def test_scoped_recovery_skips_unchanged_native_status(monkeypatch, tmp_path):
+    head = "7b4dccbdbdef0e6d7bcc2084f743728548fe7fd0"
+    _install_hosted_publisher(monkeypatch, tmp_path)
     monkeypatch.setattr(core, "event_payload", lambda: {"inputs": {"pr_number": "848"}})
     monkeypatch.setattr(core, "decide", lambda n: {848: (head, core.Decision("success", "verified"))}[n])
     calls = []

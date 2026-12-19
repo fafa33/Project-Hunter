@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import tomllib
 from collections.abc import Mapping
@@ -1093,7 +1094,12 @@ def verify_governance_recovery_rehearsal(document: Any) -> list[str]:
 
 
 def _read_governance_recovery_rehearsal(path: Path) -> Any:
-    with path.open("rb") as stream:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.json", str(path)):
+        raise ValueError("expected a local JSON fixture name")
+    fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("expected a regular fixture file")
         raw = stream.read(65537)
     if len(raw) > 65536:
         raise ValueError("recovery rehearsal exceeds its input bound")
@@ -2623,7 +2629,7 @@ def main() -> int:
         "--rehearse-governance-recovery",
         type=Path,
         metavar="FIXTURE",
-        help="Evaluate a local synthetic recovery-route fixture without live authority.",
+        help="Evaluate a synthetic JSON fixture by filename in the current directory without live authority.",
     )
     args = parser.parse_args()
 

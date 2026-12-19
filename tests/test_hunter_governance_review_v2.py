@@ -956,4 +956,4 @@ def test_absent_exact_head_cycle_is_not_a_started_independent_review(monkeypatch
     assert "no trusted exact-head orchestration cycle" in detail
     result, description = core.pending_review_authority_state("owner/repo", "token", 473, HEAD)
     assert result == "pending"
-    assert description.startswith("REVIEW_NOT_STARTED:")
+    assert description == f"WAITING_FOR_REVIEWER: REVIEW_NOT_STARTED: {detail}"

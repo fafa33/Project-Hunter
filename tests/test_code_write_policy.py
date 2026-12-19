@@ -599,3 +599,18 @@ ISSUE_AGENT_EQUIVALENTS = {
 @pytest.mark.parametrize("equivalent", sorted(ISSUE_AGENT_EQUIVALENTS))
 def test_issue_agent_grants_accept_canonically_equivalent_spellings(monkeypatch, tmp_path, equivalent) -> None:
     assert _issue_agent_errors(monkeypatch, tmp_path, ISSUE_AGENT_EQUIVALENTS[equivalent]) == []
+
+
+def test_recovery_fixture_is_a_local_regular_json_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fixture = Path("case-1.json")
+    fixture.write_text('{"ok":true}', encoding="utf-8")
+    read = prevention._read_governance_recovery_rehearsal
+    assert read(fixture) == {"ok": True}
+    Path("alias.json").symlink_to(fixture)
+    for invalid in (Path("../case-1.json"), fixture.absolute(), Path("alias.json")):
+        with pytest.raises((ValueError, OSError)):
+            read(invalid)
+    fixture.write_bytes(b" " * 65537)
+    with pytest.raises(ValueError, match="input bound"):
+        read(fixture)
