@@ -829,8 +829,12 @@ class LiveReadinessObservation:
 
     @cached_property
     def review_authority(self) -> tuple[str, str]:
-        # Provider diagnostics belong to the reviewer lane, never the live gate.
-        return "not_collected", ""
+        # Only explicit diagnostics use this property. Reuse this observation's blockers.
+        return review_authority_state(
+            self._head_sha,
+            self._pr_number,
+            observed_review_blockers=(self.unresolved_review_threads, self.changes_requested),
+        )
 
     @cached_property
     def candidate_admission(self) -> tuple[str, str]:
@@ -1001,8 +1005,8 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
     description = "Required PR checks pass; main SonarCloud not assessed"
-    state, detail = observation.review_authority
-    if state != "not_collected":
+    if isinstance(observation, StaticReadinessObservation):
+        state, detail = observation.review_authority
         description += "; " + review_disposition_phrase(state, detail)
     return Decision("success", description)
 

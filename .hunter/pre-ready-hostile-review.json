@@ -21,7 +21,7 @@
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "61 passed, 145 deselected in the focused Writer selection on tree 89024dc0. Registry DFF-063 resolves all 80 named selectors. Live gates and external review still required. Collector compatibility follow-up on staged tree 3358a909: exact-head adoption suite plus test_native_review_observation_reads_the_reviews_snapshot_once passed (32 tests). Mypy now accepts the standalone caller.",
+        "evidence": "61 passed, 145 deselected in the focused Writer selection on tree 89024dc0. Registry DFF-063 resolves all 80 named selectors. Live gates and external review still required. Collector compatibility follow-up on staged tree 3358a909: exact-head adoption suite plus test_native_review_observation_reads_the_reviews_snapshot_once passed (32 tests). Mypy now accepts the standalone caller. Addressed both preventive failures on staged tree 0817eb04, with the original API-budget and CI impact assertions unchanged. Six targeted regressions passed.",
         "id": "844-4",
         "verdict": "satisfied"
       }
@@ -118,7 +118,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "pending-prerequisite-reported-as-failure: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "pending-prerequisite-reported-as-failure: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-014",
         "outcome": "clear"
       },
@@ -158,7 +158,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "merge-readiness-without-current-head-review-authority: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "merge-readiness-without-current-head-review-authority: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-022",
         "outcome": "clear"
       },
@@ -178,7 +178,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-026",
         "outcome": "clear"
       },
@@ -328,7 +328,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "post-resolution-readiness-wakeup-asymmetry: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry: Readiness leaves advisory provider diagnostics outside the live gate. Verified unresolved findings, requested changes, Knowledge and exact-head checks retain vetoes. Scoped dispatch and producer handoff coverage exercises the recovery boundary. Passed on 89024dc0: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-063",
         "outcome": "clear"
       },
@@ -393,7 +393,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "duplicated-preventive-selector-execution-and-serial-independent-gates: Focused tests run against staged implementation with local fixtures. DFF-063 selectors resolve, the pre-push diagnostic remains advisory and no local result is reported as hosted acceptance. No worker lifecycle or test budget expansion. Passed on 89024dc0: tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "duplicated-preventive-selector-execution-and-serial-independent-gates: Focused tests run against staged implementation with local fixtures. DFF-063 selectors resolve, the pre-push diagnostic remains advisory and no local result is reported as hosted acceptance. No worker lifecycle or test budget expansion. Passed on 89024dc0: tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-093",
         "outcome": "clear"
       },
@@ -408,7 +408,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "governance-recovery-circular-authority: The candidate cannot validate its own rollout. Native protected main must enforce the Readiness App pin. Hunter independently recomputes readiness and rechecks HEAD/Base. Per-workflow status receipts are deliberately retired. Operational recovery is unproven until an authorized cutover. Passed on 89024dc0: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909.",
+        "evidence": "governance-recovery-circular-authority: The candidate cannot validate its own rollout. Native protected main must enforce the Readiness App pin. Hunter independently recomputes readiness and rechecks HEAD/Base. Per-workflow status receipts are deliberately retired. Operational recovery is unproven until an authorized cutover. Passed on 89024dc0: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority Delta from 8c721bd2: only standalone Codex review lookup restored. Supplied snapshots, including empty lists, still avoid a second lookup. 32 focused adoption and read-count cases passed on 3358a909. On 0817eb04, explicit diagnostics reuse observed blockers, live decisions skip provider diagnostics, and PO-794-CODEQL-LIFECYCLE binds test_recovery_core_reserve_applies_only_before_first_mutation. Six focused tests passed.",
         "family": "DFF-130",
         "outcome": "clear"
       }
@@ -465,7 +465,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "353ebb39d578686daceb393f944a19db53fbf248",
+        "blob_sha": "97ff9617d7ddabb5277ed30a193baa1fd580ed12",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -519,7 +519,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "ed04c4e4b43995675b8c11812d8614b33e61459f",
+        "blob_sha": "418d8d52df297f703ed855243364c700cf39ea60",
         "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -723,11 +723,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "2af10f09bb4845f578680d61ac0bf90ea660e1ff6fcfef23389690468111f16c"
+    "review_target_digest": "d427716595a24981b37c006a6a48d0349972e6ec22ab6c6bc0ffbbf921732f06"
   },
-  "review_id": "44f01653d00c70dcd150aff8b692100e28fed810409920700307af753ce3de13",
+  "review_id": "f70c02175d8d0091fef229b462bcabf57268fb1feb2f28993fb360553684b9fa",
   "review_request": {
-    "claims_id": "44f01653d00c70dcd150aff8b692100e28fed810409920700307af753ce3de13",
+    "claims_id": "f70c02175d8d0091fef229b462bcabf57268fb1feb2f28993fb360553684b9fa",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

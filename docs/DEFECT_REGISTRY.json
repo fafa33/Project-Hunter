@@ -2460,6 +2460,7 @@
         "mechanism": "Candidate admission propagates a tri-state ingress verdict, so a running trusted proof is reported as pending rather than as a blocked candidate, and the candidate-admission controller subscribes to trusted-upgrade completion so a pending head is reconciled once the proof exists. Where the proof's status is absent, the controller additionally resolves whether an eligible trusted run for that exact head is queued or in progress, using the same identity predicate the completed proof must satisfy, so the two cannot disagree about which runs count. Unavailable or malformed run evidence fails closed rather than being described as merely waiting, and an independent governance blocker is evaluated before the dependency wait so a real defect is never reported as a clean wait. PRH-135: the checkout-free publisher observes at most five snapshots of its own run jobs, without rerunning validation or polling another workflow, and binds only same-attempt terminal evidence."
       },
       "regression_evidence": [
+        "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "tests/test_issue_412_prevention_gate.py::test_a_running_hosted_proof_is_pending_not_failure",
         "tests/test_issue_412_prevention_gate.py::test_an_invalid_hosted_proof_remains_failure",
         "tests/test_issue_412_prevention_gate.py::test_candidate_admission_reconciles_after_the_trusted_upgrade_completes",
@@ -6534,6 +6535,7 @@
       ],
       "id": "PO-794-CODEQL-LIFECYCLE",
       "selectors": [
+        "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
         "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",
         "tests/test_codeql_bridge_resilience.py::test_wrong_or_missing_head_analysis_never_satisfies_security",
