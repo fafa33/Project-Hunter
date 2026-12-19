@@ -746,7 +746,7 @@ class ReadinessObservation(Protocol):
     def knowledge_receipt(self) -> tuple[str, str]: ...
 
     @property
-    def review_authority(self) -> tuple[str, str]: ...
+    def review_authority(self) -> tuple[str, str] | None: ...
 
     @property
     def candidate_admission(self) -> tuple[str, str]: ...
@@ -780,7 +780,7 @@ class StaticReadinessObservation:
     # supplies it explicitly via knowledge_receipt_state(); legacy/no-obligation PRs still read as
     # success, but only because that trusted function itself says so, never because of this default.
     knowledge_receipt: tuple[str, str] = ("pending", "no Knowledge Receipt evidence supplied")
-    review_authority: tuple[str, str] = ("success", "")
+    review_authority: tuple[str, str] | None = None
     candidate_admission: tuple[str, str] = ("success", "")
     issue_acceptance: tuple[str, str] = ("success", "")
     check_runs: tuple[dict[str, Any], ...] = ()
@@ -1005,9 +1005,9 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
     description = "Required PR checks pass; main SonarCloud not assessed"
-    # Live observations must not fetch extra advisory evidence.
-    state, detail = observation.review_authority if isinstance(observation, StaticReadinessObservation) else ("", "")
-    description += "; " + review_disposition_phrase(state, detail)
+    if isinstance(observation, StaticReadinessObservation) and observation.review_authority is not None:
+        state, detail = observation.review_authority
+        description += "; " + review_disposition_phrase(state, detail)
     return Decision("success", description)
 
 
