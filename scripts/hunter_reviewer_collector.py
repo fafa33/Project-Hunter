@@ -1517,7 +1517,7 @@ class GitHubBackend:
             return True
         return False
 
-    def _exact_head_native_clear(self, reviews: list[dict[str, Any]]) -> bool:
+    def _exact_head_native_clear(self, reviews: list[dict[str, Any]] | None = None) -> bool:
         """Whether authenticated Codex already cleared this exact HEAD.
 
         A clear is bound to the commit it names, not to when it was written. The
@@ -1537,6 +1537,9 @@ class GitHubBackend:
         # clear counts here only if it is the newest admissible Codex review and
         # governance would adopt it. A malformed collection raises, as it does in
         # governance, rather than being skipped.
+        # Standalone callers have no snapshot. An observed empty page is authoritative.
+        if reviews is None:
+            reviews = _pages(self.repository, self.token, f"pulls/{self.pr}/reviews")
         # The current observation is shared by the clear and response checks.
         # The current collector invocation is the trusted provenance boundary;
         # bind only while evaluating its own response, never as a global/manual
