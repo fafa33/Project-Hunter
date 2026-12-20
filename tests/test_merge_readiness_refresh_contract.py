@@ -133,6 +133,19 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     assert "pull_request" not in str(checkout["with"]["ref"])
 
 
+def test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate():
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
+    condition = job["if"]
+    assert "github.event.workflow_run.pull_requests[1] == null" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.ref == 'main'" in condition
+    assert "github.event.workflow_run.event == 'pull_request_target'" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha" in condition
+    step = next(step for step in job["steps"] if step.get("id") == "ingest")
+    assert step["env"]["EVENT_HEAD"] == "${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}"
+    assert '--expected-head "$EVENT_HEAD"' in step["run"]
+
+
 def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     """Issue #588 post-rollout canary: producer and consumer share the event contract."""
     producer = load("hunter-issue-agent-knowledge.yml")
@@ -210,6 +223,19 @@ gh() {
         duplicate) printf '[{"number":42,"head":{"sha":"%s"}},{"number":42,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
         *) printf '[{"number":42,"head":{"sha":"%s"}},{"number":57,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
       esac
+      ;;
+    *'/actions/workflows/codeql-default-setup-bridge.yml/runs?'*)
+      printf 'MOCK_BRIDGE_CANDIDATES\n' >&2
+      if [[ "$MODE" == late_codeql ]]; then
+        jq -cn --arg good "$FIRST_HEAD" --arg stale "$SECOND_HEAD" '
+          def row($n; $head; $age):
+            {id: $n, event:"pull_request", conclusion:"failure", run_attempt:1,
+             created_at: ((now - $age) | strftime("%Y-%m-%dT%H:%M:%SZ")),
+             head_sha:$head, pull_requests:[{number:$n}]};
+          {workflow_runs:[row(42;$good;900),row(42;$good;1000),row(57;$good;900),
+            row(57;$stale;3600), (row(57;$stale;900)|.run_attempt=2)]}'
+      elif [[ "$MODE" == bridge_list_error ]]; then return 44
+      else printf '{"workflow_runs":[]}\n'; fi
       ;;
     *'/pulls?per_page=2'*)
       printf 'MOCK_ASSOCIATION\n' >&2
@@ -494,6 +520,18 @@ def test_review_only_completion_omits_optional_codeql_but_keeps_live_governance(
     assert "hunter_codeql_bridge.py --recover" not in result.stdout
     assert " governance --pr 42 " in result.stdout
     assert ("--expected-head " + "2" * 40) in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["late_codeql", "bridge_list_error", "valid"])
+def test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_BRIDGE_CANDIDATES") == 1
+    calls = [line for line in result.stdout.splitlines() if "hunter_codeql_bridge.py --recover" in line]
+    assert len(calls) == (1 if mode == "late_codeql" else 0)
+    if calls:
+        assert "--pr 42 --head " + "1" * 40 in calls[0]
+    assert "governance --pr 57" in result.stdout
 
 
 def test_codeql_completion_keeps_canonical_recovery(tmp_path):

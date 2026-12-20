@@ -525,7 +525,7 @@ _CORE_PROOF_JOB_LIST_PATH = re.compile(
     r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[1-9][0-9]*/" r"(?:attempts/[1-9][0-9]*/)?jobs"
 )
 _CORE_RECOVERY_READ_PATH = re.compile(
-    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:commits/[0-9a-f]{40}/(?:check-runs|status)|actions/runs/[1-9][0-9]*)"
+    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:commits/[0-9a-f]{40}/(?:check-runs|status|statuses)|actions/runs/[1-9][0-9]*)"
 )
 _CORE_RESET_BY_CREDENTIAL: dict[bytes, int] = {}
 _CORE_RESERVE_SAMPLE: dict[bytes, tuple[int, int]] = {}

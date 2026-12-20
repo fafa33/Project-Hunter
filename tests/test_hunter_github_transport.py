@@ -493,6 +493,49 @@ def test_reconcile_exports_confirmed_quota_only_for_its_job(
     assert marker.read_text() == expected
 
 
+@pytest.mark.parametrize(
+    ("token", "repo", "resource", "remaining", "expected"),
+    [
+        ("fixture-job", "example/project", "core", "0", "1060\n"),
+        ("fixture-job", "example/other", "core", "0", ""),
+        ("fixture-other", "example/project", "core", "0", ""),
+        ("fixture-job", "example/project", "search", "0", ""),
+        ("fixture-job", "example/project", "core", "12", ""),
+    ],
+)
+def test_commit_status_list_exports_confirmed_quota_only_for_its_job(
+    monkeypatch, tmp_path, token, repo, resource, remaining, expected
+):
+    marker = tmp_path / "quota"
+    marker.touch(mode=0o600)
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/project")
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-job")
+    monkeypatch.setenv("HUNTER_RECONCILE_CORE_RESET_FILE", str(marker))
+    monkeypatch.setattr(transport.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(transport, "_CORE_RESET_BY_CREDENTIAL", {})
+
+    def deny(request, *, timeout):
+        raise _http_error(
+            403,
+            '{"message":"API rate limit exceeded for installation."}',
+            {"X-RateLimit-Reset": "1060", "X-RateLimit-Resource": resource, "X-RateLimit-Remaining": remaining},
+        )
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", deny)
+    with pytest.raises(transport.GitHubUnavailable):
+        transport.request_rest_json(
+            url=f"https://api.github.com/repos/{repo}/commits/{'a' * 40}/statuses",
+            method="GET",
+            headers={},
+            data=None,
+            token=token,
+            what="fixture",
+        )
+    assert marker.read_text() == expected
+
+
 def test_usage_summary_counts_exact_repeat_reads_without_disclosing_request(monkeypatch, capsys):
     import json
 

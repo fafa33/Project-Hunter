@@ -412,6 +412,34 @@ jobs:
             fi
           fi
 
+          # SARIF processing can finish after both completion events. Use one
+          # recent failed-Bridge page, only on the existing scheduled wake, and
+          # match exact current PR+HEAD in the already-loaded open PR inventory.
+          # The page is an eligibility hint, never a proof or a rerun authority.
+          scheduled_bridge_rows=""
+          scheduled_bridge_budget=3
+          if [[ "${event_name}" == "schedule" && -n "${sweep_rows:-}" ]]; then
+            if ! scheduled_bridge_rows="$(
+              reconcile_gh codeql_recovery_inventory api \
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/codeql-default-setup-bridge.yml/runs?event=pull_request&status=failure&per_page=20" |
+                jq -rs '
+                  now as $clock |
+                  if length != 1 or (.[0].workflow_runs | type != "array" or length > 20)
+                  then error("invalid CodeQL Bridge recovery inventory")
+                  else .[0].workflow_runs[] |
+                    select(.event == "pull_request" and .conclusion == "failure" and .run_attempt == 1) |
+                    (try (.created_at | fromdateiso8601) catch null) as $created |
+                    select($created != null and $created <= $clock and $created > ($clock - 2700)) |
+                    select(.pull_requests | type == "array" and length == 1) |
+                    select(.pull_requests[0].number | type == "number" and . > 0 and . == floor) |
+                    select(.head_sha | type == "string" and test("^[0-9a-f]{40}$")) |
+                    [.pull_requests[0].number, .head_sha] | @tsv
+                  end'
+            )"; then
+              echo "::warning::Optional CodeQL recovery inventory unavailable; existing gates remain closed."
+              scheduled_bridge_rows=""
+            fi
+          fi
           invocations="${sweep_rows:-${pr_numbers}}"
           handoff_pr_numbers=""
           while IFS=$'\t' read -r pr_number listed_head; do
@@ -483,7 +511,14 @@ jobs:
             handoff_pr_numbers+="${pr_number}"$'\n'
             # Recovery is bounded and stays in this existing serialized trusted
             # lane. No analysis is rerun while evidence is pending or unchanged.
-            if [[ "${codeql_recovery}" == "true" ]]; then
+            should_recover_codeql="${codeql_recovery}"
+            bridge_row="${pr_number}"$'\t'"${invocation_head}"
+            if (( scheduled_bridge_budget > 0 )) &&
+                [[ $'\n'"${scheduled_bridge_rows}"$'\n' == *$'\n'"${bridge_row}"$'\n'* ]]; then
+              should_recover_codeql="true"
+              scheduled_bridge_budget=$((scheduled_bridge_budget - 1))
+            fi
+            if [[ "${should_recover_codeql}" == "true" ]]; then
               if ! python scripts/hunter_codeql_bridge.py --recover \
                 --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
                 --head "${invocation_head}"; then

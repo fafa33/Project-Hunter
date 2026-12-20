@@ -55,7 +55,12 @@ jobs:
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.pull_requests[0].number > 0 &&
         github.event.workflow_run.pull_requests[1] == null &&
-        github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha &&
+        github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+        github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+        ((github.event.workflow_run.event == 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.event != 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha)) &&
         github.event.workflow_run.name == 'Hunter Governance Review' &&
         github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml') ||
        github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -88,7 +93,7 @@ jobs:
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           BACKFILL_PR: ${{ inputs.pr || '' }}
           EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
-          EVENT_HEAD: ${{ github.event.workflow_run.head_sha || '' }}
+          EVENT_HEAD: ${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}
           REPLAY_PR737: ${{ inputs.replay_pr737 || false }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
