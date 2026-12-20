@@ -503,8 +503,20 @@ def test_reconcile_exports_confirmed_quota_only_for_its_job(
         ("fixture-job", "example/project", "core", "12", ""),
     ],
 )
-def test_commit_status_list_exports_confirmed_quota_only_for_its_job(
-    monkeypatch, tmp_path, token, repo, resource, remaining, expected
+@pytest.mark.parametrize(
+    ("method", "path", "recognized"),
+    [
+        ("GET", "commits/" + "a" * 40 + "/statuses", True),
+        ("GET", "issues/42/comments?per_page=100&page=2", True),
+        ("GET", "pulls/42/comments?per_page=100", True),
+        ("GET", "pulls/42/reviews/55/comments?per_page=100", True),
+        ("POST", "issues/42/comments", False),
+        ("POST", "pulls/42/comments/55/replies", False),
+        ("GET", "issues/42/comments/55", False),
+    ],
+)
+def test_review_reads_export_confirmed_quota_only_for_their_job(
+    monkeypatch, tmp_path, token, repo, resource, remaining, expected, method, path, recognized
 ):
     marker = tmp_path / "quota"
     marker.touch(mode=0o600)
@@ -526,14 +538,14 @@ def test_commit_status_list_exports_confirmed_quota_only_for_its_job(
     monkeypatch.setattr(transport.urllib.request, "urlopen", deny)
     with pytest.raises(transport.GitHubUnavailable):
         transport.request_rest_json(
-            url=f"https://api.github.com/repos/{repo}/commits/{'a' * 40}/statuses",
-            method="GET",
+            url=f"https://api.github.com/repos/{repo}/{path}",
+            method=method,
             headers={},
             data=None,
             token=token,
             what="fixture",
         )
-    assert marker.read_text() == expected
+    assert marker.read_text() == (expected if recognized else "")
 
 
 def test_usage_summary_counts_exact_repeat_reads_without_disclosing_request(monkeypatch, capsys):

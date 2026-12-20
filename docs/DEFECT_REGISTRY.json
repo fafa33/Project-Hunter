@@ -4373,7 +4373,7 @@
         "tests/test_issue_agent_workflows.py::test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner",
         "tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff",
         "tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery",
-        "tests/test_hunter_github_transport.py::test_commit_status_list_exports_confirmed_quota_only_for_its_job",
+        "tests/test_hunter_github_transport.py::test_review_reads_export_confirmed_quota_only_for_their_job",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate",
         "tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads",
         "tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts",
@@ -6689,7 +6689,7 @@
       "selectors": [
         "tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate",
-        "tests/test_hunter_github_transport.py::test_commit_status_list_exports_confirmed_quota_only_for_its_job",
+        "tests/test_hunter_github_transport.py::test_review_reads_export_confirmed_quota_only_for_their_job",
         "tests/test_hunter_candidate_admission.py::test_admission_completion_is_filtered_before_a_runner_or_app_token",
         "tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff",
         "tests/test_merge_readiness_refresh_contract.py::test_review_only_completion_omits_optional_codeql_but_keeps_live_governance",

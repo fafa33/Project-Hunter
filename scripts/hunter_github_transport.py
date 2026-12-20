@@ -527,6 +527,12 @@ _CORE_PROOF_JOB_LIST_PATH = re.compile(
 _CORE_RECOVERY_READ_PATH = re.compile(
     r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:commits/[0-9a-f]{40}/(?:check-runs|status|statuses)|actions/runs/[1-9][0-9]*)"
 )
+# Issue conversation and pull-review comment listings used by the trusted
+# readers. No comment writes, replies or unrelated paths enter this surface.
+_CORE_REVIEW_COMMENT_READ_PATH = re.compile(
+    r"/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/"
+    r"(?:issues/[1-9][0-9]*/comments|pulls/[1-9][0-9]*/(?:reviews/[1-9][0-9]*/)?comments)"
+)
 _CORE_RESET_BY_CREDENTIAL: dict[bytes, int] = {}
 _CORE_RESERVE_SAMPLE: dict[bytes, tuple[int, int]] = {}
 _CORE_RESET_LOCK = threading.Lock()
@@ -543,6 +549,7 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
         and (
             _CORE_PROOF_JOB_LIST_PATH.fullmatch(url.path) is not None
             or _CORE_RECOVERY_READ_PATH.fullmatch(url.path) is not None
+            or _CORE_REVIEW_COMMENT_READ_PATH.fullmatch(url.path) is not None
         )
     )
     if not known_core:
