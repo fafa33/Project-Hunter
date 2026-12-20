@@ -2461,6 +2461,10 @@
       },
       "regression_evidence": [
         "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "tests/test_codeql_bridge_resilience.py::test_native_finishes_while_bridge_job_is_still_running",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded",
+        "tests/test_codeql_bridge_resilience.py::test_scoped_codeql_dispatch_is_single_pr_and_cannot_fall_into_sweep",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_workflow_observes_once_and_pending_is_not_green",
         "tests/test_issue_412_prevention_gate.py::test_a_running_hosted_proof_is_pending_not_failure",
         "tests/test_issue_412_prevention_gate.py::test_an_invalid_hosted_proof_remains_failure",
         "tests/test_issue_412_prevention_gate.py::test_candidate_admission_reconciles_after_the_trusted_upgrade_completes",
@@ -6535,6 +6539,10 @@
       ],
       "id": "PO-794-CODEQL-LIFECYCLE",
       "selectors": [
+        "tests/test_codeql_bridge_resilience.py::test_scoped_codeql_dispatch_is_single_pr_and_cannot_fall_into_sweep",
+        "tests/test_codeql_bridge_resilience.py::test_bridge_workflow_observes_once_and_pending_is_not_green",
+        "tests/test_codeql_bridge_resilience.py::test_native_finishes_while_bridge_job_is_still_running",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded",
         "tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "tests/test_codeql_bridge_resilience.py::test_delayed_processing_is_pending_and_bounded",
         "tests/test_codeql_bridge_resilience.py::test_processing_after_deadline_converges_through_existing_recovery_once",

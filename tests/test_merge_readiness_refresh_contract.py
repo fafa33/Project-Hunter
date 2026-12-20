@@ -243,6 +243,8 @@ python() {
     output = tmp_path / "github-output"
     output.touch()
     producer_name, producer_path = {
+        "native_ok": ("CodeQL", "dynamic/github-code-scanning/codeql"),
+        "native_failed": ("CodeQL", "dynamic/github-code-scanning/codeql"),
         "alias": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
         "manual_review": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
         "reviewer_completion": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
@@ -258,7 +260,13 @@ python() {
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
             "EVENT_WORKFLOW_RUN_NAME": producer_name,
-            "EVENT_WORKFLOW_RUN_EVENT": "workflow_run" if mode == "alias" else "workflow_dispatch",
+            "EVENT_WORKFLOW_RUN_ATTEMPT": "2" if mode == "bridge_retry" else "1",
+            "EVENT_WORKFLOW_RUN_CONCLUSION": "success" if mode in {"native_ok", "bridge_ok"} else "failure",
+            "EVENT_WORKFLOW_RUN_EVENT": (
+                "workflow_run"
+                if mode == "alias"
+                else ("pull_request" if producer_name == "CodeQL default setup bridge" else "workflow_dispatch")
+            ),
             "EVENT_WORKFLOW_RUN_PATH": producer_path,
             "EVENT_WORKFLOW_RUN_TITLE": (
                 "Hunter Reviewer Collector PR 42" if mode in {"reviewer_completion", "reviewer_closed"} else ""
@@ -287,7 +295,8 @@ def test_full_reconcile_uses_paginated_head_bindings_without_duplicate_gets(tmp_
         relevant = [
             line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ") and f"--pr {number} " in line
         ]
-        assert len(relevant) == 3
+        assert len(relevant) == 2
+        assert all("--recover" not in line for line in relevant)
         assert all(head in line for line in relevant)
 
 
@@ -310,7 +319,8 @@ def test_scoped_reconcile_retains_fresh_detail_read(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "MOCK_LIST" not in result.stderr
     assert result.stderr.count("MOCK_DETAIL 42") == 1
-    assert result.stdout.count("MOCK_CHILD ") == 3
+    assert result.stdout.count("MOCK_CHILD ") == 2
+    assert "--recover" not in result.stdout
     assert all("2" * 40 in line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD "))
 
 
@@ -326,15 +336,17 @@ def test_stale_head_from_reconcile_inventory_cannot_emit_completion(tmp_path):
 
 @pytest.mark.parametrize(
     ("mode", "calls"),
-    [("quota_codeql", 1), ("quota_governance", 2), ("quota_orchestration", 3)],
+    [("quota_codeql", 1), ("quota_governance", 1), ("quota_orchestration", 2)],
 )
 def test_confirmed_reconcile_core_quota_stops_children_and_handoff(tmp_path, mode, calls):
-    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    event = "workflow_run" if mode == "quota_codeql" else "schedule"
+    result = _run_reconcile_refresh(tmp_path, event=event, mode=mode, bound=True)
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert "Confirmed GitHub core quota exhaustion" in result.stdout
     mock_children = [line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ")]
     assert len(mock_children) == calls
-    assert all("--pr 42 " in line and "1" * 40 in line for line in mock_children)
+    expected = "2" if event == "workflow_run" else "1"
+    assert all("--pr 42 " in line and expected * 40 in line for line in mock_children)
     assert (tmp_path / "github-output").read_text() == ""
     assert not list(tmp_path.glob("hunter-reconcile-core.*"))
 
@@ -511,3 +523,13 @@ def test_native_readiness_uses_trusted_controller_without_receipt():
     assert len(controller["steps"]) == 2
     assert controller["steps"][1]["run"].endswith("bootstrap_external_review_469.py readiness")
     assert "upload-artifact" not in str(controller)
+
+
+@pytest.mark.parametrize(
+    "mode,expected", [("native_ok", 1), ("native_failed", 0), ("bridge_ok", 0), ("bridge_retry", 0)]
+)
+def test_codeql_wakeup_is_bounded(tmp_path, mode, expected):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("hunter_codeql_bridge.py --recover") == expected
+    assert "MOCK_LIST" not in result.stderr

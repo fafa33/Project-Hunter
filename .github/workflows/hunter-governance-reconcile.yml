@@ -63,8 +63,8 @@ on:
       - Hunter Governance Review
       - Hunter Reviewer Collector
       - Hunter / Issue Agent Reconcile
-      - CodeQL default setup bridge
       - CodeQL
+      - CodeQL default setup bridge
     types:
       - completed
   # Bot-authored review events are approval-held by GitHub. The trusted
@@ -81,6 +81,15 @@ on:
   schedule:
     - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
+    inputs:
+      codeql_pr:
+        description: PR number for CodeQL-only recovery; requires exact HEAD
+        type: string
+        required: false
+      codeql_head:
+        description: Exact candidate HEAD for CodeQL-only recovery; requires PR number
+        type: string
+        required: false
 
 permissions:
   security-events: read
@@ -122,8 +131,25 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Recover only an exact-head CodeQL Bridge job
+        id: scoped_codeql
+        if: github.event_name == 'workflow_dispatch' && (inputs.codeql_pr != '' || inputs.codeql_head != '')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CODEQL_PR: ${{ inputs.codeql_pr }}
+          CODEQL_HEAD: ${{ inputs.codeql_head }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${CODEQL_PR:-}" =~ ^[1-9][0-9]{0,9}$ || ! "${CODEQL_HEAD:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::CodeQL-only recovery requires a positive PR number and exact HEAD."
+            exit 1
+          fi
+          python scripts/hunter_codeql_bridge.py --recover \
+            --repository "${GITHUB_REPOSITORY}" --pr "${CODEQL_PR}" --head "${CODEQL_HEAD}"
+
       - name: Refresh lightweight governance status
         id: reconcile
+        if: steps.scoped_codeql.outcome == 'skipped'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -155,18 +181,22 @@ jobs:
             "${EVENT_WORKFLOW_RUN_EVENT:-}" == "workflow_run" ]]; then
             exit 0
           fi
-          # Review and authenticated thread-resolution events do not produce
-          # CodeQL evidence. Leave optional recovery to the CodeQL completion
-          # and existing bounded sweep lanes. Mandatory governance/orchestration
-          # still runs at the live HEAD; no CodeQL status is inferred here.
-          codeql_recovery="true"
+          # Either producer can finish last. A first Bridge failure is only a wake-up.
+          # The trusted recovery verifier still requires processed native success,
+          # the failed pending step and a fresh exact-head binding before any write.
+          codeql_recovery="false"
           if [[ "${event_name}" == "workflow_run" ]]; then
-            case "${EVENT_WORKFLOW_RUN_NAME:-}:${EVENT_WORKFLOW_RUN_PATH:-}" in
-              "Hunter Reviewer Collector:.github/workflows/hunter-reviewer-collector.yml" | \
-              "Hunter / Issue Agent Reconcile:.github/workflows/hunter-issue-agent-reconcile.yml")
-                codeql_recovery="false"
-                ;;
-            esac
+            if [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL" &&
+              "${EVENT_WORKFLOW_RUN_PATH:-}" == "dynamic/github-code-scanning/codeql" &&
+              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "success" ]]; then
+              codeql_recovery="true"
+            elif [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL default setup bridge" &&
+              "${EVENT_WORKFLOW_RUN_PATH:-}" == ".github/workflows/codeql-default-setup-bridge.yml" &&
+              "${EVENT_WORKFLOW_RUN_EVENT:-}" == "pull_request" &&
+              "${EVENT_WORKFLOW_RUN_ATTEMPT:-}" == "1" &&
+              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "failure" ]]; then
+              codeql_recovery="true"
+            fi
           fi
           failures=0
           bound_event_head=""

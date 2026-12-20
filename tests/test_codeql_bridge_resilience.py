@@ -316,7 +316,10 @@ def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
     source = (root / ".github/workflows/hunter-governance-reconcile.yml").read_text()
     workflow = yaml.safe_load(source)
     events = workflow.get("on", workflow.get(True))
+    assert "CodeQL" in events["workflow_run"]["workflows"]
     assert "CodeQL default setup bridge" in events["workflow_run"]["workflows"]
+    assert '== "dynamic/github-code-scanning/codeql"' in source
+    assert '== "success"' in source
     assert events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert workflow["permissions"]["actions"] == "write"
     assert "hunter_codeql_bridge.py --recover" in source
@@ -769,3 +772,69 @@ def test_recovery_core_reserve_applies_only_before_first_mutation(monkeypatch):
     monkeypatch.setattr(m, "recover", recover)
     assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--recover", "--core-reserve", "12"]) == 0
     assert calls == [("GET", 12), ("POST", 0), ("GET", 0), ("POST", 0)]
+
+
+def test_scoped_codeql_dispatch_is_single_pr_and_cannot_fall_into_sweep(tmp_path):
+    import os
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/hunter-governance-reconcile.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    inputs = events["workflow_dispatch"]["inputs"]
+    assert inputs["codeql_pr"]["type"] == inputs["codeql_head"]["type"] == "string"
+    steps = workflow["jobs"]["reconcile"]["steps"]
+    recovery = next(s for s in steps if s.get("id") == "scoped_codeql")
+    refresh = next(s for s in steps if s.get("id") == "reconcile")
+    assert recovery["if"].endswith("(inputs.codeql_pr != '' || inputs.codeql_head != '')")
+    assert refresh["if"] == "steps.scoped_codeql.outcome == 'skipped'"
+    args = tmp_path / "args"
+    fake = tmp_path / "python"
+    fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGS"\n')
+    fake.chmod(0o700)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARGS": str(args), "GITHUB_REPOSITORY": REPO}
+    for pr, head in [("847", ""), ("", HEAD), ("847", "../../main"), ("08", HEAD)]:
+        result = subprocess.run(["bash", "-c", recovery["run"]], env={**env, "CODEQL_PR": pr, "CODEQL_HEAD": head})
+        assert result.returncode != 0 and not args.exists()
+    subprocess.run(
+        ["bash", "-c", recovery["run"]],
+        env={**env, "CODEQL_PR": "847", "CODEQL_HEAD": HEAD},
+        check=True,
+    )
+    assert args.read_text().splitlines() == [
+        "scripts/hunter_codeql_bridge.py",
+        "--recover",
+        "--repository",
+        REPO,
+        "--pr",
+        "847",
+        "--head",
+        HEAD,
+    ]
+
+
+def test_bridge_workflow_observes_once_and_pending_is_not_green():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    steps = yaml.safe_load((root / module().WORKFLOW).read_text())["jobs"]["codeql"]["steps"]
+    observe_step = next(s for s in steps if s.get("id") == "evidence")
+    assert "--wait" not in observe_step["run"]
+    assert next(s for s in steps if s["name"] == module().PENDING_STEP)["run"] == "exit 75"
+
+
+def test_native_finishes_while_bridge_job_is_still_running():
+    m = module()
+    api = API()
+    api.ready()
+    api.bridge.update(status="in_progress", conclusion=None)
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert not any(c[0] != "GET" for c in api.calls)
+    api.bridge.update(status="completed", conclusion="failure")
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    assert sum(c[1] == "actions/jobs/70/rerun" for c in api.calls) == 1
