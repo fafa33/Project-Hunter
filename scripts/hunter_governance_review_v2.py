@@ -3085,6 +3085,32 @@ def _governance_policy_admission(
                     policy["connector_write_ingress"] = {
                         key: value for key, value in grant.items() if key != "root_of_trust_semantics"
                     }
+            # The first owner-scoped repair authorization is evidence for a later
+            # repair, not permission for this PR to activate itself. Compare it
+            # separately and only when this is exactly one pinned repair scope.
+            old_scopes, _ = pre_ready.load_coverage_scopes(protected)
+            proposed_scopes, _ = pre_ready.load_coverage_scopes(proposed)
+            pr_head = pr.get("head")
+            head_ref = pr_head.get("ref") if isinstance(pr_head, dict) else None
+            governing_issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
+            if (
+                old_scopes == ()
+                and proposed_scopes is not None
+                and len(proposed_scopes) == 1
+                and _is_commit_sha(proposed_scopes[0].head_sha)
+                and proposed_scopes[0].criteria == frozenset({pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)})
+                and _authorized_repair_scope(proposed_scopes, governing_issue, proposed_scopes[0].head_sha)
+                and proposed_scopes[0].head_sha != head
+            ):
+                old_authority = old_policy["review_progression"]["review_authority"]
+                new_progression = new_policy["review_progression"].copy()
+                registration = new_progression["review_authority"].copy()
+                if "coverage_scopes" in old_authority:
+                    registration["coverage_scopes"] = old_authority["coverage_scopes"]
+                else:
+                    registration.pop("coverage_scopes", None)
+                new_progression["review_authority"] = registration
+                new_policy["review_progression"] = new_progression
             authority_change = old_policy != new_policy
     except (OSError, ValueError) as exc:
         return "failure", f"GOVERNANCE_REPAIRABILITY: cannot compare trust-root declarations ({exc})."
@@ -3093,8 +3119,10 @@ def _governance_policy_admission(
     base = pr.get("base") or {}
     if not isinstance(base, dict) or base.get("ref") != "main" or not _is_commit_sha(str(base.get("sha", ""))):
         return "failure", "GOVERNANCE_REPAIRABILITY: exact PR Base is unavailable."
-    if verified_repair and not new_roots and not authority_change:
-        # Metadata is read directly from GitHub, not produced by the controller under repair.
+    if not new_roots and not authority_change:
+        # Publishing a repair is not activation. Native proof of suspension is
+        # required for a changed workflow; a code-only repair continues through
+        # ordinary signed ingress, findings and exact-revision proof below.
         for workflow in sorted(path for path in governed if path.startswith(".github/workflows/")):
             name = quote(Path(workflow).name, safe="")
             try:
@@ -3105,8 +3133,11 @@ def _governance_policy_admission(
                 workflow,
                 "disabled_manually",
             ):
-                return "pending", "GOVERNANCE_REPAIRABILITY: modified workflow is not confirmed suspended."
-        return "success", "Independently reviewed repair only; no operational activation authorized."
+                if verified_repair:
+                    return "pending", "GOVERNANCE_REPAIRABILITY: modified workflow is not confirmed suspended."
+                break
+        else:
+            return "success", "Code admission only; no operational activation authorized."
     affected = governed | new_roots
     if authority_change:
         affected.add(CODE_WRITE_POLICY_RELATIVE_PATH)
@@ -3209,6 +3240,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             repair_review = verify_pre_ready_hostile_review(
                 repository, token, head_sha, pr_number, verified_repair=repair_proof
             )
+        if repair_proof and repair_proof != [(pr_payload.get("base") or {}).get("sha")]:
+            return "failure", "GOVERNANCE_REPAIRABILITY: repair review Base does not match the live PR Base."
         policy_state, policy_reason = _governance_policy_admission(
             repository,
             token,

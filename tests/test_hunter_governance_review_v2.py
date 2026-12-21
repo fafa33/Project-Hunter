@@ -1015,7 +1015,7 @@ def test_independent_repairability_admission(case, expected):
     ("case", "expected"),
     [
         ("reviewed-repair", "success"),
-        ("unreviewed-existing-root", "failure"),
+        ("unregistered-existing-root-repair", "success"),
         ("add-authority-despite-repair-review", "failure"),
         ("unrelated", "success"),
         ("wrong-base", "failure"),
@@ -1053,12 +1053,44 @@ def test_governance_repair_is_distinct_from_authority_change(monkeypatch, case, 
         pr,
         HEAD,
         paths,
-        verified_repair=case not in {"unreviewed-existing-root", "unrelated"},
+        verified_repair=case not in {"unregistered-existing-root-repair", "unrelated"},
     )
     assert state == expected
-    assert proof_reads == (
-        ["registry"] if case in {"unreviewed-existing-root", "add-authority-despite-repair-review"} else []
+    assert proof_reads == (["registry"] if case == "add-authority-despite-repair-review" else [])
+
+
+@pytest.mark.parametrize(
+    "kind", ["future-repair", "self-authorization", "combined-authority", "unrelated-issue", "broader-criteria"]
+)
+def test_first_repair_registration_does_not_depend_on_itself(monkeypatch, kind):
+    import json
+
+    policy = json.loads(core.CODE_WRITE_POLICY_PATH.read_text())
+    assert core.pre_ready.load_coverage_scopes(policy) == ((), "")
+    assert core.pre_ready.load_acceptance_registry(policy) == ((), "")
+    policy["review_progression"]["review_authority"]["coverage_scopes"] = [
+        {
+            "issue": "847" if kind == "unrelated-issue" else "532",
+            "mode": core.pre_ready.SCOPED_MODE,
+            "criteria": [core.REPAIR_ONLY_CRITERION],
+            "authorized_by": "owner",
+            "authorization": "reviewed future repair",
+            "reason": "no activation",
+            "head_sha": HEAD if kind == "self-authorization" else "d" * 40,
+        }
+    ]
+    if kind == "broader-criteria":
+        policy["review_progression"]["review_authority"]["coverage_scopes"][0]["criteria"].append("another criterion")
+    if kind == "combined-authority":
+        policy["connector_write_ingress"]["root_of_trust_paths"].append("scripts/new_control.py")
+        policy["connector_write_ingress"]["prohibited_paths"].append("scripts/new_control.py")
+    assert core.pre_ready.load_coverage_scopes(policy)[0]
+    monkeypatch.setattr(core, "read_head_code_write_policy", lambda *_args: ("present", policy, ""))
+    pr = {"head": {"ref": "issue-532-first-repair"}, "base": {"ref": "main", "sha": "c" * 40}}
+    state, _ = core._governance_policy_admission(
+        "fafa33/Project-Hunter", "", 849, pr, HEAD, (core.CODE_WRITE_POLICY_RELATIVE_PATH,)
     )
+    assert state == ("success" if kind == "future-repair" else "failure")
 
 
 @pytest.mark.parametrize(("workflow_state", "expected"), [("disabled_manually", "success"), ("active", "pending")])
