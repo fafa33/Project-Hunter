@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "Exact staged diff only extends the existing Readiness producer, HGCC-1 consumer and bounded shared evidence reader. No new workflow or decision authority.",
+        "evidence": "Existing producer and consumer only: PR-scoped marker, exact attempt proof, bounded orphan recovery and existing required checks; no workflow, grant or authority added.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
@@ -15,7 +15,7 @@
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Archived twelve focused cases were reused. Fifteen additional missing registered selectors on this exact staged tree covered twenty passing cases. No full-suite or repeat validation. After the typing-only correction, canonical Mypy passed (1115 files); six focused behavior checks passed for exact good/malformed HEAD/Base, empty SHA, and unchanged-status no-op (no network). Other previously recorded tests were not repeated.",
+        "evidence": "Prior evidence retained for unchanged behaviors. 147 focused tests passed for the corrected review worktree; final receipt and race change was followed by 16 passing receipt tests. The staged content equals the independently reviewed patch. No full-suite repeat.",
         "id": "AC-03",
         "verdict": "satisfied"
       },
@@ -27,31 +27,31 @@
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "Existing review completion is retained. The candidate does not become merge-ready from draft preparation, a receipt alone, or a request without independent acceptance. The success-description authority regression passed.",
+        "evidence": "Bounded receipt recovery fails closed on ambiguous or in-progress producer evidence and does not stand in for terminal independent review or merge approval.",
         "id": "AC-05",
         "verdict": "satisfied"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Issue #532 active scope and Base match exactly eight staged implementation paths; the only additional permitted path is the canonical review request.",
+        "evidence": "Live Issue #532 contains one active TaskScope matching exact Base and existing Draft branch. Five reviewed implementation changes stay in the eight permitted implementation paths; only the Finalizer request may refresh.",
         "id": "AC-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "The new path binds receipt fields and successful official steps to exact PR/HEAD and checks Base; PASS here means local request preparation only. No protected-branch, live first-upgrade, or Issue-completion claim. After the typing-only correction, canonical Mypy passed (1115 files); six focused behavior checks passed for exact good/malformed HEAD/Base, empty SHA, and unchanged-status no-op (no network). Other previously recorded tests were not repeated.",
+        "evidence": "Local validation only. The first-upgrade acceptance remains unproven; fresh request, signature and Draft publication are not owner-readiness or live acceptance.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "Existing owner completion path still evaluates native checks and independent Knowledge/review evidence; exact successful publisher proof is additionally bound. Archived exact receipt partial-run and HEAD/Base tests and the local unresolved-thread protection passed; actual hosted results are still required. After the typing-only correction, canonical Mypy passed (1115 files); six focused behavior checks passed for exact good/malformed HEAD/Base, empty SHA, and unchanged-status no-op (no network). Other previously recorded tests were not repeated.",
+        "evidence": "Dedicated CodeQL App and exact-HEAD filtering; same-name required check/status cannot hide a failure; current official PR/HEAD/Base/run attempt and verified receipt required. Knowledge and owner gates remain; independent live first-upgrade proof is not asserted.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "No change to the authoritative finding-remediation lifecycle or resolution writes; unrelated PR failure and missing artifacts do not manufacture a success; focused unresolved-thread and manual-adoption checks passed.",
+        "evidence": "Existing Knowledge/Resolve lifecycle is unchanged; creator name is not trusted and artifact ambiguities neither manufacture success nor resolve review threads.",
         "id": "AC-09",
         "verdict": "satisfied"
       },
@@ -69,19 +69,19 @@
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "CODE_WRITE_POLICY, grants and writer identity policy are unchanged; protected main is never written directly by this correction; GitHub workflow permission set is unchanged.",
+        "evidence": "No protected branch, Workflow permission, credential or Ruleset changes in the review corrections; retain prior authoritative policy and signer.",
         "id": "AC-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "Uses only the existing manual path and existing workflows, adds no AI or paid-provider dependency, and retains official local CLI; the scoped CLI/auth regression passed.",
+        "evidence": "Only existing GitHub read authority; healthy unchanged one artifact inventory read, orphan at most three proof reads, no polling, new provider or billable service dependency.",
         "id": "AC-13",
         "verdict": "satisfied"
       },
       {
         "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "The owner merge interface remains gated; neither commit preparation nor publishing this review request promotes a Draft or merges it.",
+        "evidence": "Existing owner merge path and all native gates preserved. A new review request provides no approval and does not change Draft state.",
         "id": "AC-14",
         "verdict": "satisfied"
       }
@@ -138,7 +138,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-014",
         "outcome": "clear"
       },
@@ -148,32 +148,32 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-023",
         "outcome": "clear"
       },
@@ -193,12 +193,12 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-029",
         "outcome": "clear"
       },
@@ -213,12 +213,12 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-037",
         "outcome": "clear"
       },
@@ -228,12 +228,12 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Guard comparisons of live exact HEAD and Base remain fail-closed in the archived Base-switch test; exact status and pinned CodeQL publisher checked. No atomic Base guarantee claimed. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
+        "evidence": "Guard comparisons of live exact HEAD and Base remain fail-closed in the archived Base-switch test; exact status and pinned CodeQL publisher checked. No atomic Base guarantee claimed. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately. Review #849 adds exact-PR/attempt and publisher regression evidence in review849-focused.log and final receipt race coverage in review849-final-receipt-tests.log.",
         "family": "DFF-051",
         "outcome": "clear"
       },
@@ -243,7 +243,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-053",
         "outcome": "clear"
       },
@@ -253,7 +253,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-056",
         "outcome": "clear"
       },
@@ -263,32 +263,32 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
+        "evidence": "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately. Review #849 adds exact-PR/attempt and publisher regression evidence in review849-focused.log and final receipt race coverage in review849-final-receipt-tests.log.",
         "family": "DFF-063",
         "outcome": "repaired"
       },
       {
-        "evidence": "tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution. Review #849 adds exact-PR/attempt and publisher regression evidence in review849-focused.log and final receipt race coverage in review849-final-receipt-tests.log.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed on the predecessor implementation (FINALIZER-NEW-SELECTORS.log); retained evidence for unchanged behavior, not a new execution.",
         "family": "DFF-086",
         "outcome": "clear"
       }
@@ -297,7 +297,7 @@
     "issue": "532",
     "review_target": [
       {
-        "blob_sha": "0c732071676216d9795f85cd71f82e4cc6ffaf9d",
+        "blob_sha": "b2c75db94f07a8ef9557853efce00d47a8a5cc9a",
         "path": "tests/test_hunter_readiness_receipt_lifecycle.py",
         "previous_path": "",
         "status": "added"
@@ -315,19 +315,19 @@
         "status": "modified"
       },
       {
-        "blob_sha": "e827862166320586f070d3e9a3f1ab54dcd2d343",
+        "blob_sha": "3fba19abf093877f07142470a35e995d644e79c0",
         "path": "scripts/hunter_github_contract.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "713a1e91d4d7e3e1111d1ccd240ef775d941904d",
+        "blob_sha": "6ffa321e8d7635e57d2cd67fe2965468a9857319",
         "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "e226eefadd7ae8bf9e41cfa3bc1f20d09123d9c1",
+        "blob_sha": "dfd6ad37c6de92e7c7e4b6bb9a341ca86473645e",
         "path": "scripts/hunter_readiness_handoff.py",
         "previous_path": "",
         "status": "modified"
@@ -339,17 +339,17 @@
         "status": "modified"
       },
       {
-        "blob_sha": "039d2c05cccecb458455a7ca14c674ca7c3a08bf",
+        "blob_sha": "7bbe364e3e41297fcacc4ed6b78e798b280e1009",
         "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "81d986bdaa7ac16d8f41ce58bb94b96004e3070ea16917b9381e2cfe5eb6a42c"
+    "review_target_digest": "31e4f73609fb2f29ee0235e66c7f74d6376df08639d8bf8421655cc8a80014f5"
   },
-  "review_id": "28074c27158315e2a98e314a6f1e0ceacf7cfd12341653db5caad4a94cb050ea",
+  "review_id": "36ffb3106e708da68e0a97575bb4027c99c5b32d90c282d37593eac5cc1b518e",
   "review_request": {
-    "claims_id": "28074c27158315e2a98e314a6f1e0ceacf7cfd12341653db5caad4a94cb050ea",
+    "claims_id": "36ffb3106e708da68e0a97575bb4027c99c5b32d90c282d37593eac5cc1b518e",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

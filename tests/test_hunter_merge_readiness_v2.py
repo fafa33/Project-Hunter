@@ -19,7 +19,10 @@ def _pr(*, draft: bool = False, mergeable: bool | None = True, body: str = "anyt
 
 
 def _green_check(name: str, ident: int) -> dict:
-    return {"id": ident, "name": name, "status": "completed", "conclusion": "success"}
+    record: dict[str, Any] = {"id": ident, "name": name, "status": "completed", "conclusion": "success"}
+    if name == "CodeQL":
+        record.update(head_sha="a" * 40, app={"id": core.codeql_bridge.ACTIONS_APP})
+    return record
 
 
 def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receipt: bool = True) -> None:
@@ -1365,3 +1368,14 @@ def test_green_pr_checks_never_attest_main_sonarcloud(monkeypatch):
     published_description = decision.description[:140]
     assert "Required PR checks pass" in published_description
     assert "main SonarCloud not assessed" in published_description
+
+
+def test_hosted_readiness_ignores_newer_codeql_result_from_unrelated_app(monkeypatch):
+    _install_green(monkeypatch)
+    runs = [_green_check(name, index) for index, name in enumerate(core.REQUIRED_CHECKS, start=1)]
+    trusted = next(run for run in runs if run["name"] == "CodeQL")
+    unrelated = dict(trusted, id=900, app={"id": 4242}, conclusion="failure")
+    monkeypatch.setattr(core, "all_check_runs", lambda _sha: [*runs, unrelated])
+    assert core.decide(501)[1].state == "success"
+    monkeypatch.setattr(core, "all_check_runs", lambda _sha: [r for r in runs if r is not trusted] + [unrelated])
+    assert core.decide(501)[1].state == "pending"

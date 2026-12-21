@@ -813,7 +813,7 @@ class LiveReadinessObservation:
         self._head_sha = head_sha
         self._check_token = check_token
         self._collect_review_diagnostics = collect_review_diagnostics
-        self.codeql_publisher_id: int | None = None
+        self.codeql_publisher_id: int | None = codeql_bridge.ACTIONS_APP
 
     @property
     def draft(self) -> bool:
@@ -1179,12 +1179,22 @@ def decide_completion(pr_number: int) -> CompletionVerdict | None:
 
 
 def publish(
-    sha: str, decision: Decision, *, refresh_receipt: bool = False, expected_pr: tuple[int, str] | None = None
+    sha: str,
+    decision: Decision,
+    *,
+    refresh_receipt: bool = False,
+    expected_pr: tuple[int, str] | None = None,
+    receipt_run: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if not sha:
         return None
     receipt_bound = expected_pr is not None and decision.state == "success"
-    suffix = f" [rr2:{expected_pr[1]}]" if receipt_bound and expected_pr is not None else ""
+    target_url = RUN_URL
+    if receipt_bound:
+        if receipt_run is None:
+            raise ValueError("Readiness publication requires the exact producing attempt")
+        target_url = readiness_handoff.owner_status_run_url(REPO, receipt_run["run_id"], receipt_run["run_attempt"])
+    suffix = f" [rr3:{expected_pr[1]}:{expected_pr[0]}]" if receipt_bound and expected_pr is not None else ""
     description = decision.description[: 140 - len(suffix)] + suffix
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
     # diagnostic metadata, not a reason to republish an unchanged verdict.
@@ -1207,8 +1217,16 @@ def publish(
         and previous.get("description") == description
         and (not receipt_bound or (age is not None and 0 <= age < readiness_handoff.OWNER_RENEWAL_SECONDS))
     ):
-        print(f"{sha[:10]} {CONTEXT}: unchanged {decision.state} — publication skipped")
-        return None
+        try:
+            repair = receipt_bound and readiness_handoff.owner_receipt_is_missing(
+                previous, REPO, lambda path: request_json("GET", path)
+            )
+        except (transport.GitHubRequestError, transport.GitHubUnavailable, ValueError):
+            print(f"{sha[:10]} {CONTEXT}: receipt availability unknown — publication deferred")
+            return None
+        if not repair:
+            print(f"{sha[:10]} {CONTEXT}: unchanged {decision.state} — publication skipped")
+            return None
     if expected_pr is not None:
         pr_number, base_sha = expected_pr
         if _open_main_revision(request_json("GET", f"pulls/{pr_number}")) != (sha, base_sha):
@@ -1221,7 +1239,7 @@ def publish(
             "state": decision.state,
             "context": CONTEXT,
             "description": description,
-            "target_url": RUN_URL,
+            "target_url": target_url,
         },
     )
     print(f"{sha[:10]} {CONTEXT}: {decision.state} — {description}")
@@ -1505,7 +1523,7 @@ def _append_owner_receipt(run: dict[str, Any], pr: int, head: str, status: dict[
     if (
         status.get("context") != CONTEXT
         or status.get("state") != "success"
-        or status.get("target_url") != RUN_URL
+        or status.get("target_url") != readiness_handoff.owner_status_run_url(REPO, run["run_id"], run["run_attempt"])
         or type(status.get("id")) is not int
         or status["id"] <= 0
         or not isinstance(status.get("description"), str)
@@ -1586,7 +1604,13 @@ def main() -> int:
                 # Only intentional PR-scoped manual recovery refreshes an
                 # unchanged legacy status that lacks an attributable receipt.
                 # Revalidate the revision pair only when about to write.
-                response = publish(sha, decision, refresh_receipt=refresh, expected_pr=(number, controller_sha))
+                response = publish(
+                    sha,
+                    decision,
+                    refresh_receipt=refresh,
+                    expected_pr=(number, controller_sha),
+                    receipt_run=receipt_run,
+                )
                 if response is not None:
                     _append_owner_receipt(receipt_run, number, sha, response)
                 elif refresh:

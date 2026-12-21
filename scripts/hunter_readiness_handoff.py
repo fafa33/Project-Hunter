@@ -170,6 +170,59 @@ def owner_receipt_name(run_id: int, attempt: int) -> str:
     return f"hunter-owner-readiness-{run_id}-{attempt}"
 
 
+def owner_status_run_url(repository: str, run_id: int, attempt: int) -> str:
+    return f"https://github.com/{repository}/actions/runs/{run_id}/attempts/{attempt}"
+
+
+def owner_status_origin(status: Mapping[str, Any], repository: str) -> tuple[int, int] | None:
+    match = re.fullmatch(
+        rf"https://github\.com/{re.escape(repository)}/actions/runs/([1-9][0-9]*)/attempts/([1-9][0-9]*)",
+        str(status.get("target_url") or ""),
+    )
+    return (int(match[1]), int(match[2])) if match is not None else None
+
+
+def owner_receipt_is_missing(status: Mapping[str, Any], repository: str, get: Callable[[str], Any]) -> bool:
+    """Only proven absence after the exact producing attempt ends permits automatic repair."""
+    origin = owner_status_origin(status, repository)
+    if origin is None:
+        return False
+    run, attempt = origin
+
+    def definitely_missing() -> bool:
+        artifacts = get(f"actions/runs/{run}/artifacts?per_page=100")
+        if not isinstance(artifacts, Mapping):
+            return False
+        rows = artifacts.get("artifacts")
+        count = artifacts.get("total_count")
+        if (
+            not isinstance(rows, list)
+            or type(count) is not int
+            or count != len(rows)
+            or count > 100
+            or not all(isinstance(row, Mapping) for row in rows)
+        ):
+            return False
+        matches = [row for row in rows if row.get("name") == owner_receipt_name(run, attempt)]
+        return not matches or (len(matches) == 1 and matches[0].get("expired") is True)
+
+    if not definitely_missing():
+        return False
+    snapshot = get(f"actions/runs/{run}/attempts/{attempt}")
+    if not (
+        isinstance(snapshot, Mapping)
+        and snapshot.get("id") == run
+        and snapshot.get("run_attempt") == attempt
+        and snapshot.get("path") == OWNER_WORKFLOW_PATH
+        and snapshot.get("head_branch") == "main"
+        and snapshot.get("status") == "completed"
+    ):
+        return False
+    # The first listing may have raced the upload before the attempt completed.
+    # Recheck once, only on the potentially orphaned status, after terminal proof.
+    return definitely_missing()
+
+
 def verify_owner_status_receipt(
     status: Mapping[str, Any],
     app_id: int,
@@ -198,19 +251,15 @@ def verify_owner_status_receipt(
         or status.get("url") != f"https://api.github.com/repos/{repository}/statuses/{head_sha}"
     ):
         return False
-    match = re.fullmatch(
-        rf"https://github\.com/{re.escape(repository)}/actions/runs/([1-9][0-9]*)",
-        str(status.get("target_url") or ""),
-    )
-    if match is None:
+    origin = owner_status_origin(status, repository)
+    if origin is None:
         return False
-    run_id = int(match[1])
-    run = get(f"actions/runs/{run_id}")
+    run_id, attempt = origin
+    run = get(f"actions/runs/{run_id}/attempts/{attempt}")
     if not isinstance(run, Mapping):
         return False
     repo = run.get("repository")
     head_repo = run.get("head_repository")
-    attempt = run.get("run_attempt")
     if (
         not isinstance(repo, Mapping)
         or not isinstance(head_repo, Mapping)
@@ -219,7 +268,7 @@ def verify_owner_status_receipt(
         or head_repo.get("id") != repo.get("id")
         or head_repo.get("full_name") != repository
         or run.get("id") != run_id
-        or not _positive_int(attempt)
+        or run.get("run_attempt") != attempt
         or run.get("path") != OWNER_WORKFLOW_PATH
         or run.get("event") not in OWNER_EVENTS
         or run.get("head_branch") != "main"

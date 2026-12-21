@@ -205,7 +205,8 @@ def verify_required_checks(
         # This context is published by a specific trusted controller, not an
         # arbitrary check from the same GitHub Actions App.
         official_readiness = name == "Hunter Merge Readiness" and app_id is not None
-        if matches and not official_readiness:
+        status_matches = [item for item in (statuses or []) if item.get("context") == name]
+        if matches:
             if any(type(r.get("id")) is not int or r["id"] <= 0 for r in matches):
                 return False, f"Required check identity malformed: {name}"
             latest_id = max(r["id"] for r in matches)
@@ -214,10 +215,10 @@ def verify_required_checks(
                 return False, f"Required check identity ambiguous: {name}"
             if latest[0].get("status") != "completed" or latest[0].get("conclusion") != "success":
                 return False, f"Required check not successful: {name}"
-            continue
-        if named and not official_readiness:
+            if not status_matches and not official_readiness:
+                continue
+        if named and not matches and not official_readiness:
             return False, f"Required check publisher mismatch: {name}"
-        status_matches = [item for item in (statuses or []) if item.get("context") == name]
         if not status_matches:
             return False, f"Required check missing: {name}"
         if any(type(item.get("id")) is not int or item["id"] <= 0 for item in status_matches):
@@ -226,11 +227,15 @@ def verify_required_checks(
         latest = [item for item in status_matches if item["id"] == latest_id]
         if len(latest) != 1 or latest[0].get("state") != "success":
             return False, f"Required commit status not successful or ambiguous: {name}"
-        if app_id is not None and not (
-            official_readiness
-            and expected_head is not None
-            and readiness_provenance is not None
-            and readiness_provenance(latest[0], app_id)
+        if (
+            app_id is not None
+            and (not matches or official_readiness)
+            and not (
+                official_readiness
+                and expected_head is not None
+                and readiness_provenance is not None
+                and readiness_provenance(latest[0], app_id)
+            )
         ):
             return False, f"Required status publisher App identity unverifiable: {name}"
     return True, "Required checks and publisher identities verified"

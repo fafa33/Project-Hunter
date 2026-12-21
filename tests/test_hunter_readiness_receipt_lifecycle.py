@@ -15,6 +15,7 @@ HEAD = "a" * 40
 BASE = "b" * 40
 REPO = "fafa33/Project-Hunter"
 RUN_URL = f"https://github.com/{REPO}/actions/runs/50"
+ATTEMPT_URL = f"{RUN_URL}/attempts/1"
 
 
 def hosted(monkeypatch, tmp_path):
@@ -44,29 +45,62 @@ def hosted(monkeypatch, tmp_path):
 def test_receipt_renewal_uses_normal_run_only_when_due(monkeypatch):
     prior = {}
     calls = []
+    items = [{"name": handoff.owner_receipt_name(50, 1), "expired": False}]
+    snapshot = {
+        "id": 50,
+        "run_attempt": 1,
+        "path": handoff.OWNER_WORKFLOW_PATH,
+        "head_branch": "main",
+        "status": "in_progress",
+    }
 
     def rest(method, path, body=None):
         calls.append((method, path))
         if path == f"commits/{HEAD}/status":
             return {"statuses": [prior] if prior else []}
-        if path == "pulls/848":
+        if path == "actions/runs/50/artifacts?per_page=100":
+            return {"total_count": len(items), "artifacts": items}
+        if path == "actions/runs/50/attempts/1":
+            return snapshot
+        if path.startswith("pulls/"):
             return {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main", "sha": BASE}}
         return dict(body, id=1)
 
     monkeypatch.setattr(core, "request_json", rest)
+    monkeypatch.setattr(core, "REPO", REPO)
     decision = core.Decision("success", "ready")
-    status = core.publish(HEAD, decision, expected_pr=(848, BASE))
-    assert status
+    run = {"run_id": 50, "run_attempt": 1}
+
+    def publish(pr=848):
+        return core.publish(HEAD, decision, expected_pr=(pr, BASE), receipt_run=run)
+
+    status = publish()
+    assert status and status["target_url"] == ATTEMPT_URL
     prior.update(status, created_at=(datetime.now(UTC) - timedelta(days=2)).isoformat())
     calls.clear()
-    assert core.publish(HEAD, decision, expected_pr=(848, BASE)) is None
-    assert calls == [("GET", f"commits/{HEAD}/status")]
+    assert publish() is None
+    assert calls == [("GET", f"commits/{HEAD}/status"), ("GET", "actions/runs/50/artifacts?per_page=100")]
+    items.clear()
+    calls.clear()
+    assert publish() is None
+    assert all(method != "POST" for method, _ in calls)
+    snapshot["status"] = "completed"
+    calls.clear()
+    assert publish()
+    assert calls[-1] == ("POST", f"statuses/{HEAD}")
+    items.append({"name": handoff.owner_receipt_name(50, 1), "expired": False})
+    assert publish(pr=847)  # a new PR sharing the old HEAD/Base needs its own receipt
     prior["created_at"] = (datetime.now(UTC) - timedelta(days=6, hours=2)).isoformat()
     calls.clear()
-    assert core.publish(HEAD, decision, expected_pr=(848, BASE))
+    assert publish()
     assert calls == [("GET", f"commits/{HEAD}/status"), ("GET", "pulls/848"), ("POST", f"statuses/{HEAD}")]
     prior.update(created_at=datetime.now(UTC).isoformat(), description="ready")
-    assert core.publish(HEAD, decision, expected_pr=(848, BASE))  # legacy green carried no attributable receipt
+    assert publish()  # legacy green carried no attributable receipt
+
+
+def test_hosted_codeql_observation_uses_existing_canonical_publisher():
+    live = core.LiveReadinessObservation(849, {}, HEAD)
+    assert live.codeql_publisher_id == core.codeql_bridge.ACTIONS_APP
 
 
 def test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure(monkeypatch, tmp_path):
@@ -87,7 +121,7 @@ def test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure(monk
             "context": core.CONTEXT,
             "state": "success",
             "description": "ready",
-            "target_url": RUN_URL,
+            "target_url": ATTEMPT_URL,
         },
     )
     assert core.main() == 0  # Workflow's last reporting step records the partial failure after upload.
@@ -108,7 +142,7 @@ def test_mandatory_receipt_missing_is_not_a_silent_success(monkeypatch, tmp_path
             "context": core.CONTEXT,
             "state": "success",
             "description": "ready",
-            "target_url": RUN_URL,
+            "target_url": ATTEMPT_URL,
         },
     )
     monkeypatch.setattr(core, "_write_owner_receipt", lambda *_: None)
@@ -138,7 +172,7 @@ def test_partial_run_provenance_requires_exact_successful_publication_steps(
         "context": core.CONTEXT,
         "state": "success",
         "description": "verified",
-        "target_url": RUN_URL,
+        "target_url": ATTEMPT_URL,
         "url": f"https://api.github.com/repos/{REPO}/statuses/{HEAD}",
         "creator": {"login": "github-actions[bot]"},
     }
@@ -178,7 +212,7 @@ def test_partial_run_provenance_requires_exact_successful_publication_steps(
         },
     }
     responses = {
-        "actions/runs/50": completed
+        "actions/runs/50/attempts/1": completed
         | {
             "id": 50,
             "run_attempt": 1,
@@ -220,7 +254,8 @@ def test_partial_run_provenance_requires_exact_successful_publication_steps(
             get_bytes=lambda _path: blob,
         )
 
-    assert check() is accepted
+    responses["actions/runs/50"] = {"run_attempt": 2, "status": "in_progress"}
+    assert check() is accepted  # later attempt must not replace the status-producing attempt
     assert not check(pr=847)  # a successful sibling does not confer any proof on the failed PR
     assert not check(base="c" * 40)
 
@@ -255,3 +290,64 @@ def test_workflow_requires_receipt_and_reports_partial_last():
     assert upload["with"]["retention-days"] * 86400 > handoff.OWNER_RENEWAL_SECONDS
     assert "steps.publish.outputs.receipt_required" in upload["if"]
     assert by_name[handoff.OWNER_PARTIAL_STEP]["run"] == "exit 1"
+
+
+def test_same_required_name_needs_a_successful_check_and_status():
+    import hunter_github_contract as hgcc
+
+    context = "Quality Gates"
+    contract = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": context, "integration_id": 15368}]},
+                    }
+                ],
+            }
+        ],
+    }
+    run = {"name": context, "id": 20, "app": {"id": 15368}, "status": "completed", "conclusion": "success"}
+    passing = {"context": context, "id": 51, "state": "success"}
+    assert hgcc.verify_required_checks(contract, [run], statuses=[passing])[0]
+    assert not hgcc.verify_required_checks(contract, [run], statuses=[{**passing, "state": "failure"}])[0]
+
+
+def test_ambiguous_receipt_inventory_never_triggers_republication():
+    paths = []
+
+    def rest(path):
+        paths.append(path)
+        return {"total_count": 101, "artifacts": []}
+
+    assert not handoff.owner_receipt_is_missing({"target_url": ATTEMPT_URL}, REPO, rest)
+    assert paths == ["actions/runs/50/artifacts?per_page=100"]
+    paths.clear()
+    assert not handoff.owner_receipt_is_missing({"target_url": RUN_URL}, REPO, rest)
+    assert not paths
+
+
+def test_receipt_uploaded_before_attempt_finishes_prevents_republication():
+    artifact = {"name": handoff.owner_receipt_name(50, 1), "expired": False}
+    listings = iter(({"total_count": 0, "artifacts": []}, {"total_count": 1, "artifacts": [artifact]}))
+    calls = []
+
+    def rest(path):
+        calls.append(path)
+        if path.endswith("artifacts?per_page=100"):
+            return next(listings)
+        return {
+            "id": 50,
+            "run_attempt": 1,
+            "path": handoff.OWNER_WORKFLOW_PATH,
+            "head_branch": "main",
+            "status": "completed",
+        }
+
+    assert not handoff.owner_receipt_is_missing({"target_url": ATTEMPT_URL}, REPO, rest)
+    assert calls == [
+        "actions/runs/50/artifacts?per_page=100",
+        "actions/runs/50/attempts/1",
+        "actions/runs/50/artifacts?per_page=100",
+    ]
