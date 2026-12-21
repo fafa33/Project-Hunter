@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "Existing Governance Review now reports exact-head admission only; the existing Readiness consumer and GitHub retain mergeability. No new authority, workflow or credential.",
+        "evidence": "The delta adds the proof condition to existing candidate_admission and consumes the protected acceptance registry. No external authority or workflow added.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
@@ -15,7 +15,7 @@
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Eight focused changed cases passed on this candidate; no full-suite replay. Candidate-preflight definitions and formatting passed. Unchanged evidence is historical and not transferred as live HEAD acceptance.",
+        "evidence": "Twelve new focused cases and structural candidate-preflight validation passed. The previous ten cases were not repeated or promoted to new live check evidence.",
         "id": "AC-03",
         "verdict": "satisfied"
       },
@@ -27,31 +27,31 @@
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "Governance admission is not owner readiness. The new focused scenarios verify that canonical Readiness remains failed on conflicts and pending on unknown. The existing exact-HEAD independent-review path is not replaced by this request.",
+        "evidence": "Missing, stale, wrong-revision, wrong-PR or failed proof cannot grant admission. A producer edited by the candidate, candidate push proof, and a missing recovery registration are rejected. This is not a live Owner-Ready result.",
         "id": "AC-05",
         "verdict": "satisfied"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Verified owner-controlled machine TaskScope now covers these five changes and earlier paths, on the same protected Base. The patch grants no ingress authority.",
+        "evidence": "The four files are covered by the verified owner TaskScope on Issue 532. Exact PR/HEAD and Base are required for new root registration; the candidate policy cannot register its own verifier.",
         "id": "AC-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "This document requests review only; it is not acceptance, a deployment claim or an Issue-resolution claim. Machine-wide repairability and first-upgrade acceptance remain open.",
+        "evidence": "Machine coverage applies to newly declared root_of_trust_paths; no claim that unregistered behavior changes are automatically classified. No operational producer or live first-upgrade result verified.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "This patch preserves the separate merge evaluation rather than assigning completion authority to governance green. The live legacy status lacks a publisher receipt; no approved independent substitute for this candidate has been observed. This record supplies neither.",
+        "evidence": "All four protected exercise registrations are required; actual proof observations must match an already registered workflow_run, protected Base, and the exact attached PR and HEAD. The tests mock these observations; no mock result substitutes for live evidence.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "No finding dispositions or Knowledge transport semantics are weakened by removing the mergeability duplication; admission failure or pending still propagates.",
+        "evidence": "The admission integration regression demonstrates that a successful repairability result still reaches existing signed provenance and does not override refusal. No finding or Knowledge path changes.",
         "id": "AC-09",
         "verdict": "satisfied"
       },
@@ -238,7 +238,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted default-branch execution and independent replay unchanged. This Writer request cannot approve its own upgrade; live first-upgrade acceptance remains unproven. Focused registered regression on this staged candidate: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected passed.",
+        "evidence": "Trusted default-branch execution and independent replay unchanged. This Writer request cannot approve its own upgrade; live first-upgrade acceptance remains unproven. Focused registered regression on this staged candidate: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected passed. Fresh exact staged delta: tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission and tests/test_hunter_governance_review_v2.py::test_policy_admission_preserves_existing_provenance passed. The gate consumes only protected registration, rejects a modified producer, binds exact PR/HEAD/Base, and does not bypass signed provenance. The existing producer status remains independently necessary; no test acts as that evidence.",
         "family": "DFF-040",
         "outcome": "clear"
       },
@@ -334,13 +334,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "790907d12b07ea46e06a6c3cf208fb1add08460e",
+        "blob_sha": "44785a2d0ac32f04db1c76f5628975573189d115",
         "path": "docs/CODE_WRITE_POLICY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "0036656bd1d11245a78a78cd4397f4c1a9081565",
+        "blob_sha": "646896926b5a0ad6cfe23271b983a15b77baae77",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -352,7 +352,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "371ca91a463c6bede9c2cca81a93f6c5365046c4",
+        "blob_sha": "17f31d4d18735320d6cf68b722761824411e4f84",
         "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -376,7 +376,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "8411dab43a864c5a3d3d4dea7cbaad0fddc15913",
+        "blob_sha": "c960153d4d64468ee7edb0915f7d6e3b9415f9cd",
         "path": "tests/test_hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -394,11 +394,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "69c8590a46bd65fabb1c12125e15cda7f4e32a5e8181f65b3034a7a7316e0c9a"
+    "review_target_digest": "f231aea42069453deb69b9925b4fed0c40b179c059e99c11f2da625b2e24c84c"
   },
-  "review_id": "41661bf5eca6a77f28e0ee62892a70ffc89114fa7215bbd77d8f956d82685a12",
+  "review_id": "62544d192bc8464d81007c659b0a77a837ec3d6b09faea08b8f10c82c1ff7dd5",
   "review_request": {
-    "claims_id": "41661bf5eca6a77f28e0ee62892a70ffc89114fa7215bbd77d8f956d82685a12",
+    "claims_id": "62544d192bc8464d81007c659b0a77a837ec3d6b09faea08b8f10c82c1ff7dd5",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

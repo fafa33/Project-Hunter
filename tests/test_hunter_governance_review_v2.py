@@ -951,3 +951,88 @@ def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
     assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
     assert published[0][2] == HEAD
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("independent", "success"),
+        ("maintenance", "success"),
+        ("missing-registration", "failure"),
+        ("missing-recovery", "failure"),
+        ("modified-producer", "failure"),
+        ("candidate-producer", "failure"),
+        ("stale-base", "pending"),
+        ("wrong-head", "pending"),
+        ("wrong-pr", "pending"),
+        ("failed-latest", "pending"),
+    ],
+)
+def test_independent_repairability_admission(case, expected):
+    workflow = ".github/workflows/trusted-exercise.yml"
+    root = "scripts/new_governance_control.py"
+    base = "c" * 40
+    roots = frozenset() if case == "maintenance" else frozenset({root})
+    paths = (root, workflow) if case == "modified-producer" else (root,)
+    required = core.REPAIRABILITY_PROOFS - ({"governance-recovery"} if case == "missing-recovery" else set())
+    specs = tuple(
+        core.pre_ready.EvidenceSpec(
+            name, "trusted_workflow_run", workflow, "push" if case == "candidate-producer" else "workflow_run"
+        )
+        for name in sorted(required)
+    )
+    entry = core.pre_ready.AcceptanceRequirement("532", (root,), specs, frozenset(), None)
+    registry = () if case in ("missing-registration", "maintenance") else (entry,)
+    run = dict(
+        id=1,
+        path=workflow,
+        event="workflow_run",
+        head_branch="main",
+        head_sha=base,
+        pull_requests=[
+            {
+                "number": 123 if case == "wrong-pr" else 849,
+                "head": {"sha": "a" * 40 if case == "wrong-head" else HEAD},
+                "base": {"sha": "a" * 40 if case == "stale-base" else base},
+            }
+        ],
+        status="completed",
+        conclusion="success",
+    )
+    runs = [run, {**run, "id": 2, "conclusion": "failure"}] if case == "failed-latest" else [run]
+    seen = []
+
+    def runs_for(path):
+        seen.append(path)
+        return runs
+
+    state, _ = core._independent_repairability(registry, roots, paths, 849, HEAD, base, runs_for)
+    assert state == expected
+    assert seen == ([] if expected == "failure" or case == "maintenance" else [workflow])
+
+
+@pytest.mark.parametrize("policy_ok", [True, False])
+def test_policy_admission_preserves_existing_provenance(monkeypatch, policy_ok):
+    pr = _pr(True)
+    called = []
+
+    def policy_check(repository, token, number, snapshot, head, paths):
+        assert (number, snapshot, head, paths) == (849, pr, HEAD, (core.CODE_WRITE_POLICY_RELATIVE_PATH,))
+        called.append("repairability")
+        return ("success", "verified") if policy_ok else ("failure", "GOVERNANCE_REPAIRABILITY: unproven")
+
+    def verify_existing(*_args):
+        called.append("existing-provenance")
+        return "failure", "existing provenance refuses this candidate"
+
+    monkeypatch.setattr(core, "request_json", lambda *_args: pr)
+    monkeypatch.setattr(
+        core, "read_pr_changed_paths", lambda *_args: (True, (core.CODE_WRITE_POLICY_RELATIVE_PATH,), None)
+    )
+    monkeypatch.setattr(core, "_governance_policy_admission", policy_check)
+    monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("absent", None))
+    monkeypatch.setattr(core, "verify_code_write_ingress_provenance", verify_existing)
+    state, reason = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 849)
+    assert state == "failure"
+    assert reason.startswith("existing provenance" if policy_ok else "GOVERNANCE_REPAIRABILITY")
+    assert called == (["repairability", "existing-provenance"] if policy_ok else ["repairability"])

@@ -2858,6 +2858,116 @@ def issue_acceptance_state(
     )
 
 
+REPAIRABILITY_PROOFS = frozenset(
+    {"governance-repair", "governance-upgrade", "governance-rollback", "governance-recovery"}
+)
+
+
+def _independent_repairability(
+    registry: tuple[pre_ready.AcceptanceRequirement, ...],
+    new_roots: frozenset[str],
+    changed_paths: tuple[str, ...],
+    pr_number: int,
+    head: str,
+    base: str,
+    runs_for: Any,
+) -> tuple[str, str]:
+    """Admit newly declared trust roots only after pre-registered independent exercises."""
+    if not new_roots:
+        return "success", "No newly declared governance trust roots."
+    entries = [entry for entry in registry if new_roots <= set(entry.governed_paths)]
+    if len(entries) != 1:
+        return "failure", "GOVERNANCE_REPAIRABILITY: no unique trusted exercise registration covers the new roots."
+    entry = entries[0]
+    specs = [spec for spec in entry.evidence if spec.id in REPAIRABILITY_PROOFS]
+    if (
+        {spec.id for spec in specs} != REPAIRABILITY_PROOFS
+        or entry.production_only is not None
+        or any(spec.event != "workflow_run" or spec.workflow in changed_paths for spec in specs)
+    ):
+        return "failure", "GOVERNANCE_REPAIRABILITY: four non-deferrable independent exercises are required."
+    for workflow in sorted({spec.workflow for spec in specs}):
+        rows = runs_for(workflow)
+        if rows is None:
+            return "pending", "GOVERNANCE_REPAIRABILITY: trusted exercise runs unavailable."
+        exact = [
+            run
+            for run in rows
+            if run.get("path") == workflow
+            and run.get("event") == "workflow_run"
+            and run.get("head_branch") == "main"
+            and run.get("head_sha") == base
+            and type(run.get("id")) is int
+            and isinstance(run.get("pull_requests"), list)
+            and any(
+                type(pr.get("number")) is int
+                and pr["number"] == pr_number
+                and isinstance(pr.get("head"), dict)
+                and isinstance(pr.get("base"), dict)
+                and pr["head"].get("sha") == head
+                and pr["base"].get("sha") == base
+                for pr in run["pull_requests"]
+                if isinstance(pr, dict)
+            )
+        ]
+        if not exact:
+            return "pending", "GOVERNANCE_REPAIRABILITY: no trusted exercise for the exact PR, HEAD and Base."
+        latest_id = max(run["id"] for run in exact)
+        latest = [run for run in exact if run["id"] == latest_id]
+        if len(latest) != 1 or latest[0].get("status") != "completed" or latest[0].get("conclusion") != "success":
+            return "pending", "GOVERNANCE_REPAIRABILITY: current independent exercise is not proven successful."
+    return "success", "Independent repair, upgrade, rollback and recovery exercises verified."
+
+
+def _governance_policy_admission(
+    repository: str, token: str, pr_number: int, pr: dict[str, Any], head: str, paths: tuple[str, ...]
+) -> tuple[str, str]:
+    # This file and the registry are both loaded by the protected controller,
+    # never from the proposed policy. Candidate policy is comparison input only.
+    try:
+        protected = json.loads(CODE_WRITE_POLICY_PATH.read_text(encoding="utf-8"))
+        trusted, trusted_error = ingress.parse_policy(protected)
+        if trusted is None:
+            raise ValueError(trusted_error)
+        state, proposed, error = read_head_code_write_policy(repository, token, head)
+        if state != "present":
+            raise ValueError(error or "candidate code-write policy unavailable")
+        candidate, candidate_error = ingress.parse_policy(proposed)
+        if candidate is None:
+            raise ValueError(candidate_error)
+    except (OSError, ValueError) as exc:
+        return "failure", f"GOVERNANCE_REPAIRABILITY: cannot compare trust-root declarations ({exc})."
+    new_roots = frozenset(candidate.root_of_trust_paths) - frozenset(trusted.root_of_trust_paths)
+    if not new_roots:
+        return "success", "No newly declared governance trust roots."
+    base = pr.get("base") or {}
+    if not isinstance(base, dict) or base.get("ref") != "main" or not _is_commit_sha(str(base.get("sha", ""))):
+        return "failure", "GOVERNANCE_REPAIRABILITY: exact PR Base is unavailable."
+    registry, error = pre_ready.load_acceptance_registry()
+    if registry is None:
+        return "failure", f"GOVERNANCE_REPAIRABILITY: trusted registry unavailable ({error})."
+
+    def runs_for(workflow: str) -> list[dict[str, Any]] | None:
+        name = quote(Path(workflow).name, safe="")
+        try:
+            payload = request_json(
+                repository, token, "GET", f"actions/workflows/{name}/runs?branch=main&event=workflow_run&per_page=30"
+            )
+            if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+                return None
+            return [
+                run
+                for run in payload["workflow_runs"]
+                if isinstance(run, dict)
+                and isinstance(run.get("head_repository"), dict)
+                and run["head_repository"].get("full_name") == repository
+            ]
+        except transport.GitHubRequestError:
+            return None
+
+    return _independent_repairability(registry, new_roots, paths, pr_number, head, base["sha"], runs_for)
+
+
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
     if pr_number is not None:
@@ -2885,6 +2995,12 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         from hunter_preflight_reuse_decision import is_trusted_definition_path
 
         touches_protected_preflight = any(is_trusted_definition_path(path) for path in changed_paths)
+        if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths:
+            policy_state, policy_reason = _governance_policy_admission(
+                repository, token, pr_number, pr_payload, head_sha, changed_paths
+            )
+            if policy_state != "success":
+                return policy_state, policy_reason
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":
@@ -2931,6 +3047,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             recheck_head = str(recheck["head"].get("sha") or "").strip()
             if recheck_head != head_sha:
                 return "failure", f"Candidate admission blocked: PR #{pr_number} head changed during validation."
+            if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and recheck.get("base") != pr_payload.get("base"):
+                return "failure", f"Candidate admission blocked: PR #{pr_number} Base changed during policy validation."
         except Exception as exc:
             return "failure", f"Candidate admission blocked: PR head SHA recheck failed ({type(exc).__name__}: {exc})."
 
@@ -2945,6 +3063,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
                 final_pr = request_json(repository, token, "GET", f"pulls/{pr_number}")
                 if not isinstance(final_pr, dict) or not isinstance(final_pr.get("head"), dict):
                     return "failure", "Candidate admission blocked: final PR payload is malformed."
+                if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and final_pr.get("base") != pr_payload.get("base"):
+                    return "failure", "Candidate admission blocked: Base changed during trusted proof validation."
                 if str(final_pr["head"].get("sha") or "").strip() != head_sha:
                     return (
                         "failure",
