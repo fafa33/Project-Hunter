@@ -184,6 +184,7 @@ def verify_required_checks(
     statuses: list[dict[str, Any]] | None = None,
     exclude_context: str | None = None,
     expected_head: str | None = None,
+    pending_publication_id: int | None = None,
     readiness_provenance: Callable[[dict[str, Any], int], bool] | None = None,
 ) -> tuple[bool, str]:
     """Evaluate the latest exact-head result from each required publisher."""
@@ -226,7 +227,10 @@ def verify_required_checks(
             return False, f"Required commit-status identity malformed: {name}"
         latest_id = max(item["id"] for item in status_matches)
         latest = [item for item in status_matches if item["id"] == latest_id]
-        if len(latest) != 1 or latest[0].get("state") != "success":
+        if official_readiness and pending_publication_id is not None:
+            if len(latest) != 1 or latest_id != pending_publication_id or latest[0].get("state") != "pending":
+                return False, "Readiness publication changed during validation"
+        elif len(latest) != 1 or latest[0].get("state") != "success":
             return False, f"Required commit status not successful or ambiguous: {name}"
         if (
             app_id is not None

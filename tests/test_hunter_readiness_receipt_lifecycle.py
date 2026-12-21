@@ -43,6 +43,7 @@ def hosted(monkeypatch, tmp_path):
 
 
 def test_receipt_renewal_uses_normal_run_only_when_due(monkeypatch):
+    monkeypatch.setattr(core, "TOKEN", "")
     prior = {}
     calls = []
     items = [{"name": handoff.owner_receipt_name(50, 1), "expired": False}]
@@ -79,7 +80,11 @@ def test_receipt_renewal_uses_normal_run_only_when_due(monkeypatch):
     prior.update(status, created_at=(datetime.now(UTC) - timedelta(days=2)).isoformat())
     calls.clear()
     assert publish() is None
-    assert calls == [("GET", f"commits/{HEAD}/status"), ("GET", "actions/runs/50/artifacts?per_page=100")]
+    assert calls == [
+        ("GET", f"commits/{HEAD}/status"),
+        ("GET", "pulls/848"),
+        ("GET", "actions/runs/50/artifacts?per_page=100"),
+    ]
     items.clear()
     calls.clear()
     assert publish() is None
@@ -119,8 +124,8 @@ def test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure(monk
         lambda *_args, **_kwargs: {
             "id": 620,
             "context": core.CONTEXT,
-            "state": "success",
-            "description": "ready",
+            "state": "pending",
+            "description": core._stage_description(848, BASE),
             "target_url": ATTEMPT_URL,
         },
     )
@@ -140,8 +145,8 @@ def test_mandatory_receipt_missing_is_not_a_silent_success(monkeypatch, tmp_path
         lambda *_args, **_kwargs: {
             "id": 620,
             "context": core.CONTEXT,
-            "state": "success",
-            "description": "ready",
+            "state": "pending",
+            "description": core._stage_description(848, BASE),
             "target_url": ATTEMPT_URL,
         },
     )
@@ -170,7 +175,7 @@ def test_partial_run_provenance_requires_exact_successful_publication_steps(
     status = {
         "id": 620,
         "context": core.CONTEXT,
-        "state": "success",
+        "state": "pending",
         "description": "verified",
         "target_url": ATTEMPT_URL,
         "url": f"https://api.github.com/repos/{REPO}/statuses/{HEAD}",
@@ -350,4 +355,50 @@ def test_receipt_uploaded_before_attempt_finishes_prevents_republication():
         "actions/runs/50/artifacts?per_page=100",
         "actions/runs/50/attempts/1",
         "actions/runs/50/artifacts?per_page=100",
+    ]
+
+
+def test_no_green_before_verified_receipt(monkeypatch, tmp_path):
+    hosted(monkeypatch, tmp_path)
+    writes = []
+    pr = {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main", "sha": BASE}}
+    monkeypatch.setattr(core, "candidate_prs", lambda: (849,))
+    monkeypatch.setattr(core, "decide", lambda *a, **k: (HEAD, core.Decision("success", "Eligible")))
+
+    def api(method, path, payload=None, **kw):
+        if method == "POST":
+            writes.append(dict(payload, id=51))
+            return writes[-1]
+        if path.startswith("pulls/"):
+            return pr
+        if path.startswith("commits/"):
+            return {"statuses": []}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(core, "request_json", api)
+    assert core.main() == 0
+    assert [w["state"] for w in writes] == ["pending"]
+    assert json.loads((tmp_path / handoff.OWNER_FILE).read_text())["receipts"][0]["status_id"] == 51
+
+
+def test_ruleset_reader_is_confined(monkeypatch):
+    calls = []
+    monkeypatch.setattr(core, "REPO", REPO)
+    monkeypatch.setattr(core, "_RULESET_READER", "reader")
+    monkeypatch.setattr(core, "request_json", lambda method, path, token: calls.append((method, path, token)))
+    monkeypatch.setattr(core, "_owner_receipt_run", lambda: None)
+    root = f"repos/{REPO}/"
+    core._ruleset_get(root + "rulesets/20523851", "normal")
+    monkeypatch.setattr(core, "_owner_receipt_run", lambda: {"controller_sha": BASE})
+    for path in ["rulesets/20523851", "rulesets?includes_parents=true&per_page=100&page=1"]:
+        core._ruleset_get(root + path, "normal")
+    for path in ["statuses/" + HEAD, "pulls/849", "rulesets/../actions", "rulesets/5?x", "actions/runs/50/artifacts"]:
+        with pytest.raises(ValueError):
+            core._ruleset_get(root + path, "normal")
+    with pytest.raises(ValueError):
+        core._ruleset_get("repos/other/project/rulesets/5", "normal")
+    assert calls == [
+        ("GET", "rulesets/20523851", "normal"),
+        ("GET", "rulesets/20523851", "reader"),
+        ("GET", "rulesets?includes_parents=true&per_page=100&page=1", "reader"),
     ]

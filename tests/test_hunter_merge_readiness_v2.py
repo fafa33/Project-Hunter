@@ -1038,7 +1038,7 @@ def test_worker_says_done_after_independent_review_reaches_a_terminal_state_is_a
     assert verdict.state == "COMPLETION_ACCEPTED"
 
 
-def _install_owner_evidence(monkeypatch, *, provenance=True, final_head=None):
+def _install_owner_evidence(monkeypatch, *, number=501, provenance=True, final_head=None):
     import hunter_github_contract as hgcc
 
     pr = _pr() | {"base": {"ref": "main", "sha": "b" * 40}}
@@ -1067,7 +1067,17 @@ def _install_owner_evidence(monkeypatch, *, provenance=True, final_head=None):
         },
     )
     monkeypatch.setattr(
-        core, "paged", lambda *_args, **_kwargs: [{"id": 7, "context": core.CONTEXT, "state": "success"}]
+        core,
+        "paged",
+        lambda *_args, **_kwargs: [
+            {"id": 7, "context": core.CONTEXT, "state": "success", "description": core._ready_description(6)},
+            {
+                "id": 6,
+                "context": core.CONTEXT,
+                "state": "pending",
+                "description": core._stage_description(number, "b" * 40),
+            },
+        ],
     )
     monkeypatch.setattr(core.readiness_handoff, "verify_owner_status_receipt", lambda *_args, **_kwargs: provenance)
     monkeypatch.setattr(core.transport, "request_rest_json", lambda **_kwargs: pr)
@@ -1145,7 +1155,7 @@ def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
 
 @pytest.mark.parametrize("final_head_matches", [True, False])
 def test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head(monkeypatch, final_head_matches):
-    head = _install_owner_evidence(monkeypatch, final_head=None if final_head_matches else "c" * 40)
+    head = _install_owner_evidence(monkeypatch, number=562, final_head=None if final_head_matches else "c" * 40)
     outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
     monkeypatch.setattr(
         core.subprocess, "run", lambda *_args, **_kwargs: type("Result", (), {"stdout": next(outputs)})()
@@ -1312,7 +1322,7 @@ def test_malformed_combined_status_response_fails_closed(monkeypatch):
     import pytest
 
     with pytest.raises(ValueError, match="Malformed combined"):
-        core.publish("a" * 40, core.Decision("success", "Ready"))
+        core.publish("a" * 40, core.Decision("pending", "Checking"))
 
 
 @pytest.mark.parametrize("review_state", ["pending", "failure", "REVIEWER_UNAVAILABLE", "REVIEW_TIMED_OUT"])
@@ -1397,3 +1407,112 @@ def test_hosted_readiness_ignores_newer_codeql_result_from_unrelated_app(monkeyp
     assert core.decide(501)[1].state == "success"
     monkeypatch.setattr(core, "all_check_runs", lambda _sha: [r for r in runs if r is not trusted] + [unrelated])
     assert core.decide(501)[1].state == "pending"
+
+
+@pytest.mark.parametrize("case", ["valid", "invalid", "duplicate", "superseded", "wrong_base", "unbound", "wrong_run"])
+def test_one_readiness_proof(monkeypatch, case):
+    _install_owner_evidence(monkeypatch, provenance=case != "invalid")
+    base = "b" * 40
+    staged = dict(context=core.CONTEXT, id=6, state="pending", description=core._stage_description(501, base))
+    success = dict(context=core.CONTEXT, id=8, state="success", description=core._ready_description(6))
+    rows = [staged, success]
+    if case == "duplicate":
+        rows.append(staged)
+    if case == "superseded":
+        rows.append(dict(staged, id=7, state="failure"))
+    if case == "wrong_base":
+        staged["description"] = core._stage_description(501, "d" * 40)
+    if case == "unbound":
+        success["description"] = "ready"
+    if case == "wrong_run":
+        success["target_url"] = "other"
+    monkeypatch.setattr(core, "paged", lambda *a, **kw: rows)
+    verdict = core.decide_completion(501)
+    assert verdict.accepted is (case == "valid")
+
+
+@pytest.mark.parametrize("case", ["ok", "upload_failed", "base_changed", "newer_failure", "head_changed"])
+def test_only_verified_stage_can_turn_green(monkeypatch, case):
+    head = _install_owner_evidence(monkeypatch, provenance=case != "upload_failed")
+    base = "b" * 40
+    pr = _pr() | {"base": {"ref": "main", "sha": base}}
+    staged = dict(
+        context=core.CONTEXT,
+        id=6,
+        state="pending",
+        description=core._stage_description(501, base),
+        target_url="https://github.com/fafa33/Project-Hunter/actions/runs/50/attempts/1",
+    )
+    monkeypatch.setattr(core, "paged", lambda *a, **kw: [staged])
+    monkeypatch.setattr(core, "_status_age_seconds", lambda s: 12)
+    reads = []
+    writes = []
+
+    def api(method, path, payload=None, **kw):
+        if method == "POST":
+            writes.append(payload)
+            return dict(payload, id=7)
+        reads.append(path)
+        if path.startswith("pulls/"):
+            if reads.count(path) > 1:
+                if case == "base_changed":
+                    return pr | {"base": {"ref": "main", "sha": "d" * 40}}
+                if case == "head_changed":
+                    return pr | {"head": {"sha": "e" * 40}}
+            return pr
+        if path.startswith("commits/"):
+            if reads.count(path) > 1 and case == "newer_failure":
+                return {"statuses": [dict(staged, id=7, state="failure")]}
+            return {"statuses": [staged]}
+        if path.startswith("actions/"):
+            return {"artifacts": [], "total_count": 0}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(core, "request_json", api)
+    core.publish(
+        head,
+        core.Decision("success", "Eligible"),
+        expected_pr=(501, base),
+        receipt_run={"run_id": 51, "run_attempt": 1},
+    )
+    assert [w["state"] for w in writes] == (["success"] if case == "ok" else [])
+    if writes:
+        assert writes[0]["description"] == core._ready_description(6)
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_existing_green_revalidated_once(monkeypatch, valid):
+    head = _install_owner_evidence(monkeypatch, provenance=valid)
+    base = "b" * 40
+    url = "https://github.com/fafa33/Project-Hunter/actions/runs/50/attempts/1"
+    pr = _pr() | {"base": {"ref": "main", "sha": base}}
+    stage = dict(
+        id=6, context=core.CONTEXT, state="pending", description=core._stage_description(501, base), target_url=url
+    )
+    green = dict(id=7, context=core.CONTEXT, state="success", description=core._ready_description(6), target_url=url)
+    monkeypatch.setattr(core, "paged", lambda *a, **k: [green, stage])
+    monkeypatch.setattr(core, "_status_age_seconds", lambda _: 10)
+    calls = []
+
+    def api(method, path, payload=None, **kwargs):
+        calls.append((method, path, payload))
+        if method == "POST":
+            return dict(payload, id=8)
+        return pr if path.startswith("pulls/") else {"statuses": [green]}
+
+    monkeypatch.setattr(core, "request_json", api)
+    core.publish(
+        head,
+        core.Decision("success", "Eligible"),
+        expected_pr=(501, base),
+        receipt_run={"run_id": 51, "run_attempt": 1},
+    )
+    assert [payload["state"] for method, path, payload in calls if method == "POST"] == ([] if valid else ["pending"])
+    if valid:
+        assert len(calls) == 2
+
+
+def test_unbound_green_never_written(monkeypatch):
+    monkeypatch.setattr(core, "request_json", lambda *a, **kw: pytest.fail("unexpected API call"))
+    with pytest.raises(ValueError, match="Unbound"):
+        core.publish("a" * 40, core.Decision("success", "Ready"))

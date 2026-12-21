@@ -1071,7 +1071,9 @@ def evaluate_completion_claim(observation: ReadinessObservation) -> CompletionVe
     return CompletionVerdict(True, "COMPLETION_ACCEPTED", decision.description)
 
 
-def decide(pr_number: int, *, expected_base: str | None = None) -> tuple[str, Decision] | None:
+def decide(
+    pr_number: int, *, expected_base: str | None = None, observations: list[LiveReadinessObservation] | None = None
+) -> tuple[str, Decision] | None:
     pr = request_json("GET", f"pulls/{pr_number}")
     if not isinstance(pr, dict) or pr.get("state") != "open":
         return None
@@ -1086,7 +1088,10 @@ def decide(pr_number: int, *, expected_base: str | None = None) -> tuple[str, De
 
     # Hosted publication and owner completion share the same evaluator.
     # Do not evaluate a negative or pending observation twice.
-    return head_sha, evaluate(LiveReadinessObservation(pr_number, pr, head_sha))
+    live = LiveReadinessObservation(pr_number, pr, head_sha)
+    if observations is not None:
+        observations.append(live)
+    return head_sha, evaluate(live)
 
 
 def _open_main_revision(pr: object) -> tuple[str, str] | None:
@@ -1104,7 +1109,65 @@ def _open_main_revision(pr: object) -> tuple[str, str] | None:
     return head_sha, base_sha
 
 
-def _merge_completion(pr_number: int, pr: dict[str, Any], head_sha: str, *, token: str) -> CompletionVerdict:
+def _stage_description(number: int, base: str) -> str:
+    return f"Validating official Readiness receipt [rr4:{base}:{number}]"
+
+
+def _ready_description(status_id: int) -> str:
+    return f"Ready for owner approval [verified receipt:{status_id}]"
+
+
+def _receipt_source(statuses, latest, number, base, pending_id):
+    rows = [s for s in statuses if s.get("context") == CONTEXT]
+    if not rows or any(type(s.get("id")) is not int or s["id"] <= 0 for s in rows):
+        return None
+    rows.sort(key=lambda s: s["id"], reverse=True)
+    if rows[0] != latest or len({s["id"] for s in rows}) != len(rows):
+        return None
+    if pending_id is None:
+        if len(rows) < 2 or latest.get("state") != "success":
+            return None
+        stage = rows[1]
+        if (
+            latest.get("description") != _ready_description(stage["id"])
+            or latest.get("target_url") != stage.get("target_url")
+            or latest.get("url") != stage.get("url")
+        ):
+            return None
+    else:
+        if latest["id"] != pending_id:
+            return None
+        stage = latest
+    if stage.get("state") != "pending" or stage.get("description") != _stage_description(number, base):
+        return None
+    return stage
+
+
+# Keep the scoped ruleset reader out of child process environments.
+_RULESET_READER = os.environ.pop("HUNTER_HGCC_READ_TOKEN", "")
+
+
+def _ruleset_get(path: str, token: str) -> Any:
+    prefix = f"repos/{REPO}/"
+    relative = path.removeprefix(prefix)
+    if not path.startswith(prefix) or not re.fullmatch(
+        r"rulesets(?:/[1-9][0-9]*|\?includes_parents=true&per_page=100&page=[1-9][0-9]*)", relative
+    ):
+        raise ValueError("Invalid HGCC ruleset endpoint")
+    if _RULESET_READER and REPO == "fafa33/Project-Hunter" and _owner_receipt_run() is not None:
+        token = _RULESET_READER
+    return request_json("GET", relative, token=token)
+
+
+def _merge_completion(
+    pr_number: int,
+    pr: dict[str, Any],
+    head_sha: str,
+    *,
+    token: str,
+    pending_publication_id: int | None = None,
+    observed: LiveReadinessObservation | None = None,
+) -> CompletionVerdict:
     """One OWNER-READY rule for the operator and the last pre-merge boundary."""
     from hunter_github_contract import observe_contract, required_checks, verify_required_checks
 
@@ -1114,14 +1177,29 @@ def _merge_completion(pr_number: int, pr: dict[str, Any], head_sha: str, *, toke
     if revision is None or revision[0] != head_sha:
         return CompletionVerdict(False, "MERGE_NOT_READY", "Exact open PR HEAD and main Base unavailable")
     controller_sha = revision[1]
-    observation = LiveReadinessObservation(pr_number, pr, head_sha, check_token=token, collect_review_diagnostics=False)
+    # Only reuse an observation from this invocation and this exact PR snapshot.
+    if (
+        observed is not None
+        and observed._pr_number == pr_number
+        and observed._pr == pr
+        and observed._head_sha == head_sha
+        and token == TOKEN
+    ):
+        observation = observed
+    else:
+        observation = LiveReadinessObservation(
+            pr_number, pr, head_sha, check_token=token, collect_review_diagnostics=False
+        )
 
     def get(path: str) -> Any:
         return request_json("GET", path, **({"token": token} if token else {}))
 
     def status_receipt(status: dict[str, Any], app_id: int) -> bool:
+        source = _receipt_source(history, status, pr_number, controller_sha, pending_publication_id)
+        if source is None:
+            return False
         return readiness_handoff.verify_owner_status_receipt(
-            status,
+            source,
             app_id,
             repository=REPO,
             pr_number=pr_number,
@@ -1134,9 +1212,7 @@ def _merge_completion(pr_number: int, pr: dict[str, Any], head_sha: str, *, toke
         )
 
     try:
-        contract = observe_contract(
-            REPO, get=lambda path: get(path.removeprefix(f"repos/{REPO}/")), require_current_details=True
-        )
+        contract = observe_contract(REPO, get=lambda path: _ruleset_get(path, token), require_current_details=True)
         pins = required_checks(contract, target_ref="refs/heads/main")
         if pins.get("CodeQL") is None or pins.get(CONTEXT) is None:
             return CompletionVerdict(False, "MERGE_NOT_READY", "Canonical CodeQL and Readiness publisher pins required")
@@ -1144,11 +1220,13 @@ def _merge_completion(pr_number: int, pr: dict[str, Any], head_sha: str, *, toke
         readiness = evaluate_completion_claim(observation)
         if not readiness.accepted:
             return readiness
+        history = paged(f"commits/{head_sha}/statuses", token=token)
         ok, reason = verify_required_checks(
             contract,
             list(observation.check_runs),
             target_ref="refs/heads/main",
-            statuses=paged(f"commits/{head_sha}/statuses", **({"token": token} if token else {})),
+            statuses=history,
+            pending_publication_id=pending_publication_id,
             expected_head=head_sha,
             readiness_provenance=status_receipt,
         )
@@ -1156,11 +1234,13 @@ def _merge_completion(pr_number: int, pr: dict[str, Any], head_sha: str, *, toke
         return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1 indeterminate: {type(exc).__name__}")
     if not ok:
         return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1: {reason}")
+    if pending_publication_id is not None:
+        return CompletionVerdict(True, "PUBLICATION_VERIFIED", "Receipt and live gates verified")
     return CompletionVerdict(True, "OWNER_READY", f"Exact HEAD {head_sha}; live gates and publisher proof verified")
 
 
 def decide_completion(pr_number: int) -> CompletionVerdict | None:
-    """OWNER-READY is stronger than the hosted preliminary readiness status."""
+    """Revalidate the same gates and receipt used to publish the hosted success."""
     pr = request_json("GET", f"pulls/{pr_number}")
     if not isinstance(pr, dict) or pr.get("state") != "open":
         return None
@@ -1185,6 +1265,7 @@ def publish(
     refresh_receipt: bool = False,
     expected_pr: tuple[int, str] | None = None,
     receipt_run: dict[str, Any] | None = None,
+    observed: LiveReadinessObservation | None = None,
 ) -> dict[str, Any] | None:
     if not sha:
         return None
@@ -1194,8 +1275,12 @@ def publish(
         if receipt_run is None:
             raise ValueError("Readiness publication requires the exact producing attempt")
         target_url = readiness_handoff.owner_status_run_url(REPO, receipt_run["run_id"], receipt_run["run_attempt"])
-    suffix = f" [rr3:{expected_pr[1]}:{expected_pr[0]}]" if receipt_bound and expected_pr is not None else ""
-    description = decision.description[: 140 - len(suffix)] + suffix
+    if decision.state == "success" and not receipt_bound:
+        raise ValueError("Unbound Readiness success refused")
+    description = decision.description[:140]
+    if receipt_bound and expected_pr is not None:
+        description = _stage_description(*expected_pr)
+        decision = Decision("pending", description)
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
     # diagnostic metadata, not a reason to republish an unchanged verdict.
     # Never suppress a changed state or description: doing so could leave
@@ -1205,28 +1290,73 @@ def publish(
     combined = request_json("GET", f"commits/{sha}/status")
     if not isinstance(combined, dict) or not isinstance(combined.get("statuses"), list):
         raise ValueError("Malformed combined commit status response")
-    previous = next(
-        (entry for entry in combined["statuses"] if isinstance(entry, dict) and entry.get("context") == CONTEXT),
-        None,
-    )
+    entries = [entry for entry in combined["statuses"] if isinstance(entry, dict) and entry.get("context") == CONTEXT]
+    if len(entries) > 1:
+        raise ValueError("Ambiguous combined Readiness status")
+    previous = entries[0] if entries else None
     age = _status_age_seconds(previous) if receipt_bound and previous is not None else None
     if (
-        not refresh_receipt
+        receipt_bound
+        and expected_pr is not None
+        and previous is not None
+        and type(previous.get("id")) is int
+        and previous["id"] > 0
+        and previous.get("state") in {"pending", "success"}
+        and readiness_handoff.owner_status_origin(previous, REPO) is not None
+        and (previous.get("description") == description or previous.get("state") == "success")
+        and age is not None
+        and 0 <= age < readiness_handoff.OWNER_RENEWAL_SECONDS
+    ):
+        number, base = expected_pr
+        current = request_json("GET", f"pulls/{number}")
+        if _open_main_revision(current) != (sha, base):
+            return None
+        staged = previous["state"] == "pending"
+        try:
+            verdict = _merge_completion(
+                number,
+                current,
+                sha,
+                token=TOKEN,
+                pending_publication_id=previous["id"] if staged else None,
+                observed=observed,
+            )
+        except (transport.GitHubUnavailable, transport.GitHubRequestError, ValueError, RuntimeError):
+            verdict = CompletionVerdict(False, "MERGE_NOT_READY", "Evidence unavailable")
+        if verdict.accepted and not staged and verdict.state == "OWNER_READY":
+            return None
+        if staged and verdict.accepted and verdict.state == "PUBLICATION_VERIFIED":
+            snapshot = request_json("GET", f"commits/{sha}/status")
+            matches = [s for s in snapshot["statuses"] if s.get("context") == CONTEXT]
+            if matches != [previous] or _open_main_revision(request_json("GET", f"pulls/{number}")) != (sha, base):
+                return None
+            payload = {
+                "state": "success",
+                "context": CONTEXT,
+                "description": _ready_description(previous["id"]),
+                "target_url": previous["target_url"],
+            }
+            result = request_json("POST", f"statuses/{sha}", payload)
+            if (
+                not isinstance(result, dict)
+                or type(result.get("id")) is not int
+                or result["id"] <= previous["id"]
+                or any(result.get(k) != v for k, v in payload.items())
+            ):
+                raise ValueError("Readiness promotion not confirmed")
+            return None
+        if staged and not refresh_receipt:
+            if not readiness_handoff.owner_receipt_is_missing(previous, REPO, lambda p: request_json("GET", p)):
+                return None
+    if (
+        not receipt_bound
+        and not refresh_receipt
         and previous is not None
         and previous.get("state") == decision.state
         and previous.get("description") == description
-        and (not receipt_bound or (age is not None and 0 <= age < readiness_handoff.OWNER_RENEWAL_SECONDS))
     ):
-        try:
-            repair = receipt_bound and readiness_handoff.owner_receipt_is_missing(
-                previous, REPO, lambda path: request_json("GET", path)
-            )
-        except (transport.GitHubRequestError, transport.GitHubUnavailable, ValueError):
-            print(f"{sha[:10]} {CONTEXT}: receipt availability unknown — publication deferred")
-            return None
-        if not repair:
-            print(f"{sha[:10]} {CONTEXT}: unchanged {decision.state} — publication skipped")
-            return None
+        print(f"{sha[:10]} {CONTEXT}: unchanged {decision.state} — publication skipped")
+        return None
     if expected_pr is not None:
         pr_number, base_sha = expected_pr
         if _open_main_revision(request_json("GET", f"pulls/{pr_number}")) != (sha, base_sha):
@@ -1522,14 +1652,15 @@ def _owner_receipt_run() -> dict[str, Any] | None:
 def _append_owner_receipt(run: dict[str, Any], pr: int, head: str, status: dict[str, Any]) -> None:
     if (
         status.get("context") != CONTEXT
-        or status.get("state") != "success"
+        or status.get("state") != "pending"
+        or status.get("description") != _stage_description(pr, run["controller_sha"])
         or status.get("target_url") != readiness_handoff.owner_status_run_url(REPO, run["run_id"], run["run_attempt"])
         or type(status.get("id")) is not int
         or status["id"] <= 0
         or not isinstance(status.get("description"), str)
         or not re.fullmatch(r"[a-f0-9]{40}", head)
     ):
-        raise ValueError("Successful Readiness publication is not attributable to this exact execution")
+        raise ValueError("Staged Readiness publication is not attributable to this exact execution")
     run["receipts"].append(
         {"pr": pr, "head_sha": head, "status_id": status["id"], "description": status["description"]}
     )
@@ -1593,7 +1724,12 @@ def main() -> int:
         try:
             refresh = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             controller_sha = receipt_run["controller_sha"] if receipt_run is not None else None
-            result = decide(number, expected_base=controller_sha) if controller_sha is not None else decide(number)
+            observations: list[LiveReadinessObservation] = []
+            result = (
+                decide(number, expected_base=controller_sha, observations=observations)
+                if controller_sha is not None
+                else decide(number)
+            )
             if result is None:
                 if refresh:
                     failures += 1
@@ -1610,12 +1746,12 @@ def main() -> int:
                     refresh_receipt=refresh,
                     expected_pr=(number, controller_sha),
                     receipt_run=receipt_run,
+                    observed=observations[0] if observations else None,
                 )
                 if response is not None:
                     _append_owner_receipt(receipt_run, number, sha, response)
                 elif refresh:
-                    failures += 1
-                    print(f"PR #{number} Readiness publication not confirmed; no receipt written", file=sys.stderr)
+                    print(f"PR #{number} no new receipt staged; consult latest official status")
             else:
                 publish(sha, decision)
         except transport.GitHubUnavailable as exc:

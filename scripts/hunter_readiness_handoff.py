@@ -245,7 +245,7 @@ def verify_owner_status_receipt(
         or not _positive_int(app_id)
         or not _positive_int(status.get("id"))
         or status.get("context") != OWNER_CONTEXT
-        or status.get("state") != "success"
+        or status.get("state") != "pending"
         # This is the status resource, not creator.id and not the run URL.
         # GitHub's protected merge enforces the status integration pin itself.
         or status.get("url") != f"https://api.github.com/repos/{repository}/statuses/{head_sha}"
