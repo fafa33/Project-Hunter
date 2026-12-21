@@ -23,6 +23,7 @@ REFUSAL_REASONS: tuple[str, ...] = (
     "No active GitHub rulesets observed",
     "Malformed GitHub ruleset identity",
     "Malformed GitHub ruleset detail",
+    "GitHub active ruleset changed or cannot be authenticated",
     "Missing or malformed GitHub ruleset bypass actors",
 )
 #: Reasons that say nothing definitive about the repository contract: an outage, an unusable session or a denied

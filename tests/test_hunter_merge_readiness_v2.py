@@ -722,8 +722,18 @@ def test_a_supplied_observation_decides_identically_to_the_live_one(monkeypatch)
 
 
 def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    monkeypatch.setattr(core.sys, "argv", ["hunter_merge_readiness_v2.py"])
     published = []
+    requests = []
     monkeypatch.setattr(core, "candidate_prs", lambda: (501, 502))
+
+    def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
+        return {"state": "closed"}
+
+    monkeypatch.setattr(core, "request_json", fake_request)
 
     def fake_decide(number: int):
         if number == 501:
@@ -735,6 +745,7 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
 
     assert core.main() == 1
     assert published == [("d" * 40, "success")]
+    assert requests == [("GET", "pulls/501", None)]
 
 
 def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
@@ -1245,16 +1256,23 @@ def test_malformed_check_run_response_fails_closed(monkeypatch, payload):
 
 
 def test_controller_replaces_stale_success_after_malformed_evidence(monkeypatch):
-    import sys
-
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
     head = "a" * 40
+    requests = []
     monkeypatch.setattr(core, "candidate_prs", lambda: (605,))
     monkeypatch.setattr(core, "decide", lambda _pr: (_ for _ in ()).throw(ValueError("malformed check runs")))
-    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head}})
+
+    def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
+        return {"state": "open", "head": {"sha": head}}
+
+    monkeypatch.setattr(core, "request_json", fake_request)
     published = []
     monkeypatch.setattr(core, "publish", lambda sha, decision: published.append((sha, decision)))
-    monkeypatch.setattr(sys, "argv", ["hunter_merge_readiness_v2.py"])
+    monkeypatch.setattr(core.sys, "argv", ["hunter_merge_readiness_v2.py"])
     assert core.main() == 1
+    assert requests == [("GET", "pulls/605", None)]
     assert len(published) == 1
     assert published[0][0] == head
     assert published[0][1].state == "pending"

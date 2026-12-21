@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "Existing producer and consumer only: PR-scoped marker, exact attempt proof, bounded orphan recovery and existing required checks; no workflow, grant or authority added.",
+        "evidence": "Existing controller identity and publication enforcement are unchanged. Only two simulation fixtures, existing DPM selectors and the closed HGCC refusal vocabulary change.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
@@ -15,7 +15,7 @@
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Prior evidence retained for unchanged behaviors. 147 focused tests passed for the corrected review worktree; final receipt and race change was followed by 16 passing receipt tests. The staged content equals the independently reviewed patch. No full-suite repeat.",
+        "evidence": "Reproduced exactly the three failures with the inherited hosted environment and outbound sockets blocked. Thirteen focused cases passed after the repair with hosted environment variables present and sockets still blocked. DPM/Artifact preflight passed. No full-suite repeat.",
         "id": "AC-03",
         "verdict": "satisfied"
       },
@@ -33,25 +33,25 @@
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Live Issue #532 contains one active TaskScope matching exact Base and existing Draft branch. Five reviewed implementation changes stay in the eight permitted implementation paths; only the Finalizer request may refresh.",
+        "evidence": "All three follow-up paths match the registered scope for Issue #532, Base and existing Draft branch. Refresh only the required Finalizer request. No expanded authority.",
         "id": "AC-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Local validation only. The first-upgrade acceptance remains unproven; fresh request, signature and Draft publication are not owner-readiness or live acceptance.",
+        "evidence": "These local tests only repair hosted test isolation and refusal reporting, not first-upgrade acceptance or native CodeQL. No completed independent review for the new commit is claimed.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "Dedicated CodeQL App and exact-HEAD filtering; same-name required check/status cannot hide a failure; current official PR/HEAD/Base/run attempt and verified receipt required. Knowledge and owner gates remain; independent live first-upgrade proof is not asserted.",
+        "evidence": "Publisher identity and all live acceptance controls are unchanged. HGCC refusal remains fail-closed and now has its recognized literal; the vocabulary, classification and definitive refusal tests passed.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "Existing Knowledge/Resolve lifecycle is unchanged; creator name is not trusted and artifact ambiguities neither manufacture success nor resolve review threads.",
+        "evidence": "Two focused tests exercise PR-local recovery and stale success replacement without real requests or any change to live publication logic. Prior Knowledge/Resolve evidence is unchanged.",
         "id": "AC-09",
         "verdict": "satisfied"
       },
@@ -69,13 +69,13 @@
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "No protected branch, Workflow permission, credential or Ruleset changes in the review corrections; retain prior authoritative policy and signer.",
+        "evidence": "No change to Rulesets, protected publisher identity, credentials or workflows. Register only the existing safe exception literal as a definitive refusal.",
         "id": "AC-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "Only existing GitHub read authority; healthy unchanged one artifact inventory read, orphan at most three proof reads, no polling, new provider or billable service dependency.",
+        "evidence": "The two tests stub their own PR API and status publication, clear ambient Actions dispatch identity, and pass with network sockets forbidden.",
         "id": "AC-13",
         "verdict": "satisfied"
       },
@@ -268,7 +268,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately. Review #849 adds exact-PR/attempt and publisher regression evidence in review849-focused.log and final receipt race coverage in review849-final-receipt-tests.log.",
+        "evidence": "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately. Review #849 adds exact-PR/attempt and publisher regression evidence in review849-focused.log and final receipt race coverage in review849-final-receipt-tests.log. Existing DFF-063 also selects tests/test_hunter_merge_readiness_v2.py::test_sweep_isolates_failure_to_one_pull_request and tests/test_hunter_merge_readiness_v2.py::test_controller_replaces_stale_success_after_malformed_evidence; passed with CI environment present and no network (HOSTED-50775658994-FOCUSED.log).",
         "family": "DFF-063",
         "outcome": "repaired"
       },
@@ -309,13 +309,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "f74a33d589bb122a649412a5b05b6fdefaef4263",
+        "blob_sha": "c64eb0d8e51e4fc2a0750c0cd33eae10f97b5fe8",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "3fba19abf093877f07142470a35e995d644e79c0",
+        "blob_sha": "764e340c34c3142059b957fa23df3d1054bd648b",
         "path": "scripts/hunter_github_contract.py",
         "previous_path": "",
         "status": "modified"
@@ -339,17 +339,17 @@
         "status": "modified"
       },
       {
-        "blob_sha": "7bbe364e3e41297fcacc4ed6b78e798b280e1009",
+        "blob_sha": "016815533d25fc65ae77257c55cde0d7cf94e7bd",
         "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "31e4f73609fb2f29ee0235e66c7f74d6376df08639d8bf8421655cc8a80014f5"
+    "review_target_digest": "444229c4c566b70c6e175a49ae8feeae862fcf9ba404233d39e1d4f774e2def7"
   },
-  "review_id": "36ffb3106e708da68e0a97575bb4027c99c5b32d90c282d37593eac5cc1b518e",
+  "review_id": "58eace69c841f311ce4351cce95e2090a6a6e537c0690fe3a76d34266091a78a",
   "review_request": {
-    "claims_id": "36ffb3106e708da68e0a97575bb4027c99c5b32d90c282d37593eac5cc1b518e",
+    "claims_id": "58eace69c841f311ce4351cce95e2090a6a6e537c0690fe3a76d34266091a78a",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

@@ -4288,6 +4288,8 @@
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_receipt_renewal_uses_normal_run_only_when_due",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success",
+        "tests/test_hunter_merge_readiness_v2.py::test_sweep_isolates_failure_to_one_pull_request",
+        "tests/test_hunter_merge_readiness_v2.py::test_controller_replaces_stale_success_after_malformed_evidence",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_partial_run_provenance_requires_exact_successful_publication_steps",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_scoped_scope_and_base_switch_remain_fail_closed",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_workflow_requires_receipt_and_reports_partial_last",
