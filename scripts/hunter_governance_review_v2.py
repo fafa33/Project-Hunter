@@ -2332,11 +2332,43 @@ def pending_review_authority_state(repository: str, token: str, pr_number: int, 
     return "failure", f"MISSING_REVIEW_AUTHORITY: {cycle_state}: {detail}"
 
 
+REPAIR_ONLY_CRITERION = "The repair does not grant, exercise, or reactivate operational governance authority"
+
+
+def _authorized_repair_scope(scopes: Any, issue: str | None, head: str) -> bool:
+    criterion = pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)
+    return bool(
+        issue
+        and any(
+            scope.issue == issue
+            and scope.mode == pre_ready.SCOPED_MODE
+            and scope.head_sha == head
+            and criterion in scope.criteria
+            for scope in scopes
+        )
+    )
+
+
+def _review_satisfies_repair(document: dict[str, Any]) -> bool:
+    criterion = pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)
+    declared = document.get("coverage_scope") or {}
+    claims = document.get("claims") or {}
+    if criterion not in {pre_ready.normalize_criterion(text) for text in declared.get("criteria", [])}:
+        return False
+    return [
+        item.get("verdict")
+        for item in claims.get("acceptance_criteria", [])
+        if pre_ready.normalize_criterion(item["criterion"]) == criterion
+    ] == ["satisfied"]
+
+
 def verify_pre_ready_hostile_review(
     repository: str,
     token: str,
     head_sha: str,
     pr_number: int | None,
+    *,
+    verified_repair: list[str] | None = None,
 ) -> tuple[str, str]:
     """Require a complete base->HEAD hostile review bound to this exact content.
 
@@ -2667,6 +2699,12 @@ def verify_pre_ready_hostile_review(
             f"{claimed_base_ref!r}, not this pull request's {base_ref!r}."
         )
     if scoped_detail:
+        if (
+            verified_repair is not None
+            and _authorized_repair_scope(coverage_scopes, branch_issue, head_sha)
+            and _review_satisfies_repair(document)
+        ):
+            verified_repair.append(merge_base)
         return "success", f"VALID_SCOPED_CORRECTION: {scoped_detail}"
     kind = "VALID_LAST_RESORT_GUARD" if authority["type"] == pool["last_resort"] else "VALID_AGENT_REVIEW"
     return (
@@ -2931,7 +2969,13 @@ def _independent_repairability(
     """Admit newly declared trust roots only after pre-registered independent exercises."""
     if not new_roots:
         return "success", "No newly declared governance trust roots."
-    entries = [entry for entry in registry if new_roots <= set(entry.governed_paths)]
+    entries = [
+        entry
+        for entry in registry
+        if all(
+            any(ingress.path_matches_scope_entry(path, scope) for scope in entry.governed_paths) for path in new_roots
+        )
+    ]
     if len(entries) != 1:
         return "failure", "GOVERNANCE_REPAIRABILITY: no unique trusted exercise registration covers the new roots."
     entry = entries[0]
@@ -2990,7 +3034,14 @@ def _exercise_verdict(
 
 
 def _governance_policy_admission(
-    repository: str, token: str, pr_number: int, pr: dict[str, Any], head: str, paths: tuple[str, ...]
+    repository: str,
+    token: str,
+    pr_number: int,
+    pr: dict[str, Any],
+    head: str,
+    paths: tuple[str, ...],
+    *,
+    verified_repair: bool = False,
 ) -> tuple[str, str]:
     # This file and the registry are both loaded by the protected controller,
     # never from the proposed policy. Candidate policy is comparison input only.
@@ -2999,27 +3050,56 @@ def _governance_policy_admission(
         trusted, trusted_error = ingress.parse_policy(protected)
         if trusted is None:
             raise ValueError(trusted_error)
-        state, proposed, error = read_head_code_write_policy(repository, token, head)
-        if state != "present":
-            raise ValueError(error or "candidate code-write policy unavailable")
-        candidate, candidate_error = ingress.parse_policy(proposed)
-        if candidate is None:
-            raise ValueError(candidate_error)
+        governed = {
+            path for path in paths if path != CODE_WRITE_POLICY_RELATIVE_PATH and trusted.is_root_of_trust(path)
+        }
+        new_roots: set[str] = set()
+        authority_change = False
+        if CODE_WRITE_POLICY_RELATIVE_PATH in paths:
+            state, proposed, error = read_head_code_write_policy(repository, token, head)
+            if state != "present":
+                raise ValueError(error or "candidate code-write policy unavailable")
+            candidate, candidate_error = ingress.parse_policy(proposed)
+            if candidate is None:
+                raise ValueError(candidate_error)
+            new_roots = set(candidate.root_of_trust_paths) - set(trusted.root_of_trust_paths)
+            # Ignore documentation-only edits, but do not let an authority edit use the repair path.
+            old_policy, new_policy = protected.copy(), proposed.copy()
+            for policy in (old_policy, new_policy):
+                policy["connector_write_ingress"] = {**policy["connector_write_ingress"]}
+                policy["connector_write_ingress"].pop("root_of_trust_semantics", None)
+            authority_change = old_policy != new_policy
     except (OSError, ValueError) as exc:
         return "failure", f"GOVERNANCE_REPAIRABILITY: cannot compare trust-root declarations ({exc})."
-    new_roots = frozenset(candidate.root_of_trust_paths) - frozenset(trusted.root_of_trust_paths)
-    if not new_roots:
-        return "success", "No newly declared governance trust roots."
+    if not new_roots and not authority_change and not governed:
+        return "success", "No affected governance authority."
     base = pr.get("base") or {}
     if not isinstance(base, dict) or base.get("ref") != "main" or not _is_commit_sha(str(base.get("sha", ""))):
         return "failure", "GOVERNANCE_REPAIRABILITY: exact PR Base is unavailable."
+    if verified_repair and not new_roots and not authority_change:
+        # Metadata is read directly from GitHub, not produced by the controller under repair.
+        for workflow in sorted(path for path in governed if path.startswith(".github/workflows/")):
+            name = quote(Path(workflow).name, safe="")
+            try:
+                current = request_json(repository, token, "GET", f"actions/workflows/{name}")
+            except (transport.GitHubRequestError, transport.GitHubUnavailable):
+                return "pending", "GOVERNANCE_REPAIRABILITY: cannot verify suspension of modified workflow."
+            if not isinstance(current, dict) or (current.get("path"), current.get("state")) != (
+                workflow,
+                "disabled_manually",
+            ):
+                return "pending", "GOVERNANCE_REPAIRABILITY: modified workflow is not confirmed suspended."
+        return "success", "Independently reviewed repair only; no operational activation authorized."
+    affected = governed | new_roots
+    if authority_change:
+        affected.add(CODE_WRITE_POLICY_RELATIVE_PATH)
     registry, error = pre_ready.load_acceptance_registry()
     if registry is None:
         return "failure", f"GOVERNANCE_REPAIRABILITY: trusted registry unavailable ({error})."
 
     return _independent_repairability(
         registry,
-        new_roots,
+        frozenset(affected),
         paths,
         pr_number,
         head,
@@ -3049,6 +3129,7 @@ def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str,
 
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
+    repair_review: tuple[str, str] | None = None
     if pr_number is not None:
         try:
             pr_payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
@@ -3074,12 +3155,25 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         from hunter_preflight_reuse_decision import is_trusted_definition_path
 
         touches_protected_preflight = any(is_trusted_definition_path(path) for path in changed_paths)
-        if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths:
-            policy_state, policy_reason = _governance_policy_admission(
-                repository, token, pr_number, pr_payload, head_sha, changed_paths
+        head_ref = (pr_payload.get("head") or {}).get("ref")
+        issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
+        scopes, _ = pre_ready.load_coverage_scopes()
+        repair_proof: list[str] = []
+        if _authorized_repair_scope(scopes or (), issue, head_sha):
+            repair_review = verify_pre_ready_hostile_review(
+                repository, token, head_sha, pr_number, verified_repair=repair_proof
             )
-            if policy_state != "success":
-                return policy_state, policy_reason
+        policy_state, policy_reason = _governance_policy_admission(
+            repository,
+            token,
+            pr_number,
+            pr_payload,
+            head_sha,
+            changed_paths,
+            **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
+        )
+        if policy_state != "success":
+            return policy_state, policy_reason
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":
@@ -3110,7 +3204,9 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
     # governed by deterministic exact-head provenance/preflight evidence. Review
     # findings remain blockers through canonical dispositions/threads, but
     # provider quota, outage, or absence must never deadlock admission.
-    review_state, review_message = verify_pre_ready_hostile_review(repository, token, head_sha, pr_number)
+    review_state, review_message = repair_review or verify_pre_ready_hostile_review(
+        repository, token, head_sha, pr_number
+    )
     if review_state != "success":
         blocking_review = review_state == "failure" and (
             "BLOCKING_FINDINGS" in review_message or "MALFORMED_REVIEW" in review_message
@@ -3126,7 +3222,7 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             recheck_head = str(recheck["head"].get("sha") or "").strip()
             if recheck_head != head_sha:
                 return "failure", f"Candidate admission blocked: PR #{pr_number} head changed during validation."
-            if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and recheck.get("base") != pr_payload.get("base"):
+            if recheck.get("base") != pr_payload.get("base"):
                 return "failure", f"Candidate admission blocked: PR #{pr_number} Base changed during policy validation."
         except Exception as exc:
             return "failure", f"Candidate admission blocked: PR head SHA recheck failed ({type(exc).__name__}: {exc})."

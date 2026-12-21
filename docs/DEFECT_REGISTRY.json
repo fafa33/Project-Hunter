@@ -3439,6 +3439,11 @@
       },
       "regression_evidence": [
         "tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission",
+        "tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
+        "tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change",
+        "tests/test_hunter_governance_review_v2.py::test_repair_review_cannot_disclaim_no_activation_criterion",
+        "tests/test_hunter_governance_review_v2.py::test_repair_scope_is_protected_and_exact_head",
+        "tests/test_hunter_governance_review_v2.py::test_reviewed_workflow_repair_requires_native_suspension",
         "tests/test_hunter_governance_review_v2.py::test_repairability_and_acceptance_share_base_proof",
         "tests/test_hunter_governance_review_v2.py::test_policy_admission_preserves_existing_provenance",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_passes_against_real_production",

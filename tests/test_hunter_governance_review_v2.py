@@ -1011,6 +1011,136 @@ def test_independent_repairability_admission(case, expected):
     assert seen == ([] if expected == "failure" or case == "maintenance" else [workflow])
 
 
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("reviewed-repair", "success"),
+        ("unreviewed-existing-root", "failure"),
+        ("add-authority-despite-repair-review", "failure"),
+        ("unrelated", "success"),
+        ("wrong-base", "failure"),
+    ],
+)
+def test_governance_repair_is_distinct_from_authority_change(monkeypatch, case, expected):
+    import json
+
+    base = "c" * 40
+    root = "scripts/hunter_governance_review_v2.py"
+    paths = (root,)
+    if case == "unrelated":
+        paths = ("tests/test_hunter_governance_review_v2.py",)
+    proof_reads = []
+
+    def registry():
+        proof_reads.append("registry")
+        return (), ""
+
+    def candidate_policy(*args):
+        data = json.loads(core.CODE_WRITE_POLICY_PATH.read_text())
+        data["connector_write_ingress"]["root_of_trust_paths"].append("scripts/new_control.py")
+        data["connector_write_ingress"]["prohibited_paths"].append("scripts/new_control.py")
+        return "present", data, None
+
+    if case == "add-authority-despite-repair-review":
+        paths += (core.CODE_WRITE_POLICY_RELATIVE_PATH,)
+        monkeypatch.setattr(core, "read_head_code_write_policy", candidate_policy)
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", registry)
+    pr = {"base": {"ref": "maintenance" if case == "wrong-base" else "main", "sha": base}}
+    state, _ = core._governance_policy_admission(
+        "fafa33/Project-Hunter",
+        "token",
+        849,
+        pr,
+        HEAD,
+        paths,
+        verified_repair=case not in {"unreviewed-existing-root", "unrelated"},
+    )
+    assert state == expected
+    assert proof_reads == (
+        ["registry"] if case in {"unreviewed-existing-root", "add-authority-despite-repair-review"} else []
+    )
+
+
+@pytest.mark.parametrize(("workflow_state", "expected"), [("disabled_manually", "success"), ("active", "pending")])
+def test_reviewed_workflow_repair_requires_native_suspension(monkeypatch, workflow_state, expected):
+    workflow = ".github/workflows/hunter-merge-readiness.yml"
+    pr = {"base": {"ref": "main", "sha": "c" * 40}}
+
+    def metadata(_repository, _token, method, path):
+        assert (method, path) == ("GET", "actions/workflows/hunter-merge-readiness.yml")
+        return {"path": workflow, "state": workflow_state}
+
+    monkeypatch.setattr(core, "request_json", metadata)
+    state, _ = core._governance_policy_admission(
+        "fafa33/Project-Hunter", "token", 849, pr, HEAD, (workflow,), verified_repair=True
+    )
+    assert state == expected
+
+
+@pytest.mark.parametrize("stale_base", [False, True])
+def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, stale_base):
+    root = "scripts/hunter_governance_review_v2.py"
+    base = "c" * 40
+    scope = core.pre_ready.CoverageScope(
+        "532",
+        core.pre_ready.SCOPED_MODE,
+        frozenset({core.pre_ready.normalize_criterion(core.REPAIR_ONLY_CRITERION)}),
+        "owner",
+        "owner-approved repair",
+        "no operations enabled",
+        HEAD,
+    )
+    pr = {"head": {"sha": HEAD, "ref": "issue-532-recovery"}, "base": {"sha": base, "ref": "main"}}
+
+    def verified_review(*args, verified_repair):
+        verified_repair.append(("d" * 40) if stale_base else base)
+        return "success", "VALID_SCOPED_CORRECTION"
+
+    monkeypatch.setattr(core, "request_json", lambda *_args: pr)
+    monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, (root,), None))
+    monkeypatch.setattr(core.pre_ready, "load_coverage_scopes", lambda: ((scope,), ""))
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: ((), ""))
+    monkeypatch.setattr(core, "verify_pre_ready_hostile_review", verified_review)
+    monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("absent", None))
+    monkeypatch.setattr(core, "verify_code_write_ingress_provenance", lambda *_args: ("failure", "ingress refused"))
+    state, reason = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 849)
+    assert state == "failure"
+    if stale_base:
+        assert reason.startswith("GOVERNANCE_REPAIRABILITY:")
+    else:
+        assert reason == "ingress refused"
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "accepted"),
+    [(["satisfied"], True), (["not-applicable"], False), (["satisfied", "not-applicable"], False), ([], False)],
+)
+def test_repair_review_cannot_disclaim_no_activation_criterion(verdicts, accepted):
+    criterion = core.REPAIR_ONLY_CRITERION
+    document = {
+        "coverage_scope": {"criteria": [criterion]},
+        "claims": {"acceptance_criteria": [{"criterion": criterion, "verdict": verdict} for verdict in verdicts]},
+    }
+    assert core._review_satisfies_repair(document) is accepted
+
+
+def test_repair_scope_is_protected_and_exact_head():
+    scope = core.pre_ready.CoverageScope(
+        "532",
+        core.pre_ready.SCOPED_MODE,
+        frozenset({core.pre_ready.normalize_criterion(core.REPAIR_ONLY_CRITERION)}),
+        "owner",
+        "owner-approved repair",
+        "no operations enabled",
+        HEAD,
+    )
+    assert core._authorized_repair_scope((scope,), "532", HEAD)
+    assert not core._authorized_repair_scope((), "532", HEAD)
+    assert not core._authorized_repair_scope((scope,), "532", "d" * 40)
+    assert not core._authorized_repair_scope((scope,), "849", HEAD)
+    assert not core._authorized_repair_scope((scope._replace(head_sha=""),), "532", HEAD)
+
+
 @pytest.mark.parametrize("policy_ok", [True, False])
 def test_policy_admission_preserves_existing_provenance(monkeypatch, policy_ok):
     pr = _pr(True)
