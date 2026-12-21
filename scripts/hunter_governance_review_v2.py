@@ -2727,6 +2727,8 @@ def evaluate_issue_acceptance(
     *,
     runs_for: Any,
     trust_root_sha256: Any,
+    pr_number: int | None = None,
+    base_sha: str | None = None,
     now: datetime,
 ) -> tuple[str, str]:
     """Pure decision. ``runs_for(spec)`` -> producer runs or None; ``trust_root_sha256(path)`` -> hex or None."""
@@ -2754,7 +2756,20 @@ def evaluate_issue_acceptance(
             "it cannot vouch for itself.",
         )
 
-    results = {spec.id: _evidence_status(spec, runs_for(spec), head_sha) for spec in entry.evidence}
+    exercises = {spec.workflow: spec for spec in entry.evidence if spec.id in REPAIRABILITY_PROOFS}
+    if exercises:
+        if pr_number is None or base_sha is None:
+            return "pending", f"{ACCEPTANCE_UNRESOLVED}: repairability requires an exact PR and Base."
+        verdict = _exercise_verdict(
+            entry, changed_paths, pr_number, head_sha, base_sha, lambda workflow: runs_for(exercises[workflow])
+        )
+        if verdict[0] != "success":
+            return verdict
+    results = {
+        spec.id: _evidence_status(spec, runs_for(spec), head_sha)
+        for spec in entry.evidence
+        if spec.id not in REPAIRABILITY_PROOFS
+    }
     exception = entry.production_only
     deferred_ids: frozenset[str] = exception.deferred_evidence if exception is not None else frozenset()
     unavailable = sorted(i for i, (state, _) in results.items() if state == "unavailable")
@@ -2819,11 +2834,32 @@ def issue_acceptance_state(
     if not ok_files:
         return "pending", f"{ACCEPTANCE_UNRESOLVED}: changed-file evidence is unavailable ({files_error})."
     paths = tuple(sorted({path for item in files for path in item.affected_paths() if path}))
-    ok_refs, head_ref, base_ref, refs_error = read_pr_refs(repository, token, pr_number)
-    if not ok_refs:
-        return "pending", f"{ACCEPTANCE_UNRESOLVED}: pull-request ref evidence is unavailable ({refs_error})."
+    from hunter_workflow_state import path_matches_scope_entry
+
+    needs_exercises = any(
+        any(spec.id in REPAIRABILITY_PROOFS for spec in entry.evidence)
+        and any(path_matches_scope_entry(path, g) for path in paths for g in entry.governed_paths)
+        for entry in registry
+    )
+    base_sha = None
+    if needs_exercises:
+        try:
+            snapshot = request_json(repository, token, "GET", f"pulls/{pr_number}")
+        except transport.GitHubRequestError:
+            snapshot = None
+        revision = _exercise_revision(snapshot, head_sha)
+        if revision is None:
+            return "pending", f"{ACCEPTANCE_STALE}: current exercise revision unavailable."
+        head_ref, base_sha = revision
+        base_ref = "main"
+    else:
+        ok_refs, head_ref, base_ref, refs_error = read_pr_refs(repository, token, pr_number)
+        if not ok_refs:
+            return "pending", f"{ACCEPTANCE_UNRESOLVED}: pull-request ref evidence is unavailable ({refs_error})."
 
     def runs_for(spec: pre_ready.EvidenceSpec) -> list[dict[str, Any]] | None:
+        if spec.id in REPAIRABILITY_PROOFS:
+            return _exercise_runs(repository, token, spec.workflow)
         name = quote(Path(spec.workflow).name, safe="")
         collected: dict[int, dict[str, Any]] = {}
         try:
@@ -2848,14 +2884,34 @@ def issue_acceptance_state(
         except Exception:
             return None
 
-    return evaluate_issue_acceptance(
+    decision = evaluate_issue_acceptance(
         registry,
         paths,
         head_sha,
         runs_for=runs_for,
         trust_root_sha256=trust_root_sha256,
         now=now or datetime.now(UTC),
+        pr_number=pr_number,
+        base_sha=base_sha,
     )
+    if needs_exercises and decision[0] == "success":
+        try:
+            current = request_json(repository, token, "GET", f"pulls/{pr_number}")
+        except transport.GitHubRequestError:
+            current = None
+        if _exercise_revision(current, head_sha) != (head_ref, base_sha):
+            return "pending", f"{ACCEPTANCE_STALE}: PR revision changed during exercise verification."
+    return decision
+
+
+def _exercise_revision(pr: Any, head_sha: str) -> tuple[str, str] | None:
+    if not isinstance(pr, dict) or not isinstance(pr.get("head"), dict) or not isinstance(pr.get("base"), dict):
+        return None
+    head, base = pr["head"], pr["base"]
+    ref, sha = head.get("ref"), base.get("sha")
+    if head.get("sha") != head_sha or base.get("ref") != "main" or not isinstance(ref, str) or not ref:
+        return None
+    return (ref, sha) if isinstance(sha, str) and _is_commit_sha(sha) else None
 
 
 REPAIRABILITY_PROOFS = frozenset(
@@ -2879,6 +2935,20 @@ def _independent_repairability(
     if len(entries) != 1:
         return "failure", "GOVERNANCE_REPAIRABILITY: no unique trusted exercise registration covers the new roots."
     entry = entries[0]
+    return _exercise_verdict(entry, changed_paths, pr_number, head, base, runs_for)
+
+
+def _exercise_verdict(
+    entry: pre_ready.AcceptanceRequirement,
+    changed_paths: tuple[str, ...],
+    pr_number: int,
+    head: str,
+    base: str,
+    runs_for: Any,
+) -> tuple[str, str]:
+    """The protected run belongs to Base. Its PR association binds the candidate."""
+    if type(pr_number) is not int or pr_number <= 0 or not _is_commit_sha(head) or not _is_commit_sha(base):
+        return "failure", "GOVERNANCE_REPAIRABILITY: invalid exercise revision."
     specs = [spec for spec in entry.evidence if spec.id in REPAIRABILITY_PROOFS]
     if (
         {spec.id for spec in specs} != REPAIRABILITY_PROOFS
@@ -2947,25 +3017,34 @@ def _governance_policy_admission(
     if registry is None:
         return "failure", f"GOVERNANCE_REPAIRABILITY: trusted registry unavailable ({error})."
 
-    def runs_for(workflow: str) -> list[dict[str, Any]] | None:
-        name = quote(Path(workflow).name, safe="")
-        try:
-            payload = request_json(
-                repository, token, "GET", f"actions/workflows/{name}/runs?branch=main&event=workflow_run&per_page=30"
-            )
-            if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
-                return None
-            return [
-                run
-                for run in payload["workflow_runs"]
-                if isinstance(run, dict)
-                and isinstance(run.get("head_repository"), dict)
-                and run["head_repository"].get("full_name") == repository
-            ]
-        except transport.GitHubRequestError:
-            return None
+    return _independent_repairability(
+        registry,
+        new_roots,
+        paths,
+        pr_number,
+        head,
+        base["sha"],
+        lambda workflow: _exercise_runs(repository, token, workflow),
+    )
 
-    return _independent_repairability(registry, new_roots, paths, pr_number, head, base["sha"], runs_for)
+
+def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str, Any]] | None:
+    name = quote(Path(workflow).name, safe="")
+    try:
+        payload = request_json(
+            repository, token, "GET", f"actions/workflows/{name}/runs?branch=main&event=workflow_run&per_page=30"
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+            return None
+        return [
+            run
+            for run in payload["workflow_runs"]
+            if isinstance(run, dict)
+            and isinstance(run.get("head_repository"), dict)
+            and run["head_repository"].get("full_name") == repository
+        ]
+    except transport.GitHubRequestError:
+        return None
 
 
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:

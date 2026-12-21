@@ -3439,6 +3439,7 @@
       },
       "regression_evidence": [
         "tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission",
+        "tests/test_hunter_governance_review_v2.py::test_repairability_and_acceptance_share_base_proof",
         "tests/test_hunter_governance_review_v2.py::test_policy_admission_preserves_existing_provenance",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_passes_against_real_production",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_fails_when_a_pending_cycle_can_stay_pending_forever",

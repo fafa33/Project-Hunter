@@ -1036,3 +1036,89 @@ def test_policy_admission_preserves_existing_provenance(monkeypatch, policy_ok):
     assert state == "failure"
     assert reason.startswith("existing provenance" if policy_ok else "GOVERNANCE_REPAIRABILITY")
     assert called == (["repairability", "existing-provenance"] if policy_ok else ["repairability"])
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "wrong-pr",
+        "wrong-base",
+        "wrong-head",
+        "wrong-repo",
+        "failed-latest",
+        "moved-base",
+        "mixed-stale",
+        "candidate-run",
+        "missing-association",
+    ],
+)
+def test_repairability_and_acceptance_share_base_proof(monkeypatch, case):
+    from types import SimpleNamespace
+
+    repo = "fafa33/Project-Hunter"
+    root = "scripts/new_governance_control.py"
+    workflow = ".github/workflows/trusted-exercise.yml"
+    base = "c" * 40
+    other = "a" * 40
+    specs = tuple(
+        core.pre_ready.EvidenceSpec(name, "trusted_workflow_run", workflow, "workflow_run")
+        for name in sorted(core.REPAIRABILITY_PROOFS)
+    )
+    if case == "mixed-stale":
+        specs += (
+            core.pre_ready.EvidenceSpec("ordinary", "trusted_workflow_run", ".github/workflows/ordinary.yml", "push"),
+        )
+    registry = (core.pre_ready.AcceptanceRequirement("532", (root,), specs, frozenset(), None),)
+    run = dict(
+        id=1,
+        path=workflow,
+        event="workflow_run",
+        head_branch="main",
+        head_sha=HEAD if case == "candidate-run" else base,
+        head_repository={"full_name": "other/repo" if case == "wrong-repo" else repo},
+        pull_requests=(
+            []
+            if case == "missing-association"
+            else [
+                {
+                    "number": 123 if case == "wrong-pr" else 849,
+                    "head": {"sha": other if case == "wrong-head" else HEAD},
+                    "base": {"sha": other if case == "wrong-base" else base},
+                }
+            ]
+        ),
+        status="completed",
+        conclusion="success",
+    )
+    runs = [run]
+    if case == "failed-latest":
+        runs.append({**run, "id": 2, "conclusion": "failure"})
+    calls = []
+
+    def request(repository, token, method, path):
+        assert repository == repo and method == "GET"
+        calls.append(path)
+        if path == "pulls/849":
+            current = other if case == "moved-base" and calls.count(path) > 1 else base
+            return {"head": {"sha": HEAD, "ref": "candidate"}, "base": {"sha": current, "ref": "main"}}
+        if "ordinary.yml" in path:
+            return {"workflow_runs": [{**run, "event": "push", "path": specs[-1].workflow}]}
+        assert "trusted-exercise.yml/runs?branch=main&event=workflow_run" in path
+        return {"workflow_runs": runs}
+
+    monkeypatch.setattr(core, "request_json", request)
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: (registry, None))
+    monkeypatch.setattr(
+        core, "read_pr_changed_files", lambda *_: (True, [SimpleNamespace(affected_paths=lambda: (root,))], None)
+    )
+    admitted = core._independent_repairability(
+        registry, frozenset({root}), (root,), 849, HEAD, base, lambda w: core._exercise_runs(repo, "", w)
+    )
+    assert (admitted[0] == "success") == (case in {"valid", "moved-base", "mixed-stale"})
+    calls.clear()
+    result = core.issue_acceptance_state(repo, "", HEAD, 849)
+    assert (result[0] == "success") == (case == "valid"), result
+    assert sum("trusted-exercise.yml" in path for path in calls) == 1
+    if case == "mixed-stale":
+        assert core.ACCEPTANCE_STALE in result[1]
