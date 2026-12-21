@@ -1096,7 +1096,25 @@ def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, st
         verified_repair.append(("d" * 40) if stale_base else base)
         return "success", "VALID_SCOPED_CORRECTION"
 
-    monkeypatch.setattr(core, "request_json", lambda *_args: pr)
+    def request(_repo, _token, method, path):
+        assert method == "GET"
+        if path == "pulls/849":
+            return pr
+        assert path.startswith(f"actions/runs?head_sha={HEAD}&event=push")
+        return {
+            "workflow_runs": [
+                {
+                    "id": 1,
+                    "head_sha": HEAD,
+                    "name": core.PRE_PR_WORKFLOW_NAME,
+                    "path": core.PRE_PR_WORKFLOW_PATH,
+                    "event": "push",
+                    "status": "in_progress",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(core, "request_json", request)
     monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, (root,), None))
     monkeypatch.setattr(core.pre_ready, "load_coverage_scopes", lambda: ((scope,), ""))
     monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: ((), ""))
@@ -1105,15 +1123,15 @@ def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, st
     monkeypatch.setattr(
         core,
         "verify_code_write_ingress_provenance",
-        lambda *_args: ("success", "trusted ingress") if stale_base else ("failure", "ingress refused"),
+        lambda *_args: ("success", "trusted ingress"),
     )
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_args: ((), None))
     state, reason = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 849)
-    assert state == "failure"
     if stale_base:
+        assert state == "failure"
         assert reason.startswith("GOVERNANCE_REPAIRABILITY:")
     else:
-        assert reason == "ingress refused"
+        assert (state, reason) == ("pending", "Waiting for exact-head branch preflight to complete.")
 
 
 @pytest.mark.parametrize(
@@ -1158,7 +1176,7 @@ def test_policy_admission_preserves_existing_provenance(monkeypatch, policy_ok):
 
     def verify_existing(*_args):
         called.append("existing-provenance")
-        return "failure", "existing provenance refuses this candidate"
+        return ("failure", "existing provenance refuses this candidate") if policy_ok else ("success", "signed")
 
     monkeypatch.setattr(core, "request_json", lambda *_args: pr)
     monkeypatch.setattr(
@@ -1167,10 +1185,11 @@ def test_policy_admission_preserves_existing_provenance(monkeypatch, policy_ok):
     monkeypatch.setattr(core, "_governance_policy_admission", policy_check)
     monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("absent", None))
     monkeypatch.setattr(core, "verify_code_write_ingress_provenance", verify_existing)
+    monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_args: ((), None))
     state, reason = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 849)
     assert state == "failure"
     assert reason.startswith("existing provenance" if policy_ok else "GOVERNANCE_REPAIRABILITY")
-    assert called == (["repairability", "existing-provenance"] if policy_ok else ["repairability"])
+    assert called == (["existing-provenance"] if policy_ok else ["existing-provenance", "repairability"])
 
 
 @pytest.mark.parametrize(

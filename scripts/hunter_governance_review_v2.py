@@ -3050,8 +3050,22 @@ def _governance_policy_admission(
         trusted, trusted_error = ingress.parse_policy(protected)
         if trusted is None:
             raise ValueError(trusted_error)
+        from hunter_controller_admission import CONTROLLER_OWNED_PATHS
+
+        # A protected proof tool remains in its existing exact-head preflight lane.
+        # Operational controller entrypoints and governed workflow changes also owe
+        # repairability evidence; a new authority declaration always owes it.
+        controller_paths = CONTROLLER_OWNED_PATHS | {
+            "scripts/hunter_governance_review_v2.py",
+            "scripts/hunter_merge_readiness_v2.py",
+        }
         governed = {
-            path for path in paths if path != CODE_WRITE_POLICY_RELATIVE_PATH and trusted.is_root_of_trust(path)
+            path
+            for path in paths
+            if trusted.is_root_of_trust(path)
+            and (
+                path in controller_paths or path.startswith((".github/workflows/", "scripts/hunter_governance_review/"))
+            )
         }
         new_roots: set[str] = set()
         authority_change = False
@@ -3066,8 +3080,11 @@ def _governance_policy_admission(
             # Ignore documentation-only edits, but do not let an authority edit use the repair path.
             old_policy, new_policy = protected.copy(), proposed.copy()
             for policy in (old_policy, new_policy):
-                policy["connector_write_ingress"] = {**policy["connector_write_ingress"]}
-                policy["connector_write_ingress"].pop("root_of_trust_semantics", None)
+                grant = policy.get("connector_write_ingress")
+                if isinstance(grant, dict):
+                    policy["connector_write_ingress"] = {
+                        key: value for key, value in grant.items() if key != "root_of_trust_semantics"
+                    }
             authority_change = old_policy != new_policy
     except (OSError, ValueError) as exc:
         return "failure", f"GOVERNANCE_REPAIRABILITY: cannot compare trust-root declarations ({exc})."
@@ -3156,25 +3173,6 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         from hunter_preflight_reuse_decision import is_trusted_definition_path
 
         touches_protected_preflight = any(is_trusted_definition_path(path) for path in changed_paths)
-        head_ref = (pr_payload.get("head") or {}).get("ref")
-        issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
-        scopes, _ = pre_ready.load_coverage_scopes()
-        repair_proof: list[str] = []
-        if _authorized_repair_scope(scopes or (), issue, head_sha):
-            repair_review = verify_pre_ready_hostile_review(
-                repository, token, head_sha, pr_number, verified_repair=repair_proof
-            )
-        policy_state, policy_reason = _governance_policy_admission(
-            repository,
-            token,
-            pr_number,
-            pr_payload,
-            head_sha,
-            changed_paths,
-            **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
-        )
-        if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and policy_state != "success":
-            return policy_state, policy_reason
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":
@@ -3201,7 +3199,25 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         if unresolved_threads:
             return "failure", f"BLOCKING_FINDINGS: {len(unresolved_threads)} unresolved review thread(s) remain"
 
-    # Proof diagnostics for existing roots must never obscure authoritative live findings.
+    # Preserve ingress provenance and authoritative live findings before proof diagnostics.
+    if pr_number is not None:
+        head_ref = (pr_payload.get("head") or {}).get("ref")
+        issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
+        scopes, _ = pre_ready.load_coverage_scopes()
+        repair_proof: list[str] = []
+        if _authorized_repair_scope(scopes or (), issue, head_sha):
+            repair_review = verify_pre_ready_hostile_review(
+                repository, token, head_sha, pr_number, verified_repair=repair_proof
+            )
+        policy_state, policy_reason = _governance_policy_admission(
+            repository,
+            token,
+            pr_number,
+            pr_payload,
+            head_sha,
+            changed_paths,
+            **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
+        )
     if policy_state != "success":
         return policy_state, policy_reason
 
@@ -3243,7 +3259,7 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
                 final_pr = request_json(repository, token, "GET", f"pulls/{pr_number}")
                 if not isinstance(final_pr, dict) or not isinstance(final_pr.get("head"), dict):
                     return "failure", "Candidate admission blocked: final PR payload is malformed."
-                if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and final_pr.get("base") != pr_payload.get("base"):
+                if final_pr.get("base") != pr_payload.get("base"):
                     return "failure", "Candidate admission blocked: Base changed during trusted proof validation."
                 if str(final_pr["head"].get("sha") or "").strip() != head_sha:
                     return (
