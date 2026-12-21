@@ -23,6 +23,7 @@ REFUSAL_REASONS: tuple[str, ...] = (
     "No active GitHub rulesets observed",
     "Malformed GitHub ruleset identity",
     "Malformed GitHub ruleset detail",
+    "GitHub active ruleset changed or cannot be authenticated",
     "Missing or malformed GitHub ruleset bypass actors",
 )
 #: Reasons that say nothing definitive about the repository contract: an outage, an unusable session or a denied
@@ -48,7 +49,9 @@ def github_get(path: str) -> Any:
     return json.loads(result.stdout)
 
 
-def observe_contract(repository: str, *, get: Callable[[str], Any] = github_get) -> dict[str, Any]:
+def observe_contract(
+    repository: str, *, get: Callable[[str], Any] = github_get, require_current_details: bool = False
+) -> dict[str, Any]:
     if len(repository.split("/")) != 2 or not all(repository.split("/")):
         raise ValueError("Invalid repository identity")
     rulesets: list[Any] = []
@@ -79,6 +82,8 @@ def observe_contract(repository: str, *, get: Callable[[str], Any] = github_get)
         detail = get(f"repos/{repository}/rulesets/{ruleset_id}")
         if not isinstance(detail, dict) or not isinstance(detail.get("rules"), list):
             raise ValueError("Malformed GitHub ruleset detail")
+        if require_current_details and (detail.get("id") != ruleset_id or detail.get("enforcement") != "active"):
+            raise ValueError("GitHub active ruleset changed or cannot be authenticated")
         if not isinstance(detail.get("bypass_actors"), list):
             raise ValueError("Missing or malformed GitHub ruleset bypass actors")
         observations.append(
@@ -178,32 +183,64 @@ def verify_required_checks(
     target_ref: str | None = None,
     statuses: list[dict[str, Any]] | None = None,
     exclude_context: str | None = None,
+    expected_head: str | None = None,
+    pending_publication_id: int | None = None,
+    readiness_provenance: Callable[[dict[str, Any], int], bool] | None = None,
 ) -> tuple[bool, str]:
-    """Only real successful check-runs from the configured app satisfy a requirement."""
+    """Evaluate the latest exact-head result from each required publisher."""
     checks = required_checks(contract, target_ref=target_ref)
-    # Excluding the publisher's own context must not turn a self-only
-    # contract into an empty, automatically successful verification.
     if exclude_context is not None:
         checks.pop(exclude_context, None)
     if not checks:
         return False, "No independent required checks found in effective contract"
     for name, app_id in checks.items():
-        matches = [run for run in runs if run.get("name") == name]
-        if not matches:
-            status_matches = [item for item in (statuses or []) if item.get("context") == name]
-            if not status_matches:
-                return False, f"Required check missing: {name}"
-            latest_status = max(status_matches, key=lambda item: int(item.get("id") or 0))
-            if latest_status.get("state") != "success":
-                return False, f"Required commit status not successful: {name}"
-            if app_id is not None:
-                # Commit status creator.id is a user ID, not a GitHub App ID.
-                # Without verifiable App provenance, do not authorize this fallback.
-                return False, f"Required status publisher App identity unverifiable: {name}"
-            continue
-        latest = max(matches, key=lambda run: int(run.get("id") or 0))
-        if latest.get("status") != "completed" or latest.get("conclusion") != "success":
-            return False, f"Required check not successful: {name}"
-        if app_id is not None and (latest.get("app") or {}).get("id") != app_id:
+        named = [
+            run
+            for run in runs
+            if run.get("name") == name and (expected_head is None or run.get("head_sha") == expected_head)
+        ]
+        matches = [
+            run
+            for run in named
+            if app_id is None or (isinstance(run.get("app"), dict) and run["app"].get("id") == app_id)
+        ]
+        # This context is published by a specific trusted controller, not an
+        # arbitrary check from the same GitHub Actions App.
+        official_readiness = name == "Hunter Merge Readiness" and app_id is not None
+        status_matches = [item for item in (statuses or []) if item.get("context") == name]
+        if matches:
+            if any(type(r.get("id")) is not int or r["id"] <= 0 for r in matches):
+                return False, f"Required check identity malformed: {name}"
+            latest_id = max(r["id"] for r in matches)
+            latest = [r for r in matches if r["id"] == latest_id]
+            if len(latest) != 1:
+                return False, f"Required check identity ambiguous: {name}"
+            if latest[0].get("status") != "completed" or latest[0].get("conclusion") != "success":
+                return False, f"Required check not successful: {name}"
+            if not status_matches and not official_readiness:
+                continue
+        if named and not matches and not official_readiness:
             return False, f"Required check publisher mismatch: {name}"
+        if not status_matches:
+            return False, f"Required check missing: {name}"
+        if any(type(item.get("id")) is not int or item["id"] <= 0 for item in status_matches):
+            return False, f"Required commit-status identity malformed: {name}"
+        latest_id = max(item["id"] for item in status_matches)
+        latest = [item for item in status_matches if item["id"] == latest_id]
+        if official_readiness and pending_publication_id is not None:
+            if len(latest) != 1 or latest_id != pending_publication_id or latest[0].get("state") != "pending":
+                return False, "Readiness publication changed during validation"
+        elif len(latest) != 1 or latest[0].get("state") != "success":
+            return False, f"Required commit status not successful or ambiguous: {name}"
+        if (
+            app_id is not None
+            and (not matches or official_readiness)
+            and not (
+                official_readiness
+                and expected_head is not None
+                and readiness_provenance is not None
+                and readiness_provenance(latest[0], app_id)
+            )
+        ):
+            return False, f"Required status publisher App identity unverifiable: {name}"
     return True, "Required checks and publisher identities verified"

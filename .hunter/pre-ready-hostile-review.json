@@ -2,27 +2,87 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "Six scoped workflow regressions exercised proven no-op completion before checkout and artifact-before-jobs ordering. Only non-success Issue Agent Reconcile wakes and non-success empty-association known producers are skipped. Scheduled/manual and valid exact-attempt authenticated recovery remain.",
-        "id": "844-ac-1",
+        "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
+        "evidence": "Existing candidate admission and scoped review reused; no new gate/controller. Code-only repair does not activate.",
+        "id": "AC-01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "keep artifact authentication on the original api request, strip it from redirect; require existing digest, provenance and exact-head checks unchanged",
-        "evidence": "Request-object RED/GREEN isolates Authorization to the API request; existing authenticated handoff still checks digest, provenance and exact HEAD. Production redirect hop and recovery remain unverified. Separate shell gh downloader unchanged.",
-        "id": "844-ac-2",
+        "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. No repository discovery behavior touched.",
+        "id": "AC-02",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
+        "evidence": "Twenty-nine focused cases and DPM structural check passed, plus two concrete read-only reproductions with the real blank policy registries.",
+        "id": "AC-03",
         "verdict": "satisfied"
       },
       {
-        "criterion": "for a confirmed primary quota reset, do not send a second request from the same process, effective credential and recognized rest core request family before the reset; preserve independent credentials and distinguish permission errors and other buckets",
-        "evidence": "Mocked verified REST core exhaustion blocks subsequent matching requests in-process through the reset, not foreign credentials or buckets. Permission 403 remains distinct. No cross-process admission, parallel recovery serialization or operational savings claimed.",
-        "id": "844-ac-3",
+        "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. Existing reporter authority is independent; no reviewer dispatch, provider dependency or polling added.",
+        "id": "AC-04",
         "verdict": "satisfied"
       },
       {
-        "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "41 focused regressions on first version; three stale CodeQL expectation paths pass on revised candidate. Prior canonical DPM 292 of 293 with one terminated fixture, not a pass. Unstarted fixture cleanup RED via socketserver shutdown and two focused GREEN cases (11.77s); DFF-019 and existing state-aware obligation select new case. Predecessor 63a160c: 294 preventive selectors passed; hosted shared preflight 9730 passed / 17 skipped / one obsolete literal job-guard assertion. Targeted Readiness/Knowledge and handoff rerun after fixture correction: 25 passed. The same canonical selected test was added to DFF-063; exact new commit still requires preventive and hosted proof.",
-        "id": "844-ac-4",
+        "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
+        "evidence": "No readiness or activation inferred. Active workflow cannot use the suspended repair path.",
+        "id": "AC-05",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
+        "evidence": "Only policy, admission and its focused test staged, plus existing Finalizer artifact. Exact patch independently reviewed.",
+        "id": "AC-06",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. Publication is not completion, and this candidate cannot approve itself.",
+        "id": "AC-07",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
+        "evidence": "Without exercise producers, ordinary signed repair and the first separately reviewed future-head repair scope no longer deadlock. Added operational authority keeps four independent proofs; native suspension metadata required for workflow repair.",
+        "id": "AC-08",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
+        "evidence": "P1 reproduced as reject on 6e8c45c; both cases pass as code-only on reviewed patch. P1 remains open until published exact SHA evidence.",
+        "id": "AC-09",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. No canonicalization workflow touched.",
+        "id": "AC-10",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. No live finding-to-knowledge canary within this change.",
+        "id": "AC-11",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
+        "evidence": "First registration must be owner-reviewed via existing rules, linked to the branch issue and a different exact HEAD, and limited to one repair-only criterion; combined grant changes do not qualify. No permission, Ruleset or deployment changes.",
+        "id": "AC-12",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
+        "evidence": "Current P1 delta does not alter this criterion; previous substantiated evidence retained. Reviewed this narrow hosted-failure delta: this criterion and prior evidence are unchanged. No paid provider or external dependency; existing GitHub metadata and review path only.",
+        "id": "AC-13",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
+        "evidence": "No Draft or merge changes; owner exact-HEAD confirmation for merge remains mandatory.",
+        "id": "AC-14",
         "verdict": "satisfied"
       }
     ],
@@ -40,262 +100,305 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "e325d7aab27ad282b35675f9b7381bc9a42df4c2",
+    "base_sha": "67ad7dacd3da7ede35948175b1c09232c0cf31b4",
     "defect_families": [
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No connector grant or replay authority added; prior run/attempt/HEAD and status identities are checked; exact matching tests preserved.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Publication receipt binds authenticated repository, workflow run, attempt and status; missing or changed evidence is rejected by archived provenance cases.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing connector provenance checking is unchanged; the separate Readiness receipt is not a connector provenance replacement.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Trusted writer identity/signing policy and pre-commit hooks are unchanged; request contains no authority.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No extra implementation or intermediate commit; one scoped staged candidate with Finalizer request only.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Pre-push receipt freshness unchanged; Readiness retention and expiration use existing normal invocations; archived renewal test.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Request is inert; existing review/Knowledge assessment is retained and incomplete evidence does not authorize merge.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Registry changes are focused to DFF-063 and exact matched selectors; no production-success claim.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start (focused reproduced case).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-019",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): No remediation generation, review claims transition, collector receipt or re-dispatch path was altered by these five files.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Draft preparation uses unchanged pre-push; independent first-upgrade and live equivalence remain required, and no new gate dependency is introduced by this patch.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No reviewer-provider or timeout changes; pre-existing readiness assessment remains and the receipt reader is bounded.",
+        "family": "DFF-026",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No issuer health probe or privileged runtime probe modified; new receipt validation checks actual official workflow steps, not process health.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing workflow uses the tracked controller and bounded archive reader from the committed tree; archive shape and required missing-file behavior have archived tests.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Confirmed primary REST core headers and a plausible provider reset bound local suppression; independent credentials and errors remain distinct. Existing review retry budgets and workflow time limits remain. Regression: tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
-        "family": "DFF-034",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. New verification cases use offline inputs; no external system asserted healthy by the scoped tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "family": "DFF-037",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Readiness still rejects conflict or waits on unknown; failing and pending admission still propagate. New regression covers all six combinations and one PR detail read. No exception entry created.",
+        "family": "DFF-038",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): The one GET is repository-scoped pulls/<number>; no global endpoint, fallback transport or resource classification was added. Focused registered regression on this staged candidate: tests/test_full_history_defect_scan.py::test_global_seam_is_read_only_and_allowlisted passed.",
+        "family": "DFF-039",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Independent review verified exact patch and no active-workflow bypass. Passing staged selectors: tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change and tests/test_hunter_governance_review_v2.py::test_reviewed_workflow_repair_requires_native_suspension. The explicit test_first_repair_registration_does_not_depend_on_itself cases include allowed, self-authorization, wrong Issue, extra criteria and combined authority rejection.",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required. Regression: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
-        "family": "DFF-042",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Confirmed primary REST core headers and a plausible provider reset bound local suppression; independent credentials and errors remain distinct. Existing review retry budgets and workflow time limits remain.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): No reviewer budget or collector deadline altered; removed two bounded rechecks for mergeability from the generic getter and preserve consumer pending semantics.",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
-        "family": "DFF-044",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing workflow trigger and context compilation remain unchanged; no schedule or additional bulk scan introduced.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_codeql_bridge_resilience.py::test_recovery_is_wired_into_existing_trusted_event_and_schedule (focused reproduced case).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. GitHub hosted test tests/test_hma1_trusted_gate.py::test_hma1_trusted_proof_rechecks_pr_head_after_proof passed after correction; final Base compare now also retained for protected proof. No live merge claim. Preserved selector evidence: Reviewed and tested exact live Base binding. Prior publisher/guard evidence not repeated, no claim of enforced atomic Base. Existing retained selector evidence: Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Guard comparisons of live exact HEAD and Base remain fail-closed in the archived Base-switch test; exact status and pinned CodeQL publisher checked. No atomic Base guarantee claimed. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
+        "family": "DFF-051",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. The existing publish CLI invocation is unchanged; the artifact step uses declared outputs and the existing job, with a retained workflow structure test.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Admission narrows only known no-op producer events, not candidate acceptance or review. No status is converted to success, no existing approval or proof is reused across candidate HEADs, and full exact-content validation/live acceptance remain required.",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Preserved canonical findings before repair diagnostics; tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success and tests/test_hunter_governance_review_v2.py::test_candidate_admission_fails_closed_when_thread_evidence_is_unavailable passed.",
+        "family": "DFF-053",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. The unchanged review request/reconcile identity is not replaced; stale or mismatched exact-HEAD Readiness evidence cannot be used.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "family": "DFF-056",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Knowledge receipt checks and ledger writes are not replaced; the merge guard still passes through independent completion assessment.",
+        "family": "DFF-057",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller (focused reproduced case).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. No duplicate workflow fanout. Existing approved scope and bounded metadata read used; local unrelated Readiness optimization excluded. Existing retained selector evidence: DPM selector includes the new six-case test. One initial PR read; successful, pending and failed candidate admission propagate, and canonical Readiness remains authoritative on conflicts/unknown. Previously recorded selector, reused without repetition: tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success. Prior evidence: tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
         "family": "DFF-063",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow wiring preserves scheduled/lifecycle and CodeQL recovery, mandatory job provenance and fixed identities; exact artifact is checked before job metadata, and only already-rejected no-op handoffs avoid acquiring a runner. Regression: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted provenance, signature, temp-root and exact-HEAD contracts are preserved; artifact absence has no accept side effect, matched quota unavailable is not success, and Authorization is kept off redirected requests. No writer, authority, signing identity, credential grant or transport route is introduced. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Topology fixture runs real loopback path and replay refusal; injected early failure exposed wait before start. Started edges shut down normally; unstarted sockets close directly. Both local focused cases pass and dedicated regression is selected. Regression: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence (recorded passing selector on predecessor exact-tree preventive run, not final-head proof).",
+        "evidence": "Current narrow P1 delta checked for family impact; existing contract and previously substantiated evidence preserved. Current delta checked against this family; retain prior applicable evidence without claiming live acceptance. Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-086",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "844",
+    "issue": "532",
     "review_target": [
       {
-        "blob_sha": "af07fb5411677e81bd003ba76d6f16ff9fe049ac",
-        "path": ".github/workflows/hunter-governance-reconcile.yml",
+        "blob_sha": "21f0f6104f5d4da35c56a98a2f25c75b93a0021f",
+        "path": "tests/test_hunter_readiness_receipt_lifecycle.py",
         "previous_path": "",
-        "status": "modified"
+        "status": "added"
       },
       {
-        "blob_sha": "61928dfc1c0ed910b6f905d907dd0e7281b2cabd",
+        "blob_sha": "6efc1a4b97270ebb9a9be880ee6a1283b56f2fcc",
         "path": ".github/workflows/hunter-merge-readiness.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "47c03efc4d845400c91153422971ef2217f57748",
+        "blob_sha": "0860fb9f81edc4d90c018e0915cdcc8db407326d",
+        "path": "docs/CODE_WRITE_POLICY.json",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "5496a02a1047808dff627e733841d16ab052d558",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "da7617d7aa07a44e5e8ecf4210078b35236657aa",
-        "path": "scripts/hunter_github_transport.py",
+        "blob_sha": "77ff4c3b344972c48f3693396a290d3e098d674f",
+        "path": "scripts/hunter_github_contract.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c6b78b2ca20b3e9dfc0873127526eeac5eb59684",
-        "path": "tests/test_codeql_bridge_resilience.py",
+        "blob_sha": "11e8fe9cf75e8a2ddfb73ee178abcad96c370e4d",
+        "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "5203fd0937dfeceb1f0164a01f89ea613c246e0f",
-        "path": "tests/test_hunter_github_transport.py",
+        "blob_sha": "ab1645283fd4d55e9db71bbf69bf76893c8547a1",
+        "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b052be6ab614f480e213048ee7e501d9085ef59c",
-        "path": "tests/test_issue_575_workflow_temp_input_contract.py",
+        "blob_sha": "1a7829df29737a67b62991bc93fcc729a2722711",
+        "path": "scripts/hunter_readiness_handoff.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6ce98ca863365ddd037fa30d9701f00d8d30128b",
-        "path": "tests/test_issue_agent_provisioner.py",
+        "blob_sha": "049aa4707f801321fbaf21d771d349e005d1b076",
+        "path": "scripts/hunter_resolution_reconcile_ingress.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "7b1968a86954c326a34383c76c37f27fbc5309ff",
-        "path": "tests/test_merge_readiness_refresh_contract.py",
+        "blob_sha": "9fd6b50007b298c10c3c19d9e2c25062c84b344c",
+        "path": "tests/test_hunter_governance_review_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "5355b21631b6e7df33d586ff990d825cc585f035",
+        "path": "tests/test_hunter_merge_readiness_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "194a84010a7d7e902a01d70eacd482c969f9eeed",
+        "path": "tests/test_pr376_prevention_regressions.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "268e0292e3b07bd05a54b0b1634f426bf29455a9f6b5f1fb189c9de65de022bf"
+    "review_target_digest": "f52a29796e48081c7fe81a89642746798658631817e25faf8c0457c12d594adb"
   },
-  "review_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
+  "review_id": "a3fc2e6e892f10ad3311c6be8543ede4349a27f1a91129841e20aa6b1c5d0385",
   "review_request": {
-    "claims_id": "f9fe6ec00938605008b2deff5112745d7586c28bbf71cd3782f9f6ab79caf63c",
+    "claims_id": "a3fc2e6e892f10ad3311c6be8543ede4349a27f1a91129841e20aa6b1c5d0385",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

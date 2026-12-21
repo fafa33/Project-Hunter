@@ -3438,6 +3438,14 @@
         "mechanism": "The Trusted Candidate Orchestrator Replay Harness (Issue #534 follow-on) replays a candidate's controller-logic modules against fixed, deterministic, offline scenario fixtures inside a validate-replay job that holds only contents:read and a blanked GITHUB_TOKEN/GH_TOKEN, executing candidate code only through a subprocess-isolated trusted worker rather than importing it into the same process. A separate publish-proof job never executes candidate code at all: it independently re-derives every trusted quantity (harness definition digest, scenario-set digest, fixture digest, candidate module digests recomputed from its own independent candidate checkout) and fails closed on any mismatch, rather than trusting the validate-replay job's receipt. No production authority resolver (Merge Readiness, Governance Review, candidate admission) consults the harness's diagnostic status context, so a passing replay can never itself confer merge authority; it is machine-checked evidence that the candidate's controller-logic modules satisfy the harness's fixed invariants, documented as never equivalent to live post-merge canary evidence of real GitHub timing or reviewer provider behavior."
       },
       "regression_evidence": [
+        "tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission",
+        "tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
+        "tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change",
+        "tests/test_hunter_governance_review_v2.py::test_repair_review_cannot_disclaim_no_activation_criterion",
+        "tests/test_hunter_governance_review_v2.py::test_repair_scope_is_protected_and_exact_head",
+        "tests/test_hunter_governance_review_v2.py::test_reviewed_workflow_repair_requires_native_suspension",
+        "tests/test_hunter_governance_review_v2.py::test_repairability_and_acceptance_share_base_proof",
+        "tests/test_hunter_governance_review_v2.py::test_policy_admission_preserves_existing_provenance",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_passes_against_real_production",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_fails_when_a_pending_cycle_can_stay_pending_forever",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_a_fails_when_the_opportunity_is_not_a_real_bound",
@@ -4285,6 +4293,18 @@
         "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the 5-minute sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep."
       },
       "regression_evidence": [
+        "tests/test_hunter_governance_review_v2.py::test_governance_review_defers_mergeability_but_preserves_admission",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_no_green_before_verified_receipt",
+        "tests/test_hunter_merge_readiness_v2.py::test_one_readiness_proof",
+        "tests/test_hunter_merge_readiness_v2.py::test_only_verified_stage_can_turn_green",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_receipt_renewal_uses_normal_run_only_when_due",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success",
+        "tests/test_hunter_merge_readiness_v2.py::test_sweep_isolates_failure_to_one_pull_request",
+        "tests/test_hunter_merge_readiness_v2.py::test_controller_replaces_stale_success_after_malformed_evidence",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_partial_run_provenance_requires_exact_successful_publication_steps",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_scoped_scope_and_base_switch_remain_fail_closed",
+        "tests/test_hunter_readiness_receipt_lifecycle.py::test_workflow_requires_receipt_and_reports_partial_last",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_hunter_github_transport.py::test_same_verified_core_bucket_stops_without_blocking_independent_credential",
         "tests/test_hunter_github_transport.py::test_permission_error_or_wrong_bucket_cannot_suppress_another_request",
