@@ -3130,6 +3130,7 @@ def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str,
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
     repair_review: tuple[str, str] | None = None
+    policy_state, policy_reason = "success", ""
     if pr_number is not None:
         try:
             pr_payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
@@ -3172,7 +3173,7 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             changed_paths,
             **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
         )
-        if policy_state != "success":
+        if CODE_WRITE_POLICY_RELATIVE_PATH in changed_paths and policy_state != "success":
             return policy_state, policy_reason
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
@@ -3199,6 +3200,10 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             return "failure", f"BLOCKING_FINDINGS: {thread_error}"
         if unresolved_threads:
             return "failure", f"BLOCKING_FINDINGS: {len(unresolved_threads)} unresolved review thread(s) remain"
+
+    # Proof diagnostics for existing roots must never obscure authoritative live findings.
+    if policy_state != "success":
+        return policy_state, policy_reason
 
     # External LLM review is optional defense-in-depth. Candidate admission is
     # governed by deterministic exact-head provenance/preflight evidence. Review

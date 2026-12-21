@@ -27,7 +27,7 @@
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "Repair needs real scoped review bound to exact revisions; local tests and current GitHub UI are not that proof.",
+        "evidence": "Repair needs real scoped review bound to exact revisions; local tests and current GitHub UI are not that proof. Authoritative unresolved and unreadable review-thread cases continue to fail closed before repairability fallback; both concrete DPM regressions passed.",
         "id": "AC-05",
         "verdict": "satisfied"
       },
@@ -45,13 +45,13 @@
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "New authority still needs four independent exercises; proven repair-only evidence cannot enable a controller. Missing or active changed workflow remains pending.",
+        "evidence": "New authority still needs four independent exercises; proven repair-only evidence cannot enable a controller. Missing or active changed workflow remains pending. Authoritative unresolved and unreadable review-thread cases continue to fail closed before repairability fallback; both concrete DPM regressions passed.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "HEAD fddc39b finding recorded on #849 comment 7924896312; focused selectors recorded; no finding resolved artificially.",
+        "evidence": "HEAD fddc39b finding recorded on #849 comment 7924896312; focused selectors recorded; no finding resolved artificially. Authoritative unresolved and unreadable review-thread cases continue to fail closed before repairability fallback; both concrete DPM regressions passed.",
         "id": "AC-09",
         "verdict": "satisfied"
       },
@@ -238,7 +238,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Five named focused regression selectors verify new authority, exact scoped repair, wrong Base, non-applicable verdict refusal and exact native suspended workflow. Independent reviewer found no new concrete blocker for the narrowly scoped disabled workflow path; no live owner acceptance. Focused passing selector for the staged delta: tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base.",
+        "evidence": "Five named focused regression selectors verify new authority, exact scoped repair, wrong Base, non-applicable verdict refusal and exact native suspended workflow. Independent reviewer found no new concrete blocker for the narrowly scoped disabled workflow path; no live owner acceptance. Focused passing selector for the staged delta: tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base. After initial canonical DPM, restored live-finding priority for existing-root diagnostics; two exact real gate selectors and the exact-Base repair selector passed after correction.",
         "family": "DFF-040",
         "outcome": "clear"
       },
@@ -268,7 +268,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh repair delta reviewed for this family; its contract remains unchanged. Preserved historical evidence (not rerun or current live approval): Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
+        "evidence": "Fresh after the canonical DPM caught diagnostic precedence: live unresolved or unavailable findings now remain authoritative before the new existing-root proof refusal. Both tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success and tests/test_hunter_governance_review_v2.py::test_candidate_admission_fails_closed_when_thread_evidence_is_unavailable passed on the corrected delta.",
         "family": "DFF-053",
         "outcome": "clear"
       },
@@ -352,7 +352,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "6589ab512aefbe7bf3527f8dbad2cd3b2fe72709",
+        "blob_sha": "eb011b710d38fe59214c1995608010113beeddce",
         "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -376,7 +376,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "fa5cedbece99c27946484cafd38d5d4005c521ca",
+        "blob_sha": "db57511c35aa611ec1bb89dcf30ce28b891a7fde",
         "path": "tests/test_hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -394,11 +394,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "1a59fbc6f9680636ae0ce803c35f4fefdb9e770033c0951ed932995ffa54be42"
+    "review_target_digest": "e2cc650fc3265440018cd0cdd9a95a901847dae1eeddfe4da91c524ad81ce311"
   },
-  "review_id": "8bb05d31e4289d6a48b1287b60f672188c66d459db02fe280cd541f428028ef3",
+  "review_id": "becf87abbca8f07e1114430f9b4316f5adf352126e484b9c83eba9e0417c51b9",
   "review_request": {
-    "claims_id": "8bb05d31e4289d6a48b1287b60f672188c66d459db02fe280cd541f428028ef3",
+    "claims_id": "becf87abbca8f07e1114430f9b4316f5adf352126e484b9c83eba9e0417c51b9",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

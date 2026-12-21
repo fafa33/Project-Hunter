@@ -1102,7 +1102,12 @@ def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, st
     monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: ((), ""))
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", verified_review)
     monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("absent", None))
-    monkeypatch.setattr(core, "verify_code_write_ingress_provenance", lambda *_args: ("failure", "ingress refused"))
+    monkeypatch.setattr(
+        core,
+        "verify_code_write_ingress_provenance",
+        lambda *_args: ("success", "trusted ingress") if stale_base else ("failure", "ingress refused"),
+    )
+    monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_args: ((), None))
     state, reason = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 849)
     assert state == "failure"
     if stale_base:
