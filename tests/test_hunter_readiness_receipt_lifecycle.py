@@ -402,3 +402,26 @@ def test_ruleset_reader_is_confined(monkeypatch):
         ("GET", "rulesets/20523851", "reader"),
         ("GET", "rulesets?includes_parents=true&per_page=100&page=1", "reader"),
     ]
+
+
+def test_production_warning_survives_receipt_and_cannot_be_relabelled(monkeypatch):
+    stage = dict(id=61, context=core.CONTEXT, state="pending", description=core._stage_description(849, BASE, True))
+    final = dict(id=62, context=core.CONTEXT, state="success", description=core._ready_description(61, True))
+    for row in (stage, final):
+        assert len(row["description"]) <= 140
+        assert "NOT complete" in row["description"] and "production-only" in row["description"]
+    assert core._receipt_source([stage, final], final, 849, BASE, None, True) == stage
+    assert core._receipt_source([stage, final], final, 849, BASE, None, False) is None
+    final["description"] = core._ready_description(61)
+    assert core._receipt_source([stage, final], final, 849, BASE, None, True) is None
+    writes = []
+
+    def api(method, path, payload=None):
+        if method == "GET":
+            return {"statuses": []}
+        writes.append(payload)
+        return dict(payload, id=67)
+
+    monkeypatch.setattr(core, "request_json", api)
+    core.publish(HEAD, core.Decision("success", core._PRODUCTION_NOTICE))
+    assert writes[0]["state"] == "pending" and "NOT complete" in writes[0]["description"]

@@ -3,7 +3,7 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "One hosted context stages pending then projects a verified receipt through _merge_completion shared by the existing Guard.",
+        "evidence": "The same readiness publisher retains the production-only notice in both stage and verified success. No additional context is introduced.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
@@ -15,7 +15,7 @@
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Focused receipt and projection selectors exercise this indexed candidate. Same snapshot observations are reused in-process and verified green produces no duplicate POST.",
+        "evidence": "Twenty publication and acceptance cases including the sole hosted failure passed locally. Remaining preventive selectors ran separately. No hosted rerun on unchanged SHA.",
         "id": "AC-03",
         "verdict": "satisfied"
       },
@@ -39,13 +39,13 @@
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Neither preflight nor a green preliminary decision promotes the status. The producing attempt must finish with attributable receipt evidence.",
+        "evidence": "Unbound production-only input now posts pending with a visible incomplete notice. Receipt-less success is never sent by publish.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "Hosted promotion evaluates live blockers, current pinned checks and authenticated pending receipt with final revision recheck. Advisory reviewer policy is unchanged. Deployment proof remains outstanding.",
+        "evidence": "The current acceptance result selects the required stage and final descriptions. Changing either notice invalidates receipt linkage. Hosted proof remains required.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
@@ -123,7 +123,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "The approved branch retains the signed parent and a single signed successor is planned.",
+        "evidence": "Signed 08929df remains the parent. Its failed hosted verdict cannot pass on this staged correction without fresh validation.",
         "family": "DFF-011",
         "outcome": "clear"
       },
@@ -138,7 +138,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "A pending attempt cannot publish green before receipt and independent evaluation succeed. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Unbound production exception remains pending. test_the_published_status_keeps_the_not_complete_warning_within_githubs_limit passed. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
@@ -218,7 +218,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Pending and success share Hunter Merge Readiness and one specific receipt reference. Regression: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "Both stage and verified state keep production-only NOT complete within 140 characters. The original issue acceptance test now passes. Regression: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "family": "DFF-037",
         "outcome": "clear"
       },
@@ -268,7 +268,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "New selectors exercise no premature green, exact predecessor and races at publication. Regression: tests/test_hunter_readiness_receipt_lifecycle.py::test_no_green_before_verified_receipt",
+        "evidence": "test_production_warning_survives_receipt_and_cannot_be_relabelled tests both stages, downgrade and diagnostic writes. Regression: tests/test_hunter_readiness_receipt_lifecycle.py::test_no_green_before_verified_receipt",
         "family": "DFF-063",
         "outcome": "clear"
       },
@@ -297,7 +297,7 @@
     "issue": "532",
     "review_target": [
       {
-        "blob_sha": "c45254790fd05bb3e480f27923a7b583f4e1ba2a",
+        "blob_sha": "21f0f6104f5d4da35c56a98a2f25c75b93a0021f",
         "path": "tests/test_hunter_readiness_receipt_lifecycle.py",
         "previous_path": "",
         "status": "added"
@@ -321,7 +321,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "cf51cb5a45a335ba2da6783e564dbe03bd693bac",
+        "blob_sha": "ab1645283fd4d55e9db71bbf69bf76893c8547a1",
         "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
@@ -345,11 +345,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "e25920876c002ec9b50aa47bae7b0a7d3905e51769e8865980172353a85b5151"
+    "review_target_digest": "09217205b993a7e76b5c6f98de075d61afc7a709acc694cb7885f7aca1b9f84e"
   },
-  "review_id": "07875a4500ac9151583925ee506c92addd1fa3b8818e06d519e741e9143da9c5",
+  "review_id": "31187f58c586ccb0dc42084102e752d6a441b71ec439360296ef0c5d4b6a6e03",
   "review_request": {
-    "claims_id": "07875a4500ac9151583925ee506c92addd1fa3b8818e06d519e741e9143da9c5",
+    "claims_id": "31187f58c586ccb0dc42084102e752d6a441b71ec439360296ef0c5d4b6a6e03",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

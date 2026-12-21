@@ -1023,8 +1023,7 @@ def evaluate(observation: ReadinessObservation) -> Decision:
         # exists to preserve comes FIRST and must never be the part that is cut.
         return Decision(
             "success",
-            "Issue acceptance NOT complete (production-only exception); "
-            "required PR checks pass; main SonarCloud not assessed.",
+            _PRODUCTION_NOTICE + "; required PR checks pass; main SonarCloud not assessed.",
         )
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
@@ -1109,15 +1108,22 @@ def _open_main_revision(pr: object) -> tuple[str, str] | None:
     return head_sha, base_sha
 
 
-def _stage_description(number: int, base: str) -> str:
+_PRODUCTION_NOTICE = "Issue acceptance NOT complete (production-only exception)"
+
+
+def _stage_description(number: int, base: str, production_only: bool = False) -> str:
+    if production_only:
+        return f"{_PRODUCTION_NOTICE} [rr4:{base}:{number}]"
     return f"Validating official Readiness receipt [rr4:{base}:{number}]"
 
 
-def _ready_description(status_id: int) -> str:
+def _ready_description(status_id: int, production_only: bool = False) -> str:
+    if production_only:
+        return f"{_PRODUCTION_NOTICE} [verified receipt:{status_id}]"
     return f"Ready for owner approval [verified receipt:{status_id}]"
 
 
-def _receipt_source(statuses, latest, number, base, pending_id):
+def _receipt_source(statuses, latest, number, base, pending_id, production_only=False):
     rows = [s for s in statuses if s.get("context") == CONTEXT]
     if not rows or any(type(s.get("id")) is not int or s["id"] <= 0 for s in rows):
         return None
@@ -1129,7 +1135,7 @@ def _receipt_source(statuses, latest, number, base, pending_id):
             return None
         stage = rows[1]
         if (
-            latest.get("description") != _ready_description(stage["id"])
+            latest.get("description") != _ready_description(stage["id"], production_only)
             or latest.get("target_url") != stage.get("target_url")
             or latest.get("url") != stage.get("url")
         ):
@@ -1138,7 +1144,7 @@ def _receipt_source(statuses, latest, number, base, pending_id):
         if latest["id"] != pending_id:
             return None
         stage = latest
-    if stage.get("state") != "pending" or stage.get("description") != _stage_description(number, base):
+    if stage.get("state") != "pending" or stage.get("description") != _stage_description(number, base, production_only):
         return None
     return stage
 
@@ -1195,7 +1201,14 @@ def _merge_completion(
         return request_json("GET", path, **({"token": token} if token else {}))
 
     def status_receipt(status: dict[str, Any], app_id: int) -> bool:
-        source = _receipt_source(history, status, pr_number, controller_sha, pending_publication_id)
+        source = _receipt_source(
+            history,
+            status,
+            pr_number,
+            controller_sha,
+            pending_publication_id,
+            readiness.reason.startswith(_PRODUCTION_NOTICE),
+        )
         if source is None:
             return False
         return readiness_handoff.verify_owner_status_receipt(
@@ -1275,11 +1288,15 @@ def publish(
         if receipt_run is None:
             raise ValueError("Readiness publication requires the exact producing attempt")
         target_url = readiness_handoff.owner_status_run_url(REPO, receipt_run["run_id"], receipt_run["run_attempt"])
+    production_only = decision.description.startswith(_PRODUCTION_NOTICE)
+    if decision.state == "success" and not receipt_bound and production_only:
+        # Legacy diagnostic callers must preserve the warning without authorizing a merge.
+        decision = Decision("pending", _PRODUCTION_NOTICE + "; awaiting verified receipt")
     if decision.state == "success" and not receipt_bound:
         raise ValueError("Unbound Readiness success refused")
     description = decision.description[:140]
     if receipt_bound and expected_pr is not None:
-        description = _stage_description(*expected_pr)
+        description = _stage_description(*expected_pr, production_only)
         decision = Decision("pending", description)
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
     # diagnostic metadata, not a reason to republish an unchanged verdict.
@@ -1333,7 +1350,7 @@ def publish(
             payload = {
                 "state": "success",
                 "context": CONTEXT,
-                "description": _ready_description(previous["id"]),
+                "description": _ready_description(previous["id"], production_only),
                 "target_url": previous["target_url"],
             }
             result = request_json("POST", f"statuses/{sha}", payload)
@@ -1653,7 +1670,8 @@ def _append_owner_receipt(run: dict[str, Any], pr: int, head: str, status: dict[
     if (
         status.get("context") != CONTEXT
         or status.get("state") != "pending"
-        or status.get("description") != _stage_description(pr, run["controller_sha"])
+        or status.get("description")
+        not in (_stage_description(pr, run["controller_sha"]), _stage_description(pr, run["controller_sha"], True))
         or status.get("target_url") != readiness_handoff.owner_status_run_url(REPO, run["run_id"], run["run_attempt"])
         or type(status.get("id")) is not int
         or status["id"] <= 0
