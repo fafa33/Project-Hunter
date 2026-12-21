@@ -46,25 +46,30 @@ def test_governance_review_ignores_process_metadata(monkeypatch):
     assert published[0][3] == "success"
 
 
-def test_governance_review_fails_real_merge_conflict(monkeypatch):
+@pytest.mark.parametrize("mergeable", [False, None])
+@pytest.mark.parametrize("admission", ["success", "failure", "pending"])
+def test_governance_review_defers_mergeability_but_preserves_admission(monkeypatch, mergeable, admission):
     published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(False))
+    calls = []
+
+    def read_pr(*args):
+        calls.append(args)
+        return _pr(mergeable)
+
+    monkeypatch.setattr(core, "request_json", read_pr)
+    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (True, "no validated open finding"))
+    monkeypatch.setattr(core, "candidate_admission", lambda *_args: (admission, "exact-head evidence"))
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
 
     assert core.review("fafa33/Project-Hunter", "token", 501) == 0
+    assert len(calls) == 1
+    assert len(published) == 1
+    assert published[0][2:4] == (HEAD, admission)
 
-    assert published[0][3] == "failure"
-    assert "merge conflicts" in published[0][4]
-
-
-def test_governance_review_waits_for_unknown_mergeability(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(None))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-
-    assert published[0][3] == "pending"
+    readiness = importlib.import_module("hunter_merge_readiness_v2")
+    assert readiness.evaluate(type("PR", (), {"draft": False, "mergeable": mergeable})()).state == (
+        "failure" if mergeable is False else "pending"
+    )
 
 
 def test_governance_review_skips_non_main_target(monkeypatch):
@@ -942,6 +947,7 @@ def test_reconcile_expected_head_rejects_raced_governance_before_status_write(mo
 def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
     published = []
     monkeypatch.setattr(core, "read_mergeability", lambda *_args: _pr(False))
+    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
     monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
     assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
     assert published[0][2] == HEAD

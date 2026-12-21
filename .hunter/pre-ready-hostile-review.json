@@ -3,85 +3,85 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "The same readiness publisher retains the production-only notice in both stage and verified success. No additional context is introduced.",
+        "evidence": "Existing Governance Review now reports exact-head admission only; the existing Readiness consumer and GitHub retain mergeability. No new authority, workflow or credential.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
-        "evidence": "The agent navigation contract is outside the publisher delta. No retrieval or discovery command added.",
+        "evidence": "Repository discovery is outside these five files and not modified.",
         "id": "AC-02",
         "verdict": "not-applicable"
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Twenty publication and acceptance cases including the sole hosted failure passed locally. Remaining preventive selectors ran separately. No hosted rerun on unchanged SHA.",
+        "evidence": "Eight focused changed cases passed on this candidate; no full-suite replay. Candidate-preflight definitions and formatting passed. Unchanged evidence is historical and not transferred as live HEAD acceptance.",
         "id": "AC-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
-        "evidence": "Reviewer orchestration scheduling and timeout policy are unchanged in this narrow publisher repair.",
+        "evidence": "No reviewer-chain budget, scheduling or provider changes. The single PR observation eliminates the duplicate mergeability wait without turning unknown into final readiness.",
         "id": "AC-04",
-        "verdict": "not-applicable"
+        "verdict": "satisfied"
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "This repair covers receipt eligibility. Existing advisory reviewer state remains advisory per owner direction. It does not assert completion of a requested review.",
+        "evidence": "Governance admission is not owner readiness. The new focused scenarios verify that canonical Readiness remains failed on conflicts and pending on unknown. The existing exact-HEAD independent-review path is not replaced by this request.",
         "id": "AC-05",
-        "verdict": "not-applicable"
+        "verdict": "satisfied"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Nine paths including Finalizer remain under the issue 532 allowlist. No execution authorization data or scope expansion included.",
+        "evidence": "Verified owner-controlled machine TaskScope now covers these five changes and earlier paths, on the same protected Base. The patch grants no ingress authority.",
         "id": "AC-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Unbound production-only input now posts pending with a visible incomplete notice. Receipt-less success is never sent by publish.",
+        "evidence": "This document requests review only; it is not acceptance, a deployment claim or an Issue-resolution claim. Machine-wide repairability and first-upgrade acceptance remain open.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "The current acceptance result selects the required stage and final descriptions. Changing either notice invalidates receipt linkage. Hosted proof remains required.",
+        "evidence": "This patch preserves the separate merge evaluation rather than assigning completion authority to governance green. The live legacy status lacks a publisher receipt; no approved independent substitute for this candidate has been observed. This record supplies neither.",
         "id": "AC-08",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "Existing remediation intake is unchanged. An intervening blocking status interrupts promotion in test_only_verified_stage_can_turn_green.",
+        "evidence": "No finding dispositions or Knowledge transport semantics are weakened by removing the mergeability duplication; admission failure or pending still propagates.",
         "id": "AC-09",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
-        "evidence": "Canonicalization branch creation and issue ingestion are unchanged by this publisher-only patch.",
+        "evidence": "Candidate adds no automatic canonicalization branch lifecycle.",
         "id": "AC-10",
         "verdict": "not-applicable"
       },
       {
         "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
-        "evidence": "Real canonicalization lifecycle exercise is outside this local receipt repair. No live proof claimed.",
+        "evidence": "No end-to-end live canonicalization experiment belongs to this bounded diff.",
         "id": "AC-11",
         "verdict": "not-applicable"
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "No write permission, grant or merge added. Authorized existing HGCC reader restricted to trusted main and allowlisted ruleset GETs.",
+        "evidence": "The code-write-policy delta is a rule of architecture, not a grant. No Ruleset, direct main write, auto-merge or credentials.",
         "id": "AC-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "No external AI dependency. Existing owner CLI uses its own authenticated observer.",
+        "evidence": "No provider is added; the existing manual toolchain remains.",
         "id": "AC-13",
         "verdict": "satisfied"
       },
       {
         "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "Successful publication identifies eligibility for owner approval only. No PR transition or merge API invoked.",
+        "evidence": "Signed preparation is local, independent acceptance stays required, and no push or merge is authorized by this review request.",
         "id": "AC-14",
         "verdict": "satisfied"
       }
@@ -103,192 +103,217 @@
     "base_sha": "67ad7dacd3da7ede35948175b1c09232c0cf31b4",
     "defect_families": [
       {
-        "evidence": "Receipt proof covers one PR and exact HEAD, base, run and attempt only.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No connector grant or replay authority added; prior run/attempt/HEAD and status identities are checked; exact matching tests preserved.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "The staged status ID and description must match an entry in the digest-verified artifact.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Publication receipt binds authenticated repository, workflow run, attempt and status; missing or changed evidence is rejected by archived provenance cases.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing publisher writes pending with statuses permission before uploading its own receipt.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing connector provenance checking is unchanged; the separate Readiness receipt is not a connector provenance replacement.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "No login mapping, principal delegation or issuer identity changes in these paths.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Trusted writer identity/signing policy and pre-commit hooks are unchanged; request contains no authority.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Signed 08929df remains the parent. Its failed hosted verdict cannot pass on this staged correction without fresh validation.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No extra implementation or intermediate commit; one scoped staged candidate with Finalizer request only.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Finalizer binds indexed content after the workflow and selector edits. No later code mutation is planned.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Pre-push receipt freshness unchanged; Readiness retention and expiration use existing normal invocations; archived renewal test.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "The external review request is regenerated for the actual staged eight-path target.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Request is inert; existing review/Knowledge assessment is retained and incomplete evidence does not authorize merge.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Unbound production exception remains pending. test_the_published_status_keeps_the_not_complete_warning_within_githubs_limit passed. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-063 selectors execute locally. Live deployment or hosted validation is not asserted.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Registry changes are focused to DFF-063 and exact matched selectors; no production-success claim.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Tests cover stale base and mismatched head. No cross-revision proof cache added. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "No issuer startup or volume mount code changed by the publisher delta. Regression: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "No persistent issuer lease mutation. Superseding status is rechecked just before promotion. Regression: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "The dispatch path and durable authorization queue are outside this controller patch. Regression: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Shared completion retains live checks, admission, findings and explicit App pin checks. Regression: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No ledger claims or source sequencing operations added to publication. Regression: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "This controller cannot establish first-upgrade acceptance for itself. Separate independent gate retained.",
+        "evidence": "No remediation generation, review claims transition, collector receipt or re-dispatch path was altered by these five files.",
+        "family": "DFF-024",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Draft preparation uses unchanged pre-push; independent first-upgrade and live equivalence remain required, and no new gate dependency is introduced by this patch.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "No AI reviewer availability dependency added. Unresolved substantive review blockers still veto.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No reviewer-provider or timeout changes; pre-existing readiness assessment remains and the receipt reader is bounded.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "The endpoint confinement test exercises the actual reader routing, without claiming hosted token capability.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. No issuer health probe or privileged runtime probe modified; new receipt validation checks actual official workflow steps, not process health.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Workflow checkout stays on trusted workflow_sha. Secrets never enter candidate tests or checkouts in this workflow. Regression: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Canonical hunter_push.py and the unchanged hook remain required for the approved branch. Regression: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Receipt path is the existing handoff constant and tests check the declared artifact upload step.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing workflow uses the tracked controller and bounded archive reader from the committed tree; archive shape and required missing-file behavior have archived tests.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Deterministic tests inject observations and time, with no live network dependence.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. New verification cases use offline inputs; no external system asserted healthy by the scoped tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Only existing imports and standalone Python standard library helpers are used in controller code. Regression: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Both stage and verified state keep production-only NOT complete within 140 characters. The original issue acceptance test now passes. Regression: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-063 receives three focused selectors without adding a schedule or repository traversal.",
+        "evidence": "Readiness still rejects conflict or waits on unknown; failing and pending admission still propagate. New regression covers all six combinations and one PR detail read. No exception entry created.",
+        "family": "DFF-038",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "The one GET is repository-scoped pulls/<number>; no global endpoint, fallback transport or resource classification was added. Focused registered regression on this staged candidate: tests/test_full_history_defect_scan.py::test_global_seam_is_read_only_and_allowlisted passed.",
+        "family": "DFF-039",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Trusted default-branch execution and independent replay unchanged. This Writer request cannot approve its own upgrade; live first-upgrade acceptance remains unproven. Focused registered regression on this staged candidate: tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected passed.",
+        "family": "DFF-040",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No reviewer budget or collector deadline altered; removed two bounded rechecks for mergeability from the generic getter and preserve consumer pending semantics.",
+        "family": "DFF-043",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Existing workflow trigger and context compilation remain unchanged; no schedule or additional bulk scan introduced.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Next existing authenticated event or scheduled reconciliation can consume the completed receipt. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Local, remote and live candidate identity checks remain mandatory before the owner can merge.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Guard comparisons of live exact HEAD and Base remain fail-closed in the archived Base-switch test; exact status and pinned CodeQL publisher checked. No atomic Base guarantee claimed. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "The bootstrap command and its single readiness argument remain unchanged.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. The existing publish CLI invocation is unchanged; the artifact step uses declared outputs and the existing job, with a retained workflow structure test.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Real check and status pagination remains in place. Duplicate receipt identity fails closed. Regression: tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Finalizer request refreshed after staging, checked against governing issue and exact blobs.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. The unchanged review request/reconcile identity is not replaced; stale or mismatched exact-HEAD Readiness evidence cannot be used.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "No host-specific absolute paths or new runner credentials appear in committed tests. Regression: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "Unresolved review threads remain independent vetoes in the common evaluation.",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. Knowledge receipt checks and ledger writes are not replaced; the merge guard still passes through independent completion assessment.",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing workflow invokes readiness.main directly, including staging and promotion handling. Regression: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "test_production_warning_survives_receipt_and_cannot_be_relabelled tests both stages, downgrade and diagnostic writes. Regression: tests/test_hunter_readiness_receipt_lifecycle.py::test_no_green_before_verified_receipt",
+        "evidence": "DPM selector includes the new six-case test. One initial PR read; successful, pending and failed candidate admission propagate, and canonical Readiness remains authoritative on conflicts/unknown. Previously recorded selector, reused without repetition: tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success. Prior evidence: tests/test_hunter_readiness_receipt_lifecycle.py::test_mandatory_receipt_missing_is_not_a_silent_success ; named in the exact-tree preserved VALIDATION.md and verified.log, without repeating the archived test. Fresh typing-only correction verified with full Mypy and the six focused behavior checks; original selector evidence retained separately.",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Trusted Actions attempt, job, check and digest remain authenticated before promotion. Regression: tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing receipt_required and partial_failure outputs retain upload and reporting order. Regression: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Ruleset helper rejects arbitrary paths and uses a fixed repository-relative GET allowlist. Regression: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Negative tests invoke publish and decide_completion and check writes, not just string presence. Regression: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
+        "evidence": "Previous candidate evidence, not current live acceptance; fresh delta reviewed for impact. tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence passed on the exact staged eight-file tree (FINALIZER-NEW-SELECTORS.log).",
         "family": "DFF-086",
         "outcome": "clear"
       }
@@ -309,7 +334,13 @@
         "status": "modified"
       },
       {
-        "blob_sha": "d505864db82ef24245f06db08818f1a90930c10a",
+        "blob_sha": "790907d12b07ea46e06a6c3cf208fb1add08460e",
+        "path": "docs/CODE_WRITE_POLICY.json",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "0036656bd1d11245a78a78cd4397f4c1a9081565",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -317,6 +348,12 @@
       {
         "blob_sha": "77ff4c3b344972c48f3693396a290d3e098d674f",
         "path": "scripts/hunter_github_contract.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "371ca91a463c6bede9c2cca81a93f6c5365046c4",
+        "path": "scripts/hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -339,17 +376,29 @@
         "status": "modified"
       },
       {
+        "blob_sha": "8411dab43a864c5a3d3d4dea7cbaad0fddc15913",
+        "path": "tests/test_hunter_governance_review_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "5355b21631b6e7df33d586ff990d825cc585f035",
         "path": "tests/test_hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "194a84010a7d7e902a01d70eacd482c969f9eeed",
+        "path": "tests/test_pr376_prevention_regressions.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "09217205b993a7e76b5c6f98de075d61afc7a709acc694cb7885f7aca1b9f84e"
+    "review_target_digest": "69c8590a46bd65fabb1c12125e15cda7f4e32a5e8181f65b3034a7a7316e0c9a"
   },
-  "review_id": "31187f58c586ccb0dc42084102e752d6a441b71ec439360296ef0c5d4b6a6e03",
+  "review_id": "41661bf5eca6a77f28e0ee62892a70ffc89114fa7215bbd77d8f956d82685a12",
   "review_request": {
-    "claims_id": "31187f58c586ccb0dc42084102e752d6a441b71ec439360296ef0c5d4b6a6e03",
+    "claims_id": "41661bf5eca6a77f28e0ee62892a70ffc89114fa7215bbd77d8f956d82685a12",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

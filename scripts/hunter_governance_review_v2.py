@@ -14,7 +14,6 @@ import json
 import os
 import re
 import sys
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -187,17 +186,11 @@ def publish(repository: str, token: str, sha: str, state: str, description: str)
 
 
 def read_mergeability(repository: str, token: str, pr_number: int) -> dict[str, Any]:
-    pr: dict[str, Any] = {}
-    for attempt in range(3):
-        payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
-        if not isinstance(payload, dict):
-            raise RuntimeError("Pull request payload is unavailable")
-        pr = payload
-        if pr.get("mergeable") is not None:
-            break
-        if attempt < 2:
-            time.sleep(2)
-    return pr
+    """Read one snapshot; the consumer owns any decision about unknown mergeability."""
+    payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
+    if not isinstance(payload, dict):
+        raise RuntimeError("Pull request payload is unavailable")
+    return payload
 
 
 @dataclass(frozen=True, order=True)
@@ -3044,15 +3037,9 @@ def review(repository: str, token: str, pr_number: int, expected_head: str | Non
         publish(repository, token, head_sha, "failure", f"Blocking governance finding: {disp_msg}")
         return 0
 
-    if pr.get("mergeable") is False:
-        publish(
-            repository, token, head_sha, "failure", "Blocking governance finding: pull request has merge conflicts."
-        )
-        return 0
-    if pr.get("mergeable") is None:
-        publish(repository, token, head_sha, "pending", "Waiting for GitHub to resolve current mergeability.")
-        return 0
-
+    # Report governance admission, not mergeability. The canonical Readiness
+    # evaluator handles unknown/conflicting PRs and GitHub enforces conflicts
+    # at merge. A governance finding still blocks admission independently.
     admission_state, admission_description = candidate_admission(repository, token, head_sha, pr_number)
     if admission_state != "success":
         status_state = "pending" if admission_state == "pending" else "failure"
@@ -3064,7 +3051,7 @@ def review(repository: str, token: str, pr_number: int, expected_head: str | Non
         token,
         head_sha,
         "success",
-        "Exact-head candidate admission and current merge-state governance checks passed.",
+        "Exact-head governance admission passed.",
     )
     return 0
 
