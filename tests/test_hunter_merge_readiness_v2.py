@@ -37,7 +37,7 @@ def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receip
         # Callers exercising the real knowledge_receipt_state (its paged()/authentication/
         # freshness mechanics) pass mock_knowledge_receipt=False to keep this fixture from
         # shadowing the exact function under test.
-        monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _number: ("success", "verified"))
+        monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _number, **_kw: ("success", "verified"))
     monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (501,))
     monkeypatch.setattr(core, "review_authority_state", lambda _sha, _number, **_kwargs: ("success", "reviewed"))
     monkeypatch.setattr(core, "candidate_admission_state", lambda _sha, _number: ("success", "admitted"))
@@ -318,7 +318,7 @@ def _now_iso() -> str:
 
 def test_missing_knowledge_receipt_fails_closed(monkeypatch):
     _install_green(monkeypatch)
-    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _n: ("failure", "1 missing"))
+    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _n, **_kw: ("failure", "1 missing"))
     _sha, decision = core.decide(501)
     assert decision.state == "failure"
     assert "Knowledge Receipt" in decision.description
@@ -349,7 +349,9 @@ def test_valid_pending_adjudication_receipt_permits_progression(monkeypatch):
     """AC3/AC7: a receipt the producer verified as satisfied -- even with a pending family link --
     is success, never a block, once the trusted producer has published that verdict."""
     _install_green(monkeypatch)
-    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _n: ("success", "1 receipt(s) verified"))
+    monkeypatch.setattr(
+        core, "knowledge_receipt_check_state", lambda _sha, _n, **_kw: ("success", "1 receipt(s) verified")
+    )
     _sha, decision = core.decide(501)
     assert decision.state == "success"
 
@@ -357,7 +359,9 @@ def test_valid_pending_adjudication_receipt_permits_progression(monkeypatch):
 def test_legacy_pr_with_no_verified_obligation_is_not_retroactively_blocked(monkeypatch):
     _install_green(monkeypatch)
     monkeypatch.setattr(
-        core, "knowledge_receipt_check_state", lambda _sha, _n: ("success", "no verified applicable receipt obligation")
+        core,
+        "knowledge_receipt_check_state",
+        lambda _sha, _n, **_kw: ("success", "no verified applicable receipt obligation"),
     )
     _sha, decision = core.decide(501)
     assert decision.state == "success"
@@ -1020,27 +1024,55 @@ def test_worker_says_done_after_independent_review_reaches_a_terminal_state_is_a
     assert verdict.state == "COMPLETION_ACCEPTED"
 
 
+def _install_owner_evidence(monkeypatch, *, provenance=True, final_head=None):
+    import hunter_github_contract as hgcc
+
+    pr = _pr() | {"base": {"ref": "main", "sha": "b" * 40}}
+    head = pr["head"]["sha"]
+    _install_green(monkeypatch, pr)
+    checks = [
+        _green_check(name, index) | {"head_sha": head, "app": {"id": 15368}}
+        for index, name in enumerate(core.REQUIRED_CHECKS, start=1)
+    ]
+    monkeypatch.setattr(core, "all_check_runs", lambda *_args, **_kwargs: checks)
+    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(core, "TOKEN", "fixture")
+    gates = [{"context": name, "integration_id": 15368} for name in (*core.REQUIRED_CHECKS, core.CONTEXT)]
+    monkeypatch.setattr(
+        hgcc,
+        "observe_contract",
+        lambda *args, **kwargs: {
+            "rulesets": [
+                {
+                    "target": "branch",
+                    "bypass_actors": [],
+                    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+                    "rules": [{"type": "required_status_checks", "parameters": {"required_status_checks": gates}}],
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        core, "paged", lambda *_args, **_kwargs: [{"id": 7, "context": core.CONTEXT, "state": "success"}]
+    )
+    monkeypatch.setattr(core.readiness_handoff, "verify_owner_status_receipt", lambda *_args, **_kwargs: provenance)
+    monkeypatch.setattr(core.transport, "request_rest_json", lambda **_kwargs: pr)
+    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: pr | {"head": {"sha": final_head or head}})
+    return head
+
+
 def test_decide_completion_is_a_real_production_caller_against_a_live_pr(monkeypatch):
-    """Codex P1 (PR #530 review): a repo-wide search found no production
-    caller of `evaluate_completion_claim` -- only the unit tests. This proves
-    a real one exists: `decide_completion` builds the same live GitHub
-    observation `decide()` uses and asks the completion question against it,
-    so `python scripts/hunter_merge_readiness_v2.py completion <pr>` (see
-    `main()`) is a genuine, invokable production path, not test-only code."""
-
-    _install_green(monkeypatch)
-
+    _install_owner_evidence(monkeypatch)
     verdict = core.decide_completion(501)
-
-    assert verdict == core.CompletionVerdict(True, "COMPLETION_ACCEPTED", verdict.reason)
+    assert verdict is not None and verdict.accepted and verdict.state == "OWNER_READY"
 
 
 def test_decide_completion_rejects_against_the_same_live_pr_when_checks_are_red(monkeypatch):
-    _install_green(monkeypatch)
+    _install_owner_evidence(monkeypatch)
     monkeypatch.setattr(
         core,
         "all_check_runs",
-        lambda _sha: [
+        lambda _sha, **_kwargs: [
             {"id": 1, "name": name, "status": "completed", "conclusion": "failure" if index == 1 else "success"}
             for index, name in enumerate(core.REQUIRED_CHECKS, start=1)
         ],
@@ -1059,20 +1091,21 @@ def test_decide_completion_returns_none_for_a_pr_that_is_not_open(monkeypatch):
     assert core.decide_completion(501) is None
 
 
-def test_normal_decide_path_enforces_completion_gate(monkeypatch):
+@pytest.mark.parametrize("state", ("pending", "failure", "success"))
+def test_normal_decide_path_evaluates_exactly_once(monkeypatch, state):
     pr = {"state": "open", "head": {"sha": "a" * 40}}
     monkeypatch.setattr(core, "request_json", lambda *args, **kwargs: pr)
-    monkeypatch.setattr(core, "LiveReadinessObservation", lambda *args: object())
-    monkeypatch.setattr(
-        core,
-        "evaluate_completion_claim",
-        lambda observation: core.CompletionVerdict(False, "COMPLETION_REJECTED", "worker completion rejected"),
-    )
-    monkeypatch.setattr(core, "evaluate", lambda observation: core.Decision("pending", "waiting"))
-    head, decision = core.decide(530)
-    assert head == "a" * 40
-    assert decision.state == "pending"
-    assert decision.description == "worker completion rejected"
+    observation = object()
+    monkeypatch.setattr(core, "LiveReadinessObservation", lambda *args: observation)
+    calls = []
+
+    def evaluate(value):
+        calls.append(value)
+        return core.Decision(state, "one canonical evaluation")
+
+    monkeypatch.setattr(core, "evaluate", evaluate)
+    assert core.decide(530) == ("a" * 40, core.Decision(state, "one canonical evaluation"))
+    assert calls == [observation]
 
 
 def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
@@ -1098,54 +1131,12 @@ def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
 
 @pytest.mark.parametrize("final_head_matches", [True, False])
 def test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head(monkeypatch, final_head_matches):
-    class Result:
-        def __init__(self, stdout):
-            self.stdout = stdout
-
-    head = "a" * 40
-    outputs = iter(
-        ["", head + "\n", "topic\n", head + "\trefs/heads/topic\n", '{"state":"open","head":{"sha":"' + head + '"}}']
-    )
-    monkeypatch.setattr(core.subprocess, "run", lambda *args, **kwargs: Result(next(outputs)))
-    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head}})
-    monkeypatch.setattr(core.transport, "request_rest_json", lambda **_kwargs: {"state": "open", "head": {"sha": head}})
+    head = _install_owner_evidence(monkeypatch, final_head=None if final_head_matches else "c" * 40)
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
     monkeypatch.setattr(
-        core, "decide_completion", lambda _number: core.CompletionVerdict(True, "COMPLETION_ACCEPTED", "ready")
+        core.subprocess, "run", lambda *_args, **_kwargs: type("Result", (), {"stdout": next(outputs)})()
     )
-    import hunter_github_contract as hgcc
-
-    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
-    monkeypatch.setattr(core, "TOKEN", "authenticated-test-token")
-    monkeypatch.setattr(
-        hgcc,
-        "observe_contract",
-        lambda *args, **kwargs: {
-            "rulesets": [
-                {
-                    "target": "branch",
-                    "bypass_actors": [],
-                    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
-                    "rules": [
-                        {
-                            "type": "required_status_checks",
-                            "parameters": {"required_status_checks": [{"context": "Quality Gates"}]},
-                        }
-                    ],
-                }
-            ]
-        },
-    )
-    monkeypatch.setattr(
-        core,
-        "all_check_runs",
-        lambda _head, **kwargs: [{"id": 1, "name": "Quality Gates", "status": "completed", "conclusion": "success"}],
-    )
-    monkeypatch.setattr(core, "paged", lambda path, **kwargs: [])
-    monkeypatch.setattr(
-        core,
-        "request_json",
-        lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head if final_head_matches else "b" * 40}},
-    )
+    monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (562,))
     verdict = core.owner_merge_guard(562)
     assert verdict.accepted is final_head_matches
     assert verdict.state == ("OWNER_MERGE_GUARD_ACCEPTED" if final_head_matches else "HEAD_DIVERGENCE")
@@ -1317,7 +1308,7 @@ def test_m1_optional_review_state_cannot_override_verified_current_blockers(monk
 
     monkeypatch.setattr(core, "unresolved_review_threads", lambda _number: ())
     monkeypatch.setattr(
-        core, "knowledge_receipt_check_state", lambda *_args: ("pending", "awaiting exact-head receipt")
+        core, "knowledge_receipt_check_state", lambda *_args, **_kw: ("pending", "awaiting exact-head receipt")
     )
     _, pending = core.decide(501)
     assert pending.state == "pending"

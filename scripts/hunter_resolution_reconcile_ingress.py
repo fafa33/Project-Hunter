@@ -202,11 +202,15 @@ def select_resolved_pull_requests(
     return _parse_pr_numbers(parsed.get("pr_numbers"))
 
 
-def _evidence_document(archive: bytes, *, expected_file: str = EVIDENCE_FILE) -> dict[str, Any] | None:
+def _evidence_document(
+    archive: bytes, *, expected_file: str = EVIDENCE_FILE, max_file_size: int | None = None
+) -> dict[str, Any] | None:
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
             members = [item for item in bundle.infolist() if not item.is_dir()]
             if len(members) != 1 or members[0].filename != expected_file:
+                return None
+            if max_file_size is not None and not 0 < members[0].file_size <= max_file_size:
                 return None
             document = json.loads(bundle.read(expected_file).decode("utf-8"))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
