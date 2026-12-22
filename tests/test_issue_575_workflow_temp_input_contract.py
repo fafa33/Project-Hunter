@@ -25,8 +25,7 @@ INGRESS = ROOT / "scripts" / "hunter_resolution_reconcile_ingress.py"
 def _workflow_step() -> str:
     document = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     step = next(item for item in document["jobs"]["reconcile"]["steps"] if item.get("name") == STEP_NAME)
-    source = str(step["run"]).replace("${{ github.event_name }}", "workflow_run")
-    source = source.replace("${{ github.event.pull_request.number }}", "789")
+    source = str(step["run"])
     assert "${{" not in source
     return source
 
@@ -150,6 +149,7 @@ def _run_step(
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_SHA": rr.HEAD,
             "GITHUB_OUTPUT": str(tmp_path / "github-output.txt"),
+            "GITHUB_EVENT_NAME": "workflow_run",
             "EVENT_WORKFLOW_RUN_NAME": rr.WORKFLOW_NAME,
             "EVENT_WORKFLOW_RUN_PATH": ".github/workflows/hunter-issue-agent-reconcile.yml",
             "EVENT_WORKFLOW_RUN_TITLE": "",
