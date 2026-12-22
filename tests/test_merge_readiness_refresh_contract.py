@@ -485,6 +485,8 @@ def test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts():
             "gh() { printf '%s\\n' data; }\n" + wrapper + '\nreconcile_gh pull_detail api "private-path"\n'
             'reconcile_gh status_history api --paginate "private-path"\n',
         ],
+        # Exercise only the local gh fallback regardless of the parent CI environment.
+        env={"PATH": os.defpath},
         check=True,
         capture_output=True,
         text=True,

@@ -135,6 +135,8 @@ def _run_step(
     script.chmod(0o755)
 
     env = {key: value for key, value in os.environ.items() if key not in {"TMPDIR", "PYTHONPATH"}}
+    # The gh shim is local. Hosted transport is exercised by the separate shell contract.
+    env.pop("GITHUB_ACTIONS", None)
     env.update(
         {
             "PATH": str(source_root) + os.pathsep + env["PATH"],

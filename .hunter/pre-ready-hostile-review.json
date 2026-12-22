@@ -3,25 +3,25 @@
     "acceptance_criteria": [
       {
         "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "id": "844-ac-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "keep artifact authentication on the original api request, strip it from redirect; require existing digest, provenance and exact-head checks unchanged",
-        "evidence": "No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "id": "844-ac-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "for a confirmed primary quota reset, do not send a second request from the same process, effective credential and recognized rest core request family before the reset; preserve independent credentials and distinguish permission errors and other buckets",
-        "evidence": "No new wire calls or scans. Invalid target associations do not fall back to commit lookup. Existing invocation-local quota stop, no-replay receipt and bounded fallback are preserved. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "id": "844-ac-03",
         "verdict": "satisfied"
       },
       {
         "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "id": "844-ac-04",
         "verdict": "satisfied"
       }
@@ -43,367 +43,367 @@
     "base_sha": "b85ae0f903c54db0b6a34dda7341090ca8991c9c",
     "defect_families": [
       {
-        "evidence": "bounded-preflight-timeout-leaked-worker-processes. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process",
+        "evidence": "bounded-preflight-timeout-leaked-worker-processes. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process",
         "family": "DFF-117",
         "outcome": "clear"
       },
       {
-        "evidence": "normal-push-safety-regression-mocked-shared-subprocess. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary",
+        "evidence": "normal-push-safety-regression-mocked-shared-subprocess. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary",
         "family": "DFF-119",
         "outcome": "clear"
       },
       {
-        "evidence": "untrusted-temporal-authority. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "untrusted-temporal-authority. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "transaction-snapshot-inconsistency. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "transaction-snapshot-inconsistency. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "logical-identity-reuse. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "logical-identity-reuse. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "schema-fail-closed-incompleteness. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "schema-fail-closed-incompleteness. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "nested-metadata-persistence-bypass. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "nested-metadata-persistence-bypass. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "monotonicity-and-restart-instability. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "monotonicity-and-restart-instability. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "authorization-replay. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "authorization-replay. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "tamper-and-history-forgery. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "tamper-and-history-forgery. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "connector-provenance-evidence-lifecycle. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "connector-provenance-evidence-lifecycle. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "writer-identity-not-authorization-bound. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "writer-identity-not-authorization-bound. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "stranded-intermediate-commit-evidence. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "stranded-intermediate-commit-evidence. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "stale-receipt-published. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "stale-receipt-published. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "ready-without-complete-hostile-review. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "ready-without-complete-hostile-review. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "pending-prerequisite-reported-as-failure. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "pending-prerequisite-reported-as-failure. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "overclaimed-prevention-state. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "overclaimed-prevention-state. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "validation-proof-reused-without-immutable-identity. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "validation-proof-reused-without-immutable-identity. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "candidate-configuration-unrunnable-in-the-trusted-environment. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "candidate-configuration-unrunnable-in-the-trusted-environment. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "rendered-budget-not-raw-input-decides-dispatchability. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build",
+        "evidence": "rendered-budget-not-raw-input-decides-dispatchability. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "live-instance-execution-ownership-isolation. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
+        "evidence": "live-instance-execution-ownership-isolation. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "accepted-execution-shutdown-drain-safety. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
+        "evidence": "accepted-execution-shutdown-drain-safety. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "merge-readiness-without-current-head-review-authority. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "merge-readiness-without-current-head-review-authority. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
+        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-authority-cutover-dependency-cycle. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "governance-authority-cutover-dependency-cycle. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "readiness-probe-must-exercise-real-execution-boundary. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "readiness-probe-must-exercise-real-execution-boundary. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "candidate-code-must-not-execute-with-publication-credentials. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
+        "evidence": "candidate-code-must-not-execute-with-publication-credentials. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "tracked-governance-asset-not-loadable-at-its-path. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "tracked-governance-asset-not-loadable-at-its-path. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "transient-retry-budget-not-derived-from-operation-timeout. No new wire calls or scans. Invalid target associations do not fall back to commit lookup. Existing invocation-local quota stop, no-replay receipt and bounded fallback are preserved. Receipt POST has one attempt and no replay. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "transient-retry-budget-not-derived-from-operation-timeout. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-034",
         "outcome": "clear"
       },
       {
-        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "workflow-environment-dependency-not-provisioned. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
+        "evidence": "workflow-environment-dependency-not-provisioned. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-verdict-not-machine-readable. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "governance-verdict-not-machine-readable. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "required-governance-capability-degraded-best-effort-silently. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "required-governance-capability-degraded-best-effort-silently. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-038",
         "outcome": "clear"
       },
       {
-        "evidence": "global-rest-endpoint-addressed-through-repository-scoped-seam. No new wire calls or scans. Invalid target associations do not fall back to commit lookup. Existing invocation-local quota stop, no-replay receipt and bounded fallback are preserved. Receipt POST has one attempt and no replay. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "global-rest-endpoint-addressed-through-repository-scoped-seam. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-039",
         "outcome": "clear"
       },
       {
-        "evidence": "trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
+        "evidence": "trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
+        "evidence": "pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
         "family": "DFF-042",
         "outcome": "clear"
       },
       {
-        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
+        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "exact-head-initial-dispatch-not-idempotent-under-stale-status-read. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "exact-head-initial-dispatch-not-idempotent-under-stale-status-read. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-044",
         "outcome": "clear"
       },
       {
-        "evidence": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "lifecycle-event-wiring-asymmetry. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "lifecycle-event-wiring-asymmetry. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "untrusted-code-must-not-share-a-uid-with-credential-holding-processes. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "untrusted-code-must-not-share-a-uid-with-credential-holding-processes. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "terminal-success-recorded-before-trusted-publication. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "terminal-success-recorded-before-trusted-publication. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "accepted-review-request-read-as-provider-execution. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "accepted-review-request-read-as-provider-execution. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-050",
         "outcome": "clear"
       },
       {
-        "evidence": "remote-green-masks-unpushed-intended-head. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "remote-green-masks-unpushed-intended-head. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "multiline-workflow-command-detaches-required-cli-arguments. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "multiline-workflow-command-detaches-required-cli-arguments. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
+        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "hosted-authorize-dpm-registry-checkout-authority-drift. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "hosted-authorize-dpm-registry-checkout-authority-drift. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "stale-exact-head-review-request-reconcile-terminal-error-loop. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors).",
+        "evidence": "stale-exact-head-review-request-reconcile-terminal-error-loop. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. No new wire calls or scans. Invalid target associations do not fall back to commit lookup. Existing invocation-local quota stop, no-replay receipt and bounded fallback are preserved. Receipt POST has one attempt and no replay. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "resolver-writer-job-id-not-a-trusted-workflow-job. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
+        "evidence": "resolver-writer-job-id-not-a-trusted-workflow-job. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
         "family": "DFF-059",
         "outcome": "clear"
       },
       {
-        "evidence": "manual-pr-confirmed-finding-cannot-be-resolved-from-signed-evidence. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption",
+        "evidence": "manual-pr-confirmed-finding-cannot-be-resolved-from-signed-evidence. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption",
         "family": "DFF-060",
         "outcome": "clear"
       },
       {
-        "evidence": "post-resolution-readiness-wakeup-asymmetry. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle",
+        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "normalized-freshness-must-be-monotonic-and-bounded. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
+        "evidence": "normalized-freshness-must-be-monotonic-and-bounded. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "unsupported-workflow-step-output-cross-workflow-evidence. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root",
+        "evidence": "unsupported-workflow-step-output-cross-workflow-evidence. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root",
         "family": "DFF-080",
         "outcome": "clear"
       },
       {
-        "evidence": "producer-consumer-pr-identity-format-mismatch. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
+        "evidence": "producer-consumer-pr-identity-format-mismatch. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_resolution_reconcile.py::test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "long-running-issuer-frozen-dpm-context. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine",
+        "evidence": "long-running-issuer-frozen-dpm-context. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine",
         "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "manual-adoption-gated-by-unrelated-issue-ledgers. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
+        "evidence": "manual-adoption-gated-by-unrelated-issue-ledgers. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation",
         "family": "DFF-083",
         "outcome": "clear"
       },
       {
-        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "non-executable-version-specific-preventive-fixtures. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
+        "evidence": "non-executable-version-specific-preventive-fixtures. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "native-workspace-admission-requires-exact-run-and-fenced-lineage. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
+        "evidence": "native-workspace-admission-requires-exact-run-and-fenced-lineage. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
         "family": "DFF-090",
         "outcome": "clear"
       },
       {
-        "evidence": "mutation-harness-must-not-modify-shared-candidate-repository. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer",
+        "evidence": "mutation-harness-must-not-modify-shared-candidate-repository. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "red-to-normal-transition-required-once-correction-implemented. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
+        "evidence": "red-to-normal-transition-required-once-correction-implemented. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
         "family": "DFF-092",
         "outcome": "clear"
       },
       {
-        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
         "family": "DFF-102",
         "outcome": "clear"
       },
       {
-        "evidence": "duplicated-preventive-selector-execution-and-serial-independent-gates. The two legitimate target completions failed to invoke children on 9667bb6. Nine target cases now pass, including stale, unbound, wrong repository and wrong producer cases. 133 focused reconciliation and Bridge tests passed. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch",
+        "evidence": "duplicated-preventive-selector-execution-and-serial-independent-gates. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "subscription-executor-enters-paid-provider-secret-path. Compared the signed parent 9667bb6281b756bf981f3d7af93f44a1127d8aaa with this delta. Only target completion binding, registry evidence and tests change. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation",
+        "evidence": "subscription-executor-enters-paid-provider-secret-path. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation",
         "family": "DFF-127",
         "outcome": "clear"
       },
       {
-        "evidence": "lifecycle-command-coverage-and-trusted-candidate-import-drift. The target producer must match its exact name and workflow path. Base repository ID, main and producer SHA are independently checked. Only the single associated live candidate is refreshed. Missing or stale associations invoke no child. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
+        "evidence": "lifecycle-command-coverage-and-trusted-candidate-import-drift. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
         "family": "DFF-128",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-recovery-circular-authority. No artifact or credential path changed. Exact-head live comparison still follows the producer association. The existing job guard rejects ambiguous PR associations. No producer data executes as code. The live PR must still be open against this repository main. Stage 88f383ff4d7eb5a891cdb8e4bc394a0c2b63684e, #844 DPM 4073bb6edbb41992ea5a5e67aec6079afa0cd6f949fefd939d91fd5ac83773b0 (362 selectors). Verified regression tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "evidence": "governance-recovery-circular-authority. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
         "family": "DFF-130",
         "outcome": "clear"
       }
@@ -634,7 +634,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "582a4a686a01639405fad99d978d90d26cd3ff4b",
+        "blob_sha": "7ee1e4a11ba0282bb2bb925597874c5a75576652",
         "path": "tests/test_issue_575_workflow_temp_input_contract.py",
         "previous_path": "",
         "status": "modified"
@@ -670,7 +670,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "024e6eb016cce9e08e69e2d147b56376ff70368f",
+        "blob_sha": "67d6735319dc2a452556a5ac6059266a02dd55d9",
         "path": "tests/test_merge_readiness_refresh_contract.py",
         "previous_path": "",
         "status": "modified"
@@ -688,11 +688,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "75e64915101adc1f271a3b4ad053e7cc8afc7ec234d7d92edb22b1dfc6a2814a"
+    "review_target_digest": "f525219db677ffaddabe1c5096faf513f3c44d866c0b4cc958fea65dc1e3972f"
   },
-  "review_id": "cb8fefc8a474b1c1bf628f653c762b8e082bc29dc148e51e66548fc113a86efa",
+  "review_id": "0d50c2153e16bd7dce60a8f301217ec373e1bc737a4fee5c1bf94f6090f938cc",
   "review_request": {
-    "claims_id": "cb8fefc8a474b1c1bf628f653c762b8e082bc29dc148e51e66548fc113a86efa",
+    "claims_id": "0d50c2153e16bd7dce60a8f301217ec373e1bc737a4fee5c1bf94f6090f938cc",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
