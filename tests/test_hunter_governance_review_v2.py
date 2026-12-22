@@ -219,8 +219,9 @@ def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_rec
     workflow = (
         Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-reconcile.yml"
     ).read_text(encoding="utf-8")
-    assert 'event_name="${{ github.event_name }}"' in workflow
-    assert 'pr_numbers="${{ github.event.pull_request.number }}"' in workflow
+    assert 'event_name="$GITHUB_EVENT_NAME"' in workflow
+    assert "EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}" in workflow
+    assert 'pr_numbers="$EVENT_PR_NUMBER"' in workflow
     event_path = workflow.split('elif [[ "${event_name}" == "workflow_run" ]]; then', 1)[1]
     event_path, recovery_path = event_path.split("# Reuse the live paginated PR inventory", 1)
     assert "commits/${event_head}/pulls?per_page=2" in event_path

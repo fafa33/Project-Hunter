@@ -202,8 +202,6 @@ def test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset():
 def _run_reconcile_refresh(tmp_path, *, event, mode, bound=False):
     workflow = load("hunter-governance-reconcile.yml")
     body = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
-    body = body.replace("${{ github.event_name }}", event)
-    body = body.replace("${{ github.event.pull_request.number }}", "42")
     assert "${{" not in body
     prelude = r"""
 gh() {
@@ -292,6 +290,8 @@ python() {
             "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") or mode == "stale_handoff" else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
+            "GITHUB_EVENT_NAME": event,
+            "EVENT_PR_NUMBER": "42",
             "EVENT_WORKFLOW_RUN_NAME": producer_name,
             "EVENT_WORKFLOW_RUN_ATTEMPT": "2" if mode == "bridge_retry" else "1",
             "EVENT_WORKFLOW_RUN_CONCLUSION": (
@@ -682,3 +682,24 @@ def test_target_completion_binds_associated_candidate(tmp_path, mode):
         assert not children
         assert (tmp_path / "github-output").read_text() in {"", "handoff_ready=false\n"}
     assert "MOCK_LIST" not in result.stderr and "MOCK_SEARCH" not in result.stderr
+
+
+def _check_run_budget(script: str, location: str) -> None:
+    units = len(script.encode("utf-16-le")) // 2
+    assert units <= 21_000, f"{location}: {units} exceeds Actions run budget 21000"
+
+
+def test_actions_run_budget_boundary():
+    _check_run_budget("x" * 21_000, "limit")
+    with pytest.raises(AssertionError, match="21001 exceeds"):
+        _check_run_budget("x" * 20_999 + "🚀", "overflow")
+
+
+def test_workflow_run_blocks_fit_actions_budget():
+    for path in sorted(WORKFLOWS.iterdir()):
+        if path.suffix not in {".yml", ".yaml"} or not path.is_file():
+            continue
+        for name, job in load(path.name)["jobs"].items():
+            for index, step in enumerate(job.get("steps", [])):
+                if "run" in step:
+                    _check_run_budget(step["run"], f"{path.name}/{name}/steps[{index}]")

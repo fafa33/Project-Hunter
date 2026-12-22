@@ -706,3 +706,12 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
     assert "malformed json" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "unexpected batch payload" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "every retry attempt" in str(by_id["DFF-073"].get("invariant", "")).lower()
+
+
+def test_actions_budget_reaches_writer(tmp_path: Path) -> None:
+    authority = EngineeringContextAuthority(
+        registry_path=_registry(tmp_path, [_family("DFF-132", ".github/workflows/")])
+    )
+    context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(".github/workflows/"))
+    rules = " ".join(cast(list[str], context["execution_discipline"]))
+    assert "21000 UTF-16 units" in rules and "expressions via env" in rules

@@ -6125,6 +6125,35 @@
       "sources": [
         "Issue #532 owner-approved architecture reform and Issue #844 independent recovery audit at trusted base 67ad7dac; the current recovery deployment remains blocked."
       ]
+    },
+    {
+      "id": "DFF-132",
+      "title": "actions-workflow-rejected-before-dispatch",
+      "invariant": "Every loaded Actions run scalar must fit the parser budget, including comments and substitutions.",
+      "lifecycle": "regression-tested",
+      "applicability": {
+        "changed_paths": [
+          ".github/workflows/",
+          "tests/test_merge_readiness_refresh_contract.py",
+          "tests/test_engineering_context_authority.py",
+          "src/hunter/evidence_intelligence/engineering_context_authority.py"
+        ],
+        "rationale": "Workflow steps and the budget checks and writer guidance that protect them."
+      },
+      "changed_paths": [],
+      "prevention": {
+        "boundary": "local-pre-push",
+        "guard_reference": "scripts/hunter_ci_impact.py::enforce_preventive_obligations",
+        "mechanism": "PO-850-ACTIONS-RUN-BUDGET checks all workflow run scalars and the writer instruction."
+      },
+      "regression_evidence": [
+        "tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary",
+        "tests/test_merge_readiness_refresh_contract.py::test_workflow_run_blocks_fit_actions_budget",
+        "tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer"
+      ],
+      "sources": [
+        "Issue #850: GitHub HTTP 422 before Reconcile dispatch at main 1335d227, line 172, 23069 units."
+      ]
     }
   ],
   "families_purpose": "Machine-enforced recurring-defect families. A family is an invariant plus its applicability, its prevention mechanism, its regression evidence, and the enforcement stage that evidence actually supports. Families are checked against every candidate that touches their applicability scope; the legacy per-defect list above remains the historical record of individual findings.",
@@ -7087,6 +7116,26 @@
         "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
         "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
         "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
+      ]
+    },
+    {
+      "id": "PO-850-ACTIONS-RUN-BUDGET",
+      "families": [
+        "DFF-132"
+      ],
+      "finding_ids": [
+        "issue-850-reconcile-expression-overflow"
+      ],
+      "changed_paths": [
+        ".github/workflows/",
+        "tests/test_merge_readiness_refresh_contract.py",
+        "tests/test_engineering_context_authority.py",
+        "src/hunter/evidence_intelligence/engineering_context_authority.py"
+      ],
+      "selectors": [
+        "tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary",
+        "tests/test_merge_readiness_refresh_contract.py::test_workflow_run_blocks_fit_actions_budget",
+        "tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer"
       ]
     }
   ],
