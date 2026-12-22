@@ -42,6 +42,7 @@ ENGINEERING_CONTEXT_SCHEMA_VERSION = "engineering-context-authority-v2"
 #: both hold, because this scopes what "inspect" means to what this task
 #: actually needs, not a general audit.
 EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
+    "Keep Actions run blocks within 21000 UTF-16 units. Pass GitHub expressions via env.",
     "Resume current state. Never restart onboarding or rediscover the architecture.",
     "Read only task-relevant files. Avoid unrelated scans and historical ADR, Issue or PR rereads.",
     "Use focused checks. Never run the full test suite for reassurance.",
