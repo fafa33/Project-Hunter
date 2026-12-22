@@ -539,6 +539,54 @@ _CORE_RESET_LOCK = threading.Lock()
 _MAX_TRACKED_CORE_CREDENTIALS = 64
 
 
+def _reconcile_marker(request: urllib.request.Request) -> str:
+    """Return the private stop-file path only for the current job credential and repo."""
+    url = urllib.parse.urlsplit(request.full_url)
+    marker = os.environ.get("HUNTER_RECONCILE_CORE_RESET_FILE", "")
+    runner_temp = os.environ.get("RUNNER_TEMP", "")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    prefix = f"/repos/{repository}"
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or not marker
+        or not runner_temp
+        or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) is None
+        or not token
+        or not os.path.isabs(marker)
+        or os.path.realpath(os.path.dirname(marker)) != os.path.realpath(runner_temp)
+        or (url.scheme, url.netloc) != ("https", "api.github.com")
+        or not (url.path == prefix or url.path.startswith(prefix + "/"))
+        or not hmac.compare_digest(request.get_header("Authorization", "").encode(), f"Bearer {token}".encode())
+    ):
+        return ""
+    return marker
+
+
+def _reconcile_job_request(request: urllib.request.Request) -> bool:
+    return os.environ.get("GITHUB_WORKFLOW") == "Hunter Governance Review Reconcile" and bool(
+        _reconcile_marker(request)
+    )
+
+
+def _read_reconcile_core_reset(request: urllib.request.Request) -> bool:
+    if not _reconcile_job_request(request):
+        return False
+    try:
+        fd = os.open(_reconcile_marker(request), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            if not (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077):
+                return False
+            line = os.read(fd, 64).split(b"\n", 1)[0]
+            now = time.time()
+            return bool(re.fullmatch(rb"[0-9]{1,12}", line) and now < int(line) <= now + 7200)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+
+
 def _core_credential(request: urllib.request.Request) -> bytes | None:
     url = urllib.parse.urlsplit(request.full_url)
     if url.scheme != "https" or url.netloc != "api.github.com":
@@ -550,6 +598,9 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
             _CORE_PROOF_JOB_LIST_PATH.fullmatch(url.path) is not None
             or _CORE_RECOVERY_READ_PATH.fullmatch(url.path) is not None
             or _CORE_REVIEW_COMMENT_READ_PATH.fullmatch(url.path) is not None
+            # Reconcile stops on actual confirmed core headers, not endpoint guessing.
+            # This never extends the behavior to a foreign repo, another token, or GraphQL.
+            or _reconcile_job_request(request)
         )
     )
     if not known_core:
@@ -563,7 +614,7 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
 def _confirmed_core_reset(status: object, headers: Mapping[str, str] | None) -> int | None:
     if (
         type(status) is not int
-        or not (200 <= status < 300 or status in {403, 429})
+        or not (200 <= status < 300 or status in {301, 302, 303, 307, 308, 403, 429})
         or not headers
         or headers.get("X-RateLimit-Resource") != "core"
         or headers.get("X-RateLimit-Remaining") != "0"
@@ -579,21 +630,8 @@ def _confirmed_core_reset(status: object, headers: Mapping[str, str] | None) -> 
 
 def _report_reconcile_core_reset(request: urllib.request.Request, reset: int) -> None:
     """Emit an invocation-local stop hint, never a proof or a shared quota lease."""
-    marker = os.environ.get("HUNTER_RECONCILE_CORE_RESET_FILE", "")
-    runner_temp = os.environ.get("RUNNER_TEMP", "")
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
-    token = os.environ.get("GITHUB_TOKEN", "")
-    if (
-        os.environ.get("GITHUB_ACTIONS") != "true"
-        or not marker
-        or not runner_temp
-        or not repository
-        or not token
-        or not os.path.isabs(marker)
-        or os.path.realpath(os.path.dirname(marker)) != os.path.realpath(runner_temp)
-        or not urllib.parse.urlsplit(request.full_url).path.startswith(f"/repos/{repository}/")
-        or not hmac.compare_digest(request.get_header("Authorization", "").encode(), f"Bearer {token}".encode())
-    ):
+    marker = _reconcile_marker(request)
+    if not marker:
         return
     try:
         # The trusted shell pre-creates this private file in the runner's temp directory.
@@ -653,7 +691,20 @@ def _record_core_reserve_sample(credential: bytes | None, status: object, header
 
 
 @contextmanager
-def _observed_urlopen(request: urllib.request.Request, *, core_reserve: int = 0) -> Iterator[Any]:
+def _observed_urlopen(
+    request: urllib.request.Request, *, core_reserve: int = 0, opener: Callable[..., Any] | None = None
+) -> Iterator[Any]:
+    if _read_reconcile_core_reset(request):
+        _count_budget_deferral(request, "confirmed_core_exhaustion")
+        raise GitHubUnavailable(
+            "GitHub REST core bucket",
+            attempts=0,
+            last=GitHubRequestError(
+                "confirmed job quota exhausted until provider reset",
+                category="transient",
+                quota_exhausted=True,
+            ),
+        )
     credential = _core_credential(request)
     if credential is not None:
         with _CORE_RESET_LOCK:
@@ -716,7 +767,7 @@ def _observed_urlopen(request: urllib.request.Request, *, core_reserve: int = 0)
                 else:
                     bucket["repeat_get_tracking_capped"] = True
     try:
-        response = urllib.request.urlopen(request, timeout=timeout)
+        response = (opener or urllib.request.urlopen)(request, timeout=timeout)
     except urllib.error.HTTPError as error:
         _record_core_reset(request, credential, error.code, error.headers)
         if tracked:
@@ -871,6 +922,30 @@ def request_graphql_json(
     )
 
 
+class _ReconcileArtifactRedirect(urllib.request.HTTPRedirectHandler):
+    """Observe GitHub's authenticated redirect before accessing signed storage."""
+
+    def redirect_request(
+        self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> urllib.request.Request | None:
+        if _reconcile_job_request(req):
+            _record_core_reset(req, _core_credential(req), code, headers)
+            if _read_reconcile_core_reset(req):
+                _count_budget_deferral(req, "confirmed_core_exhaustion")
+                raise GitHubUnavailable(
+                    "GitHub REST core bucket",
+                    attempts=1,
+                    last=GitHubRequestError(
+                        "confirmed job quota exhausted at GitHub artifact redirect",
+                        category="transient",
+                        quota_exhausted=True,
+                    ),
+                )
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise GitHubRequestError("artifact redirect must use HTTPS", category="permanent")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def rest_bytes(
     *,
     url: str,
@@ -895,7 +970,13 @@ def rest_bytes(
     )
     # Authenticate the API request without forwarding its credential to signed storage redirects.
     request.add_unredirected_header("Authorization", f"Bearer {token}")
-    with _observed_urlopen(request) as response:
+    opener = None
+    if _reconcile_job_request(request) and re.fullmatch(
+        r"/repos/[^/]+/[^/]+/actions/artifacts/[1-9][0-9]*/zip", urllib.parse.urlsplit(url).path
+    ):
+        opener = urllib.request.build_opener(_ReconcileArtifactRedirect()).open
+    opened = _observed_urlopen(request) if opener is None else _observed_urlopen(request, opener=opener)
+    with opened as response:
         return response.read()
 
 
@@ -916,3 +997,41 @@ def request_rest_bytes(
         policy=policy,
         sleeper=sleeper,
     )
+
+
+def _reconcile_read_cli(endpoint: str) -> int:
+    """One same-repository GET for the existing serialized Reconcile shell."""
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or not token:
+        return 2
+    prefix = f"repos/{repository}/"
+    path = urllib.parse.urlsplit(endpoint)
+    if (
+        path.scheme
+        or path.netloc
+        or path.fragment
+        or not path.path.startswith(prefix)
+        or any(part in {"", ".", ".."} for part in urllib.parse.unquote(path.path).split("/"))
+        or any(ord(char) < 33 for char in endpoint)
+    ):
+        return 2
+    url = f"https://api.github.com/{endpoint}"
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    if not _reconcile_job_request(request):
+        return 2
+    try:
+        data = request_rest_bytes(url=url, token=token, what="Reconcile repository GET", policy=RetryPolicy(attempts=1))
+        if _read_reconcile_core_reset(request):
+            return 1
+        sys.stdout.buffer.write(data)
+    except (GitHubUnavailable, GitHubRequestError, RequestDeadlineExceeded, OSError):
+        # The transport logs bounded counters; never print provider payloads or credentials.
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "--reconcile-read":
+        raise SystemExit(2)
+    raise SystemExit(_reconcile_read_cli(sys.argv[2]))

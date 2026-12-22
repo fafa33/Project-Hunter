@@ -270,6 +270,7 @@ python() {
     output.touch()
     producer_name, producer_path = {
         "native_ok": ("CodeQL", "dynamic/github-code-scanning/codeql"),
+        "quota_codeql": ("CodeQL", "dynamic/github-code-scanning/codeql"),
         "native_failed": ("CodeQL", "dynamic/github-code-scanning/codeql"),
         "alias": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
         "manual_review": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
@@ -287,7 +288,9 @@ python() {
             "FIRST_HEAD": "1" * 40,
             "EVENT_WORKFLOW_RUN_NAME": producer_name,
             "EVENT_WORKFLOW_RUN_ATTEMPT": "2" if mode == "bridge_retry" else "1",
-            "EVENT_WORKFLOW_RUN_CONCLUSION": "success" if mode in {"native_ok", "bridge_ok"} else "failure",
+            "EVENT_WORKFLOW_RUN_CONCLUSION": (
+                "success" if mode in {"native_ok", "bridge_ok", "quota_codeql"} else "failure"
+            ),
             "EVENT_WORKFLOW_RUN_EVENT": (
                 "workflow_run"
                 if mode == "alias"
@@ -535,7 +538,7 @@ def test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact
 
 
 def test_codeql_completion_keeps_canonical_recovery(tmp_path):
-    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="valid", bound=True)
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="native_ok", bound=True)
     assert result.returncode == 0, result.stderr
     assert "hunter_codeql_bridge.py --recover" in result.stdout
     assert " governance --pr 42 " in result.stdout
@@ -567,10 +570,56 @@ def test_trusted_readiness_preserves_required_exact_head_receipt():
 
 
 @pytest.mark.parametrize(
-    "mode,expected", [("native_ok", 1), ("native_failed", 0), ("bridge_ok", 0), ("bridge_retry", 0)]
+    "mode,expected",
+    [("native_ok", 1), ("native_failed", 0), ("bridge_ok", 0), ("bridge_pending", 0), ("bridge_retry", 0)],
 )
 def test_codeql_wakeup_is_bounded(tmp_path, mode, expected):
     result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
     assert result.returncode == 0, result.stderr
     assert result.stdout.count("hunter_codeql_bridge.py --recover") == expected
     assert "MOCK_LIST" not in result.stderr
+
+
+def test_hosted_reconcile_routes_reads_and_stops_before_next_request(tmp_path) -> None:
+    workflow = load("hunter-governance-reconcile.yml")
+    code = next(
+        step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if "reconcile_gh() {" in step.get("run", "")
+    )
+    wrapper = "reconcile_gh() {" + code.split("reconcile_gh() {", 1)[1].split("\n}", 1)[0] + "\n}"
+    marker = tmp_path / "stop"
+    script = (
+        r"""
+set -euo pipefail
+export GITHUB_ACTIONS=true
+gh() { echo 'UNOBSERVED CLI' >&2; return 93; }
+stop_on_confirmed_core_exhaustion() { [[ ! -s "$HUNTER_RECONCILE_CORE_RESET_FILE" ]] || exit 17; }
+python() {
+  [[ "$1 $2" == 'scripts/hunter_github_transport.py --reconcile-read' ]] || return 92
+  printf '%s\n' "$3" >&2
+  if [[ "$3" == */actions/artifacts/3/zip ]]; then
+    printf '1060\n' > "$HUNTER_RECONCILE_CORE_RESET_FILE"
+  else
+    printf '%s\n' '{"head":{"sha":"bound"}}'
+  fi
+}
+"""
+        + wrapper
+        + r"""
+reconcile_gh pull_detail api repos/example/project/pulls/847 --jq '.head.sha'
+reconcile_gh artifact_download api repos/example/project/actions/artifacts/3/zip
+reconcile_gh pull_detail api repos/example/project/pulls/848
+"""
+    )
+    run = subprocess.run(
+        ["bash", "-c", script],
+        env={"PATH": os.defpath, "HUNTER_RECONCILE_CORE_RESET_FILE": str(marker)},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert run.returncode == 17, run.stderr
+    assert run.stdout.strip() == "bound"
+    assert run.stderr.splitlines() == [
+        "repos/example/project/pulls/847",
+        "repos/example/project/actions/artifacts/3/zip",
+    ]

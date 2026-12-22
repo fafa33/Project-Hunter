@@ -317,7 +317,7 @@ def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
     workflow = yaml.safe_load(source)
     events = workflow.get("on", workflow.get(True))
     assert "CodeQL" in events["workflow_run"]["workflows"]
-    assert "CodeQL default setup bridge" in events["workflow_run"]["workflows"]
+    assert "CodeQL default setup bridge" not in events["workflow_run"]["workflows"]
     assert '== "dynamic/github-code-scanning/codeql"' in source
     assert '== "success"' in source
     assert events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]

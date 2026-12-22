@@ -4453,7 +4453,12 @@
         "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
         "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
         "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
-        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated",
+        "tests/test_hunter_github_transport.py::test_reconcile_authenticated_read_stop_covers_repository_surface",
+        "tests/test_hunter_github_transport.py::test_reconcile_artifact_redirect_stops_before_storage_and_preserves_no_auth_forward",
+        "tests/test_hunter_github_transport.py::test_reconcile_cli_reads_one_same_repository_endpoint_without_retry",
+        "tests/test_merge_readiness_refresh_contract.py::test_hosted_reconcile_routes_reads_and_stops_before_next_request",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded"
       ],
       "sources": [
         "Issue #844 / PR #848 7b4dccbdbdef0e6d7bcc2084f743728548fe7fd0: owner guard HGCC-1 refused CodeQL because higher ID 155497875553 (App 57789) shadowed successful required App 15368 check 155497562784. Required ruleset 20523851 pins both CodeQL and Readiness. Successful Readiness status 62060083320 from run 50475780867 exposed a bot identity but no App identity; branch state CLEAN was not equivalent to OWNER-READY.",
@@ -4465,7 +4470,8 @@
         "Issue #794 / PR #795 hosted review (Codex Finding C, comment 4765201101), 2026-12-02: the no-global-sweep correction returned an empty set for default-branch Governance Reconcile completions, dropping the event-driven readiness refresh for the affected PR until scheduled recovery. DPM escape root cause: DFF-063 selected on the change but its committed selectors covered only the resolver->reconcile ingress, not the reconcile->readiness handoff, so a regression in candidate_prs escaped. The scoped authenticated handoff (scripts/hunter_readiness_handoff.py) and its candidate_prs integration tests are now committed regression evidence, and PO-794-READINESS-HANDOFF executes them before publication; the global sweep is never restored.",
         "Issue #794 local direct consumer verification: the existing workflow shell fixture omitted GitHub-provided GITHUB_SHA and GITHUB_OUTPUT, so hosted ambient variables masked an incomplete synthetic producer context. The fixture now binds both explicitly, with a private temporary output file. These real shell/ingress consumer selectors run through the existing readiness obligation, whose applicability includes the shared resolution ingress primitive; empty or invalid evidence still cannot wake reconciliation.",
         "Issue #794 / PR #795 hosted review recurrence (Codex comment 4778700538, Kilo comment 4778783206), 2026-12-03: both findings report one root cause -- the default-branch Issue Agent Knowledge producer published a new Knowledge Receipt check but never published the authenticated, digest-bound `hunter-readiness-handoff` artifact, so its completion always produced an empty candidate set and readiness waited for scheduled recovery. The correction reuses the existing handoff contract rather than adding a second orchestration path: `cmd_knowledge_ingest` emits only the PR identities whose receipt was successfully transported, and `hunter-issue-agent-knowledge.yml` publishes the same digest-bound artifact as Governance Reconcile. Prevention is extended to the knowledge producer path and to the real producer-shell -> consumer-verifier contract; empty, failed or ambiguous output still fails closed to the bounded scheduled sweep.",
-        "Issue #794 / PR #795: resolver run 47162720069 attempt 1 consumed at c30810dc5391738c4d5569f22128d95213db2d23 left a permanent pending marker despite successful governance. Real workflow shell regression asserts terminal consumption receipt, preserving deduplication and independent governance outcomes."
+        "Issue #794 / PR #795: resolver run 47162720069 attempt 1 consumed at c30810dc5391738c4d5569f22128d95213db2d23 left a permanent pending marker despite successful governance. Real workflow shell regression asserts terminal consumption receipt, preserving deduplication and independent governance outcomes.",
+        "PR #847 exact HEAD 0b230ff, Codex finding 5010885677: the collector inventory and other same-repository reads could miss a confirmed core-zero stop signal. Hosted Reconcile now uses the existing transport for shell and child reads, observes the authenticated artifact redirect and preserves exact-token invocation-local fencing; it is not cross-runner quota coordination. An early Bridge pending failure is not a native completion trigger."
       ],
       "title": "post-resolution-readiness-wakeup-asymmetry"
     },
@@ -6658,7 +6664,8 @@
         "DFF-016"
       ],
       "finding_ids": [
-        "issuecomment-7777905605"
+        "issuecomment-7777905605",
+        "discussion_r5010885677"
       ],
       "id": "PO-794-STATE-AWARE-EXECUTION",
       "selectors": [
@@ -6722,7 +6729,12 @@
         "tests/test_hunter_governance_revision.py::test_trusted_governance_review_changes_have_bounded_approval_free_reconciliation",
         "tests/test_hunter_review_orchestrator.py::test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded",
         "tests/test_hunter_review_orchestrator.py::test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity",
-        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated"
+        "tests/test_issue_575_root_cause_boundaries.py::test_finding_d_paginated_status_marker_counts_are_aggregated",
+        "tests/test_hunter_github_transport.py::test_reconcile_authenticated_read_stop_covers_repository_surface",
+        "tests/test_hunter_github_transport.py::test_reconcile_artifact_redirect_stops_before_storage_and_preserves_no_auth_forward",
+        "tests/test_hunter_github_transport.py::test_reconcile_cli_reads_one_same_repository_endpoint_without_retry",
+        "tests/test_merge_readiness_refresh_contract.py::test_hosted_reconcile_routes_reads_and_stops_before_next_request",
+        "tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded"
       ]
     },
     {

@@ -64,7 +64,6 @@ on:
       - Hunter Reviewer Collector
       - Hunter / Issue Agent Reconcile
       - CodeQL
-      - CodeQL default setup bridge
     types:
       - completed
   # Bot-authored review events are approval-held by GitHub. The trusted
@@ -181,28 +180,36 @@ jobs:
             "${EVENT_WORKFLOW_RUN_EVENT:-}" == "workflow_run" ]]; then
             exit 0
           fi
-          # Either producer can finish last. A first Bridge failure is only a wake-up.
-          # The trusted recovery verifier still requires processed native success,
-          # the failed pending step and a fresh exact-head binding before any write.
+          # A Bridge failure is not new native evidence. Wake directly on
+          # verified native completion, not the prior observation's failure.
+          # The existing bounded schedule and exact-head manual recovery cover
+          # delayed processing; neither dispatches another native scan.
           codeql_recovery="false"
-          if [[ "${event_name}" == "workflow_run" ]]; then
-            if [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL" &&
-              "${EVENT_WORKFLOW_RUN_PATH:-}" == "dynamic/github-code-scanning/codeql" &&
-              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "success" ]]; then
-              codeql_recovery="true"
-            elif [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL default setup bridge" &&
-              "${EVENT_WORKFLOW_RUN_PATH:-}" == ".github/workflows/codeql-default-setup-bridge.yml" &&
-              "${EVENT_WORKFLOW_RUN_EVENT:-}" == "pull_request" &&
-              "${EVENT_WORKFLOW_RUN_ATTEMPT:-}" == "1" &&
-              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "failure" ]]; then
-              codeql_recovery="true"
-            fi
+          if [[ "${event_name}" == "workflow_run" &&
+                "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL" &&
+                "${EVENT_WORKFLOW_RUN_PATH:-}" == "dynamic/github-code-scanning/codeql" &&
+                "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "success" ]]; then
+            codeql_recovery="true"
           fi
           failures=0
           bound_event_head=""
           reconcile_gh() {
             local category="$1"
             shift
+            if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+              stop_on_confirmed_core_exhaustion
+              if [[ "${category}" != "status_write" ]]; then
+                if [[ "$#" -eq 2 && "$1" == "api" ]]; then
+                  python scripts/hunter_github_transport.py --reconcile-read "$2"
+                elif [[ "$#" -eq 4 && "$1" == "api" && "$3" == "--jq" ]]; then
+                  python scripts/hunter_github_transport.py --reconcile-read "$2" | jq -r "$4"
+                else
+                  echo "::error::Unsupported Reconcile read; refusing unobserved API access." >&2
+                  return 2
+                fi
+                return
+              fi
+            fi
             local paginated=false arg
             for arg in "$@"; do
               if [[ "${arg}" == "--paginate" ]]; then
@@ -337,6 +344,7 @@ jobs:
                   echo "::error::Cannot download resolution artifact ${artifact_id}; skipping wake-up."
                   failures=1
                 else
+                  stop_on_confirmed_core_exhaustion
                   ingress_rc=0
                   pr_numbers="$(
                     python scripts/hunter_resolution_reconcile_ingress.py \
@@ -443,6 +451,7 @@ jobs:
           invocations="${sweep_rows:-${pr_numbers}}"
           handoff_pr_numbers=""
           while IFS=$'\t' read -r pr_number listed_head; do
+            stop_on_confirmed_core_exhaustion
             [ -z "${pr_number}" ] && continue
             # Event-driven and resolver paths still need a separately observed live HEAD.
             invocation_head=""
@@ -578,6 +587,8 @@ jobs:
               echo "::notice::Reconcile invocation completed for PR #${pr_number} at ${invocation_head}; continuing."
             fi
           done <<< "${invocations}"
+
+          stop_on_confirmed_core_exhaustion
 
           # Issue #794 / DFF-063: carry the authenticated affected PR identities to
           # merge readiness. This default-branch run has no pull_requests association,

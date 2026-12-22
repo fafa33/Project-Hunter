@@ -960,3 +960,115 @@ def test_expired_deadline_is_not_attributed_to_transport_attempts(monkeypatch, c
     (row,) = json.loads(output.split("[Hunter GitHub API usage] ", 1)[1])["operations"]
     assert row["attempts"] == row["retry_attempts"] == 0
     assert row["budget_deferrals"] == {"request_deadline_exhausted": 1}
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "actions/workflows/hunter-reviewer-collector.yml/runs?event=workflow_dispatch&per_page=50",
+        "actions/workflows/codeql-default-setup-bridge.yml/runs?event=pull_request",
+        "actions/runs/99/artifacts?per_page=100",
+        "actions/artifacts/99/zip",
+        "actions/jobs/99",
+        "commits/" + "a" * 40 + "/pulls?per_page=2",
+        "pulls/847/files?per_page=100",
+        "pulls/847/reviews?per_page=100",
+        "code-scanning/analyses?per_page=100",
+        "contents/docs%2FCODE_WRITE_POLICY.json",
+        "compare/" + "a" * 40 + "..." + "b" * 40,
+        "",
+    ],
+)
+def test_reconcile_authenticated_read_stop_covers_repository_surface(monkeypatch, tmp_path, endpoint):
+    marker = tmp_path / "core-stop"
+    marker.touch(mode=0o600)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Hunter Governance Review Reconcile")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/project")
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-job")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("HUNTER_RECONCILE_CORE_RESET_FILE", str(marker))
+    monkeypatch.setattr(transport.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(transport, "_CORE_RESET_BY_CREDENTIAL", {})
+    attempts = []
+
+    def exhausted(request, *, timeout):
+        attempts.append(request.full_url)
+        raise _http_error(
+            403,
+            '{"message":"API rate limit exceeded for installation."}',
+            {"X-RateLimit-Reset": "1060", "X-RateLimit-Resource": "core", "X-RateLimit-Remaining": "0"},
+        )
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", exhausted)
+    url = "https://api.github.com/repos/example/project" + ("/" + endpoint if endpoint else "")
+    with pytest.raises(transport.GitHubUnavailable):
+        transport.request_rest_json(url=url, method="GET", headers={}, data=None, token="fixture-job", what="fixture")
+    assert marker.read_text() == "1060\n"
+    transport._CORE_RESET_BY_CREDENTIAL.clear()
+    with pytest.raises(transport.GitHubUnavailable) as stopped:
+        transport.request_rest_json(
+            url="https://api.github.com/repos/example/project/pulls/848",
+            method="GET",
+            headers={},
+            data=None,
+            token="fixture-job",
+            what="new process fixture",
+        )
+    assert stopped.value.attempts == 0
+    assert attempts == [url]
+
+
+def test_reconcile_artifact_redirect_stops_before_storage_and_preserves_no_auth_forward(monkeypatch, tmp_path):
+    marker = tmp_path / "core-stop"
+    marker.touch(mode=0o600)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_WORKFLOW", "Hunter Governance Review Reconcile")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/project")
+    monkeypatch.setenv("GITHUB_TOKEN", "fixture-job")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setenv("HUNTER_RECONCILE_CORE_RESET_FILE", str(marker))
+    monkeypatch.setattr(transport.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(transport, "_CORE_RESET_BY_CREDENTIAL", {})
+    req = urllib.request.Request("https://api.github.com/repos/example/project/actions/artifacts/3/zip")
+    req.add_unredirected_header("Authorization", "Bearer fixture-job")
+    handler = transport._ReconcileArtifactRedirect()
+    target = "https://artifacts.example.invalid/archive.zip"
+    redirected = handler.redirect_request(req, None, 302, "Found", {}, target)
+    assert redirected is not None and redirected.get_header("Authorization") is None
+    with pytest.raises(transport.GitHubUnavailable):
+        handler.redirect_request(
+            req,
+            None,
+            302,
+            "Found",
+            {"X-RateLimit-Reset": "1060", "X-RateLimit-Resource": "core", "X-RateLimit-Remaining": "0"},
+            target,
+        )
+    assert marker.read_text() == "1060\n"
+
+
+def test_reconcile_cli_reads_one_same_repository_endpoint_without_retry(monkeypatch, tmp_path, capsys):
+    marker = tmp_path / "core-stop"
+    marker.touch(mode=0o600)
+    for name, value in {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_WORKFLOW": "Hunter Governance Review Reconcile",
+        "GITHUB_REPOSITORY": "example/project",
+        "GITHUB_TOKEN": "fixture-job",
+        "RUNNER_TEMP": str(tmp_path),
+        "HUNTER_RECONCILE_CORE_RESET_FILE": str(marker),
+    }.items():
+        monkeypatch.setenv(name, value)
+    sent = []
+
+    def fetch(**kwargs):
+        sent.append((kwargs["url"], kwargs["policy"].attempts))
+        return b'{"ok":true}'
+
+    monkeypatch.setattr(transport, "request_rest_bytes", fetch)
+    assert transport._reconcile_read_cli("repos/example/foreign/pulls") == 2
+    assert transport._reconcile_read_cli("repos/example/project/%2e%2e/foreign/pulls") == 2
+    assert transport._reconcile_read_cli("repos/example/project/actions/jobs/31") == 0
+    assert capsys.readouterr().out == '{"ok":true}'
+    assert sent == [("https://api.github.com/repos/example/project/actions/jobs/31", 1)]
