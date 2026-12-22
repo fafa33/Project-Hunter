@@ -2585,13 +2585,14 @@
           ".github/workflows/hunter-trusted-preflight-upgrade.yml",
           "scripts/hunter_validation_receipt.py",
           "scripts/hunter_governance_review_v2.py",
-          "scripts/hunter_validation_reuse.py"
+          "scripts/hunter_validation_reuse.py",
+          "tests/test_preflight_reuse_decision.py"
         ],
         "rationale": "The validation boundaries and the reuse authority are where a proof made for one candidate can be re-aimed at another, and where removing duplicate proof can quietly become removing proof. The historical evidence reconstruction module is named explicitly for the same reason: it caches an expensive per-PR disposition and reuses it, so it is a reuse authority, and its post-passes revisit only CONFIRMED findings -- a wrongly reused non-CONFIRMED disposition can never be rolled back. The file is named rather than its directory, so the family is required where proof reuse actually happens instead of across every unrelated module beside it."
       },
       "changed_paths": [],
       "id": "DFF-016",
-      "invariant": "An expensive validation proof is reusable only for the exact immutable content, validation definition and toolchain it was produced under. A changed head, foreign head, changed validation definition, changed toolchain, stale, malformed, unsuccessful, unverifiable or unavailable proof refuses reuse. For a pull-request SHA, exactly one hosted boundary owns the heavy full lane; consumers may only verify its completed exact-head proof and must never race it with another full suite or poll/sleep waiting for it. Definition identity includes all actual proof-producing dependencies. Tests-only and unrelated workflow changes may reuse a valid exact-head proof; missing or invalid evidence executes fresh, not success.",
+      "invariant": "An expensive validation proof is reusable only for the exact immutable content, validation definition and toolchain it was produced under. A changed head, foreign head, changed validation definition, changed toolchain, stale, malformed, unsuccessful, unverifiable or unavailable proof refuses reuse. For a pull-request SHA, exactly one hosted boundary owns the heavy full lane; consumers may only verify its completed exact-head proof and must never race it with another full suite or poll/sleep waiting for it. Definition identity includes all actual proof-producing dependencies. Tests-only and unrelated workflow changes may reuse a valid exact-head proof; missing or invalid evidence executes fresh, not success. Narrowing proof-definition reuse must never narrow protected admission routing: ordinary tests, unrelated workflows and pre-push retain the existing PR-bound trusted admission contract; the trusted lane alone may consume an independently verified exact-HEAD full proof without a second execution. Legacy execution-mode proof consumers retain their call contract; protected main event Base and candidate HEAD must bind their actual checkout objects before trusted structural validation.",
       "lifecycle": "hosted-enforced",
       "prevention": {
         "boundary": "hosted-gate",
@@ -2661,7 +2662,13 @@
         "tests/test_preflight_reuse_decision.py::test_532_preinstall_decision_requires_exact_head_and_current_base",
         "tests/test_issue_419_trusted_parallel_lane.py::test_532_structure_and_reuse_precede_all_dependency_installation",
         "tests/test_preflight_reuse_decision.py::test_532_proof_boundary_is_exact",
-        "tests/test_validation_proof_reuse.py::test_532_nested_conftest_is_definition_identity"
+        "tests/test_validation_proof_reuse.py::test_532_nested_conftest_is_definition_identity",
+        "tests/test_preflight_reuse_decision.py::test_rerun_with_new_run_attempt_uses_latest_attempt",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_hma1_trusted_gate.py::test_hma1_candidate_workflow_and_test_tampering_prevents_reuse",
+        "tests/test_hma1_trusted_gate.py::test_protected_changed_path_forces_fresh_decision",
+        "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof"
       ],
       "sources": [
         "Issue #844 release review: #848 locked the trusted dependency tree and added redacted publisher diagnostics, while #847 required exact-attempt proof, bounded readback and quota cooldown. Their workflow overlapped; the composed producer must preserve all four invariants on the same path.",
@@ -2673,7 +2680,8 @@
         "Issue #560 post-PR #562 latency correction 2026-10-06: a one-shot fallback still raced the canonical producer and duplicated the full suite. PR-attached Quality Gates is now proof-only while Pre-PR owns the feature-head full suite; main retains post-integration validation.",
         "Issue #794 / PR #796 run 46929632343 job 143634244470: successful analysis was still awaiting GitHub SARIF processing after 60 observations (120 GETs). Three source-text assertions did not test pending state, late convergence or existing recovery wiring. PO-794-CODEQL-LIFECYCLE executes bounded exact-head/category observations, authenticated same-job recovery, duplicate/interrupted dispatch handling and readiness consumer regressions. The existing serialized trusted reconciler and its recovery schedule retain authority; pending remains non-success and confirmed failures remain failures.",
         "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
-        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463."
+        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463.",
+        "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests."
       ],
       "title": "validation-proof-reused-without-immutable-identity"
     },
@@ -3191,13 +3199,16 @@
           ".github/workflows/",
           "docs/DEFECT_REGISTRY.json",
           ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-          "scripts/hunter_preflight_reuse_decision.py"
+          "scripts/hunter_preflight_reuse_decision.py",
+          "scripts/hunter_governance_review_v2.py",
+          "tests/test_connector_write_ingress.py",
+          "tests/test_hma1_trusted_gate.py"
         ],
         "rationale": "Changes to executable code, tests, workflows, or the defect-prevention authority can invalidate the shared deterministic preflight even when focused tests pass."
       },
       "changed_paths": [],
       "id": "DFF-029",
-      "invariant": "A candidate may be pushed only through the repository pre-push safety boundary; the full canonical pytest proof runs exactly once in the hosted exact-HEAD Pre-PR stage, and a Draft PR may be opened only after that hosted proof succeeds. Focused tests are diagnostic evidence and never substitute for the hosted canonical proof. A focused regression or local result never substitutes for hosted proof; trusted duplicate execution is avoided only through authenticated exact-HEAD proof identity.",
+      "invariant": "A candidate may be pushed only through the repository pre-push safety boundary; the full canonical pytest proof runs exactly once in the hosted exact-HEAD Pre-PR stage, and a Draft PR may be opened only after that hosted proof succeeds. Focused tests are diagnostic evidence and never substitute for the hosted canonical proof. A focused regression or local result never substitutes for hosted proof; trusted duplicate execution is avoided only through authenticated exact-HEAD proof identity. A clone-capable signed range affecting ordinary tests must still receive PR-bound trusted admission evidence even while connector ingress is disabled. A reuse-eligible classification is never authority to bypass admission.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -3207,12 +3218,15 @@
       "regression_evidence": [
         "tests/test_validation_stage_contract.py::test_push_safety_lane_is_the_normal_gate_chain_without_the_full_suite",
         "tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
-        "tests/test_preflight_reuse_decision.py::test_532_ordinary_test_change_checks_its_own_exact_head"
+        "tests/test_preflight_reuse_decision.py::test_532_ordinary_test_change_checks_its_own_exact_head",
+        "tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active",
+        "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible"
       ],
       "sources": [
         "PR #522, 2026-09-25: the candidate was published after focused tests while Hunter / Pre-PR Preflight, CI, and Trusted Candidate Preflight all failed from the shared deterministic preflight.",
         "Validation Stage Contract reconciliation during Issue #523, 2026-09-26: full pytest is hosted-only by canonical architecture; branch push and Draft PR publication are distinct boundaries.",
-        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463."
+        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463.",
+        "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests."
       ],
       "title": "candidate-must-pass-canonical-preflight-before-pr-publication"
     },
@@ -5960,7 +5974,7 @@
     {
       "id": "DFF-093",
       "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
-      "invariant": "Required preventive selectors execute once per exact candidate content: selector identity is deduplicated across obligations, selectors sharing a test file share one deterministic pytest invocation, and each selector is still accepted or blocked from its own JUnit cases. Independent read-only push-safety gates may overlap in wall time but keep their exact commands, declared dependencies, fail-closed blocking and canonical report order. A trusted base ref is verified as current before expensive work; a stale cache is refreshed only for the canonical remote and the candidate is then judged by the refreshed authority. Reuse adjudication precedes dependency installation; the heavy lane is not repeated solely for transport or publication.",
+      "invariant": "Required preventive selectors execute once per exact candidate content: selector identity is deduplicated across obligations, selectors sharing a test file share one deterministic pytest invocation, and each selector is still accepted or blocked from its own JUnit cases. Independent read-only push-safety gates may overlap in wall time but keep their exact commands, declared dependencies, fail-closed blocking and canonical report order. A trusted base ref is verified as current before expensive work; a stale cache is refreshed only for the canonical remote and the candidate is then judged by the refreshed authority. Reuse adjudication precedes dependency installation; the heavy lane is not repeated solely for transport or publication. For boundary-changing optimizations select regressions from each affected producer, legacy and proof-only consumer, admission/ingress route and workflow provenance contract, not just newly introduced cases. Keep this explicit dependency closure executable under the existing pre-push obligation.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_ci_impact.py",
@@ -5973,7 +5987,12 @@
           ".github/workflows/hunter-trusted-preflight-upgrade.yml",
           "scripts/hunter_preflight_reuse_decision.py",
           "scripts/hunter_validation_receipt.py",
-          "scripts/hunter_validation_reuse.py"
+          "scripts/hunter_validation_reuse.py",
+          "scripts/hunter_governance_review_v2.py",
+          "tests/test_hma1_trusted_gate.py",
+          "tests/test_connector_write_ingress.py",
+          "tests/test_engineering_context_authority.py",
+          "docs/DEFECT_REGISTRY.json"
         ],
         "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
       },
@@ -5997,13 +6016,15 @@
         "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy",
         "tests/test_validation_proof_reuse.py::test_532_proof_only_adjudicates_without_installed_tools",
         "tests/test_preflight_reuse_decision.py::test_532_preinstall_decision_requires_exact_head_and_current_base",
-        "tests/test_issue_419_trusted_parallel_lane.py::test_532_structure_and_reuse_precede_all_dependency_installation"
+        "tests/test_issue_419_trusted_parallel_lane.py::test_532_structure_and_reuse_precede_all_dependency_installation",
+        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
         "Issue #797 owner authorization (2026-12-04) under the #587 master execution plan: the PR #788 incident executed 10 preventive obligations / 37 selectors as 37 pytest subprocesses (146.67s reproduced, evidence_digest 085ba347a8a0715856eb20f335880f73056fc163a159411cb239b2dea78c433b) and serialized six independent push-safety gates (112.30s on the incident host).",
         "Measured on identical content at aea6271f: 37 -> 11 invocations (-70.3%) and 145.28s -> 105.72s with per-selector attribution intact; the six push-safety gates measured 58.3s sequential versus 27.4s on three workers with every gate still executed.",
-        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463."
+        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463.",
+        "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests."
       ]
     },
     {
@@ -7254,7 +7275,9 @@
         "tests/test_hunter_defect_prevention_preflight.py",
         "tests/test_validation_proof_reuse.py",
         "scripts/hunter_validation_reuse.py",
-        "tests/test_issue_419_trusted_parallel_lane.py"
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_connector_write_ingress.py"
       ],
       "families": [
         "DFF-016",
@@ -7268,7 +7291,8 @@
         "DFF-134"
       ],
       "finding_ids": [
-        "532"
+        "532",
+        "852"
       ],
       "selectors": [
         "tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full",
@@ -7284,7 +7308,16 @@
         "tests/test_issue_419_trusted_parallel_lane.py::test_532_gate_definition_two_stage_upgrade_and_reverse_rollback",
         "tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change",
         "tests/test_hunter_governance_review_v2.py::test_first_repair_registration_does_not_depend_on_itself",
-        "tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base"
+        "tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
+        "tests/test_preflight_reuse_decision.py::test_rerun_with_new_run_attempt_uses_latest_attempt",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_hma1_trusted_gate.py::test_hma1_candidate_workflow_and_test_tampering_prevents_reuse",
+        "tests/test_hma1_trusted_gate.py::test_protected_changed_path_forces_fresh_decision",
+        "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
+        "tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active",
+        "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
+        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected"
       ]
     }
   ],

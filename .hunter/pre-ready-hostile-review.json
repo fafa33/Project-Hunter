@@ -2,15 +2,87 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "keep the reconcile shell block below the github expression limit and separate github substitutions from the shell without changing triggers, authority or recovery decisions",
-        "evidence": "Reconcile expression-budget implementation blobs unchanged from published 5132da3; 199 focused tests and actionlint passed on integrated source. No trigger or activation authority changed.",
-        "id": "850-ac-01",
+        "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
+        "evidence": "Only existing Trusted workflow, reuse resolver, admission function and DPM/SPM registry changed; no new gate/controller.",
+        "id": "AC-01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "enforce a preventive workflow length regression through existing dpm and spm, covering the old failure and boundary behavior",
-        "evidence": "DFF-132 registry and SPM implementation/tests preserved exactly; affected suites passed. Canonical preventive obligations execute at hunter_push, not a local attestation of hosted proof.",
-        "id": "850-ac-02",
+        "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
+        "evidence": "Implementation recovered existing exact #852 workspace and seven remediation paths; no scanner or agent execution contract changed.",
+        "id": "AC-02",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
+        "evidence": "348 focused related tests and 420 canonical preventive selectors passed. Hosted exact-head reuse and whole-cycle natural after-sample remain unmeasured; Pre-PR remains disabled.",
+        "id": "AC-03",
+        "verdict": "pending-deployment"
+      },
+      {
+        "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
+        "evidence": "This is a writer request, not external independent review. Existing advisory/manual recovery route remains unchanged; no provider rerun or unbounded wait initiated.",
+        "id": "AC-04",
+        "verdict": "pending-deployment"
+      },
+      {
+        "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
+        "evidence": "#852 remains blocked on the published hosted failure; this local code correction is not Ready or Merge approval.",
+        "id": "AC-05",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
+        "evidence": "Active #532 TaskScope expanded only to the two failing dependent test modules and canonical Finalizer artifact under owner directive; exact Base and scope preserved.",
+        "id": "AC-06",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
+        "evidence": "Writer judgement is local evidence only. New HEAD requires owner publication approval and prospective hosted validation.",
+        "id": "AC-07",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
+        "evidence": "New candidate has not been published; genuine native checks and exact-head hosted trusted validation have not run for its new HEAD.",
+        "id": "AC-08",
+        "verdict": "pending-deployment"
+      },
+      {
+        "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
+        "evidence": "This corrective PR changes no finding orchestration or ledger lifecycle; five failures are recorded in the existing registry and covered by committed regressions. Broader #532 lifecycle work remains separate.",
+        "id": "AC-09",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
+        "evidence": "Canonicalization mechanism itself is unchanged; its two affected dependent tests passed in the exact staged DPM.",
+        "id": "AC-10",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
+        "evidence": "This fix does not create or rerun synthetic PRs or activate suspended canonicalization workflows; no new operational end-to-end proof is claimed.",
+        "id": "AC-11",
+        "verdict": "pending-deployment"
+      },
+      {
+        "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
+        "evidence": "No CODE_WRITE_POLICY, Ruleset, key, credential, Writer, system configuration, direct main write or merge changed.",
+        "id": "AC-12",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
+        "evidence": "No new provider or dependency; evidence comes from existing GitHub-native records and local regression tools.",
+        "id": "AC-13",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
+        "evidence": "No Ready transition or merge performed in this remediation; owner retains separate exact-HEAD publication/merge decisions.",
+        "id": "AC-14",
         "verdict": "satisfied"
       }
     ],
@@ -28,285 +100,349 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "6d99374d7b69126bb63bad5d617103f3ac0fbeed",
+    "base_sha": "b7ac25b00fc628c7b75fab703a403c123666e13f",
     "defect_families": [
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: untrusted-temporal-authority. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: transaction-snapshot-inconsistency. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: logical-identity-reuse. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: schema-fail-closed-incompleteness. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: nested-metadata-persistence-bypass. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: monotonicity-and-restart-instability. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: authorization-replay. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Diff review: authorization receipt construction, operation/content bindings, and signer policy unchanged; the full connector ingress suite passed locally within the 348 affected cases.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: connector-provenance-evidence-lifecycle. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Diff review and affected validation proof suite: foreign-head, malformed receipt and stale receipt tests passed; the legacy job-proof compatibility fix leaves exact digest verification and authenticated publication unchanged.",
+        "family": "DFF-008",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Full connector ingress module passed; no ingress grant, signer rule, receipt or channel authorization is changed. New clone-origin ordinary-file test proves missing PR-bound trusted status blocks.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: writer-identity-not-authorization-bound. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "No signer identity or policy file changed; connector ingress module passed and the published parent signature is preserved. No new writer or credential.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: stranded-intermediate-commit-evidence. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Original published 661c8abd remains the parent, no amend of published history or force push; finalizer binds all staged range changes to the exact governing Base.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: stale-receipt-published. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Exact HEAD/Base race, malformed/stale receipt and latest-attempt regressions passed in affected reuse modules; no historical receipt is promoted to current proof.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: ready-without-complete-hostile-review. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "No independent reviewer, review lifecycle, or merge-authority policy changed. This writer request is expressly not independent review or PR readiness.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded. Preserved previous candidate evidence; historical where not freshly exercised: pending-prerequisite-reported-as-failure. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: overclaimed-prevention-state. The old block failed at 23069. PO-850-ACTIONS-RUN-BUDGET now covers .github/workflows/ through DFF-132. Tests verify the 21000 boundary, overflow, the repository YAML run blocks and compiled writer guidance. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Defect Prevention Guard passed; every newly registered selector is present in committed family evidence and actually executed by canonical staged-content DPM (420/420).",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery, tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials, tests/test_issue_575_workflow_temp_input_contract.py::test_known_noop_failed_producers_skip_before_runner_checkout, tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake, tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp, tests/test_merge_readiness_refresh_contract.py::test_bound_completion_omits_search_but_requires_live_exact_head, tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff, tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery, tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded, tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff, tests/test_merge_readiness_refresh_contract.py::test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset, tests/test_merge_readiness_refresh_contract.py::test_duplicate_upgrade_chain_is_excluded_before_job, tests/test_merge_readiness_refresh_contract.py::test_generic_ambiguous_completion_is_rejected_before_runner, tests/test_merge_readiness_refresh_contract.py::test_governance_alias_does_not_repeat_trusted_upgrade_work, tests/test_merge_readiness_refresh_contract.py::test_hosted_reconcile_routes_reads_and_stops_before_next_request, tests/test_merge_readiness_refresh_contract.py::test_invalid_completion_never_searches_or_sweeps, tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate, tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller, tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts, tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_at_limit_fails_without_partial_processing, tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_collects_two_pages_without_an_extra_probe, tests/test_merge_readiness_refresh_contract.py::test_review_only_completion_omits_optional_codeql_but_keeps_live_governance, tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads, tests/test_merge_readiness_refresh_contract.py::test_stale_completion_has_no_readiness_handoff, tests/test_merge_readiness_refresh_contract.py::test_target_completion_binds_associated_candidate, tests/test_merge_readiness_refresh_contract.py::test_unbound_completion_uses_one_bounded_exact_commit_lookup. Preserved previous candidate evidence; historical where not freshly exercised: validation-proof-reused-without-immutable-identity. The old block failed at 23069. PO-850-ACTIONS-RUN-BUDGET now covers .github/workflows/ through DFF-132. Tests verify the 21000 boundary, overflow, the repository YAML run blocks and compiled writer guidance. Passed on 2c9e4a4b (limit-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "family": "DFF-016",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_419_trusted_parallel_lane.py::test_532_structure_and_reuse_precede_all_dependency_installation, tests/test_preflight_reuse_decision.py::test_532_preinstall_decision_requires_exact_head_and_current_base, tests/test_validation_proof_reuse.py::test_532_proof_only_adjudicates_without_installed_tools",
+        "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: rendered-budget-not-raw-input-decides-dispatchability. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-018",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities, tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start, tests/test_railway_issuer_startup.py::test_bootstrap_failure_prevents_issuer_launch",
+        "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: merge-readiness-without-current-head-review-authority. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed, tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution, tests/test_issue_agent_execution.py::test_active_execution_records_a_renewable_lease",
+        "family": "DFF-020",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker, tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider",
+        "family": "DFF-021",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard, tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback, tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_fallback_without_a_recorded_reason_requirement",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry, tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422",
+        "family": "DFF-023",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Direct diff: redispatch/review generation controller, collector and recovery transition untouched; no workflow activation, blind retry or review state transition.",
         "family": "DFF-024",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: governance-authority-cutover-dependency-cycle. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Direct diff: no new governance authority, trust root or controller; admission preserves separate trusted status and Native GitHub still protects merge.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: readiness-probe-must-exercise-real-execution-boundary. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback, tests/test_hunter_merge_readiness_v2.py::test_no_codex_review_on_current_head_blocks",
+        "family": "DFF-026",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Direct diff: issuer readiness probe, execution lease and live dispatch entry points unchanged; only PR-bound admission classification changed to restore prior fail-closed routing.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: candidate-code-must-not-execute-with-publication-credentials. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user, tests/test_issue_agent_replacement_executor.py::test_hostile_paths_fail_closed, tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: candidate-must-pass-canonical-preflight-before-pr-publication. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active, tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: tracked-governance-asset-not-loadable-at-its-path. The old block failed at 23069. PO-850-ACTIONS-RUN-BUDGET now covers .github/workflows/ through DFF-132. Tests verify the 21000 boundary, overflow, the repository YAML run blocks and compiled writer guidance. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Direct path review: all changed source and test paths are canonical tracked repository paths; finalizer destination is the existing canonical .hunter/pre-ready-hostile-review.json.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: external-precondition-asserted-inside-deterministic-test-lane. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation, tests/test_hunter_github_transport.py::TestClassification::test_retry_after_http_date_honors_server_clock, tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "family": "DFF-034",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "New deterministic regressions run actual isolated local Git checkout objects or stub GitHub evidence; no live dependency injected into tests. All 348 affected module cases passed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: workflow-environment-dependency-not-provisioned. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth, tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation, tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base, tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change, tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission, tests/test_hunter_governance_review_v2.py::test_policy_admission_preserves_existing_provenance, tests/test_hunter_governance_review_v2.py::test_repair_review_cannot_disclaim_no_activation_criterion, tests/test_hunter_governance_review_v2.py::test_repair_scope_is_protected_and_exact_head, tests/test_hunter_governance_review_v2.py::test_repairability_and_acceptance_share_base_proof, tests/test_hunter_governance_review_v2.py::test_reviewed_workflow_repair_requires_native_suspension. Preserved previous candidate evidence; historical where not freshly exercised: trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable, tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable, tests/test_preflight_reuse_decision.py::test_cli_multiline_unavailability_remains_one_fail_closed_output_record",
+        "family": "DFF-037",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Missing installation, malformed job, missing trusted status and moved Base/HEAD all fail closed in the affected tests; no best-effort authority introduced.",
+        "family": "DFF-038",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_full_history_defect_scan.py::test_auth_verification_uses_global_rate_limit_endpoint, tests/test_full_history_defect_scan.py::test_global_seam_addresses_global_url_through_governed_transport, tests/test_full_history_defect_scan.py::test_global_seam_is_read_only_and_allowlisted",
+        "family": "DFF-039",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base, tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change, tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission",
         "family": "DFF-040",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery. Preserved previous candidate evidence; historical where not freshly exercised: pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-042",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: exact-head-initial-dispatch-not-idempotent-under-stale-status-read. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-044",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: canonical-knowledge-growth-causes-linear-per-task-prompt-growth. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Existing EngineeringContextAuthority compile check rendered the nine relevant families in full; compiler and execution routing unchanged; no repository rediscovery.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_hunter_governance_review_v2.py::test_absent_exact_head_cycle_is_not_a_started_independent_review, tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded. Preserved previous candidate evidence; historical where not freshly exercised: lifecycle-event-wiring-asymmetry. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: multiline-workflow-command-detaches-required-cli-arguments. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Actual structural-step shell prelude exercised against Git checkout objects; exact BASE_REF, BASE_SHA and HEAD_SHA mismatch abort before the existing trusted validator. Existing trusted invocation retains its candidate argument.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: hosted-authorize-dpm-registry-checkout-authority-drift. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-054",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success, tests/test_hunter_governance_review_v2.py::test_candidate_admission_fails_closed_when_thread_evidence_is_unavailable",
+        "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: stale-exact-head-review-request-reconcile-terminal-error-loop. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. No change to proof authority or live activation. Local verification only.",
+        "evidence": "Fresh writer judgement and canonical staged snapshot explicitly replace inherited request; no review generation, status publisher activation or fabricated exact-HEAD adoption.",
         "family": "DFF-055",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority, tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_helper_binds_author_and_head, tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_never_overwrites_real_terminal_authority",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery, tests/test_hunter_governance_review_v2.py::test_governance_review_defers_mergeability_but_preserves_admission, tests/test_hunter_governance_review_v2.py::test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials, tests/test_issue_575_workflow_temp_input_contract.py::test_known_noop_failed_producers_skip_before_runner_checkout, tests/test_issue_575_workflow_temp_input_contract.py::test_resolution_without_artifact_does_not_read_jobs_or_wake, tests/test_issue_575_workflow_temp_input_contract.py::test_workflow_creates_ingress_inputs_inside_trusted_runner_temp, tests/test_merge_readiness_refresh_contract.py::test_bound_completion_omits_search_but_requires_live_exact_head, tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff, tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery, tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded, tests/test_merge_readiness_refresh_contract.py::test_confirmed_reconcile_core_quota_stops_children_and_handoff, tests/test_merge_readiness_refresh_contract.py::test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset, tests/test_merge_readiness_refresh_contract.py::test_duplicate_upgrade_chain_is_excluded_before_job, tests/test_merge_readiness_refresh_contract.py::test_generic_ambiguous_completion_is_rejected_before_runner, tests/test_merge_readiness_refresh_contract.py::test_governance_alias_does_not_repeat_trusted_upgrade_work, tests/test_merge_readiness_refresh_contract.py::test_hosted_reconcile_routes_reads_and_stops_before_next_request, tests/test_merge_readiness_refresh_contract.py::test_invalid_completion_never_searches_or_sweeps, tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate, tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller, tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts, tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_at_limit_fails_without_partial_processing, tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_collects_two_pages_without_an_extra_probe, tests/test_merge_readiness_refresh_contract.py::test_review_only_completion_omits_optional_codeql_but_keeps_live_governance, tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads, tests/test_merge_readiness_refresh_contract.py::test_stale_completion_has_no_readiness_handoff, tests/test_merge_readiness_refresh_contract.py::test_target_completion_binds_associated_candidate, tests/test_merge_readiness_refresh_contract.py::test_trusted_readiness_preserves_required_exact_head_receipt, tests/test_merge_readiness_refresh_contract.py::test_unbound_completion_uses_one_bounded_exact_commit_lookup. Preserved previous candidate evidence; historical where not freshly exercised: post-resolution-readiness-wakeup-asymmetry. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-063",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context. Preserved previous candidate evidence; historical where not freshly exercised: volatile-discovery-metadata-refresh-must-not-conflict. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle, tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted, tests/test_discovery_identity_handoff.py::test_market_only_refresh_keeps_accepted_identity_and_queue_eligibility",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context. Preserved previous candidate evidence; historical where not freshly exercised: normalized-freshness-must-be-monotonic-and-bounded. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context, tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness, tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_freshness_is_decreasing_and_normalized",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: unsupported-workflow-step-output-cross-workflow-evidence. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-080",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: producer-consumer-pr-identity-format-mismatch. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: long-running-issuer-frozen-dpm-context. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine No change to proof authority or live activation. Local verification only.",
-        "family": "DFF-082",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_issue_575_workflow_temp_input_contract.py::test_missing_runner_temp_fails_closed_without_creating_inputs, tests/test_issue_575_workflow_temp_input_contract.py::test_traversal_and_symlink_inputs_still_fail_closed, tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded. Preserved previous candidate evidence; historical where not freshly exercised: untrusted-cli-and-temp-input-escape-into-trusted-ingress. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit, tests/test_codeql_bridge_resilience.py::test_authenticated_pending_bridge_is_pending_in_live_readiness",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Preserved previous candidate evidence; historical where not freshly exercised: non-executable-version-specific-preventive-fixtures. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence, tests/test_hunter_ci_impact.py::test_dpm_failure_location_omits_foreign_or_ambiguous_details, tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget. Preserved previous candidate evidence; historical where not freshly exercised: red-to-normal-transition-required-once-correction-implemented. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
         "family": "DFF-092",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery, tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry. Preserved previous candidate evidence; historical where not freshly exercised: governance-recovery-circular-authority. Reconcile now reads the runner event and quoted PR env. Parsed workflow comparison preserved every other shell instruction, job, permission, event and condition. The former 23069-unit block is now 19694. Temporary input and event-scope fixtures exercised the new binding. Passed on 2c9e4a4b (limit-reg.xml): tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch, tests/test_hunter_ci_impact.py::test_batch_isolation_groups_one_process_per_test_file",
+        "family": "DFF-093",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority, tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_missing_or_injected_authority, tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_weakened_requirements",
         "family": "DFF-130",
         "outcome": "clear"
       },
       {
-        "evidence": "Rebase on 6d99374d7b69126bb63bad5d617103f3ac0fbeed; seven modification blobs identical to signed published 5132da3f99602e8ee025ed678c6a2f6131f0237d. Fresh four affected test files passed (199 tests); actionlint passed. The #838 main changes, including CodeQL native behavior and review checks, remain untouched. Fresh applicable selectors: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer, tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary, tests/test_merge_readiness_refresh_contract.py::test_workflow_run_blocks_fit_actions_budget. Preserved previous candidate evidence; historical where not freshly exercised: actions-workflow-rejected-before-dispatch. The old block failed at 23069. PO-850-ACTIONS-RUN-BUDGET now covers .github/workflows/ through DFF-132. Tests verify the 21000 boundary, overflow, the repository YAML run blocks and compiled writer guidance. Passed on 2c9e4a4b (limit-reg.xml): tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer No change to proof authority or live activation. Local verification only.",
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer, tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary, tests/test_merge_readiness_refresh_contract.py::test_workflow_run_blocks_fit_actions_budget",
         "family": "DFF-132",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_defect_prevention_preflight.py::test_532_directional_validation_config_and_hash_pin, tests/test_hunter_defect_prevention_preflight.py::test_532_unknown_config_and_side_file_fail_closed",
+        "family": "DFF-133",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical staged-content DPM 420/420, tree 66a5218c, digest 66e9bcea39d6640bd6021601a5965ed3a0959207ec11a13616a8bd76be0c398a. Passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_defect_prevention_preflight.py::test_532_directional_validation_config_and_hash_pin, tests/test_hunter_defect_prevention_preflight.py::test_532_unknown_config_and_side_file_fail_closed",
+        "family": "DFF-134",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "850",
+    "issue": "532",
     "review_target": [
       {
-        "blob_sha": "595b8e604e8273776b04dbedb728d433bee0715e",
-        "path": ".github/workflows/hunter-governance-reconcile.yml",
+        "blob_sha": "c8c5a5de6223505a1a93b7d78da8f08ddd493c44",
+        "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b3923a44c3a6e3214d76ac54ddf52727432b3e7c",
+        "blob_sha": "1152c60a2fad99b9bd160106d174ec0ad86e3d9b",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "06f9e533101b59886ddf9f57a6338d05080a9c44",
-        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "blob_sha": "b3a462d739a1138e313a4793dfd566a792f9db46",
+        "path": "scripts/hunter_defect_prevention_preflight.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "8e66162f7bf2b0e84827d290c3067b933b367363",
+        "blob_sha": "eb56b16356434b24b4e944c17cf4c5bc883db860",
+        "path": "scripts/hunter_governance_review_v2.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "f5e498fc6f95cb8be375634ebab324c94dc4915f",
+        "path": "scripts/hunter_preflight_reuse_decision.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "9b6839098aa310a7e3e347ae767c6d13bcd983f7",
+        "path": "scripts/hunter_validation_receipt.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "23d85e59b9b4fada17b3a82f716d1f45a03fa051",
+        "path": "scripts/hunter_validation_reuse.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "0234935f575ea376747f303e9d3b0d3bf9dd3db9",
+        "path": "tests/test_connector_write_ingress.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "b9f92129658163c5b083f950721d94aaaabfe53b",
         "path": "tests/test_engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "6f6111d28fab1548670750979e8a37098e400289",
+        "blob_sha": "eb869dd12c5dfd53d0d4a6a8e0893c3b61bec7f8",
+        "path": "tests/test_hma1_trusted_gate.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "149bacaaaf74a0be6d9b786cff637b1298bced3f",
+        "path": "tests/test_hunter_defect_prevention_preflight.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "fea61cd0e1b3697c03786b837ea4089f1b0d0801",
         "path": "tests/test_hunter_governance_review_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "cdcd1f4aa3179ff006fc625a2bef3376b0aa794f",
-        "path": "tests/test_issue_575_workflow_temp_input_contract.py",
+        "blob_sha": "da1f45e93af1f2d8d932432ecd43198d5388a037",
+        "path": "tests/test_issue_419_trusted_parallel_lane.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a10e7bc60fe0daaa6ef05b7507a9b02ef18dc895",
-        "path": "tests/test_merge_readiness_refresh_contract.py",
+        "blob_sha": "3a7991602fbe30ecbf4de9362734d7149b7823f6",
+        "path": "tests/test_pr376_prevention_regressions.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "c355b647161c9139e9cce5d03393c915e491fb5f",
+        "path": "tests/test_preflight_reuse_decision.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "4589ff49b2d2d3510753072edebd3dd04f39391d",
+        "path": "tests/test_validation_proof_reuse.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "0031e4ca819763cdcfa78ea4ccd7fa9eea23a70af99b02c9f17290da04340bab"
+    "review_target_digest": "65db69eb667ad8d2f1a3729f5ca23eb13f8971bae4790e58ca1cb8bd8187b6fd"
   },
-  "review_id": "51ca7014e32ec8b7f804b36e331c2f8176ffdce9acc860dbabf7e0fc856c5d65",
+  "review_eligibility": {
+    "mode": "pre_deployment",
+    "pr_number": 852,
+    "repository": "fafa33/Project-Hunter"
+  },
+  "review_id": "fcc67ad0dec4efd9bc2491f23a42f1b54695a0b49ce255a7269e3450798a0a4d",
   "review_request": {
-    "claims_id": "51ca7014e32ec8b7f804b36e331c2f8176ffdce9acc860dbabf7e0fc856c5d65",
+    "claims_id": "fcc67ad0dec4efd9bc2491f23a42f1b54695a0b49ce255a7269e3450798a0a4d",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

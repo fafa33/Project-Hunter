@@ -520,14 +520,17 @@ def resolve(
     if run is None or problem:
         return ReuseDecision(False, problem or "trusted proof disappeared")
     try:
-        proof_jobs = None
-        if trusted_definition_root is not None:
+        if trusted_definition_root is None:
+            # Retain the established execution-consumer call contract.
+            digest, mode, blocker = _canonical_job_proof_with_mode(repository, token, run, head_sha, fetch)
+        else:
             proof_jobs, blocker = _proof_only_jobs(repository, head_sha, run, token, fetch)
             if proof_jobs is None:
                 return ReuseDecision(False, blocker)
-        digest, mode, blocker = _canonical_job_proof_with_mode(
-            repository, token, run, head_sha, fetch, jobs_payload=proof_jobs
-        )
+            # Strict pre-install proof mode uses exactly the authenticated snapshot.
+            digest, mode, blocker = _canonical_job_proof_with_mode(
+                repository, token, run, head_sha, fetch, jobs_payload=proof_jobs
+            )
     except Exception as exc:  # noqa: BLE001 - missing hosted job evidence never authorizes reuse
         return ReuseDecision(False, f"trusted proof job evidence unavailable ({type(exc).__name__})")
     if digest is None:

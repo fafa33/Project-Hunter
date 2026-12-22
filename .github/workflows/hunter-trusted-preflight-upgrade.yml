@@ -62,8 +62,15 @@ jobs:
             requirements/trusted-preflight-lock.txt
 
       - name: Validate candidate gate structure with trusted code
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          test "${BASE_REF}" = main
+          test "$(git rev-parse --verify HEAD)" = "${BASE_SHA}"
+          test "$(git -C candidate rev-parse --verify HEAD)" = "${HEAD_SHA}"
           python scripts/hunter_defect_prevention_preflight.py --validate-candidate candidate
 
       # Issue #580: when the candidate changes no trusted validation definition

@@ -3198,6 +3198,23 @@ def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str,
         return None
 
 
+def requires_trusted_preflight_admission(path: str) -> bool:
+    """Preserve admission's security routing independently of proof reuse cost.
+
+    A test or unrelated workflow change can reuse a genuine same-HEAD proof
+    *inside* the trusted lane. It cannot skip the PR-bound trusted status.
+    Pre-push definitions retain their separate admission and ingress contract.
+    New proof-definition inputs are always protected too.
+    """
+    from hunter_preflight_reuse_decision import is_trusted_definition_path
+
+    return (
+        path in PREFLIGHT_OWNED_PATHS
+        or path.startswith(("tests/", ".github/workflows/"))
+        or is_trusted_definition_path(path)
+    )
+
+
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
     repair_review: tuple[str, str] | None = None
@@ -3223,10 +3240,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         ok, changed_paths, error = read_pr_changed_paths(repository, token, pr_number)
         if not ok:
             return "failure", f"Candidate admission blocked: changed-file evidence is unavailable ({error})."
-        # Share the trusted definition classifier with hosted proof-reuse routing.
-        from hunter_preflight_reuse_decision import is_trusted_definition_path
-
-        touches_protected_preflight = any(is_trusted_definition_path(path) for path in changed_paths)
+        # Admission authority must not change when reuse becomes cheaper.
+        touches_protected_preflight = any(requires_trusted_preflight_admission(path) for path in changed_paths)
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":

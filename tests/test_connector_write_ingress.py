@@ -1116,3 +1116,23 @@ def test_branch_issue_is_derived_from_trusted_branch_evidence() -> None:
     assert policy.issue_for_branch("connector/issue-40-example") == "40"
     assert policy.issue_for_branch("connector/adhoc") is None
     assert policy.issue_for_branch("claude/issue-403-example") is None
+
+
+def test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible(monkeypatch):
+    """No connector grant or local signature bypasses a PR-bound trusted proof."""
+    from hunter_preflight_reuse_decision import is_trusted_definition_path
+
+    test_path = "tests/test_hma1_trusted_gate.py"
+    assert not is_trusted_definition_path(test_path)
+    assert core.requires_trusted_preflight_admission(test_path)
+    args = dict(
+        head_ref="claude/issue-403-x",
+        commits=[_commit(signer="claude")],
+        receipt=None,
+        connector_policy=(False, frozenset(), None),
+        changed_paths=(test_path,),
+    )
+    unproven, reason = _admission(monkeypatch, statuses=[], **args)
+    assert unproven == "failure", reason
+    proven, reason = _admission(monkeypatch, **args)
+    assert proven == "success", reason
