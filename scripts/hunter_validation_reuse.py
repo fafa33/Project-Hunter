@@ -187,7 +187,13 @@ class CandidateEvidence:
     toolchain: str
 
 
-def candidate_evidence(root: Path, *, event_name: str, head_sha: str) -> tuple[CandidateEvidence | None, str]:
+def candidate_evidence(
+    root: Path,
+    *,
+    event_name: str,
+    head_sha: str,
+    trusted_definition_root: Path | None = None,
+) -> tuple[CandidateEvidence | None, str]:
     """Everything decidable without the API, or why this candidate cannot reuse proof.
 
     Kept separate from the run record so a bounded wait recomputes no Git evidence:
@@ -205,19 +211,33 @@ def candidate_evidence(root: Path, *, event_name: str, head_sha: str) -> tuple[C
         integration = receipts.content_identity(root)
         candidate = receipts.commit_tree_identity(root, head_sha)
         definition = receipts.definition_identity(root)
-        measured = receipts.toolchain_identity(receipts.measured_toolchain())
+        pinned = receipts.toolchain_identity(receipts.pinned_toolchain(root))
+        if trusted_definition_root is None:
+            # Existing execution consumers still verify their actual installed tools.
+            toolchain = receipts.toolchain_identity(receipts.measured_toolchain())
+        else:
+            # This verifier does not execute the suite. Verify the exact
+            # definition and pins against the already trusted producer; the
+            # producer's authenticated job steps must prove actual execution.
+            if definition != receipts.definition_identity(trusted_definition_root):
+                return None, "candidate proof definition differs from the trusted producer"
+            if pinned != receipts.toolchain_identity(receipts.pinned_toolchain(trusted_definition_root)):
+                return None, "candidate toolchain pins differ from the trusted producer"
+            toolchain = pinned
     except receipts.ValidationEvidenceUnavailable as exc:
         return None, f"validation identity evidence is unavailable ({exc})"
 
     if integration != candidate:
         return None, "the integration tree differs from the validated candidate tree, so it is different work"
-    if measured != receipts.toolchain_identity(receipts.pinned_toolchain(root)):
+    if trusted_definition_root is not None and receipts.resolve_head_sha(root) != head_sha:
+        return None, "proof-only checkout is not the exact candidate HEAD"
+    if toolchain != pinned:
         return None, "this runner's toolchain does not match the toolchain the tree pins"
-    return CandidateEvidence(head_sha, integration, candidate, definition, measured), ""
+    return CandidateEvidence(head_sha, integration, candidate, definition, toolchain), ""
 
 
 def _authoritative_runs(
-    repository: str, token: str, head_sha: str, fetch: Fetch | None
+    repository: str, token: str, head_sha: str, fetch: Fetch | None, *, require_complete: bool = False
 ) -> tuple[list[Any] | None, str]:
     payload = (fetch or _fetch)(
         repository,
@@ -229,6 +249,10 @@ def _authoritative_runs(
     runs = payload.get("workflow_runs")
     if not isinstance(runs, list):
         return None, "workflow_runs payload is malformed"
+    if require_complete and (
+        type(payload.get("total_count")) is not int or payload["total_count"] != len(runs) or len(runs) > 100
+    ):
+        return None, "proof-only run evidence incomplete"
     return runs, ""
 
 
@@ -398,6 +422,69 @@ def _canonical_job_proof(
     return digest, problem
 
 
+# In proof-only mode the verifier installs nothing. Instead require complete
+# GitHub-native evidence that the immutable, definition-matched producer ran
+# its pinned Python setup, constrained project install, focused proof and full
+# gate chain. Missing legacy step metadata is not authority for this new mode.
+_PRODUCER_STEPS = (
+    "Checkout",
+    "Set up Python",
+    "Install project",
+    "Select exact-head preflight mode",
+    "Fail fast on mapped changed-file regressions",
+    "Run shared deterministic preflight",
+    "Hunter proof mode: full-execution",
+)
+
+
+def _proof_only_jobs(
+    repository: str, head_sha: str, run: dict[str, Any], token: str, fetch: Fetch | None
+) -> tuple[dict[str, Any] | None, str]:
+    repo = run.get("repository")
+    head_repo = run.get("head_repository")
+    if not isinstance(repo, dict) or repo.get("full_name") != repository:
+        return None, "proof run repository identity unavailable or foreign"
+    if not isinstance(head_repo, dict) or head_repo.get("full_name") != repository:
+        return None, "proof run head repository identity unavailable or foreign"
+    run_id, attempt = run.get("id"), run.get("run_attempt")
+    if type(run_id) is not int or run_id <= 0 or type(attempt) is not int or attempt <= 0:
+        return None, "proof run or attempt identity malformed"
+    payload = (fetch or _fetch)(repository, token, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    if not isinstance(payload, dict) or not isinstance(payload.get("jobs"), list):
+        return None, "proof-only job evidence malformed"
+    records = payload["jobs"]
+    if type(payload.get("total_count")) is not int or payload["total_count"] != len(records) or len(records) > 100:
+        return None, "proof-only job evidence incomplete"
+    jobs = [job for job in records if isinstance(job, dict) and job.get("name") == "Hunter Pre-PR Preflight"]
+    if len(jobs) != 1:
+        return None, "proof-only requires one authoritative validation job"
+    job = jobs[0]
+    if job.get("head_sha") != head_sha or job.get("run_id") != run_id or job.get("run_attempt") != attempt:
+        return None, "proof-only job head/run/attempt binding invalid"
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return None, "proof-only producer step evidence missing"
+    previous_number = 0
+    for name in _PRODUCER_STEPS:
+        matches = [step for step in steps if isinstance(step, dict) and step.get("name") == name]
+        if len(matches) != 1:
+            return None, f"proof-only producer step missing or ambiguous: {name}"
+        step = matches[0]
+        number = step.get("number")
+        if (
+            step.get("status") != "completed"
+            or step.get("conclusion") != "success"
+            or type(number) is not int
+            or number <= previous_number
+        ):
+            return None, f"proof-only producer step did not execute successfully in order: {name}"
+        previous_number = number
+    mode, problem = proof_execution_mode(job)
+    if problem or mode != PROOF_MODE_FULL:
+        return None, problem or "proof-only producer did not execute the full suite"
+    return payload, ""
+
+
 def resolve(
     root: Path,
     *,
@@ -407,13 +494,21 @@ def resolve(
     token: str,
     now: datetime | None = None,
     fetch: Fetch | None = None,
+    trusted_definition_root: Path | None = None,
 ) -> ReuseDecision:
     """Decide whether this job may stand on the trusted exact-head proof, without waiting."""
-    evidence, blocker = candidate_evidence(root, event_name=event_name, head_sha=head_sha)
+    try:
+        evidence, blocker = candidate_evidence(
+            root, event_name=event_name, head_sha=head_sha, trusted_definition_root=trusted_definition_root
+        )
+    except (OSError, receipts.ValidationEvidenceUnavailable) as exc:
+        return ReuseDecision(False, f"proof identity unavailable ({exc})")
     if evidence is None:
         return ReuseDecision(False, blocker)
     try:
-        runs, problem = _authoritative_runs(repository, token, head_sha, fetch)
+        runs, problem = _authoritative_runs(
+            repository, token, head_sha, fetch, require_complete=trusted_definition_root is not None
+        )
     except Exception as exc:  # noqa: BLE001 - any failure here must fall back to full validation
         return ReuseDecision(False, f"reuse evidence could not be established ({type(exc).__name__}: {exc})")
     if runs is None:
@@ -425,7 +520,14 @@ def resolve(
     if run is None or problem:
         return ReuseDecision(False, problem or "trusted proof disappeared")
     try:
-        digest, mode, blocker = _canonical_job_proof_with_mode(repository, token, run, head_sha, fetch)
+        proof_jobs = None
+        if trusted_definition_root is not None:
+            proof_jobs, blocker = _proof_only_jobs(repository, head_sha, run, token, fetch)
+            if proof_jobs is None:
+                return ReuseDecision(False, blocker)
+        digest, mode, blocker = _canonical_job_proof_with_mode(
+            repository, token, run, head_sha, fetch, jobs_payload=proof_jobs
+        )
     except Exception as exc:  # noqa: BLE001 - missing hosted job evidence never authorizes reuse
         return ReuseDecision(False, f"trusted proof job evidence unavailable ({type(exc).__name__})")
     if digest is None:

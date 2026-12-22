@@ -141,3 +141,72 @@ def test_defect_selector_accepts_multiple_resolvable_targets(monkeypatch, tmp_pa
         ],
     )
     assert not any("test selector" in error for error in errors)
+
+
+def test_532_directional_validation_config_and_hash_pin(tmp_path, monkeypatch):
+    import hashlib
+
+    import hunter_defect_prevention_preflight as guard
+
+    trusted = tmp_path / "trusted"
+    candidate = tmp_path / "candidate"
+    trusted.mkdir()
+    candidate.mkdir()
+    baseline = (
+        '[tool.ruff]\nline-length=120\ntarget-version="py311"\nextend-exclude=["legacy"]\n'
+        '[tool.ruff.lint]\nselect=["E","F"]\nignore=["E501"]\n'
+        '[tool.black]\nline-length=120\ntarget-version=["py311"]\nextend-exclude="legacy"\n'
+        '[tool.mypy]\npython_version="3.11"\nfiles=["src","tests","scripts"]\n'
+        'exclude="legacy"\nwarn_unused_configs=true\ndisable_error_code=["arg-type"]\n'
+        '[tool.pytest.ini_options]\npythonpath=["src","scripts"]\ntestpaths=["tests"]\n'
+    )
+    (trusted / "pyproject.toml").write_text(baseline)
+    path = candidate / "pyproject.toml"
+
+    path.write_text(
+        baseline.replace("line-length=120", "line-length=100")
+        .replace('select=["E","F"]', 'select=["E","F","I"]')
+        .replace('disable_error_code=["arg-type"]', "disable_error_code=[]")
+    )
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted) == []
+
+    for weakened in (
+        baseline.replace('select=["E","F"]', 'select=["E"]'),
+        baseline.replace("line-length=120", "line-length=150"),
+        baseline.replace("warn_unused_configs=true", "warn_unused_configs=false"),
+        baseline.replace('files=["src","tests","scripts"]', 'files=["src"]'),
+        baseline.replace('testpaths=["tests"]', 'testpaths=["src"]'),
+    ):
+        path.write_text(weakened)
+        assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted)
+
+    relaxation = baseline.replace("line-length=120", "line-length=130")
+    path.write_text(relaxation)
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted)
+    pin = hashlib.sha256(relaxation.encode()).hexdigest()
+    monkeypatch.setattr(guard, "TRUSTED_CONFIG_RELAXATION_SHA256", frozenset({pin}))
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted) == []
+    path.write_text(relaxation.replace("line-length=130", "line-length=140"))
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted)
+    # Reverse rollback: restore original config under the pinned validator,
+    # then remove the pin under the original configuration.
+    path.write_text(baseline)
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted) == []
+    monkeypatch.setattr(guard, "TRUSTED_CONFIG_RELAXATION_SHA256", frozenset())
+    assert guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted) == []
+
+
+def test_532_unknown_config_and_side_file_fail_closed(tmp_path):
+    import hunter_defect_prevention_preflight as guard
+
+    trusted = tmp_path / "trusted"
+    candidate = tmp_path / "candidate"
+    trusted.mkdir()
+    candidate.mkdir()
+    base = "[tool.ruff]\nline-length=120\n"
+    (trusted / "pyproject.toml").write_text(base)
+    (candidate / "pyproject.toml").write_text(base + "unknown_key=true\n")
+    assert "unclassified" in str(guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted))
+    (candidate / "pyproject.toml").write_text(base)
+    (candidate / ".ruff.toml").write_text("exclude=['src']\n")
+    assert "unregistered" in str(guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted))

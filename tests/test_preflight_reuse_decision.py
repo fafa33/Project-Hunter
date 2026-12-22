@@ -149,7 +149,10 @@ def test_a_throwing_changed_file_read_fails_closed(monkeypatch: pytest.MonkeyPat
 
 
 def test_the_definition_authority_is_superset_of_admission_routing() -> None:
-    assert governance.PREFLIGHT_OWNED_PATHS <= decision.TRUSTED_DEFINITION_PATHS
+    assert (
+        governance.PREFLIGHT_OWNED_PATHS - {".githooks/pre-push", "scripts/hunter_pre_push.py"}
+        <= decision.TRUSTED_DEFINITION_PATHS
+    )
     for candidate_surface in (
         "pyproject.toml",
         "pytest.ini",
@@ -1298,3 +1301,74 @@ def test_diagnostic_reason_cannot_inject_reuse_authority(monkeypatch, tmp_path, 
     fields = dict(line.split("=", 1) for line in lines)
     assert fields["reusable"] == "false" and fields["execution_mode"] == reuse.PROOF_MODE_FULL
     assert fields["proof_digest"] == ""
+
+
+@pytest.mark.parametrize(
+    ("path", "trusted"),
+    [
+        ("tests/test_unrelated.py", False),
+        (".github/workflows/hunter-governance-reconcile.yml", False),
+        (".githooks/pre-push", False),
+        ("scripts/hunter_pre_push.py", False),
+        ("src/hunter/opportunity/authority.py", False),
+        ("tests/nested/conftest.py", True),
+        ("scripts/hunter_connector_write_ingress.py", True),
+        ("scripts/hunter_workflow_state.py", True),
+        ("src/hunter/task_scope.py", True),
+        ("requirements/new-lock.txt", True),
+        ("build_backend/new.py", True),
+        (".github/actions/setup/action.yml", True),
+        ("nested/.ruff.toml", True),
+        ("nested/pytest.ini", True),
+        (".github/workflows/hunter-pre-pr-preflight.yml", True),
+    ],
+)
+def test_532_proof_boundary_is_exact(path: str, trusted: bool) -> None:
+    assert decision.is_trusted_definition_path(path) is trusted
+
+
+def test_532_ordinary_test_change_checks_its_own_exact_head(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        decision.governance,
+        "read_pr_changed_paths",
+        lambda *_a, **_k: (True, ("tests/test_unrelated.py",), None),
+    )
+    _resolve_spy(monkeypatch, reuse.ReuseDecision(True, "verified exact-head proof"))
+    monkeypatch.setattr(
+        decision.reuse,
+        "find_previous_proven_head",
+        lambda *_a, **_k: pytest.fail("ordinary HEAD must not query previous proof"),
+    )
+    assert decision.decide(tmp_path, head_sha=HEAD, repository=REPO, pr_number=PR, token="token")[0]
+
+
+@pytest.mark.parametrize("moved", ["", "head", "base", "main"])
+def test_532_preinstall_decision_requires_exact_head_and_current_base(monkeypatch, tmp_path, moved):
+    import hunter_validation_receipt as receipts
+
+    trusted = tmp_path / "trusted"
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda root: BASE)
+    monkeypatch.setattr(
+        decision.governance, "read_pr_changed_paths", lambda *_a, **_k: (True, ("tests/test_x.py",), None)
+    )
+    called = []
+
+    def request(_repo, _token, _method, path):
+        called.append(path)
+        if path == "git/ref/heads/main":
+            return {"ref": "refs/heads/main", "object": {"sha": "f" * 40 if moved == "main" else BASE}}
+        return {
+            "head": {"sha": "f" * 40 if len(called) > 1 and moved == "head" else HEAD},
+            "base": {"sha": "f" * 40 if len(called) > 1 and moved == "base" else BASE},
+        }
+
+    monkeypatch.setattr(decision.governance, "request_json", request)
+    monkeypatch.setattr(
+        decision.reuse,
+        "resolve",
+        lambda *_a, **kw: reuse.ReuseDecision(kw["trusted_definition_root"] == trusted, "exact independently verified"),
+    )
+    assert decision.decide(
+        tmp_path, head_sha=HEAD, repository=REPO, pr_number=PR, token="token", trusted_definition_root=trusted
+    )[0] == (not moved)

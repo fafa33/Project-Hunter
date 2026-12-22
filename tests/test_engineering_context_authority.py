@@ -715,3 +715,31 @@ def test_actions_budget_reaches_writer(tmp_path: Path) -> None:
     context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(".github/workflows/"))
     rules = " ".join(cast(list[str], context["execution_discipline"]))
     assert "21000 UTF-16 units" in rules and "expressions via env" in rules
+
+
+def test_532_trusted_preflight_families_render_full() -> None:
+    scope = _scope(
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "docs/DEFECT_REGISTRY.json",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "scripts/hunter_validation_receipt.py",
+        "tests/test_engineering_context_authority.py",
+        "tests/test_preflight_reuse_decision.py",
+        "tests/test_pr376_prevention_regressions.py",
+        "tests/test_hunter_defect_prevention_preflight.py",
+        "tests/test_validation_proof_reuse.py",
+        "tests/test_hunter_ci_impact.py",
+        "tests/test_hunter_governance_review_v2.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_recent_preflight_defect_registry.py",
+    )
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    obligation = next(item for item in registry["preventive_obligations"] if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    expected = set(obligation["families"])
+    context = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    rendered = {item["id"]: item for item in context["applicable_defect_families"]}
+    assert expected.isdisjoint(context.get("elided_family_ids", []))
+    assert expected <= rendered.keys()
+    assert all(rendered[identifier].get("invariant") for identifier in expected)

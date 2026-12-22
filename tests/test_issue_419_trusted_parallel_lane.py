@@ -158,7 +158,7 @@ def test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkou
 
     setup = _validation_steps()
     checkout = setup[_step_index(lambda entry: entry.get("name") == "Checkout trusted controller")]
-    assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    assert checkout["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
     assert checkout["with"]["persist-credentials"] is False
     assert "path" not in checkout["with"]
     verify = setup[_step_index(_verifies_runner)]
@@ -522,11 +522,24 @@ def _candidate_tree(tmp_path: Path) -> Path:
         "    return run_quality_gates(NORMAL_QUALITY_GATES)\n",
         encoding="utf-8",
     )
+    (root / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
     return root
 
 
 def _pyproject(root: Path, body: str) -> None:
-    (root / "pyproject.toml").write_text(body, encoding="utf-8")
+    start = body.find("[tool.pytest.ini_options]")
+    if start >= 0:
+        body = body.replace(
+            "[tool.pytest.ini_options]", '[tool.pytest.ini_options]\npythonpath = ["src", "scripts"]', 1
+        )
+        if "testpaths" not in body:
+            body = body.replace("[tool.pytest.ini_options]", '[tool.pytest.ini_options]\ntestpaths = ["tests"]', 1)
+    original = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    a = original.index("[tool.pytest.ini_options]")
+    b = original.index("[tool.ruff]", a)
+    if start < 0:
+        body = original[a:b] + body
+    (root / "pyproject.toml").write_text(original[:a] + body + "\n" + original[b:], encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -545,6 +558,8 @@ def _pyproject(root: Path, body: str) -> None:
         ('"-x"', "-x"),
         ('"--lf"', "--lf"),
         ('"--collect-only"', "--collect-only"),
+        ('"--markers"', "--markers"),
+        ('"--version"', "--version"),
         ('["-ra", "-n", "auto"]', "-n"),
         ('"-ra --strict-markers -k slow"', "-k"),
         ('"-m_not_an_option"', "-m"),
@@ -576,9 +591,7 @@ def test_a_candidate_addopt_that_rewrites_its_own_validation_is_refused(
         '"-p no:cacheprovider"',
         '"--color=yes -q"',
         '["-ra", "--strict-markers"]',
-        '"--markers"',
         '"--no-header"',
-        '"--maxprocesses"',
     ],
 )
 def test_a_candidate_addopt_that_changes_nothing_selective_is_allowed(tmp_path: Path, declared: str) -> None:
@@ -621,7 +634,10 @@ def test_a_declaration_bound_to_another_tool_or_section_is_not_this_rule(tmp_pat
     )
     (root / "setup.cfg").write_text("[flake8]\naddopts = -k governance\n", encoding="utf-8")
 
-    assert prevention.validate_candidate_preflight_definition(root) == []
+    assert any(
+        "unregistered candidate tool configuration" in error
+        for error in prevention.validate_candidate_preflight_definition(root)
+    )
 
 
 def test_a_value_that_merely_looks_like_an_option_is_not_one(tmp_path: Path) -> None:
@@ -634,7 +650,9 @@ def test_a_value_that_merely_looks_like_an_option_is_not_one(tmp_path: Path) -> 
     root = _candidate_tree(tmp_path)
     _pyproject(root, '[tool.pytest.ini_options]\naddopts = "--color=yes --rootdir=/tmp/-k-not-an-option"\n')
 
-    assert prevention.validate_candidate_preflight_definition(root) == []
+    assert any(
+        "addopts declares --rootdir" in error for error in prevention.validate_candidate_preflight_definition(root)
+    )
 
 
 def test_unreadable_candidate_pytest_configuration_fails_closed(tmp_path: Path) -> None:
@@ -726,7 +744,7 @@ def test_exact_head_proof_identity_is_unchanged() -> None:
     assert receipts.RECEIPT_SCHEMA == "hunter.validation-receipt/1"
     assert receipts.FULL_LANE == "full"
     assert receipts.TOOLCHAIN_DISTRIBUTIONS == ("black", "mypy", "pytest", "ruff")
-    assert receipts.DEFINITION_PATHS == (
+    assert {
         ".github/workflows/ci.yml",
         ".github/workflows/hunter-pre-pr-preflight.yml",
         "docs/CODE_WRITE_POLICY.json",
@@ -739,7 +757,9 @@ def test_exact_head_proof_identity_is_unchanged() -> None:
         "scripts/hunter_pr_preflight.py",
         "scripts/hunter_validation_receipt.py",
         "tests/conftest.py",
-    )
+    } <= set(receipts.DEFINITION_PATHS)
+    assert ".githooks/pre-push" not in receipts.DEFINITION_PATHS
+    assert "scripts/hunter_pre_push.py" not in receipts.DEFINITION_PATHS
 
     head_sha = inspect.signature(receipts.verify).parameters["head_sha"]
     assert head_sha.kind is inspect.Parameter.KEYWORD_ONLY
@@ -900,3 +920,55 @@ def test_the_governance_identity_predicate_still_matches_this_workflow() -> None
         {"queued", "in_progress", "waiting", "requested", "pending"}
     )
     assert governance.TRUSTED_PROOF_WAITING_DESCRIPTION == "Waiting for trusted exact-head preflight proof"
+
+
+def test_532_structure_and_reuse_precede_all_dependency_installation() -> None:
+    steps = _validation_steps()
+    structural = _step_index(lambda step: "--validate-candidate" in str(step.get("run", "")))
+    decision_index = _step_index(lambda step: step.get("id") == "reuse-decision")
+    install = _step_index(_provisions_runner)
+    verify = _step_index(_verifies_runner)
+    assert structural < decision_index < install < verify < _step_index(_declares_lane)
+    for index in (install, verify, _step_index(_declares_lane)):
+        assert steps[index]["if"] == "steps.reuse-decision.outputs.reusable != 'true'"
+
+
+def test_532_gate_definition_two_stage_upgrade_and_reverse_rollback(monkeypatch, tmp_path):
+    root = _candidate_tree(tmp_path)
+    old = prevention.TRUSTED_CANDIDATE_QUALITY_GATES
+    target = tuple((name, (*command, "--no-cache") if name == "Ruff" else command) for name, command in old)
+    foreign = tuple((name, (*command, "--fix") if name == "Ruff" else command) for name, command in old)
+    script = root / "scripts/hunter_pr_preflight.py"
+
+    def select(gates):
+        script.write_text(
+            f"NORMAL_QUALITY_GATES = {gates!r}\n"
+            "def run_preflight():\n    return run_quality_gates(NORMAL_QUALITY_GATES)\n",
+            encoding="utf-8",
+        )
+        return prevention.validate_candidate_preflight_definition(root)
+
+    assert select(old) == []
+    assert select(target)
+    # Stage one: independently reviewed validator pin; old gate commands intact.
+    monkeypatch.setattr(
+        prevention, "TRUSTED_GATE_TRANSITION_SHA256", frozenset({prevention._gate_definition_digest(target)})
+    )
+    assert select(old) == []
+    assert select(target) == []
+    assert select(foreign)
+    assert select(target[:-1])
+    # Stage two: switch canonical definition only after the pin is trusted.
+    monkeypatch.setattr(prevention, "TRUSTED_CANDIDATE_QUALITY_GATES", target)
+    monkeypatch.setattr(
+        prevention, "TRUSTED_GATE_TRANSITION_SHA256", frozenset({prevention._gate_definition_digest(old)})
+    )
+    assert select(target) == []
+    assert select(foreign)
+    # Reverse rollback restores old list before removing the rollback pin.
+    assert select(old) == []
+    monkeypatch.setattr(prevention, "TRUSTED_CANDIDATE_QUALITY_GATES", old)
+    monkeypatch.setattr(prevention, "TRUSTED_GATE_TRANSITION_SHA256", frozenset())
+    assert select(old) == []
+    assert select(target)
+    assert select(foreign)

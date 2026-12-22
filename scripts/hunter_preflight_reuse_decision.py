@@ -42,6 +42,7 @@ from pathlib import Path
 
 import hunter_ci_impact as impact
 import hunter_governance_review_v2 as governance
+import hunter_validation_receipt as receipts
 import hunter_validation_reuse as reuse
 
 #: Paths a candidate may not touch and still reuse the hosted exact-head proof.
@@ -50,44 +51,13 @@ import hunter_validation_reuse as reuse
 #: full gates against them. Base is the admission routing authority
 #: (``PREFLIGHT_OWNED_PATHS``) plus the pytest/validation definition surfaces
 #: the trusted structure guard already owns.
-TRUSTED_DEFINITION_PATHS = frozenset(governance.PREFLIGHT_OWNED_PATHS) | frozenset(
-    {
-        ".github/workflows/ci.yml",
-        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-        "docs/CODE_WRITE_POLICY.json",
-        "docs/VALIDATION_STAGE_CONTRACT.json",
-        "pyproject.toml",
-        "pytest.ini",
-        "tox.ini",
-        "setup.cfg",
-        "requirements/ci-constraints.txt",
-        "scripts/hunter_github_contract.py",
-        "scripts/hunter_validation_receipt.py",
-        "scripts/hunter_validation_reuse.py",
-        "scripts/hunter_ci_impact.py",
-        "scripts/hunter_preflight_reuse_decision.py",
-        "tests/conftest.py",
-    }
-)
-
-
-TRUSTED_DEFINITION_PREFIXES = (
-    "build_backend/",
-    "requirements/",
-    ".github/actions/",
-    ".github/workflows/",
-    "tests/",
-)
+TRUSTED_DEFINITION_PATHS = frozenset(receipts.DEFINITION_PATHS) | receipts.TOOL_CONFIG_BASENAMES
+TRUSTED_DEFINITION_PREFIXES = receipts.DEFINITION_PREFIXES
 
 
 def is_trusted_definition_path(path: str) -> bool:
-    """Fail closed for candidate-controlled build/bootstrap and validation definitions."""
-    return (
-        path in TRUSTED_DEFINITION_PATHS
-        or any(path.startswith(prefix) for prefix in TRUSTED_DEFINITION_PREFIXES)
-        or path == "conftest.py"
-        or path.endswith("/conftest.py")
-    )
+    """Only proof-producing definition paths require a second, fresh proof."""
+    return receipts.is_definition_path(path)
 
 
 def changed_paths_between(root: Path, source_head: str, current_head: str) -> tuple[list[str] | None, str]:
@@ -298,6 +268,7 @@ def decide(
     fetch: reuse.Fetch | None = None,
     wait_seconds: float = 0,
     poll_seconds: float = 15,
+    trusted_definition_root: Path | None = None,
 ) -> tuple[bool, str]:
     """Whether the trusted candidate lane may stand on the hosted exact-head proof."""
     try:
@@ -322,6 +293,39 @@ def decide(
     if touched:
         return False, f"candidate changes trusted validation definition paths: {', '.join(touched)}"
 
+    if trusted_definition_root is not None:
+        try:
+            if receipts.resolve_head_sha(trusted_definition_root) != base_sha:
+                return False, "trusted definition checkout does not match the exact PR base"
+            verified = reuse.resolve(
+                candidate_root,
+                event_name="pull_request",
+                head_sha=head_sha,
+                repository=repository,
+                token=token,
+                fetch=fetch,
+                trusted_definition_root=trusted_definition_root,
+            )
+        except (OSError, receipts.ValidationEvidenceUnavailable) as exc:
+            return False, f"trusted definition evidence unavailable ({exc})"
+        if not verified.reusable:
+            return False, verified.reason
+        still_matches, reason = _pr_identity_still_matches(repository, token, pr_number, head_sha, base_sha)
+        if not still_matches:
+            return False, reason
+        try:
+            live_base = governance.request_json(repository, token, "GET", "git/ref/heads/main")
+            if (
+                not isinstance(live_base, dict)
+                or live_base.get("ref") != "refs/heads/main"
+                or not isinstance(live_base.get("object"), dict)
+                or live_base["object"].get("sha") != base_sha
+            ):
+                return False, "protected main moved or base evidence is unavailable"
+        except Exception as exc:  # noqa: BLE001 - unavailable identity is never reusable
+            return False, f"protected main recheck unavailable ({type(exc).__name__})"
+        return True, verified.reason
+
     # Issue #606: a metadata-only HEAD change (e.g. a review-request-only
     # commit) leaves the tested inputs unchanged. The metadata classification
     # applies to the source-proof-to-current commit delta, not to the cumulative
@@ -333,7 +337,7 @@ def decide(
     # Ordinary code changes cannot reuse a *previous* HEAD, but may reuse a
     # concurrently completing full proof for this exact HEAD. Only the hosted
     # bounded-wait path (not existing zero-wait callers) takes that route.
-    if changed_paths and not (wait_seconds > 0 and not impact.classify_review_metadata_only(changed_paths)):
+    if changed_paths and impact.classify_review_metadata_only(changed_paths):
         source_head, source_problem = reuse.find_previous_proven_head(repository, token, head_sha)
         if not source_head:
             return False, f"metadata-only candidate has no usable source proof ({source_problem})"
@@ -446,14 +450,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository=args.repository,
             pr_number=args.pr,
             token=token,
-            wait_seconds=_near_completion_wait_budget(args.repository, token, args.head_sha),
+            wait_seconds=0,
+            trusted_definition_root=Path(__file__).resolve().parents[1],
         )
     except Exception as exc:  # noqa: BLE001 - reuse is optional; full gates are the fail-closed path
         reusable, reason = False, f"reuse decision failed ({type(exc).__name__}: {exc})"
         if args.push:
             emit(False, reason, execution_mode=reuse.PROOF_MODE_FULL)
             return 0
-    emit(reusable, reason)
+    emit(reusable, reason, execution_mode=reuse.PROOF_MODE_REUSE if reusable else reuse.PROOF_MODE_FULL)
     return 0
 
 
