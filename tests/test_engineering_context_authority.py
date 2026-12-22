@@ -169,6 +169,23 @@ def test_execution_discipline_requires_red_to_normal_transition_and_execution_bu
     assert "restart an already-running suite" in joined
 
 
+def test_execution_discipline_requires_independent_governance_recovery(tmp_path: Path) -> None:
+    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-018", "scripts/")]))
+    context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/"))
+    rules = " ".join(cast(list[str], context["execution_discipline"]))
+    assert "independent recovery with the component under repair unavailable" in rules
+    assert "does not authorize live action or candidate self-approval" in rules
+    assert "without blocking unrelated authorized offline product work" in rules
+
+
+def test_governance_recovery_family_is_selected_from_canonical_registry() -> None:
+    context = EngineeringContextAuthority().compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("docs/CODE_WRITE_POLICY.json")
+    )
+    families = cast(list[dict[str, object]], context["applicable_defect_families"])
+    assert any(family["title"] == "governance-recovery-circular-authority" for family in families)
+
+
 def test_execution_discipline_is_fixed_and_does_not_vary_with_scope_or_families(tmp_path: Path) -> None:
     path = _registry(tmp_path, [_family("DFF-001", "src/hunter/"), _family("DFF-002", "scripts/")])
     authority = EngineeringContextAuthority(registry_path=path)

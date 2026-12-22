@@ -48,7 +48,7 @@ name: Hunter Governance Review Reconcile
 # current-state refresh. The resolver has no workflow authority, so this trusted
 # workflow observes its real `workflow_run` completion, accepts only the scoped
 # PR identities published after durable knowledge persistence, and rebinds the
-# exact HEAD from live GitHub state before every invocation. The 5-minute sweep
+# exact HEAD from live GitHub state before every invocation. The offset 15-minute sweep
 # remains recovery, including for thread resolutions GitHub does not emit as a
 # workflow event.
 
@@ -63,12 +63,12 @@ on:
       - Hunter Governance Review
       - Hunter Reviewer Collector
       - Hunter / Issue Agent Reconcile
-      - CodeQL default setup bridge
       - CodeQL
+      - CodeQL default setup bridge
     types:
       - completed
   # Bot-authored review events are approval-held by GitHub. The trusted
-  # 5-minute sweep is the bounded review-state-change reconciliation path,
+  # offset 15-minute sweep is the bounded review-state-change reconciliation path,
   # including human submitted/edited/dismissed reviews and inline comments;
   # no review webhook may run a privileged workflow directly. Trusted
   # pull_request_target and workflow_run remain event-driven for head changes.
@@ -79,8 +79,17 @@ on:
       - ready_for_review
       - synchronize
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
+    inputs:
+      codeql_pr:
+        description: PR number for CodeQL-only recovery; requires exact HEAD
+        type: string
+        required: false
+      codeql_head:
+        description: Exact candidate HEAD for CodeQL-only recovery; requires PR number
+        type: string
+        required: false
 
 permissions:
   security-events: read
@@ -102,8 +111,17 @@ jobs:
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && !(github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Hunter Governance Review'
+      && github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'
+      && github.event.workflow_run.event == 'workflow_run')
+      && !(github.event_name == 'workflow_run'
       && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'
       && github.event.workflow_run.conclusion != 'success')
+      && (github.event_name != 'workflow_run'
+      || github.event.workflow_run.name == 'Hunter Reviewer Collector'
+      || github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'
+      || (github.event.workflow_run.head_sha != ''
+      && !github.event.workflow_run.pull_requests[1].number))
 
     steps:
       - name: Checkout trusted gate engine
@@ -113,17 +131,37 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Recover only an exact-head CodeQL Bridge job
+        id: scoped_codeql
+        if: github.event_name == 'workflow_dispatch' && (inputs.codeql_pr != '' || inputs.codeql_head != '')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CODEQL_PR: ${{ inputs.codeql_pr }}
+          CODEQL_HEAD: ${{ inputs.codeql_head }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${CODEQL_PR:-}" =~ ^[1-9][0-9]{0,9}$ || ! "${CODEQL_HEAD:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::CodeQL-only recovery requires a positive PR number and exact HEAD."
+            exit 1
+          fi
+          python scripts/hunter_codeql_bridge.py --recover \
+            --repository "${GITHUB_REPOSITORY}" --pr "${CODEQL_PR}" --head "${CODEQL_HEAD}"
+
       - name: Refresh lightweight governance status
         id: reconcile
+        if: steps.scoped_codeql.outcome == 'skipped'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
           EVENT_WORKFLOW_RUN_NAME: ${{ github.event.workflow_run.name }}
+          EVENT_WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
+          EVENT_WORKFLOW_RUN_PATH: ${{ github.event.workflow_run.path }}
           EVENT_WORKFLOW_RUN_TITLE: ${{ github.event.workflow_run.display_title }}
           EVENT_WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[1].number }}
           EVENT_WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           EVENT_WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT_WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
@@ -134,7 +172,102 @@ jobs:
           # multiplies API traffic and can exhaust the installation rate limit.
           # Scheduled/manual recovery remains the bounded full-sweep path.
           event_name="${{ github.event_name }}"
+          # Governance's only workflow_run input is Trusted Preflight Upgrade,
+          # which this workflow consumes directly. Do not redispatch via the
+          # consequence of that same proof; manual and PR review paths remain.
+          if [[ "${event_name}" == "workflow_run" &&
+            "${EVENT_WORKFLOW_RUN_NAME:-}" == "Hunter Governance Review" &&
+            "${EVENT_WORKFLOW_RUN_PATH:-}" == ".github/workflows/hunter-governance-review.yml" &&
+            "${EVENT_WORKFLOW_RUN_EVENT:-}" == "workflow_run" ]]; then
+            exit 0
+          fi
+          # Either producer can finish last. A first Bridge failure is only a wake-up.
+          # The trusted recovery verifier still requires processed native success,
+          # the failed pending step and a fresh exact-head binding before any write.
+          codeql_recovery="false"
+          if [[ "${event_name}" == "workflow_run" ]]; then
+            if [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL" &&
+              "${EVENT_WORKFLOW_RUN_PATH:-}" == "dynamic/github-code-scanning/codeql" &&
+              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "success" ]]; then
+              codeql_recovery="true"
+            elif [[ "${EVENT_WORKFLOW_RUN_NAME:-}" == "CodeQL default setup bridge" &&
+              "${EVENT_WORKFLOW_RUN_PATH:-}" == ".github/workflows/codeql-default-setup-bridge.yml" &&
+              "${EVENT_WORKFLOW_RUN_EVENT:-}" == "pull_request" &&
+              "${EVENT_WORKFLOW_RUN_ATTEMPT:-}" == "1" &&
+              "${EVENT_WORKFLOW_RUN_CONCLUSION:-}" == "failure" ]]; then
+              codeql_recovery="true"
+            fi
+          fi
           failures=0
+          bound_event_head=""
+          reconcile_gh() {
+            local category="$1"
+            shift
+            local paginated=false arg
+            for arg in "$@"; do
+              if [[ "${arg}" == "--paginate" ]]; then
+                paginated=true
+              fi
+            done
+            printf '[Hunter GitHub CLI usage] category=%s invocation=1 paginated=%s wire_requests=unknown\n' "${category}" "${paginated}" >&2
+            gh "$@"
+          }
+          collect_open_pr_inventory() {
+            local page payload count rows
+            # One request on the normal small-repo path. A full final page
+            # cannot establish completeness; do not process any partial sweep.
+            for ((page=1; page<=10; page++)); do
+              payload="$(reconcile_gh open_pr_inventory api \
+                "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100&page=${page}")" || return 1
+              count="$(jq -ers 'if length == 1 and (.[0] | type == "array" and length <= 100)
+                then .[0] | length else error("invalid open PR inventory page") end' <<< "${payload}")" || return 1
+              rows="$(jq -r '.[] | [.number, .head.sha] | @tsv' <<< "${payload}")" || return 1
+              if [[ -n "${rows}" ]]; then
+                printf '%s\n' "${rows}"
+              fi
+              if (( count < 100 )); then
+                return 0
+              fi
+            done
+            echo "::error::Open PR inventory exceeded its 10-page bound; no partial sweep accepted." >&2
+            return 1
+          }
+          lookup_resolution_marker() {
+            local head="$1" marker="$2" page payload observation
+            # A matching page proves presence; absence needs a complete read.
+            for ((page=1; page<=30; page++)); do
+              payload="$(reconcile_gh status_history api \
+                "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100&page=${page}")" || return 1
+              observation="$(jq -ers --arg marker "${marker}" '
+                if length == 1 and (.[0] | type == "array" and length <= 100 and
+                    all(.[]; type == "object" and (.context | type == "string" and length > 0)))
+                then .[0] | if any(.[]; .context == $marker) then "present"
+                  elif length < 100 then "absent" else "more" end
+                else error("invalid resolution status page") end' <<< "${payload}")" || return 1
+              case "${observation}" in
+                present) printf '1\n'; return 0 ;;
+                absent) printf '0\n'; return 0 ;;
+                more) ;;
+                *) return 1 ;;
+              esac
+            done
+            echo "::error::Resolution marker history exceeded its 30-page bound." >&2
+            return 1
+          }
+          # A trusted child can signal verified exhaustion for this job's own token.
+          # The signal is local to this invocation and is never uploaded as proof.
+          HUNTER_RECONCILE_CORE_RESET_FILE=""
+          if [[ -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
+            HUNTER_RECONCILE_CORE_RESET_FILE="$(mktemp "${RUNNER_TEMP}/hunter-reconcile-core.XXXXXX")"
+            trap 'rm -f -- "${HUNTER_RECONCILE_CORE_RESET_FILE}"' EXIT
+          fi
+          export HUNTER_RECONCILE_CORE_RESET_FILE
+          stop_on_confirmed_core_exhaustion() {
+            if [[ -n "${HUNTER_RECONCILE_CORE_RESET_FILE}" && -s "${HUNTER_RECONCILE_CORE_RESET_FILE}" ]]; then
+              echo "::error::Confirmed GitHub core quota exhaustion for this Reconcile invocation; deferred work stays pending until an eligible wake."
+              exit 1
+            fi
+          }
           resolution_marker=""
           pr_numbers=""
           jobs_json=""
@@ -151,12 +284,6 @@ jobs:
           }
           if [[ "${event_name}" == "pull_request_target" ]]; then
             pr_numbers="${{ github.event.pull_request.number }}"
-          elif [[ "${event_name}" == "workflow_run" && "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Governance Review" ]]; then
-            # A PR synchronize event runs the read-only governance workflow first.
-            # Its workflow_run association carries the triggering PR number, while
-            # this trusted default-branch workflow owns actions:write and may
-            # safely hand pending exact-head review state to the orchestrator.
-            pr_numbers="${EVENT_WORKFLOW_RUN_PR_NUMBER}"
           elif [[ "${event_name}" == "workflow_run" && "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then
             # The collector always runs from the trusted default branch, so its
             # own workflow_run.head_sha is main's SHA, never the candidate's --
@@ -192,7 +319,7 @@ jobs:
             else
               artifact_id=""
               # With no exact-attempt artifact there is nothing to authenticate.
-              if ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
+              if ! reconcile_gh artifact_list api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts?per_page=100" > "${artifacts_json}"; then
                 echo "::error::Cannot read resolver artifacts for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
                 failures=1
               else
@@ -203,10 +330,10 @@ jobs:
                 )"
                 if [[ -z "${artifact_id}" ]]; then
                   echo "::notice::No unique unexpired resolution artifact for this exact run and attempt; no wake-up."
-                elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
+                elif ! reconcile_gh attempt_jobs api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs?per_page=100" > "${jobs_json}"; then
                   echo "::error::Cannot read resolver jobs for run ${EVENT_WORKFLOW_RUN_ID}; skipping wake-up."
                   failures=1
-                elif ! gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${evidence_zip}"; then
+                elif ! reconcile_gh artifact_download api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${evidence_zip}"; then
                   echo "::error::Cannot download resolution artifact ${artifact_id}; skipping wake-up."
                   failures=1
                 else
@@ -238,23 +365,33 @@ jobs:
               fi
             done
           elif [[ "${event_name}" == "workflow_run" ]]; then
-            pr_numbers="$(
-              gh pr list \
-                --repo "${GITHUB_REPOSITORY}" \
-                --state open \
-                --base main \
-                --search "${EVENT_WORKFLOW_RUN_HEAD_SHA}" \
-                --json number,headRefOid \
-                --jq ".[] | select(.headRefOid == \"${EVENT_WORKFLOW_RUN_HEAD_SHA}\") | .number"
-            )"
+            # Ordinary completions may identify at most one PR at one exact
+            # candidate HEAD. Never use general search or the recovery inventory.
+            event_head="${EVENT_WORKFLOW_RUN_HEAD_SHA:-}"
+            event_pr="${EVENT_WORKFLOW_RUN_PR_NUMBER:-}"
+            if [[ "${event_head}" =~ ^[0-9a-f]{40}$ &&
+              -z "${EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER:-}" ]]; then
+              bound_event_head="${event_head}"
+              if [[ "${event_pr}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+                pr_numbers="${event_pr}"
+              elif [[ -z "${event_pr}" ]]; then
+                # A push proof can have no PR in its event payload. Read one
+                # bounded commit association page; a second association is ambiguous.
+                associated_pr="$(reconcile_gh commit_pr_association api \
+                  "repos/${GITHUB_REPOSITORY}/commits/${event_head}/pulls?per_page=2" \
+                  --jq 'if type == "array" then (if length == 1 then .[0].number else empty end) else error("invalid commit association") end')"
+                if [[ "${associated_pr}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+                  pr_numbers="${associated_pr}"
+                elif [[ -n "${associated_pr}" ]]; then
+                  echo "::error::Invalid commit association for the event HEAD."
+                  exit 1
+                fi
+              fi
+            fi
           else
             # Reuse the live paginated PR inventory only for full sweeps.
             # Downstream consumers still re-read and bind the current HEAD.
-            sweep_rows="$(
-              gh api --paginate \
-                "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" \
-                --jq '.[] | [.number, .head.sha] | @tsv'
-            )"
+            sweep_rows="$(collect_open_pr_inventory)"
             if [[ -n "${sweep_rows}" ]]; then
               seen=" "
               row_pattern=$'^([1-9][0-9]{0,9})\t([0-9a-f]{40})$'
@@ -275,7 +412,36 @@ jobs:
             fi
           fi
 
+          # SARIF processing can finish after both completion events. Use one
+          # recent failed-Bridge page, only on the existing scheduled wake, and
+          # match exact current PR+HEAD in the already-loaded open PR inventory.
+          # The page is an eligibility hint, never a proof or a rerun authority.
+          scheduled_bridge_rows=""
+          scheduled_bridge_budget=3
+          if [[ "${event_name}" == "schedule" && -n "${sweep_rows:-}" ]]; then
+            if ! scheduled_bridge_rows="$(
+              reconcile_gh codeql_recovery_inventory api \
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/codeql-default-setup-bridge.yml/runs?event=pull_request&status=failure&per_page=20" |
+                jq -rs '
+                  now as $clock |
+                  if length != 1 or (.[0].workflow_runs | type != "array" or length > 20)
+                  then error("invalid CodeQL Bridge recovery inventory")
+                  else .[0].workflow_runs[] |
+                    select(.event == "pull_request" and .conclusion == "failure" and .run_attempt == 1) |
+                    (try (.created_at | fromdateiso8601) catch null) as $created |
+                    select($created != null and $created <= $clock and $created > ($clock - 2700)) |
+                    select(.pull_requests | type == "array" and length == 1) |
+                    select(.pull_requests[0].number | type == "number" and . > 0 and . == floor) |
+                    select(.head_sha | type == "string" and test("^[0-9a-f]{40}$")) |
+                    [.pull_requests[0].number, .head_sha] | @tsv
+                  end'
+            )"; then
+              echo "::warning::Optional CodeQL recovery inventory unavailable; existing gates remain closed."
+              scheduled_bridge_rows=""
+            fi
+          fi
           invocations="${sweep_rows:-${pr_numbers}}"
+          handoff_pr_numbers=""
           while IFS=$'\t' read -r pr_number listed_head; do
             [ -z "${pr_number}" ] && continue
             # Event-driven and resolver paths still need a separately observed live HEAD.
@@ -283,10 +449,21 @@ jobs:
             if [[ -n "${sweep_rows:-}" ]]; then
               invocation_head="${listed_head}"
             fi
+            # A queued review, resolution, or PR lifecycle wake may no
+            # longer target an open PR on this repository's main.
+            head_filter='select(.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY) | .head.sha'
             if [[ -z "${invocation_head}" ]] &&
-              ! invocation_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')"; then
+              ! invocation_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq "${head_filter}")"; then
               echo "::error::Cannot fetch HEAD for PR #${pr_number}; continuing."
               failures=1
+              continue
+            fi
+            if [[ -z "${invocation_head}" && -z "${sweep_rows:-}" ]]; then
+              echo "::notice::Wake-up no longer resolves to an open PR targeting this repository's main; no child or handoff."
+              continue
+            fi
+            if [[ -n "${bound_event_head}" && "${invocation_head}" != "${bound_event_head}" ]]; then
+              echo "::notice::Workflow completion no longer matches an open PR at the event HEAD; skipping this wake-up."
               continue
             fi
             if [[ ! "${invocation_head}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -298,16 +475,7 @@ jobs:
               # One source run/attempt may reconcile a given exact head only once.
               # The global concurrency group serializes this check with marker
               # publication, so a duplicate event sees the existing marker.
-              # gh --paginate applies --jq per page, so each page emits its own
-              # scalar. Aggregate those scalars into one count before comparing
-              # with zero; otherwise two no-match pages produce "0\n0" and the
-              # first legitimate resolution wake-up is treated as a duplicate.
-              marker_count="$(
-                gh api "repos/${GITHUB_REPOSITORY}/commits/${invocation_head}/statuses" \
-                  --paginate \
-                  --jq "[.[] | select(.context == \"${resolution_marker}\")] | length" \
-                  | jq -s 'add // 0'
-              )" || marker_count=""
+              marker_count="$(lookup_resolution_marker "${invocation_head}" "${resolution_marker}")" || marker_count=""
               if [[ -z "${marker_count}" ]]; then
                 echo "::error::Cannot read resolution reconcile marker for PR #${pr_number}; continuing."
                 failures=1
@@ -319,7 +487,7 @@ jobs:
               fi
               # This is a terminal consumption receipt, not a governance verdict.
               # The actual refresh and orchestration publish their own outcomes.
-              if ! gh api "repos/${GITHUB_REPOSITORY}/statuses/${invocation_head}" \
+              if ! reconcile_gh status_write api "repos/${GITHUB_REPOSITORY}/statuses/${invocation_head}" \
                 -f state=success \
                 -f context="${resolution_marker}" \
                 -f description="Resolution wake-up consumed at this exact HEAD" \
@@ -331,19 +499,32 @@ jobs:
               # Re-read the trusted PR after writing the marker. A push between
               # the two reads makes this invocation stale; the new head keeps its
               # own scheduled/event-driven path and is never refreshed here.
-              recheck_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.head.sha')" || recheck_head=""
+              recheck_head="$(reconcile_gh pull_detail api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq "${head_filter}")" || recheck_head=""
               if [[ "${recheck_head}" != "${invocation_head}" ]]; then
                 echo "::warning::Reconcile HEAD race after marker for PR #${pr_number}; suppressing invocation outcome markers."
                 failures=1
                 continue
               fi
             fi
+            # Only hand off PRs admitted at their live HEAD, never stale or
+            # already-consumed receipts that were skipped above.
+            handoff_pr_numbers+="${pr_number}"$'\n'
             # Recovery is bounded and stays in this existing serialized trusted
             # lane. No analysis is rerun while evidence is pending or unchanged.
-            if ! python scripts/hunter_codeql_bridge.py --recover \
-              --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
-              --head "${invocation_head}"; then
-              echo "::warning::CodeQL observation unavailable; existing gates remain closed."
+            should_recover_codeql="${codeql_recovery}"
+            bridge_row="${pr_number}"$'\t'"${invocation_head}"
+            if (( scheduled_bridge_budget > 0 )) &&
+                [[ $'\n'"${scheduled_bridge_rows}"$'\n' == *$'\n'"${bridge_row}"$'\n'* ]]; then
+              should_recover_codeql="true"
+              scheduled_bridge_budget=$((scheduled_bridge_budget - 1))
+            fi
+            if [[ "${should_recover_codeql}" == "true" ]]; then
+              if ! python scripts/hunter_codeql_bridge.py --recover \
+                --repository "${GITHUB_REPOSITORY}" --pr "${pr_number}" \
+                --head "${invocation_head}"; then
+                echo "::warning::CodeQL observation unavailable; existing gates remain closed."
+              fi
+              stop_on_confirmed_core_exhaustion
             fi
             # Legacy invariant marker: if ! python scripts/hunter_governance_review_v2.py
             B=boot
@@ -353,6 +534,7 @@ jobs:
               --pr "${pr_number}" \
               --repository "${GITHUB_REPOSITORY}" \
               --expected-head "${invocation_head}" || refresh_rc=$?
+            stop_on_confirmed_core_exhaustion
             if [ "${refresh_rc}" -eq 5 ]; then
               echo "::warning::Reconcile HEAD race for PR #${pr_number}; suppressing invocation outcome markers."
               failures=1
@@ -378,6 +560,7 @@ jobs:
                 --pr "${pr_number}" \
                 --repository "${GITHUB_REPOSITORY}" \
                 --expected-head "${invocation_head}" || orchestration_rc=$?
+              stop_on_confirmed_core_exhaustion
               if [ "${orchestration_rc}" -eq 5 ]; then
                 echo "::warning::Reconcile HEAD race for PR #${pr_number}; suppressing invocation outcome markers."
                 failures=1
@@ -403,10 +586,10 @@ jobs:
           # trusted merge-readiness controller authenticates (hunter_readiness_handoff.py).
           handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
           handoff_ready="false"
-          if [[ -n "${pr_numbers}" && -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
+          if [[ -n "${handoff_pr_numbers}" && -n "${RUNNER_TEMP:-}" && -d "${RUNNER_TEMP}" ]]; then
             rm -rf "${handoff_dir}"
             if mkdir -p "${handoff_dir}" \
-              && printf '%s\n' "${pr_numbers}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' > "${handoff_dir}/pr_numbers.json" \
+              && printf '%s' "${handoff_pr_numbers}" | jq -R -s -c 'split("\n") | map(select(length > 0) | tonumber) | sort' > "${handoff_dir}/pr_numbers.json" \
               && jq -n \
                 --arg schema "hunter-readiness-handoff-v1" \
                 --arg repository "${GITHUB_REPOSITORY}" \

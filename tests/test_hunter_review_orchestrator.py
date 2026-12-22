@@ -976,8 +976,8 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
 
     assert targets == [(535, pushed)]
 
-    # Exercise the real workflow shell: a CodeQL expected-head argument must
-    # not be mistaken for an orchestrator-supplied admission head.
+    # Exercise the real readiness handoff: the orchestrator rebinds the live
+    # head without spending optional CodeQL recovery on a resolver completion.
     import json
 
     import test_issue_575_workflow_temp_input_contract as shell_contract
@@ -994,7 +994,7 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
     assert not any(arg == "--head" or arg.startswith("--head=") for arg in arguments)
     assert any("/pulls/535" in call for call in gh_calls), gh_calls
     recovery = [args for args in calls if args and args[0].endswith("/hunter_codeql_bridge.py")]
-    assert len(recovery) == 1 and "--head" in recovery[0]
+    assert recovery == []
 
 
 def _assert_draft_pr_starts_no_review(monkeypatch, pr_number):
@@ -1656,8 +1656,15 @@ def _run_prerequisite_wake_body(tmp_path, head_sha: str, stub_output: str, pr_nu
     )
     gh.chmod(0o755)
     args_file = tmp_path / "gh-args"
+    args_file.unlink(missing_ok=True)
     result = subprocess.run(
-        ["bash", "-c", "set -euo pipefail\n" + _prerequisite_wake_branch_body() + '\nprintf "%s" "$pr_numbers"'],
+        [
+            "bash",
+            "-c",
+            "set -euo pipefail\npr_numbers=''\nreconcile_gh() { shift; gh \"$@\"; }\n"
+            + _prerequisite_wake_branch_body()
+            + '\nprintf "%s" "$pr_numbers"',
+        ],
         env={
             "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
             "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
@@ -1670,35 +1677,28 @@ def _run_prerequisite_wake_body(tmp_path, head_sha: str, stub_output: str, pr_nu
         capture_output=True,
         text=True,
     )
-    return result.stdout, args_file.read_text(encoding="utf-8").splitlines()
+    return result.stdout, args_file.read_text(encoding="utf-8").splitlines() if args_file.exists() else []
 
 
 def test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity(tmp_path):
-    """Collector liveness (thread PRRT_kwDOTRDHr86rUzHk): when the exact-head
-    preflight completes, the wake must find the candidate PR from the run's
-    head_sha -- the identity a push-triggered preflight run genuinely carries --
-    and never from workflow_run.pull_requests, which is empty for such runs."""
-
+    """Unbound runs get one bounded association; event PRs need the live exact-HEAD guard."""
     body = _prerequisite_wake_branch_body()
-    assert "EVENT_WORKFLOW_RUN_PR_NUMBER" not in body
-    assert '--search "${EVENT_WORKFLOW_RUN_HEAD_SHA}"' in body
     assert "gh api --paginate" not in body
-
+    assert "--search" not in body
     head = "e" * 40
     output, args = _run_prerequisite_wake_body(tmp_path, head, "592", "")
     assert output == "592"
-    assert args[:2] == ["pr", "list"]
-    assert args[args.index("--state") + 1] == "open"
-    assert args[args.index("--base") + 1] == "main"
-    assert args[args.index("--search") + 1] == head
-    assert args[args.index("--json") + 1] == "number,headRefOid"
-    assert head in args[args.index("--jq") + 1]
+    assert args[:2] == ["api", f"repos/fafa33/Project-Hunter/commits/{head}/pulls?per_page=2"]
+    assert "length == 1" in args[args.index("--jq") + 1]
 
-    # Adversarial: a wake whose head no open PR points at resolves to no PR
-    # even when the event payload also carries a foreign PR number -- the
-    # branch cannot be steered into reconciling an unrelated pull request.
-    miss_output, _miss_args = _run_prerequisite_wake_body(tmp_path, "f" * 40, "", "9999")
-    assert miss_output == ""
+    assert _run_prerequisite_wake_body(tmp_path, head, "", "")[0] == ""
+    assert _run_prerequisite_wake_body(tmp_path, head, "592", "9999") == ("9999", [])
+    assert _run_prerequisite_wake_body(tmp_path, "invalid", "592", "9999") == ("", [])
+    script = _reconcile_run_script()
+    recheck = script.index('"${invocation_head}" != "${bound_event_head}"')
+    assert '.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY' in script
+    assert recheck < script.index("handoff_pr_numbers+=", recheck)
+    assert recheck < script.index("python scripts/hunter_review_orchestrator.py ensure", recheck)
 
 
 def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded():
@@ -1706,7 +1706,7 @@ def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bou
     continuation for a head whose exact-head preflight was pending when
     orchestration last ran. Completion of either prerequisite the dispatch
     decision consults wakes the only actions:write gate, which re-enters the
-    trusted orchestrator scoped to the candidate head, and the 5-minute sweep
+    trusted orchestrator scoped to the candidate head, and the 15-minute sweep
     is the bounded backstop -- no new trigger, no polling loop, no privilege."""
 
     document = yaml.safe_load(RECONCILE_WORKFLOW.read_text(encoding="utf-8"))
@@ -1715,9 +1715,8 @@ def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bou
     assert workflow_run["types"] == ["completed"]
     script = _reconcile_run_script()
     assert "python scripts/hunter_review_orchestrator.py ensure" in script
-    assert '--search "${EVENT_WORKFLOW_RUN_HEAD_SHA}"' in script
-    text = RECONCILE_WORKFLOW.read_text(encoding="utf-8")
-    assert 'cron: "*/5 * * * *"' in text
+    assert "${event_head}/pulls?per_page=2" in script
+    assert document[True]["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert document["permissions"]["actions"] == "write"
     assert document["jobs"]["reconcile"]["timeout-minutes"] == 15
     checkout = document["jobs"]["reconcile"]["steps"][0]
@@ -2811,3 +2810,88 @@ def test_exact_head_codex_completion_helper_binds_author_and_head(monkeypatch):
         lambda *_args, **_kwargs: [{"user": {"login": "chatgpt-codex-connector[bot]"}, "body": wrong_head}],
     )
     assert orchestrator.exact_head_codex_completion("owner/repo", "token", 757, HEAD) is False
+
+
+def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch, tmp_path):
+    import json
+
+    repo = "owner/repo"
+    path = tmp_path / "event.json"
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", repo)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
+    )
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    payload = {
+        "action": "ready_for_review",
+        "number": 472,
+        "repository": {"full_name": repo, "default_branch": "main"},
+        "pull_request": {
+            "state": "open",
+            "draft": False,
+            "head": {"sha": HEAD},
+            "base": {"ref": "main", "repo": {"full_name": repo}},
+        },
+    }
+    path.write_text(json.dumps(payload))
+    assert orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+    assert not orchestrator.trusted_native_ready_event(repo, 473, HEAD)
+    assert not orchestrator.trusted_native_ready_event(repo, 472, "b" * 40)
+    monkeypatch.setenv(
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/topic"
+    )
+    assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+
+
+def test_native_ready_defers_collector_and_recovers_only_once(monkeypatch):
+    prior = None
+    clock = [False]
+    dispatches = []
+
+    def store(_repo, _token, _head, *, cycle):
+        nonlocal prior
+        prior = cycle
+
+    monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda: "d" * 64)
+    monkeypatch.setattr(orchestrator, "read_cycle", lambda *_args: ("present" if prior else "absent", prior, None))
+    monkeypatch.setattr(orchestrator, "current_run_id", lambda: 777)
+    monkeypatch.setattr(orchestrator, "trusted_native_ready_event", lambda *_args: True)
+    monkeypatch.setattr(orchestrator, "_codex_only_native_pool", lambda: True)
+    monkeypatch.setattr(orchestrator, "_older_than", lambda *_args: clock[0])
+    monkeypatch.setattr(orchestrator, "collector_liveness", lambda *_args: ("missing", 0))
+    monkeypatch.setattr(orchestrator, "publish_cycle", store)
+    monkeypatch.setattr(orchestrator, "dispatch_collector", lambda *_args: dispatches.append(prior.provider_id))
+    monkeypatch.setattr(orchestrator, "completed_collector_settled", lambda *_args: False)
+    monkeypatch.setattr(orchestrator, "_active_collector_still_running", lambda *_args: False)
+    monkeypatch.setattr(orchestrator, "collector_runs", lambda *_args: [])
+
+    def reconcile():
+        return orchestrator.ensure_collector("owner/repo", "token", 472, HEAD)
+
+    assert reconcile().provider_id == "native-codex"
+    assert reconcile().state == "WAITING_FOR_REVIEWER"
+    assert dispatches == []
+    clock[0] = True
+    assert reconcile().provider_id == "native-codex-recovery"
+    reconcile()
+    assert dispatches == ["native-codex-recovery"]
+
+
+def test_native_unreadable_recovery_expires_without_dispatch_or_clear(monkeypatch):
+    prior = make_cycle(provider_id="native-codex", trigger_id=777)
+    writes = []
+
+    def unreadable(*_args):
+        raise transport.GitHubRequestError("unreadable", category="transport")
+
+    monkeypatch.setattr(orchestrator, "reviewer_pool_config_digest", lambda: prior.config_digest)
+    monkeypatch.setattr(orchestrator, "read_cycle", lambda *_args: ("present", prior, None))
+    monkeypatch.setattr(orchestrator, "_older_than", lambda *_args: True)
+    monkeypatch.setattr(orchestrator, "collector_liveness", unreadable)
+    monkeypatch.setattr(orchestrator, "publish_cycle", lambda *_args, cycle: writes.append(cycle))
+    monkeypatch.setattr(orchestrator, "dispatch_collector", lambda *_args: pytest.fail("unreadable is not absence"))
+    result = orchestrator.ensure_collector("owner/repo", "token", 472, HEAD)
+    assert result.state == "REVIEW_TIMED_OUT"
+    assert writes == [result]

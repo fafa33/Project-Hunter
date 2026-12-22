@@ -7,6 +7,7 @@ workflow more authority just to shorten a status delay, and no recovery path may
 select a ref or accept a caller-authored payload.
 """
 
+import itertools
 import os
 import pathlib
 import subprocess
@@ -119,7 +120,7 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     knowledge = load("hunter-issue-agent-knowledge.yml")
     on = triggers(knowledge)
     assert "pull_request_target" not in on
-    assert {"Hunter Knowledge Learning", "Hunter Governance Review"} <= set(on["workflow_run"]["workflows"])
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
     assert "completed" in on["workflow_run"]["types"]
     assert "workflow_dispatch" in on
     assert on["schedule"] == [{"cron": "*/5 * * * *"}]
@@ -132,6 +133,19 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     assert "pull_request" not in str(checkout["with"]["ref"])
 
 
+def test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate():
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
+    condition = job["if"]
+    assert "github.event.workflow_run.pull_requests[1] == null" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.ref == 'main'" in condition
+    assert "github.event.workflow_run.event == 'pull_request_target'" in condition
+    assert "github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha" in condition
+    step = next(step for step in job["steps"] if step.get("id") == "ingest")
+    assert step["env"]["EVENT_HEAD"] == "${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}"
+    assert '--expected-head "$EVENT_HEAD"' in step["run"]
+
+
 def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     """Issue #588 post-rollout canary: producer and consumer share the event contract."""
     producer = load("hunter-issue-agent-knowledge.yml")
@@ -142,16 +156,15 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
-    # Skip only failed known producer completions whose PR list is explicitly
-    # empty; successful receipts and failures with a PR binding still enter.
-    assert consumer["jobs"]["controller"]["if"] == (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        " && !(github.event_name == 'workflow_run'"
-        " && (github.event.workflow_run.name == 'Hunter Governance Review Reconcile'"
-        " || github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge')"
-        " && github.event.workflow_run.conclusion != 'success'"
-        " && toJSON(github.event.workflow_run.pull_requests) == '[]')"
-    )
+    admission = consumer["jobs"]["controller"]["if"]
+    assert admission.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert "github.event.workflow_run.conclusion != 'success'" in admission
+    assert "toJSON(github.event.workflow_run.pull_requests) == '[]'" in admission
+    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge'" in admission
+    assert "github.event.workflow_run.head_branch == github.event.repository.default_branch" in admission
+    assert ".github/workflows/hunter-issue-agent-knowledge.yml" in admission
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in admission
+    assert "github.event.workflow_run.event == 'schedule'" not in admission
 
 
 def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
@@ -164,7 +177,7 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     on = triggers(workflow)
     assert on["schedule"] == [{"cron": "*/5 * * * *"}]
     assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Governance Review"}
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
@@ -173,20 +186,20 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     assert "github.ref == 'refs/heads/main'" in job["if"]
 
 
-def test_direct_sweeps_are_offset_and_reconcile_fallback_stays_five_minute():
+def test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset():
     direct = triggers(load("hunter-merge-readiness.yml"))["schedule"]
     reconcile = triggers(load("hunter-governance-reconcile.yml"))["schedule"]
-    assert reconcile == [{"cron": "*/5 * * * *"}]
+    assert reconcile == [{"cron": "3,18,33,48 * * * *"}]
     field, separator, recurring = direct[0]["cron"].partition(" ")
     assert separator and recurring == "* * * *"
     assert field == "7,22,37,52"
     minutes = [int(value) for value in field.split(",")]
     boundaries = [*minutes, minutes[0] + 60]
-    assert all(b - a == 15 for a, b in zip(boundaries, boundaries[1:], strict=False))
-    assert set(minutes).isdisjoint(range(0, 60, 5))
+    assert all(b - a == 15 for a, b in itertools.pairwise(boundaries))
+    assert set(minutes).isdisjoint({3, 18, 33, 48})
 
 
-def _run_reconcile_refresh(tmp_path, *, event, mode):
+def _run_reconcile_refresh(tmp_path, *, event, mode, bound=False):
     workflow = load("hunter-governance-reconcile.yml")
     body = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
     body = body.replace("${{ github.event_name }}", event)
@@ -198,25 +211,56 @@ gh() {
     *'/pulls?state=open&base=main&per_page=100'*)
       echo 'MOCK_LIST' >&2
       if [[ "$MODE" == error ]]; then return 44; fi
-      if [[ "$MODE" == empty ]]; then return 0; fi
-      if [[ "$*" != *'.head.sha'* ]]; then
-        printf '42\n57\n'
+      if [[ "$MODE" == cap ]]; then
+        local page="${2##*page=}"
+        jq -cn --arg sha "$FIRST_HEAD" --argjson page "$page" '[range(1;101) | {number: (($page - 1) * 100 + .), head: {sha: $sha}}]'
         return
       fi
       case "$MODE" in
-        malformed) printf '42\t%s\n57\tinvalid\n' "$FIRST_HEAD" ;;
-        extra) printf '42\t%s\tignored\n' "$FIRST_HEAD" ;;
-        duplicate) printf '42\t%s\n42\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
-        *) printf '42\t%s\n57\t%s\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+        empty) printf '[]\n' ;;
+        malformed) printf '{"not":"an array"}\n' ;;
+        extra) printf '[{"number":42,"head":{"sha":"%s\\tignored"}}]\n' "$FIRST_HEAD" ;;
+        duplicate) printf '[{"number":42,"head":{"sha":"%s"}},{"number":42,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
+        *) printf '[{"number":42,"head":{"sha":"%s"}},{"number":57,"head":{"sha":"%s"}}]\n' "$FIRST_HEAD" "$SECOND_HEAD" ;;
       esac
       ;;
-    *'/pulls/42'*) printf 'MOCK_DETAIL 42\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
+    *'/actions/workflows/codeql-default-setup-bridge.yml/runs?'*)
+      printf 'MOCK_BRIDGE_CANDIDATES\n' >&2
+      if [[ "$MODE" == late_codeql ]]; then
+        jq -cn --arg good "$FIRST_HEAD" --arg stale "$SECOND_HEAD" '
+          def row($n; $head; $age):
+            {id: $n, event:"pull_request", conclusion:"failure", run_attempt:1,
+             created_at: ((now - $age) | strftime("%Y-%m-%dT%H:%M:%SZ")),
+             head_sha:$head, pull_requests:[{number:$n}]};
+          {workflow_runs:[row(42;$good;900),row(42;$good;1000),row(57;$good;900),
+            row(57;$stale;3600), (row(57;$stale;900)|.run_attempt=2)]}'
+      elif [[ "$MODE" == bridge_list_error ]]; then return 44
+      else printf '{"workflow_runs":[]}\n'; fi
+      ;;
+    *'/pulls?per_page=2'*)
+      printf 'MOCK_ASSOCIATION\n' >&2
+      if [[ "$MODE" == association_error ]]; then return 44; fi
+      if [[ "$MODE" == ambiguous || "$MODE" == empty ]]; then return 0; fi
+      printf '42\n'
+      ;;
+    'pr list '*) printf 'MOCK_SEARCH\n' >&2; printf '42\n' ;;
+    *'/pulls/42'*)
+      printf 'MOCK_DETAIL 42\n' >&2
+      if [[ "$MODE" == reviewer_closed && "$*" == *'.state == "open"'* ]]; then return 0; fi
+      printf '%s\n' "$SECOND_HEAD"
+      ;;
     *'/pulls/57'*) printf 'MOCK_DETAIL 57\n' >&2; printf '%s\n' "$SECOND_HEAD" ;;
     *) echo "Unexpected mocked API call" >&2; return 93 ;;
   esac
 }
 python() {
   printf 'MOCK_CHILD %s\n' "$*"
+  case "$MODE:$*" in
+    quota_codeql:*" --recover "*|quota_governance:*" governance "*|quota_orchestration:*" ensure "*)
+      printf '1060\n' > "$HUNTER_RECONCILE_CORE_RESET_FILE"
+      return 4
+      ;;
+  esac
   if [[ "$MODE" == race && "$*" == *" governance "* && "$*" == *" --pr 42 "* ]]; then
     return 5
   fi
@@ -224,15 +268,40 @@ python() {
 """
     output = tmp_path / "github-output"
     output.touch()
+    producer_name, producer_path = {
+        "native_ok": ("CodeQL", "dynamic/github-code-scanning/codeql"),
+        "native_failed": ("CodeQL", "dynamic/github-code-scanning/codeql"),
+        "alias": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
+        "manual_review": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
+        "reviewer_completion": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
+        "reviewer_closed": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
+    }.get(mode, ("CodeQL default setup bridge", ".github/workflows/codeql-default-setup-bridge.yml"))
     return subprocess.run(
         ["bash", "-c", prelude + "\n" + body],
         env={
             "PATH": os.defpath,
             "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
             "GITHUB_OUTPUT": str(output),
-            "RUNNER_TEMP": "",
+            "RUNNER_TEMP": str(tmp_path) if mode.startswith("quota_") or mode == "stale_handoff" else "",
             "MODE": mode,
             "FIRST_HEAD": "1" * 40,
+            "EVENT_WORKFLOW_RUN_NAME": producer_name,
+            "EVENT_WORKFLOW_RUN_ATTEMPT": "2" if mode == "bridge_retry" else "1",
+            "EVENT_WORKFLOW_RUN_CONCLUSION": "success" if mode in {"native_ok", "bridge_ok"} else "failure",
+            "EVENT_WORKFLOW_RUN_EVENT": (
+                "workflow_run"
+                if mode == "alias"
+                else ("pull_request" if producer_name == "CodeQL default setup bridge" else "workflow_dispatch")
+            ),
+            "EVENT_WORKFLOW_RUN_PATH": producer_path,
+            "EVENT_WORKFLOW_RUN_TITLE": (
+                "Hunter Reviewer Collector PR 42" if mode in {"reviewer_completion", "reviewer_closed"} else ""
+            ),
+            "EVENT_WORKFLOW_RUN_HEAD_SHA": (
+                "bad" if mode == "malformed_sha" else ("1" if mode in {"stale_event", "stale_handoff"} else "2") * 40
+            ),
+            "EVENT_WORKFLOW_RUN_PR_NUMBER": (("bad" if mode == "malformed_association" else "42") if bound else ""),
+            "EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER": "57" if mode == "multiple" else "",
             "SECOND_HEAD": "2" * 40,
         },
         capture_output=True,
@@ -252,7 +321,8 @@ def test_full_reconcile_uses_paginated_head_bindings_without_duplicate_gets(tmp_
         relevant = [
             line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ") and f"--pr {number} " in line
         ]
-        assert len(relevant) == 3
+        assert len(relevant) == 2
+        assert all("--recover" not in line for line in relevant)
         assert all(head in line for line in relevant)
 
 
@@ -275,7 +345,8 @@ def test_scoped_reconcile_retains_fresh_detail_read(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "MOCK_LIST" not in result.stderr
     assert result.stderr.count("MOCK_DETAIL 42") == 1
-    assert result.stdout.count("MOCK_CHILD ") == 3
+    assert result.stdout.count("MOCK_CHILD ") == 2
+    assert "--recover" not in result.stdout
     assert all("2" * 40 in line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD "))
 
 
@@ -287,3 +358,219 @@ def test_stale_head_from_reconcile_inventory_cannot_emit_completion(tmp_path):
     assert "invocation completed for PR #42" not in result.stdout
     assert "invocation completed for PR #57" in result.stdout
     assert not any(line.startswith("MOCK_CHILD ") and " ensure --pr 42 " in line for line in result.stdout.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("mode", "calls"),
+    [("quota_codeql", 1), ("quota_governance", 1), ("quota_orchestration", 2)],
+)
+def test_confirmed_reconcile_core_quota_stops_children_and_handoff(tmp_path, mode, calls):
+    event = "workflow_run" if mode == "quota_codeql" else "schedule"
+    result = _run_reconcile_refresh(tmp_path, event=event, mode=mode, bound=True)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "Confirmed GitHub core quota exhaustion" in result.stdout
+    mock_children = [line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ")]
+    assert len(mock_children) == calls
+    expected = "2" if event == "workflow_run" else "1"
+    assert all("--pr 42 " in line and expected * 40 in line for line in mock_children)
+    assert (tmp_path / "github-output").read_text() == ""
+    assert not list(tmp_path.glob("hunter-reconcile-core.*"))
+
+
+@pytest.mark.parametrize("mode", ["valid", "stale_event"])
+def test_bound_completion_omits_search_but_requires_live_exact_head(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_SEARCH" not in result.stderr
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert ("MOCK_CHILD" in result.stdout) == (mode == "valid")
+
+
+@pytest.mark.parametrize("mode", ["valid", "stale_event", "ambiguous", "empty", "association_error"])
+def test_unbound_completion_uses_one_bounded_exact_commit_lookup(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode)
+    assert (result.returncode != 0) == (mode == "association_error"), result.stderr
+    assert result.stderr.count("MOCK_ASSOCIATION") == 1
+    assert "MOCK_SEARCH" not in result.stderr and "MOCK_LIST" not in result.stderr
+    assert ("MOCK_DETAIL 42" in result.stderr) == (mode in {"valid", "stale_event"})
+    assert ("MOCK_CHILD" in result.stdout) == (mode == "valid")
+
+
+@pytest.mark.parametrize("mode", ["malformed_sha", "malformed_association", "multiple"])
+def test_invalid_completion_never_searches_or_sweeps(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_" not in result.stdout + result.stderr
+
+
+def test_generic_ambiguous_completion_is_rejected_before_runner():
+    condition = load("hunter-governance-reconcile.yml")["jobs"]["reconcile"]["if"]
+    assert "!github.event.workflow_run.pull_requests[1].number" in condition
+    assert "github.event.workflow_run.head_sha != ''" in condition
+
+
+def test_governance_alias_does_not_repeat_trusted_upgrade_work(tmp_path):
+    for attempt in (tmp_path / "first", tmp_path / "redelivery"):
+        attempt.mkdir()
+        result = _run_reconcile_refresh(attempt, event="workflow_run", mode="alias", bound=True)
+        assert result.returncode == 0, result.stderr
+        assert "MOCK_" not in result.stdout + result.stderr
+    manual = tmp_path / "manual"
+    manual.mkdir()
+    result = _run_reconcile_refresh(manual, event="workflow_run", mode="manual_review", bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "MOCK_CHILD" in result.stdout
+
+
+def test_duplicate_upgrade_chain_is_excluded_before_job():
+    workflow = load("hunter-governance-reconcile.yml")
+    assert "Hunter / Trusted Preflight Upgrade" in triggers(workflow)["workflow_run"]["workflows"]
+    assert "Hunter Governance Review" in triggers(workflow)["workflow_run"]["workflows"]
+    reviewer = triggers(load("hunter-governance-review.yml"))
+    assert reviewer["workflow_run"] == {
+        "workflows": ["Hunter / Trusted Preflight Upgrade"],
+        "types": ["completed"],
+    }
+    assert "workflow_dispatch" in reviewer
+    condition = workflow["jobs"]["reconcile"]["if"]
+    assert "github.event.workflow_run.event == 'workflow_run'" in condition
+    assert ".github/workflows/hunter-governance-review.yml" in condition
+
+
+def test_stale_completion_has_no_readiness_handoff(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="stale_handoff", bound=True)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "MOCK_CHILD" not in result.stdout
+    assert (tmp_path / "github-output").read_text() == "handoff_ready=false\n"
+    assert not (tmp_path / "hunter-readiness-handoff").exists()
+
+
+def test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts():
+    import subprocess
+
+    workflow = load("hunter-governance-reconcile.yml")
+    code = next(
+        step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if "reconcile_gh() {" in step.get("run", "")
+    )
+    wrapper = "reconcile_gh() {" + code.split("reconcile_gh() {", 1)[1].split("\n}", 1)[0] + "\n}"
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -eu\n"
+            "gh() { printf '%s\\n' data; }\n" + wrapper + '\nreconcile_gh pull_detail api "private-path"\n'
+            'reconcile_gh status_history api --paginate "private-path"\n',
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stdout.splitlines() == ["data", "data"]
+    assert "category=pull_detail invocation=1 paginated=false wire_requests=unknown" in result.stderr
+    assert "category=status_history invocation=1 paginated=true wire_requests=unknown" in result.stderr
+    assert "private-path" not in result.stderr
+    assert "reconcile_gh open_pr_inventory api" in code
+    assert "reconcile_gh open_pr_inventory api --paginate" not in code
+
+
+def test_reconcile_inventory_at_limit_fails_without_partial_processing(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode="cap")
+    assert result.stderr.count("MOCK_LIST") == 10
+    assert "Open PR inventory exceeded its 10-page bound" in result.stderr
+    assert result.returncode != 0
+    assert "MOCK_CHILD" not in result.stdout
+    assert "MOCK_DETAIL" not in result.stderr
+
+
+def test_reconcile_inventory_collects_two_pages_without_an_extra_probe():
+    workflow = load("hunter-governance-reconcile.yml")
+    code = next(step["run"] for step in workflow["jobs"]["reconcile"]["steps"] if step.get("id") == "reconcile")
+    helper = (
+        "collect_open_pr_inventory() {" + code.split("collect_open_pr_inventory() {", 1)[1].split("\n}", 1)[0] + "\n}"
+    )
+    fixture = r"""
+reconcile_gh() {
+  printf '%s\n' "${3}" >&2
+  case "${3}" in
+    *page=1) jq -cn '[range(1;101) | {number: ., head: {sha: ("a"*40)}}]' ;;
+    *page=2) jq -cn '[{number: 101, head: {sha: ("b"*40)}}]' ;;
+    *) return 80 ;;
+  esac
+}
+"""
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "set -eu\nGITHUB_REPOSITORY=example/hunter\n" + fixture + helper + "\ncollect_open_pr_inventory",
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    assert [line.rsplit("=", 1)[1] for line in result.stderr.splitlines()] == ["1", "2"]
+    assert result.stdout.splitlines() == [*(f"{i}\t{'a' * 40}" for i in range(1, 101)), f"101\t{'b' * 40}"]
+
+
+def test_review_only_completion_omits_optional_codeql_but_keeps_live_governance(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="reviewer_completion")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert "MOCK_LIST" not in result.stderr
+    assert "hunter_codeql_bridge.py --recover" not in result.stdout
+    assert " governance --pr 42 " in result.stdout
+    assert ("--expected-head " + "2" * 40) in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["late_codeql", "bridge_list_error", "valid"])
+def test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="schedule", mode=mode)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_BRIDGE_CANDIDATES") == 1
+    calls = [line for line in result.stdout.splitlines() if "hunter_codeql_bridge.py --recover" in line]
+    assert len(calls) == (1 if mode == "late_codeql" else 0)
+    if calls:
+        assert "--pr 42 --head " + "1" * 40 in calls[0]
+    assert "governance --pr 57" in result.stdout
+
+
+def test_codeql_completion_keeps_canonical_recovery(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="valid", bound=True)
+    assert result.returncode == 0, result.stderr
+    assert "hunter_codeql_bridge.py --recover" in result.stdout
+    assert " governance --pr 42 " in result.stdout
+
+
+def test_closed_pr_from_review_completion_uses_no_child_and_no_handoff(tmp_path):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode="reviewer_closed")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert result.stderr.count("MOCK_DETAIL 42") == 1
+    assert "MOCK_CHILD" not in result.stdout
+    assert (tmp_path / "github-output").read_text() == "handoff_ready=false\n"
+
+
+def test_trusted_readiness_preserves_required_exact_head_receipt():
+    workflow = load("hunter-merge-readiness.yml")
+    controller = workflow["jobs"]["controller"]
+    assert {k for k, v in workflow["permissions"].items() if v == "write"} == {"statuses"}
+    assert "permissions" not in controller
+    assert controller["if"].startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    checkout = controller["steps"][0]
+    assert checkout["with"]["ref"] == "${{ github.workflow_sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    assert controller["steps"][1]["run"].endswith("bootstrap_external_review_469.py readiness")
+    receipts = [step for step in controller["steps"] if "actions/upload-artifact@" in step.get("uses", "")]
+    assert len(receipts) == 1
+    assert "steps.publish.outputs.receipt_required" in receipts[0]["if"]
+    assert receipts[0]["with"]["if-no-files-found"] == "error"
+    assert receipts[0]["with"]["name"] == "hunter-owner-readiness-${{ github.run_id }}-${{ github.run_attempt }}"
+
+
+@pytest.mark.parametrize(
+    "mode,expected", [("native_ok", 1), ("native_failed", 0), ("bridge_ok", 0), ("bridge_retry", 0)]
+)
+def test_codeql_wakeup_is_bounded(tmp_path, mode, expected):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("hunter_codeql_bridge.py --recover") == expected
+    assert "MOCK_LIST" not in result.stderr

@@ -478,6 +478,14 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
     token = _secret("GITHUB_TOKEN")
     control.require_anchor(github, configuration, knowledge.KNOWLEDGE_LEDGER_REF)
     replay_pr737 = arguments.replay_pr737
+    expected_head = arguments.expected_head
+    if expected_head is not None and (
+        replay_pr737
+        or not arguments.pr
+        or len(expected_head) != 40
+        or any(c not in "0123456789abcdef" for c in expected_head)
+    ):
+        raise LifecycleRefused("INVALID_SCOPE", "event ingestion requires a PR and exact head")
     if replay_pr737:
         numbers = [737]
     elif arguments.pr:
@@ -496,6 +504,21 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         pull = control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{number}"))
         if not isinstance(pull, Mapping):
             raise control.FactsUnavailable("pull request metadata is not observable")
+        if expected_head is not None:
+            base_info = pull.get("base")
+            head_info = pull.get("head")
+            repo_info = base_info.get("repo") if isinstance(base_info, Mapping) else None
+            if (
+                pull.get("number") != number
+                or pull.get("state") != "open"
+                or not isinstance(head_info, Mapping)
+                or head_info.get("sha") != expected_head
+                or not isinstance(base_info, Mapping)
+                or base_info.get("ref") != "main"
+                or not isinstance(repo_info, Mapping)
+                or repo_info.get("full_name") != configuration.repository
+            ):
+                continue  # the bounded scheduled path may observe a newer valid head
         if pull.get("state") != "open" and not ((arguments.pr or replay_pr737) and pull.get("merged_at")):
             continue
         head, base = str(pull["head"]["sha"]), str(pull["base"]["sha"])
@@ -523,6 +546,8 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 repository_id=configuration.repository_id,
                 trusted_reviewers=trusted,
                 applicability=applicability,
+                exact_head=head,
+                pull_request_number=number,
             )
             # ADR 0039 L11 (Issue #527): the fast-path Knowledge Receipt, written in the same
             # signed batch as ingestion. Deterministic, bounded, repository-local -- every field
@@ -559,11 +584,16 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         # publish failure must never abort ingestion for the remaining PRs in this pass, since the
         # signed ledger write it reports on has already durably succeeded.
         verdict_state, verdict_detail = knowledge.receipt_verdict(
-            view, observations, repository_id=configuration.repository_id, trusted_reviewers=trusted
+            view,
+            observations,
+            repository_id=configuration.repository_id,
+            trusted_reviewers=trusted,
+            exact_head=head,
+            pull_request_number=number,
         )
         obligation_fingerprint = knowledge.review_thread_fingerprint(thread_state)
         try:
-            _publish_knowledge_receipt_check(
+            published = _publish_knowledge_receipt_check(
                 collector,
                 configuration.repository,
                 token,
@@ -579,7 +609,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             # Only an open PR awaits a readiness verdict. Bounded historical
             # replay/backfill may ingest a merged PR, but its identity must never
             # wake merge readiness for a head that can no longer merge.
-            if pull.get("state") == "open":
+            if published and pull.get("state") == "open":
                 affected.append(number)
     # Issue #794 / DFF-063: a default-branch producer completion has no
     # ``pull_requests`` association, so merge readiness cannot discover these
@@ -597,6 +627,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
 #: head could otherwise read or overwrite each other's verdict; must match
 #: hunter_merge_readiness_v2.KNOWLEDGE_RECEIPT_CONTEXT_PREFIX exactly.
 KNOWLEDGE_RECEIPT_CONTEXT_PREFIX: Final = "Hunter Knowledge Receipt / PR #"
+KNOWLEDGE_RECEIPT_MAX_CHECK_PAGES: Final = 30
 
 
 def _publish_knowledge_receipt_status(
@@ -671,7 +702,7 @@ def _publish_knowledge_receipt_check(
     description: str,
     *,
     obligation_fingerprint: str | None = None,
-) -> None:
+) -> bool:
     """Bounded-idempotent transport: unchanged verdicts refresh before consumer expiry.
 
     Published under ``GITHUB_TOKEN`` by the trusted ``hunter-issue-agent-knowledge.yml`` job, so
@@ -697,15 +728,14 @@ def _publish_knowledge_receipt_check(
     suffix = f" [rt:{obligation_fingerprint}]" if obligation_fingerprint else ""
     description = description[: 140 - len(suffix)] + suffix
     matches: list[dict[str, Any]] = []
-    page = 1
-    while True:
+    for page in range(1, KNOWLEDGE_RECEIPT_MAX_CHECK_PAGES + 1):
         payload = collector.governance.request_json(
             repository, token, "GET", f"commits/{head_sha}/check-runs?per_page=100&page={page}&filter=all"
         )
         if not isinstance(payload, dict) or not isinstance(payload.get("check_runs"), list):
             raise ValueError("malformed Knowledge Receipt check run response")
         batch = payload["check_runs"]
-        if any(not isinstance(run, dict) for run in batch):
+        if len(batch) > 100 or any(not isinstance(run, dict) for run in batch):
             raise ValueError("malformed Knowledge Receipt check run entry")
         matches.extend(
             run
@@ -718,9 +748,8 @@ def _publish_knowledge_receipt_check(
             raise ValueError("ambiguous canonical Knowledge Receipt check run")
         if len(batch) < 100:
             break
-        page += 1
-    if len(matches) > 1:
-        raise ValueError("ambiguous canonical Knowledge Receipt check run")
+    else:
+        raise ValueError("Knowledge Receipt check inventory exceeds the bounded scan")
     conclusion = {"success": "success", "failure": "failure", "error": "failure"}.get(state_value, "neutral")
     body = {
         "name": context,
@@ -732,9 +761,39 @@ def _publish_knowledge_receipt_check(
         "output": {"title": f"Knowledge Receipt / PR #{pr_number}", "summary": description},
     }
     if matches:
-        collector.governance.request_json(repository, token, "PATCH", f"check-runs/{matches[0]['id']}", body)
+        previous = matches[0]
+        output = previous.get("output")
+        if (
+            previous.get("head_sha") == head_sha
+            and previous.get("status") == "completed"
+            and previous.get("conclusion") == "failure"
+            and isinstance(output, dict)
+            and str(output.get("summary") or "").startswith(knowledge.SONAR_MATERIAL_BLOCK_PREFIX)
+        ):
+            # A legacy count-only failure has no signed identity set to match.
+            # Neither a different failure nor a new finding can replace it safely.
+            return False
+        try:
+            completed = datetime.fromisoformat(str(previous.get("completed_at") or "").replace("Z", "+00:00"))
+            age = (datetime.now(UTC) - completed).total_seconds() if completed.tzinfo else -1
+        except (ValueError, OverflowError):
+            age = -1
+        # The existing status writer refreshes after 30m; the consumer expires at 45m.
+        # Only the same exact observation can suppress a write or downstream wake.
+        if (
+            previous.get("head_sha") == head_sha
+            and previous.get("status") == "completed"
+            and previous.get("conclusion") == conclusion
+            and isinstance(output, dict)
+            and output.get("summary") == description
+            and 0 <= age < 30 * 60
+        ):
+            return False
+        collector.governance.request_json(repository, token, "PATCH", f"check-runs/{previous['id']}", body)
     else:
         collector.governance.request_json(repository, token, "POST", "check-runs", body)
+
+    return True
 
 
 #: ADR 0039 L2 (owner decision D3, Issue #705, 2026-11-09/11): the one owner-approved positive-outcome
@@ -2810,6 +2869,7 @@ def _parser() -> argparse.ArgumentParser:
         child.add_argument("--out", required=True)
     publish.add_argument("--workroot", required=True)
     ingest = add("knowledge-ingest", cmd_knowledge_ingest)
+    ingest.add_argument("--expected-head", help="Exact PR HEAD of the trusted workflow completion")
     ingest_scope = ingest.add_mutually_exclusive_group()
     ingest_scope.add_argument("--pr", type=int)
     ingest_scope.add_argument("--replay-pr737", action="store_true")

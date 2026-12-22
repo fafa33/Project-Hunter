@@ -221,18 +221,17 @@ def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_rec
     ).read_text(encoding="utf-8")
     assert 'event_name="${{ github.event_name }}"' in workflow
     assert 'pr_numbers="${{ github.event.pull_request.number }}"' in workflow
-    assert '--search "${EVENT_WORKFLOW_RUN_HEAD_SHA}"' in workflow
-    assert 'select(.headRefOid == \\"${EVENT_WORKFLOW_RUN_HEAD_SHA}\\")' in workflow
-    assert 'elif [[ "${event_name}" == "workflow_run" ]]' in workflow
-    # A synchronize event must have a trusted actions:write handoff after the
-    # read-only Governance Review detects pending exact-head review authority.
-    assert "Hunter Governance Review" in workflow
+    event_path = workflow.split('elif [[ "${event_name}" == "workflow_run" ]]; then', 1)[1]
+    event_path, recovery_path = event_path.split("# Reuse the live paginated PR inventory", 1)
+    assert "commits/${event_head}/pulls?per_page=2" in event_path
+    assert "length == 1" in event_path
+    assert "bound_event_head" in event_path
+    assert "gh pr list" not in event_path
+    assert "--paginate" not in event_path
+    assert 'sweep_rows="$(collect_open_pr_inventory)"' in recovery_path
+    assert "Hunter / Trusted Preflight Upgrade" in workflow
+    assert "workflow_dispatch:" in workflow
     assert "EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}" in workflow
-    assert (
-        'elif [[ "${event_name}" == "workflow_run" '
-        '&& "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Governance Review" ]]; then'
-    ) in workflow
-    assert 'pr_numbers="${EVENT_WORKFLOW_RUN_PR_NUMBER}"' in workflow
     # PR #541: a completed Hunter Reviewer Collector run always executes from
     # the trusted default branch, so its own workflow_run.head_sha is main's,
     # never the candidate's -- it must be scoped by its own trusted run-name
@@ -241,7 +240,8 @@ def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_rec
         'elif [[ "${event_name}" == "workflow_run" '
         '&& "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then'
     ) in workflow
-    assert "gh api --paginate" in workflow
+    assert "page<=10" in workflow
+    assert "collect_open_pr_inventory" not in event_path
 
 
 def test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials():
@@ -268,7 +268,7 @@ def test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials
     assert "  pull_request_review:" not in workflow
     assert "  pull_request_review_comment:" not in workflow
     assert "  pull_request_target:" in workflow
-    assert 'cron: "*/5 * * * *"' in workflow
+    assert 'cron: "3,18,33,48 * * * *"' in workflow
     # Human review changes converge on the bounded trusted sweep, not on an
     # approval-held event; the previous immediate-review assertion was stale.
 
@@ -756,12 +756,12 @@ def test_connector_github_unavailable_is_pending_not_semantic_failure(monkeypatc
     assert "temporarily unavailable" in description
 
 
-def test_scheduled_governance_sweeps_all_open_pr_pages():
+def test_scheduled_governance_uses_bounded_open_pr_inventory():
     from pathlib import Path
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert "gh api --paginate" in workflow
-    assert "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" in workflow
+    assert 'sweep_rows="$(collect_open_pr_inventory)"' in workflow
+    assert "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100&page=${page}" in workflow
 
 
 def test_copilot_review_gets_trigger_claims_id_from_collector_trigger(monkeypatch):
@@ -1308,3 +1308,15 @@ def test_repairability_and_acceptance_share_base_proof(monkeypatch, case):
     assert sum("trusted-exercise.yml" in path for path in calls) == 1
     if case == "mixed-stale":
         assert core.ACCEPTANCE_STALE in result[1]
+
+
+def test_absent_exact_head_cycle_is_not_a_started_independent_review(monkeypatch):
+    import hunter_review_orchestrator as orchestration
+
+    monkeypatch.setattr(orchestration, "read_cycle", lambda *_args: ("absent", None, None))
+    state, detail = core.review_orchestration_state("owner/repo", "token", 473, HEAD)
+    assert state == "REVIEW_NOT_STARTED"
+    assert "no trusted exact-head orchestration cycle" in detail
+    result, description = core.pending_review_authority_state("owner/repo", "token", 473, HEAD)
+    assert result == "pending"
+    assert description == f"WAITING_FOR_REVIEWER: REVIEW_NOT_STARTED: {detail}"

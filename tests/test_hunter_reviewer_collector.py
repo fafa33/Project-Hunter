@@ -3109,3 +3109,101 @@ def test_completion_without_authority_proves_fallback_not_approval(monkeypatch):
     monkeypatch.setattr(collector.GitHubBackend, "response_state", lambda *a: "waiting")
     with pytest.raises(ValueError, match="completion"):
         collector.load_exhaustion("owner/repo", "token", 469, HEAD, pool, 123, "alternate")
+
+
+def test_native_review_assignment_and_provider_response_are_distinct(monkeypatch, capsys):
+    backend = _backend(monkeypatch, [RULESET_SUMMARY])
+    endpoint = "pulls/561/requested_reviewers"
+    login = "chatgpt-codex-connector[bot]"
+    agent = {**_codex_agent(), "trigger_method": f"github-review-request:{login}"}
+    monkeypatch.setattr(collector, "_pages", lambda *_args: [])
+    for reviewers, expected in [([{"login": login}], "confirmed"), ([], "unconfirmed")]:
+
+        def request(_repository, _token, method, path, payload=None, *, reviewers=reviewers):
+            assert (method, path, payload) == ("POST", endpoint, {"reviewers": [login]})
+            return {"requested_reviewers": reviewers}
+
+        monkeypatch.setattr(collector.governance, "request_json", request)
+        trigger = backend.trigger(agent, 1)
+        assert trigger["github_assignment"] == expected
+        assert backend.response_state(agent, trigger) == "waiting"
+        assert not backend.acknowledged(agent, trigger)
+        assert f'"github_assignment": "{expected}"' in capsys.readouterr().out
+
+
+def test_native_assignment_permission_rejection_is_not_provider_quota(monkeypatch, capsys):
+    backend = _backend(monkeypatch, [RULESET_SUMMARY])
+    login = "chatgpt-codex-connector[bot]"
+    agent = {**POOL["agents"][0], **_codex_agent(), "trigger_method": f"github-review-request:{login}"}
+
+    def denied(*_args):
+        raise collector.transport.GitHubRequestError("do not log this message", category="permanent", status_code=403)
+
+    monkeypatch.setattr(collector.governance, "request_json", denied)
+    records = collector.collect_attempts(_request_pool(agent), HEAD, backend)
+    assert records[0]["outcome"] == "unavailable"
+    assert records[0]["reason_code"] == "GITHUB_ASSIGNMENT_UNCONFIRMED"
+    assert records[0]["github_assignment"] == "unconfirmed"
+    assert records[0]["provider_start_ack_observed"] is False
+    assert backend.clock == 0
+    captured = capsys.readouterr().out
+    assert '"http_status": 403' in captured
+    assert "do not log this message" not in captured
+
+
+def test_native_review_observation_reads_the_reviews_snapshot_once(monkeypatch):
+    backend = _codex_backend()
+    trigger = {"created_at": "2026-09-18T20:00:00Z", "collector_run_id": 123, "id": 9}
+    calls = []
+
+    def pages(_repository, _token, path):
+        calls.append(path)
+        return []
+
+    monkeypatch.setattr(collector, "_pages", pages)
+    assert backend.response_state(_codex_agent(), trigger) == "waiting"
+    assert calls == ["pulls/480/reviews", "issues/480/comments"]
+
+
+def test_native_assignment_ambiguous_transport_does_not_repeat_post(monkeypatch):
+    backend = _RequestBackend([RULESET_SUMMARY])
+    login = "chatgpt-codex-connector[bot]"
+    agent = {**POOL["agents"][0], **_codex_agent(), "trigger_method": f"github-review-request:{login}"}
+    calls = []
+
+    def lost_response(**request):
+        calls.append(request["method"])
+        raise collector.transport.GitHubRequestError("response lost", category="transport")
+
+    monkeypatch.setattr(collector.transport, "rest_json", lost_response)
+    records = collector.collect_attempts(_request_pool(agent), HEAD, backend)
+    assert calls == ["POST"], "an ambiguous assignment response must not replay the mutation"
+    assert records[0]["reason_code"] == "GITHUB_ASSIGNMENT_UNCONFIRMED"
+    assert records[0]["provider_start_ack_observed"] is False
+
+
+def test_native_recovery_review_reads_are_bounded_against_848_baseline(monkeypatch):
+    backend = _RequestBackend([RULESET_SUMMARY])
+    login = "chatgpt-codex-connector[bot]"
+    agent = {
+        **POOL["agents"][0],
+        **_codex_agent(),
+        "trigger_method": f"github-review-request:{login}",
+        "review_timeout_seconds": 1800,
+    }
+    review_reads = []
+
+    def request(_repository, _token, method, path, payload=None):
+        if path.startswith("pulls/561/reviews"):
+            review_reads.append(1)
+        return backend.route(method, path)
+
+    monkeypatch.setattr(collector.governance, "request_json", request)
+    result = collector.collect_attempts(_request_pool(agent), HEAD, backend)
+    assert result[0]["outcome"] == "timed_out"
+    assert backend.clock == 1800
+    assert len(backend.requested) == 1
+    # One page per snapshot in this replay. The live baseline was 216 GETs;
+    # enforce at least a 75% reduction even if the bounded cadence is tuned.
+    assert 0 < len(review_reads) <= 216 // 4
+    print(f"review GETs in synthetic 30-minute replay: {len(review_reads)}")

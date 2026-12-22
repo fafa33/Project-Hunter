@@ -161,14 +161,14 @@ jobs:
                   meta = {}
                   for name in ("X-RateLimit-Limit", "X-RateLimit-Used",
                                "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
-                      value = error.headers.get(name, "")
+                      value = (error.headers or {}).get(name, "")
                       if len(value) <= 16 and value.isascii() and value.isdecimal():
                           meta[name.lower()] = int(value)
-                  resource = error.headers.get("X-RateLimit-Resource", "")
+                  resource = (error.headers or {}).get("X-RateLimit-Resource", "")
                   if resource in {"core", "search", "graphql", "integration_manifest", "code_search", "dependency_snapshots"}:
                       meta["x-ratelimit-resource"] = resource
                   try:
-                      payload = json.loads(error.read(4096))
+                      payload = json.loads(error.read(4096)) if error.fp is not None else {}
                       message = payload.get("message", "") if isinstance(payload, dict) else ""
                       message = message.lower() if isinstance(message, str) else ""
                   except (ValueError, OSError):
@@ -197,7 +197,7 @@ jobs:
           if run_id <= 0 or attempt <= 0:
               raise RuntimeError("invalid trusted workflow run/attempt")
           jobs_url = (f"https://api.github.com/repos/{os.environ['GH_REPO']}"
-                      f"/actions/runs/{run_id}/jobs?per_page=100&filter=all")
+                      f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
           headers = {
               "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
               "Accept": "application/vnd.github+json",

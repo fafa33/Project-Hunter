@@ -19,7 +19,6 @@ on:
   # The existing trusted workflow_run, schedule and owner dispatch are the write lane.
   workflow_run:
     workflows:
-      - Hunter Knowledge Learning
       - Hunter Governance Review
     types:
       - completed
@@ -51,7 +50,19 @@ jobs:
     name: knowledge-ingest
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository ||
+      ((github.event_name == 'workflow_run' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.pull_requests[0].number > 0 &&
+        github.event.workflow_run.pull_requests[1] == null &&
+        github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+        github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+        ((github.event.workflow_run.event == 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.event != 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha)) &&
+        github.event.workflow_run.name == 'Hunter Governance Review' &&
+        github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml') ||
        github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -72,16 +83,23 @@ jobs:
         with:
           python-version: "3.11.18"
       - name: Install pinned runtime
-        run: python -m pip install --disable-pip-version-check --only-binary ':all:' -c requirements/ci-constraints.txt .
+        run: |
+          python -m pip install --disable-pip-version-check --ignore-installed --require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt
+          python -m pip install --disable-pip-version-check --no-index --no-deps --no-build-isolation .
       - name: Ingest reviewer findings or assess historical evidence in the anchored knowledge ledger
         id: ingest
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           BACKFILL_PR: ${{ inputs.pr || '' }}
+          EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
+          EVENT_HEAD: ${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}
           REPLAY_PR737: ${{ inputs.replay_pr737 || false }}
         run: |
-          if [[ "$REPLAY_PR737" == "true" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$EVENT_PR" =~ ^[1-9][0-9]{0,9}$ && "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$EVENT_PR" --expected-head "$EVENT_HEAD"
+          elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737
           elif [[ -n "$BACKFILL_PR" ]]; then

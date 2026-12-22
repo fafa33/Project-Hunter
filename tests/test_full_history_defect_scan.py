@@ -1269,8 +1269,14 @@ def test_authentication_malformed_payload_fails_closed(monkeypatch: pytest.Monke
         cli._verify_authentication(cli._global_request(), REPO, "tok")
 
 
-def test_global_seam_preserves_transient_retry_then_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A 429 on /rate_limit retries boundedly, then fails closed as unavailable."""
+@pytest.mark.parametrize(
+    ("headers", "bounded_retry"),
+    [({"Retry-After": "1"}, True), ({}, False), ({"Retry-After": "1", "X-RateLimit-Remaining": "0"}, False)],
+)
+def test_global_seam_preserves_transient_retry_then_exhaustion(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str], bounded_retry: bool
+) -> None:
+    """A 429 only retries with a usable cooldown and no confirmed zero quota."""
     import io
     import urllib.error
 
@@ -1288,7 +1294,7 @@ def test_global_seam_preserves_transient_retry_then_exhaustion(monkeypatch: pyte
             "https://api.github.com/rate_limit",
             429,
             "too many requests",
-            {},
+            headers,
             io.BytesIO(b'{"message": "API rate limit exceeded"}'),
         )
 
@@ -1297,7 +1303,7 @@ def test_global_seam_preserves_transient_retry_then_exhaustion(monkeypatch: pyte
 
     with pytest.raises(scanner.ScanInfrastructureUnavailable):
         cli._verify_authentication(cli._global_request(), REPO, "tok")
-    assert len(attempts) == gh_transport.DEFAULT_RETRY_ATTEMPTS
+    assert len(attempts) == (gh_transport.DEFAULT_RETRY_ATTEMPTS if bounded_retry else 1)
 
 
 def test_global_seam_keeps_permanent_status_unretried(monkeypatch: pytest.MonkeyPatch) -> None:

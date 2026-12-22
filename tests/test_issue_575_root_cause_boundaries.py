@@ -183,60 +183,65 @@ def _workflow_step_source() -> str:
     return str(step["run"])
 
 
-def _marker_count_statement(source: str) -> str:
-    """Extract the workflow's complete count assignment, including its failure branch."""
-
+@pytest.mark.parametrize(
+    ("mode", "expected", "calls"),
+    [
+        ("no_marker", "0", 2),
+        ("newest_marker", "1", 1),
+        ("older_marker", "1", 2),
+        ("wrong_context", "0", 1),
+        ("malformed", "", 2),
+        ("missing_context", "", 2),
+        ("failure", "", 2),
+        ("limited", "", 30),
+    ],
+)
+def test_finding_d_paginated_status_marker_counts_are_aggregated(mode: str, expected: str, calls: int) -> None:
+    """Short-circuit only on a match; absence requires a complete bounded read."""
+    source = _workflow_step_source()
+    helper_start = source.find("lookup_resolution_marker() {")
+    if helper_start >= 0:
+        helper_end = source.index("\n}", helper_start) + 2
+        helper = source[helper_start:helper_end]
+    else:
+        helper = ""
     start = source.index('marker_count="$(')
-    end = source.index('|| marker_count=""', start) + len('|| marker_count=""')
-    return source[start:end]
-
-
-def test_finding_d_paginated_status_marker_counts_are_aggregated(tmp_path: Path) -> None:
-    """Each API page is its own JSON value; the workflow must consume one scalar."""
-    statement = _marker_count_statement(_workflow_step_source())
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fake_gh = bin_dir / "gh"
-    fake_gh.write_text(
-        """#!/bin/sh
-filter=""
-previous=""
-for argument in "$@"; do
-  if [ "${previous}" = "--jq" ]; then filter="${argument}"; fi
-  previous="${argument}"
-done
-case "${GH_FAKE_MODE}" in
-  no_marker) first='[]'; second='[]' ;;
-  marker) first='[{"context":"hunter-resolution-reconcile/1/1"}]'; second='[{"context":"hunter-resolution-reconcile/1/1"}]' ;;
-  partial) first='[{"context":"hunter-resolution-reconcile/1/1"}]'; second='[]' ;;
-  failure) exit 1 ;;
-  *) exit 64 ;;
-esac
-printf '%s\\n' "${first}" | /usr/bin/jq -r "${filter}"
-printf '%s\\n' "${second}" | /usr/bin/jq -r "${filter}"
-""",
-        encoding="utf-8",
+    stop = source.index('|| marker_count=""', start) + len('|| marker_count=""')
+    fixture = r"""
+reconcile_gh() {
+  printf 'MOCK_READ\n' >&2
+  case "${3}" in
+    *page=1) page=1 ;;
+    *page=*) page="${3##*page=}" ;;
+    *)
+      # Legacy unbounded --paginate can yield a seemingly complete absence.
+      printf '0\n0\n'
+      return
+      ;;
+  esac
+  case "$MODE:$page" in
+    newest_marker:1|older_marker:2) printf '[{"context":"hunter-resolution-reconcile/1/1"}]\n' ;;
+    wrong_context:1) printf '[{"context":"hunter-resolution-reconcile/1/10"}]\n' ;;
+    no_marker:2) printf '[]\n' ;;
+    malformed:2) printf '{"not":"an array"}\n' ;;
+    missing_context:2) printf '[{"not":"a context"}]\n' ;;
+    failure:2) return 44 ;;
+    *) jq -cn '[range(100) | {context: ("other/" + tostring)}]' ;;
+  esac
+}
+"""
+    script = "set -euo pipefail\n" + fixture + helper + "\n" + source[start:stop] + '\nprintf "%s\\n" "$marker_count"'
+    env = dict(
+        os.environ,
+        MODE=mode,
+        GITHUB_REPOSITORY="fafa33/Project-Hunter",
+        invocation_head="a" * 40,
+        resolution_marker="hunter-resolution-reconcile/1/1",
     )
-    fake_gh.chmod(0o755)
-
-    for mode, expected in (("no_marker", "0"), ("marker", "2"), ("partial", "1"), ("failure", "")):
-        env = dict(os.environ)
-        env["PATH"] = f"{bin_dir}:{env['PATH']}"
-        env["GH_FAKE_MODE"] = mode
-        env["GITHUB_REPOSITORY"] = "fafa33/Project-Hunter"
-        env["invocation_head"] = "a" * 40
-        env["resolution_marker"] = "hunter-resolution-reconcile/1/1"
-        script = "set -euo pipefail\n" + statement + "\n" + "printf '%s\\n' \"$marker_count\""
-        completed = subprocess.run(
-            ("bash", "-c", script),
-            cwd=ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert completed.returncode == 0, mode + ": " + completed.stderr
-        assert completed.stdout.strip() == expected, f"{mode}: {completed.stdout!r}"
+    completed = subprocess.run(("bash", "-c", script), cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == expected
+    assert completed.stderr.count("MOCK_READ") == calls
 
 
 ABC_MUTANTS: tuple[tuple[mutation.Mutant, str], ...] = (
