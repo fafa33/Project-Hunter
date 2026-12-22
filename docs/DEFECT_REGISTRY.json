@@ -4431,6 +4431,7 @@
         "tests/test_merge_readiness_refresh_contract.py::test_codeql_completion_keeps_canonical_recovery",
         "tests/test_hunter_github_transport.py::test_review_reads_export_confirmed_quota_only_for_their_job",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate",
+        "tests/test_merge_readiness_refresh_contract.py::test_target_completion_binds_associated_candidate",
         "tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads",
         "tests/test_merge_readiness_refresh_contract.py::test_reconcile_cli_accounting_does_not_invent_paginated_wire_counts",
         "tests/test_merge_readiness_refresh_contract.py::test_reconcile_inventory_at_limit_fails_without_partial_processing",
@@ -4472,6 +4473,7 @@
         "Issue #794 local direct consumer verification: the existing workflow shell fixture omitted GitHub-provided GITHUB_SHA and GITHUB_OUTPUT, so hosted ambient variables masked an incomplete synthetic producer context. The fixture now binds both explicitly, with a private temporary output file. These real shell/ingress consumer selectors run through the existing readiness obligation, whose applicability includes the shared resolution ingress primitive; empty or invalid evidence still cannot wake reconciliation.",
         "Issue #794 / PR #795 hosted review recurrence (Codex comment 4778700538, Kilo comment 4778783206), 2026-12-03: both findings report one root cause -- the default-branch Issue Agent Knowledge producer published a new Knowledge Receipt check but never published the authenticated, digest-bound `hunter-readiness-handoff` artifact, so its completion always produced an empty candidate set and readiness waited for scheduled recovery. The correction reuses the existing handoff contract rather than adding a second orchestration path: `cmd_knowledge_ingest` emits only the PR identities whose receipt was successfully transported, and `hunter-issue-agent-knowledge.yml` publishes the same digest-bound artifact as Governance Reconcile. Prevention is extended to the knowledge producer path and to the real producer-shell -> consumer-verifier contract; empty, failed or ambiguous output still fails closed to the bounded scheduled sweep.",
         "Issue #794 / PR #795: resolver run 47162720069 attempt 1 consumed at c30810dc5391738c4d5569f22128d95213db2d23 left a permanent pending marker despite successful governance. Real workflow shell regression asserts terminal consumption receipt, preserving deduplication and independent governance outcomes.",
+        "PR #847, 9667bb6, Codex 5011569040. Target completions compared producer base to live candidate and silently skipped both trusted workflows. Verify producer path, repository ID, main and base SHA separately before comparing the sole associated candidate with live PR HEAD.",
         "PR #847 exact HEAD 0b230ff, Codex finding 5010885677: the collector inventory and other same-repository reads could miss a confirmed core-zero stop signal. Hosted Reconcile now uses the existing transport for shell and child reads, observes the authenticated artifact redirect and preserves exact-token invocation-local fencing; it is not cross-runner quota coordination. An early Bridge pending failure is not a native completion trigger."
       ],
       "title": "post-resolution-readiness-wakeup-asymmetry"
@@ -6672,6 +6674,7 @@
       "selectors": [
         "tests/test_merge_readiness_refresh_contract.py::test_scheduled_codeql_fallback_reads_one_page_and_checks_only_eligible_exact_heads",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate",
+        "tests/test_merge_readiness_refresh_contract.py::test_target_completion_binds_associated_candidate",
         "tests/test_hunter_github_transport.py::test_review_reads_export_confirmed_quota_only_for_their_job",
         "tests/test_hunter_candidate_admission.py::test_admission_completion_is_filtered_before_a_runner_or_app_token",
         "tests/test_merge_readiness_refresh_contract.py::test_closed_pr_from_review_completion_uses_no_child_and_no_handoff",

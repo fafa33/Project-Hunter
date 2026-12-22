@@ -269,6 +269,8 @@ python() {
     output = tmp_path / "github-output"
     output.touch()
     producer_name, producer_path = {
+        "target_review": ("Hunter Governance Review", ".github/workflows/hunter-governance-review.yml"),
+        "target_wrong_path": ("Hunter Governance Review", ".github/workflows/other.yml"),
         "native_ok": ("CodeQL", "dynamic/github-code-scanning/codeql"),
         "quota_codeql": ("CodeQL", "dynamic/github-code-scanning/codeql"),
         "native_failed": ("CodeQL", "dynamic/github-code-scanning/codeql"),
@@ -277,6 +279,10 @@ python() {
         "reviewer_completion": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
         "reviewer_closed": ("Hunter Reviewer Collector", ".github/workflows/hunter-reviewer-collector.yml"),
     }.get(mode, ("CodeQL default setup bridge", ".github/workflows/codeql-default-setup-bridge.yml"))
+    target = mode.startswith("target_")
+    if target and mode not in {"target_review", "target_wrong_path"}:
+        producer_name = "Hunter / Trusted Preflight Upgrade"
+        producer_path = ".github/workflows/hunter-trusted-preflight-upgrade.yml"
     return subprocess.run(
         ["bash", "-c", prelude + "\n" + body],
         env={
@@ -289,19 +295,34 @@ python() {
             "EVENT_WORKFLOW_RUN_NAME": producer_name,
             "EVENT_WORKFLOW_RUN_ATTEMPT": "2" if mode == "bridge_retry" else "1",
             "EVENT_WORKFLOW_RUN_CONCLUSION": (
-                "success" if mode in {"native_ok", "bridge_ok", "quota_codeql"} else "failure"
+                "success" if target or mode in {"native_ok", "bridge_ok", "quota_codeql"} else "failure"
             ),
+            "EVENT_PR_BASE_SHA": "3" * 40 if mode == "target_base" else "1" * 40,
+            "EVENT_PR_BASE_REF": "other" if mode == "target_ref" else "main",
+            "EVENT_REPOSITORY_ID": "123",
+            "EVENT_PR_BASE_REPO": "456" if mode == "target_repo" else "123",
+            "EVENT_PR_HEAD_SHA": "" if mode == "target_missing" else ("4" if mode == "target_stale" else "2") * 40,
             "EVENT_WORKFLOW_RUN_EVENT": (
-                "workflow_run"
-                if mode == "alias"
-                else ("pull_request" if producer_name == "CodeQL default setup bridge" else "workflow_dispatch")
+                "pull_request_target"
+                if target
+                else (
+                    "workflow_run"
+                    if mode == "alias"
+                    else ("pull_request" if producer_name == "CodeQL default setup bridge" else "workflow_dispatch")
+                )
             ),
             "EVENT_WORKFLOW_RUN_PATH": producer_path,
             "EVENT_WORKFLOW_RUN_TITLE": (
                 "Hunter Reviewer Collector PR 42" if mode in {"reviewer_completion", "reviewer_closed"} else ""
             ),
             "EVENT_WORKFLOW_RUN_HEAD_SHA": (
-                "bad" if mode == "malformed_sha" else ("1" if mode in {"stale_event", "stale_handoff"} else "2") * 40
+                "1" * 40
+                if target
+                else (
+                    "bad"
+                    if mode == "malformed_sha"
+                    else ("1" if mode in {"stale_event", "stale_handoff"} else "2") * 40
+                )
             ),
             "EVENT_WORKFLOW_RUN_PR_NUMBER": (("bad" if mode == "malformed_association" else "42") if bound else ""),
             "EVENT_WORKFLOW_RUN_OTHER_PR_NUMBER": "57" if mode == "multiple" else "",
@@ -632,3 +653,30 @@ reconcile_gh pull_detail api repos/example/project/pulls/848
         "repos/example/project/pulls/847",
         "repos/example/project/actions/artifacts/3/zip",
     ]
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "target_upgrade",
+        "target_review",
+        "target_base",
+        "target_ref",
+        "target_repo",
+        "target_missing",
+        "target_stale",
+        "target_wrong_path",
+        "target_unbound",
+    ],
+)
+def test_target_completion_binds_associated_candidate(tmp_path, mode):
+    result = _run_reconcile_refresh(tmp_path, event="workflow_run", mode=mode, bound=mode != "target_unbound")
+    assert result.returncode == 0, result.stderr
+    children = [line for line in result.stdout.splitlines() if line.startswith("MOCK_CHILD ")]
+    if mode in {"target_upgrade", "target_review"}:
+        assert len(children) == 2
+        assert all("--pr 42 " in line and "2" * 40 in line for line in children)
+    else:
+        assert not children
+        assert (tmp_path / "github-output").read_text() in {"", "handoff_ready=false\n"}
+    assert "MOCK_LIST" not in result.stderr and "MOCK_SEARCH" not in result.stderr
