@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -61,6 +62,35 @@ def test_valid_strict_known_record_builds_deterministic_snapshot_with_provenance
     assert confidence.evidence_references == ("evidence-1",)
     assert confidence.known_at == record.known_at
     assert result.to_json() == service.assemble("project-a", effective_as_of=NOW, known_by=NOW).to_json()
+
+
+@pytest.mark.parametrize(
+    ("risk", "missing", "stale", "expected"),
+    [
+        (0.0, ("risk",), (), "missing"),
+        (0.8, ("risk",), (), "missing"),
+        (0.0, (), (), "available"),
+        (0.0, (), ("risk",), "stale"),
+        (0.0, ("risk",), ("risk",), "stale"),
+    ],
+)
+def test_risk_admission_respects_canonical_missingness(
+    risk: float, missing: tuple[str, ...], stale: tuple[str, ...], expected: str
+) -> None:
+    record = replace(_record(), risk=risk, missing_evidence=missing, stale_evidence=stale)
+    result = OpportunityAssessmentService(FixtureSource((record,))).assemble(
+        "project-a", effective_as_of=NOW, known_by=NOW
+    )
+    diagnostic = next(item for item in result.diagnostics if item.factor == "risk")
+    assert diagnostic.state == expected
+    assert diagnostic.record_id == record.id
+    if expected == "available":
+        assert diagnostic.value == result.snapshot.values["risk"] == 0.0
+        assert "risk" not in result.snapshot.missing_evidence
+    else:
+        assert diagnostic.value is None
+        assert "risk" not in result.snapshot.values
+        assert "risk" in result.snapshot.missing_evidence
 
 
 def test_post_cutoff_record_cannot_affect_assembly() -> None:
@@ -201,3 +231,27 @@ def _record(
         evidence_references=("evidence-1",),
         authorized_payload=authorized_payload or {"authority_classification": "production"},
     )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_canonical_missing_risk_survives_older_value_and_future_record(reverse: bool) -> None:
+    older = replace(_record(record_id="prior", confidence=0.4, effective_at=NOW - timedelta(days=3)), risk=0.8)
+    selected = replace(_record(record_id="latest", confidence=0.6), risk=0.0, missing_evidence=("risk",))
+    future = replace(
+        _record(
+            record_id="after",
+            confidence=0.99,
+            effective_at=NOW + timedelta(days=1),
+            known_at=NOW + timedelta(days=1),
+            recorded_at=NOW + timedelta(days=1),
+        ),
+        risk=0.1,
+    )
+    rows = (future, selected, older) if reverse else (older, selected, future)
+    result = OpportunityAssessmentService(FixtureSource(rows)).assemble("project-a", effective_as_of=NOW, known_by=NOW)
+    risk = next(item for item in result.diagnostics if item.factor == "risk")
+    assert risk.state == "missing"
+    assert risk.value is None and risk.record_id == selected.id
+    assert "risk" not in result.snapshot.values
+    assert result.snapshot.values["confidence"] == 0.6
+    assert all(item.record_id != future.id for item in result.diagnostics)
