@@ -1,5 +1,7 @@
 """Runner's Kilo Isolation port must fail closed on wrong runtime or workspace."""
 
+import gc
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -351,23 +353,20 @@ def test_only_a_non_zero_exit_prints_the_stderr_outline(
 import sqlite3  # noqa: E402
 
 
-def _session_store(home: Path, *messages: dict, parts: tuple[dict, ...] = (), wal: bool = False) -> Path:
+def _session_store(home: Path, *messages: dict, parts: tuple[dict, ...] = ()) -> Path:
     store_dir = home.joinpath(*kilo_port.KILO_SESSION_STORE[:-1])
     store_dir.mkdir(parents=True, exist_ok=True)
     store = store_dir / kilo_port.KILO_SESSION_STORE[-1]
-    connection = sqlite3.connect(store)
-    if wal:
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute("PRAGMA wal_autocheckpoint=0")
-    connection.execute("CREATE TABLE message (id text, session_id text, time_created integer, data text)")
-    connection.execute("CREATE TABLE part (id text, message_id text, session_id text, time_created integer, data text)")
-    for index, message in enumerate(messages):
-        connection.execute("INSERT INTO message VALUES (?, 's', ?, ?)", (f"m{index}", index, json.dumps(message)))
-    for index, part in enumerate(parts):
-        connection.execute("INSERT INTO part VALUES (?, 'm0', 's', ?, ?)", (f"p{index}", index, json.dumps(part)))
-    connection.commit()
-    if not wal:
-        connection.close()
+    with closing(sqlite3.connect(store)) as connection:
+        connection.execute("CREATE TABLE message (id text, session_id text, time_created integer, data text)")
+        connection.execute(
+            "CREATE TABLE part (id text, message_id text, session_id text, time_created integer, data text)"
+        )
+        for index, message in enumerate(messages):
+            connection.execute("INSERT INTO message VALUES (?, 's', ?, ?)", (f"m{index}", index, json.dumps(message)))
+        for index, part in enumerate(parts):
+            connection.execute("INSERT INTO part VALUES (?, 'm0', 's', ?, ?)", (f"p{index}", index, json.dumps(part)))
+        connection.commit()
     return store
 
 
@@ -430,9 +429,17 @@ def test_anything_outside_the_closed_vocabulary_is_never_echoed(tmp_path: Path, 
 
 
 def test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy(tmp_path: Path) -> None:
-    store = _session_store(tmp_path, {"role": "assistant", "error": {"name": "APIError", "data": {}}}, wal=True)
-    assert store.with_name(store.name + "-wal").stat().st_size > 0
-    assert kilo_port.kilo_session_outcome(tmp_path)["error"] == "APIError"
+    store = _session_store(tmp_path)
+    message = {"role": "assistant", "error": {"name": "APIError", "data": {}}}
+    # Closing the last writer checkpoints the WAL. Keep it alive through both private copies.
+    with closing(sqlite3.connect(store)) as writer:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("INSERT INTO message VALUES ('m0', 's', 0, ?)", (json.dumps(message),))
+        writer.commit()
+        gc.collect()
+        assert store.with_name(store.name + "-wal").stat().st_size > 0
+        assert kilo_port.kilo_session_outcome(tmp_path)["error"] == "APIError"
 
 
 def test_a_missing_store_is_absent(tmp_path: Path) -> None:

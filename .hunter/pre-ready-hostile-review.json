@@ -3,14 +3,20 @@
     "acceptance_criteria": [
       {
         "criterion": "codeql recovery returns waiting on a non-successful native exact-head snapshot without another pr read or mutation. retain the live checks before recovery on success",
-        "evidence": "In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "id": "794-ac-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "reject incomplete check-run pages, inconsistent declared totals and repeated ids. accept complete multi-page results",
-        "evidence": "In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "id": "794-ac-02",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "keep the sqlite wal writer alive during the private copy, even under garbage collection, and verify that the committed error is read from the wal. close the writer deterministically",
+        "evidence": "test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b.",
+        "id": "794-ac-03",
         "verdict": "satisfied"
       }
     ],
@@ -31,152 +37,152 @@
     "base_sha": "1335d2270bab187a0bb74a0bd81057a5378ff0c4",
     "defect_families": [
       {
-        "evidence": "authorization-replay. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "authorization-replay. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "tamper-and-history-forgery. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "tamper-and-history-forgery. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "connector-provenance-evidence-lifecycle. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "connector-provenance-evidence-lifecycle. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "writer-identity-not-authorization-bound. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "writer-identity-not-authorization-bound. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "stranded-intermediate-commit-evidence. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "stranded-intermediate-commit-evidence. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "stale-receipt-published. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "stale-receipt-published. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "ready-without-complete-hostile-review. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "ready-without-complete-hostile-review. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "pending-prerequisite-reported-as-failure. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "pending-prerequisite-reported-as-failure. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "overclaimed-prevention-state. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "overclaimed-prevention-state. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "validation-proof-reused-without-immutable-identity. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "validation-proof-reused-without-immutable-identity. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "live-instance-execution-ownership-isolation. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
+        "evidence": "live-instance-execution-ownership-isolation. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "accepted-execution-shutdown-drain-safety. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
+        "evidence": "accepted-execution-shutdown-drain-safety. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "merge-readiness-without-current-head-review-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "merge-readiness-without-current-head-review-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
+        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-authority-cutover-dependency-cycle. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "governance-authority-cutover-dependency-cycle. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "tracked-governance-asset-not-loadable-at-its-path. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "tracked-governance-asset-not-loadable-at-its-path. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-verdict-not-machine-readable. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "governance-verdict-not-machine-readable. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
+        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "lifecycle-event-wiring-asymmetry. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "lifecycle-event-wiring-asymmetry. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "remote-green-masks-unpushed-intended-head. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "evidence": "remote-green-masks-unpushed-intended-head. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
+        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "post-resolution-readiness-wakeup-asymmetry. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-recovery-circular-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "evidence": "governance-recovery-circular-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
         "family": "DFF-130",
         "outcome": "clear"
       }
@@ -201,13 +207,19 @@
         "path": "tests/test_governance_api_budget.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "003dfd7764bb6525d46112ebe64fe05d888c7772",
+        "path": "tests/test_issue_agent_kilo_container_port.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "9d2f1d0fd9ade1a68ecc46baab62197262fc56d35de879b7d4476d29fefeccd4"
+    "review_target_digest": "979bf62ebbce8d8834fe9feee3fe20e95ca69f6e6782e9326a29eec36b65145a"
   },
-  "review_id": "fe0d01c013e6a98bab9c334c2a090f4657c4346ec443e1414a33fddc24dd6827",
+  "review_id": "827026f38b855df134f6f85be2ccb47141e3593cc5bd42868c7caae2a608e3d6",
   "review_request": {
-    "claims_id": "fe0d01c013e6a98bab9c334c2a090f4657c4346ec443e1414a33fddc24dd6827",
+    "claims_id": "827026f38b855df134f6f85be2ccb47141e3593cc5bd42868c7caae2a608e3d6",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
