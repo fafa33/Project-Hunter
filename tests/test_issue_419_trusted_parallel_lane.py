@@ -25,6 +25,7 @@ otherwise degrade into a different execution published under the same name.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import inspect
 import os
@@ -35,6 +36,7 @@ from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from zipfile import ZipFile
 
 import hunter_defect_prevention_preflight as prevention
 import hunter_governance_review_v2 as governance
@@ -47,7 +49,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 TRUSTED_WORKFLOW = ROOT / ".github" / "workflows" / "hunter-trusted-preflight-upgrade.yml"
 CANDIDATE_CHECKOUT_PATH = "candidate"
-PINNED_CONSTRAINTS = "requirements/ci-constraints.txt"
+TRUSTED_LOCK = "requirements/trusted-preflight-lock.txt"
 
 #: Everything a distribution control may be. The lane is checked against this
 #: rather than against a blocklist: an unknown token is refused by construction,
@@ -108,7 +110,7 @@ def _declares_lane(step: dict[str, Any]) -> bool:
 
 def _provisions_runner(step: dict[str, Any]) -> bool:
     run = str(step.get("run", ""))
-    return "pip install" in run and prevention.TRUSTED_PARALLEL_RUNNER_DISTRIBUTION in run
+    return "pip install" in run and TRUSTED_LOCK in run
 
 
 def _verifies_runner(step: dict[str, Any]) -> bool:
@@ -146,22 +148,80 @@ def _collected_node_ids(*arguments: str, cwd: Path) -> tuple[str, ...]:
 
 
 def test_the_trusted_workflow_provisions_the_runner_by_name_from_its_own_checkout() -> None:
-    """Named explicitly, pinned by the trusted tree, installed at the trusted root.
-
-    Arriving incidentally with the dev extra is not ownership: it would make the
-    lane depend on a transitive detail nobody declared, and would say nothing
-    about *which* runner the trusted environment intends to execute under.
-    """
     step = _validation_steps()[_step_index(_provisions_runner)]
     run = str(step["run"])
-
-    assert PINNED_CONSTRAINTS in run
     assert "working-directory" not in step
     assert CANDIDATE_CHECKOUT_PATH not in run
+    assert "--require-hashes --only-binary=:all: -r " + TRUSTED_LOCK in run
+    assert "pip install --no-deps --no-build-isolation -e ." in run
+    assert "--require-hashes" not in str(step.get("env", {}))
 
-    constraints = (ROOT / PINNED_CONSTRAINTS).read_text(encoding="utf-8")
-    assert f"{prevention.TRUSTED_PARALLEL_RUNNER_DISTRIBUTION}==" in constraints
-    assert prevention.TRUSTED_PARALLEL_RUNNER_DISTRIBUTION in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    setup = _validation_steps()
+    checkout = setup[_step_index(lambda entry: entry.get("name") == "Checkout trusted controller")]
+    assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    assert checkout["with"]["persist-credentials"] is False
+    assert "path" not in checkout["with"]
+    verify = setup[_step_index(_verifies_runner)]
+    assert "pip install" not in verify["run"]
+    assert [entry for entry in setup if "pip install" in str(entry.get("run", ""))] == [step]
+
+    lock = (ROOT / TRUSTED_LOCK).read_text(encoding="utf-8")
+    name = prevention.TRUSTED_PARALLEL_RUNNER_DISTRIBUTION
+    assert f"{name}==" in lock
+    assert name in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("hash_state", ["correct", "wrong", "missing"])
+def test_trusted_dependency_install_verifies_hash_before_install(tmp_path: Path, hash_state: str) -> None:
+    # A local, inert wheel exercises pip itself without a network or repository credential.
+    wheel = tmp_path / "hunter_fixture-1.0-py3-none-any.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "hunter_fixture-1.0.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: hunter-fixture\nVersion: 1.0\n",
+        )
+        archive.writestr(
+            "hunter_fixture-1.0.dist-info/WHEEL",
+            "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr("hunter_fixture-1.0.dist-info/RECORD", "")
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest() if hash_state == "correct" else "0" * 64
+    requirement = "hunter-fixture==1.0"
+    if hash_state != "missing":
+        requirement += f" --hash=sha256:{digest}"
+    lock = tmp_path / "lock.txt"
+    lock.write_text(requirement + "\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "--isolated",
+            "install",
+            "--no-index",
+            "--require-hashes",
+            "--only-binary=:all:",
+            "-r",
+            str(lock),
+            "--find-links",
+            str(tmp_path),
+            "--target",
+            str(tmp_path / "installed"),
+        ],
+        env={**os.environ, "PIP_CONFIG_FILE": os.devnull},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    installed = tmp_path / "installed" / "hunter_fixture-1.0.dist-info"
+    if hash_state == "correct":
+        assert result.returncode == 0, result.stderr
+        assert installed.is_dir()
+    else:
+        expected = "DO NOT MATCH THE HASHES" if hash_state == "wrong" else "Hashes are required"
+        assert result.returncode != 0 and expected.lower() in result.stderr.lower(), result.stderr
+        assert not installed.exists()
 
 
 def test_the_trusted_workflow_verifies_the_runner_before_declaring_the_lane() -> None:
@@ -619,7 +679,7 @@ def test_no_candidate_file_can_reach_the_trusted_runner_provisioning() -> None:
         assert f"cd {CANDIDATE_CHECKOUT_PATH}" not in run, step.get("name")
         if "pip install" in run:
             assert CANDIDATE_CHECKOUT_PATH not in run, step.get("name")
-            assert PINNED_CONSTRAINTS in run, step.get("name")
+            assert TRUSTED_LOCK in run, step.get("name")
 
 
 def test_a_candidate_cannot_override_the_runner_its_own_validation_uses(
