@@ -462,8 +462,7 @@ def observe_with_wait(
     for _ in range(attempts - 1):
         if result.state != "pending":
             break
-        # Five default observations retain the 140-second span with fewer reads.
-        time.sleep(35)
+        time.sleep(20)
         result = observe(api, number, repository=repository, expected_head=expected_head)
     return result
 
@@ -474,9 +473,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head")
     parser.add_argument("--recover", action="store_true")
+    parser.add_argument("--core-reserve", type=int, default=0, help="Capacity protected from optional recovery reads")
     parser.add_argument("--github-output", action="store_true")
     parser.add_argument("--wait", action="store_true", help="Bounded initial observation window")
     args = parser.parse_args(argv)
+    if not 0 <= args.core_reserve <= 100 or (args.core_reserve and not args.recover):
+        parser.error("--core-reserve must be 0..100 and is only for the optional recovery lane")
     if not args.repository or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository) or args.pr <= 0:
         parser.error("canonical repository and positive PR identity required")
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -484,8 +486,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("workflow-scoped GitHub authentication required")
 
     deadline = time.monotonic() + (220 if args.wait and not args.recover else 60)
+    mutation_started = False
 
     def api(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        nonlocal mutation_started
+        if method != "GET":
+            mutation_started = True
+        reserve = args.core_reserve if method == "GET" and not mutation_started else 0
         with transport.request_deadline(deadline):
             return transport.request_rest_json(
                 url=f"https://api.github.com/repos/{args.repository}/{path}",
@@ -495,6 +502,7 @@ def main(argv: list[str] | None = None) -> int:
                 token=token,
                 what="observe/recover exact-head CodeQL",
                 policy=transport.RetryPolicy(attempts=1),
+                core_reserve=reserve,
             )
 
     if args.recover:
@@ -503,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
         print(recover(api, args.pr, repository=args.repository, expected_head=args.head))
         return 0
     result = observe_with_wait(
-        api, args.pr, repository=args.repository, expected_head=args.head, attempts=5 if args.wait else 1
+        api, args.pr, repository=args.repository, expected_head=args.head, attempts=8 if args.wait else 1
     )
     print(f"CodeQL {result.state}: {result.detail}")
     if args.github_output:

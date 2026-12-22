@@ -19,7 +19,10 @@ def _pr(*, draft: bool = False, mergeable: bool | None = True, body: str = "anyt
 
 
 def _green_check(name: str, ident: int) -> dict:
-    return {"id": ident, "name": name, "status": "completed", "conclusion": "success"}
+    record: dict[str, Any] = {"id": ident, "name": name, "status": "completed", "conclusion": "success"}
+    if name == "CodeQL":
+        record.update(head_sha="a" * 40, app={"id": core.codeql_bridge.ACTIONS_APP})
+    return record
 
 
 def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receipt: bool = True) -> None:
@@ -37,9 +40,7 @@ def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receip
         # Callers exercising the real knowledge_receipt_state (its paged()/authentication/
         # freshness mechanics) pass mock_knowledge_receipt=False to keep this fixture from
         # shadowing the exact function under test.
-        monkeypatch.setattr(
-            core, "knowledge_receipt_check_state", lambda _sha, _number, *_args: ("success", "verified")
-        )
+        monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _number, **_kw: ("success", "verified"))
     monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (501,))
     monkeypatch.setattr(core, "review_authority_state", lambda _sha, _number, **_kwargs: ("success", "reviewed"))
     monkeypatch.setattr(core, "candidate_admission_state", lambda _sha, _number: ("success", "admitted"))
@@ -320,7 +321,7 @@ def _now_iso() -> str:
 
 def test_missing_knowledge_receipt_fails_closed(monkeypatch):
     _install_green(monkeypatch)
-    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _n, *_args: ("failure", "1 missing"))
+    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _n, **_kw: ("failure", "1 missing"))
     _sha, decision = core.decide(501)
     assert decision.state == "failure"
     assert "Knowledge Receipt" in decision.description
@@ -352,7 +353,7 @@ def test_valid_pending_adjudication_receipt_permits_progression(monkeypatch):
     is success, never a block, once the trusted producer has published that verdict."""
     _install_green(monkeypatch)
     monkeypatch.setattr(
-        core, "knowledge_receipt_check_state", lambda _sha, _n, *_args: ("success", "1 receipt(s) verified")
+        core, "knowledge_receipt_check_state", lambda _sha, _n, **_kw: ("success", "1 receipt(s) verified")
     )
     _sha, decision = core.decide(501)
     assert decision.state == "success"
@@ -363,7 +364,7 @@ def test_legacy_pr_with_no_verified_obligation_is_not_retroactively_blocked(monk
     monkeypatch.setattr(
         core,
         "knowledge_receipt_check_state",
-        lambda _sha, _n, *_args: ("success", "no verified applicable receipt obligation"),
+        lambda _sha, _n, **_kw: ("success", "no verified applicable receipt obligation"),
     )
     _sha, decision = core.decide(501)
     assert decision.state == "success"
@@ -721,8 +722,19 @@ def test_a_supplied_observation_decides_identically_to_the_live_one(monkeypatch)
 
 
 def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    monkeypatch.setattr(core.sys, "argv", ["hunter_merge_readiness_v2.py"])
     published = []
+    requests = []
     monkeypatch.setattr(core, "candidate_prs", lambda: (501, 502))
+    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "closed"})
+
+    def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
+        return {"state": "closed"}
+
+    monkeypatch.setattr(core, "request_json", fake_request)
 
     def fake_decide(number: int):
         if number == 501:
@@ -734,6 +746,7 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
 
     assert core.main() == 1
     assert published == [("d" * 40, "success")]
+    assert requests == [("GET", "pulls/501", None)]
 
 
 def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
@@ -1026,27 +1039,65 @@ def test_worker_says_done_after_independent_review_reaches_a_terminal_state_is_a
     assert verdict.state == "COMPLETION_ACCEPTED"
 
 
+def _install_owner_evidence(monkeypatch, *, number=501, provenance=True, final_head=None):
+    import hunter_github_contract as hgcc
+
+    pr = _pr() | {"base": {"ref": "main", "sha": "b" * 40}}
+    head = pr["head"]["sha"]
+    _install_green(monkeypatch, pr)
+    checks = [
+        _green_check(name, index) | {"head_sha": head, "app": {"id": 15368}}
+        for index, name in enumerate(core.REQUIRED_CHECKS, start=1)
+    ]
+    monkeypatch.setattr(core, "all_check_runs", lambda *_args, **_kwargs: checks)
+    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(core, "TOKEN", "fixture")
+    gates = [{"context": name, "integration_id": 15368} for name in (*core.REQUIRED_CHECKS, core.CONTEXT)]
+    monkeypatch.setattr(
+        hgcc,
+        "observe_contract",
+        lambda *args, **kwargs: {
+            "rulesets": [
+                {
+                    "target": "branch",
+                    "bypass_actors": [],
+                    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+                    "rules": [{"type": "required_status_checks", "parameters": {"required_status_checks": gates}}],
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        core,
+        "paged",
+        lambda *_args, **_kwargs: [
+            {"id": 7, "context": core.CONTEXT, "state": "success", "description": core._ready_description(6)},
+            {
+                "id": 6,
+                "context": core.CONTEXT,
+                "state": "pending",
+                "description": core._stage_description(number, "b" * 40),
+            },
+        ],
+    )
+    monkeypatch.setattr(core.readiness_handoff, "verify_owner_status_receipt", lambda *_args, **_kwargs: provenance)
+    monkeypatch.setattr(core.transport, "request_rest_json", lambda **_kwargs: pr)
+    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: pr | {"head": {"sha": final_head or head}})
+    return head
+
+
 def test_decide_completion_is_a_real_production_caller_against_a_live_pr(monkeypatch):
-    """Codex P1 (PR #530 review): a repo-wide search found no production
-    caller of `evaluate_completion_claim` -- only the unit tests. This proves
-    a real one exists: `decide_completion` builds the same live GitHub
-    observation `decide()` uses and asks the completion question against it,
-    so `python scripts/hunter_merge_readiness_v2.py completion <pr>` (see
-    `main()`) is a genuine, invokable production path, not test-only code."""
-
-    _install_green(monkeypatch)
-
+    _install_owner_evidence(monkeypatch)
     verdict = core.decide_completion(501)
-
-    assert verdict == core.CompletionVerdict(True, "COMPLETION_ACCEPTED", verdict.reason)
+    assert verdict is not None and verdict.accepted and verdict.state == "OWNER_READY"
 
 
 def test_decide_completion_rejects_against_the_same_live_pr_when_checks_are_red(monkeypatch):
-    _install_green(monkeypatch)
+    _install_owner_evidence(monkeypatch)
     monkeypatch.setattr(
         core,
         "all_check_runs",
-        lambda _sha: [
+        lambda _sha, **_kwargs: [
             {"id": 1, "name": name, "status": "completed", "conclusion": "failure" if index == 1 else "success"}
             for index, name in enumerate(core.REQUIRED_CHECKS, start=1)
         ],
@@ -1065,20 +1116,21 @@ def test_decide_completion_returns_none_for_a_pr_that_is_not_open(monkeypatch):
     assert core.decide_completion(501) is None
 
 
-def test_normal_decide_path_enforces_completion_gate(monkeypatch):
+@pytest.mark.parametrize("state", ("pending", "failure", "success"))
+def test_normal_decide_path_evaluates_exactly_once(monkeypatch, state):
     pr = {"state": "open", "head": {"sha": "a" * 40}}
     monkeypatch.setattr(core, "request_json", lambda *args, **kwargs: pr)
-    monkeypatch.setattr(core, "LiveReadinessObservation", lambda *args: object())
-    monkeypatch.setattr(
-        core,
-        "evaluate_completion_claim",
-        lambda observation: core.CompletionVerdict(False, "COMPLETION_REJECTED", "worker completion rejected"),
-    )
-    monkeypatch.setattr(core, "evaluate", lambda observation: core.Decision("pending", "waiting"))
-    head, decision = core.decide(530)
-    assert head == "a" * 40
-    assert decision.state == "pending"
-    assert decision.description == "worker completion rejected"
+    observation = object()
+    monkeypatch.setattr(core, "LiveReadinessObservation", lambda *args: observation)
+    calls = []
+
+    def evaluate(value):
+        calls.append(value)
+        return core.Decision(state, "one canonical evaluation")
+
+    monkeypatch.setattr(core, "evaluate", evaluate)
+    assert core.decide(530) == ("a" * 40, core.Decision(state, "one canonical evaluation"))
+    assert calls == [observation]
 
 
 def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
@@ -1104,54 +1156,12 @@ def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
 
 @pytest.mark.parametrize("final_head_matches", [True, False])
 def test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head(monkeypatch, final_head_matches):
-    class Result:
-        def __init__(self, stdout):
-            self.stdout = stdout
-
-    head = "a" * 40
-    outputs = iter(
-        ["", head + "\n", "topic\n", head + "\trefs/heads/topic\n", '{"state":"open","head":{"sha":"' + head + '"}}']
-    )
-    monkeypatch.setattr(core.subprocess, "run", lambda *args, **kwargs: Result(next(outputs)))
-    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head}})
-    monkeypatch.setattr(core.transport, "request_rest_json", lambda **_kwargs: {"state": "open", "head": {"sha": head}})
+    head = _install_owner_evidence(monkeypatch, number=562, final_head=None if final_head_matches else "c" * 40)
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
     monkeypatch.setattr(
-        core, "decide_completion", lambda _number: core.CompletionVerdict(True, "COMPLETION_ACCEPTED", "ready")
+        core.subprocess, "run", lambda *_args, **_kwargs: type("Result", (), {"stdout": next(outputs)})()
     )
-    import hunter_github_contract as hgcc
-
-    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
-    monkeypatch.setattr(core, "TOKEN", "authenticated-test-token")
-    monkeypatch.setattr(
-        hgcc,
-        "observe_contract",
-        lambda *args, **kwargs: {
-            "rulesets": [
-                {
-                    "target": "branch",
-                    "bypass_actors": [],
-                    "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
-                    "rules": [
-                        {
-                            "type": "required_status_checks",
-                            "parameters": {"required_status_checks": [{"context": "Quality Gates"}]},
-                        }
-                    ],
-                }
-            ]
-        },
-    )
-    monkeypatch.setattr(
-        core,
-        "all_check_runs",
-        lambda _head, **kwargs: [{"id": 1, "name": "Quality Gates", "status": "completed", "conclusion": "success"}],
-    )
-    monkeypatch.setattr(core, "paged", lambda path, **kwargs: [])
-    monkeypatch.setattr(
-        core,
-        "request_json",
-        lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head if final_head_matches else "b" * 40}},
-    )
+    monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (562,))
     verdict = core.owner_merge_guard(562)
     assert verdict.accepted is final_head_matches
     assert verdict.state == ("OWNER_MERGE_GUARD_ACCEPTED" if final_head_matches else "HEAD_DIVERGENCE")
@@ -1257,16 +1267,23 @@ def test_malformed_check_run_response_fails_closed(monkeypatch, payload):
 
 
 def test_controller_replaces_stale_success_after_malformed_evidence(monkeypatch):
-    import sys
-
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
     head = "a" * 40
+    requests = []
     monkeypatch.setattr(core, "candidate_prs", lambda: (605,))
     monkeypatch.setattr(core, "decide", lambda _pr: (_ for _ in ()).throw(ValueError("malformed check runs")))
-    monkeypatch.setattr(core, "request_json", lambda *_args, **_kwargs: {"state": "open", "head": {"sha": head}})
+
+    def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
+        return {"state": "open", "head": {"sha": head}}
+
+    monkeypatch.setattr(core, "request_json", fake_request)
     published = []
     monkeypatch.setattr(core, "publish", lambda sha, decision: published.append((sha, decision)))
-    monkeypatch.setattr(sys, "argv", ["hunter_merge_readiness_v2.py"])
+    monkeypatch.setattr(core.sys, "argv", ["hunter_merge_readiness_v2.py"])
     assert core.main() == 1
+    assert requests == [("GET", "pulls/605", None)]
     assert len(published) == 1
     assert published[0][0] == head
     assert published[0][1].state == "pending"
@@ -1306,7 +1323,7 @@ def test_malformed_combined_status_response_fails_closed(monkeypatch):
     import pytest
 
     with pytest.raises(ValueError, match="Malformed combined"):
-        core.publish("a" * 40, core.Decision("success", "Ready"))
+        core.publish("a" * 40, core.Decision("pending", "Checking"))
 
 
 @pytest.mark.parametrize("review_state", ["pending", "failure", "REVIEWER_UNAVAILABLE", "REVIEW_TIMED_OUT"])
@@ -1323,7 +1340,7 @@ def test_m1_optional_review_state_cannot_override_verified_current_blockers(monk
 
     monkeypatch.setattr(core, "unresolved_review_threads", lambda _number: ())
     monkeypatch.setattr(
-        core, "knowledge_receipt_check_state", lambda *_args: ("pending", "awaiting exact-head receipt")
+        core, "knowledge_receipt_check_state", lambda *_args, **_kw: ("pending", "awaiting exact-head receipt")
     )
     _, pending = core.decide(501)
     assert pending.state == "pending"
@@ -1347,6 +1364,37 @@ def test_m1_candidate_admission_unknown_or_failed_is_never_ready(monkeypatch, st
     monkeypatch.setattr(core, "candidate_admission_state", lambda *_args: (state, "exact-head evidence unavailable"))
     _, decision = core.decide(501)
     assert decision.state == state
+
+
+def test_native_completion_is_not_reported_as_missing_review_or_formal_clear(monkeypatch):
+    import hunter_governance_review_v2 as governance
+
+    monkeypatch.setattr(governance, "check_reviewer_dispositions", lambda *args: (True, ""))
+    cycle = "REVIEW_COMPLETED_NO_AUTHORITY"
+    monkeypatch.setattr(
+        governance, "verify_pre_ready_hostile_review", lambda *_: ("failure", f"MISSING_REVIEW_AUTHORITY: {cycle}")
+    )
+    monkeypatch.setattr(governance, "review_orchestration_state", lambda *_: (cycle, "provider=codex"))
+
+    authority = core.review_authority_state("a" * 40, 848, observed_review_blockers=((), ()))
+
+    assert authority[0] == "success"
+    assert authority[1].startswith(cycle + ":")
+    assert "ended without review" not in authority[1]
+    assert "completed without approval authority" in authority[1]
+    assert "VALID_AGENT_REVIEW" not in authority[1]
+    assert "review completed without approval authority" in _success_description(authority)
+
+    runs = tuple(_green_check(name, index) for index, name in enumerate(core.REQUIRED_CHECKS, start=1))
+    receipt_missing = core.StaticReadinessObservation(
+        check_runs=runs, review_authority=authority, knowledge_receipt=("pending", "no trusted receipt")
+    )
+    assert core.evaluate(receipt_missing).state == "pending"
+    assert "Knowledge Receipt" in core.evaluate(receipt_missing).description
+    blocked = core.StaticReadinessObservation(
+        check_runs=runs, review_authority=authority, knowledge_receipt=("success", ""), changes_requested=("reviewer",)
+    )
+    assert core.evaluate(blocked).state == "failure"
 
 
 def test_success_description_distinguishes_completion_without_authority():
@@ -1380,3 +1428,282 @@ def test_green_pr_checks_never_attest_main_sonarcloud(monkeypatch):
     published_description = decision.description[:140]
     assert "Required PR checks pass" in published_description
     assert "main SonarCloud not assessed" in published_description
+
+
+def test_hosted_readiness_ignores_newer_codeql_result_from_unrelated_app(monkeypatch):
+    _install_green(monkeypatch)
+    runs = [_green_check(name, index) for index, name in enumerate(core.REQUIRED_CHECKS, start=1)]
+    trusted = next(run for run in runs if run["name"] == "CodeQL")
+    unrelated = dict(trusted, id=900, app={"id": 4242}, conclusion="failure")
+    monkeypatch.setattr(core, "all_check_runs", lambda _sha: [*runs, unrelated])
+    assert core.decide(501)[1].state == "success"
+    monkeypatch.setattr(core, "all_check_runs", lambda _sha: [r for r in runs if r is not trusted] + [unrelated])
+    assert core.decide(501)[1].state == "pending"
+
+
+@pytest.mark.parametrize("case", ["valid", "invalid", "duplicate", "superseded", "wrong_base", "unbound", "wrong_run"])
+def test_one_readiness_proof(monkeypatch, case):
+    _install_owner_evidence(monkeypatch, provenance=case != "invalid")
+    base = "b" * 40
+    staged = dict(context=core.CONTEXT, id=6, state="pending", description=core._stage_description(501, base))
+    success = dict(context=core.CONTEXT, id=8, state="success", description=core._ready_description(6))
+    rows = [staged, success]
+    if case == "duplicate":
+        rows.append(staged)
+    if case == "superseded":
+        rows.append(dict(staged, id=7, state="failure"))
+    if case == "wrong_base":
+        staged["description"] = core._stage_description(501, "d" * 40)
+    if case == "unbound":
+        success["description"] = "ready"
+    if case == "wrong_run":
+        success["target_url"] = "other"
+    monkeypatch.setattr(core, "paged", lambda *a, **kw: rows)
+    verdict = core.decide_completion(501)
+    assert verdict.accepted is (case == "valid")
+
+
+@pytest.mark.parametrize("case", ["ok", "upload_failed", "base_changed", "newer_failure", "head_changed"])
+def test_only_verified_stage_can_turn_green(monkeypatch, case):
+    head = _install_owner_evidence(monkeypatch, provenance=case != "upload_failed")
+    base = "b" * 40
+    pr = _pr() | {"base": {"ref": "main", "sha": base}}
+    staged = dict(
+        context=core.CONTEXT,
+        id=6,
+        state="pending",
+        description=core._stage_description(501, base),
+        target_url="https://github.com/fafa33/Project-Hunter/actions/runs/50/attempts/1",
+    )
+    monkeypatch.setattr(core, "paged", lambda *a, **kw: [staged])
+    monkeypatch.setattr(core, "_status_age_seconds", lambda s: 12)
+    reads = []
+    writes = []
+
+    def api(method, path, payload=None, **kw):
+        if method == "POST":
+            writes.append(payload)
+            return dict(payload, id=7)
+        reads.append(path)
+        if path.startswith("pulls/"):
+            if reads.count(path) > 1:
+                if case == "base_changed":
+                    return pr | {"base": {"ref": "main", "sha": "d" * 40}}
+                if case == "head_changed":
+                    return pr | {"head": {"sha": "e" * 40}}
+            return pr
+        if path.startswith("commits/"):
+            if reads.count(path) > 1 and case == "newer_failure":
+                return {"statuses": [dict(staged, id=7, state="failure")]}
+            return {"statuses": [staged]}
+        if path.startswith("actions/"):
+            return {"artifacts": [], "total_count": 0}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(core, "request_json", api)
+    core.publish(
+        head,
+        core.Decision("success", "Eligible"),
+        expected_pr=(501, base),
+        receipt_run={"run_id": 51, "run_attempt": 1},
+    )
+    assert [w["state"] for w in writes] == (["success"] if case == "ok" else [])
+    if writes:
+        assert writes[0]["description"] == core._ready_description(6)
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_existing_green_revalidated_once(monkeypatch, valid):
+    head = _install_owner_evidence(monkeypatch, provenance=valid)
+    base = "b" * 40
+    url = "https://github.com/fafa33/Project-Hunter/actions/runs/50/attempts/1"
+    pr = _pr() | {"base": {"ref": "main", "sha": base}}
+    stage = dict(
+        id=6, context=core.CONTEXT, state="pending", description=core._stage_description(501, base), target_url=url
+    )
+    green = dict(id=7, context=core.CONTEXT, state="success", description=core._ready_description(6), target_url=url)
+    monkeypatch.setattr(core, "paged", lambda *a, **k: [green, stage])
+    monkeypatch.setattr(core, "_status_age_seconds", lambda _: 10)
+    calls = []
+
+    def api(method, path, payload=None, **kwargs):
+        calls.append((method, path, payload))
+        if method == "POST":
+            return dict(payload, id=8)
+        return pr if path.startswith("pulls/") else {"statuses": [green]}
+
+    monkeypatch.setattr(core, "request_json", api)
+    core.publish(
+        head,
+        core.Decision("success", "Eligible"),
+        expected_pr=(501, base),
+        receipt_run={"run_id": 51, "run_attempt": 1},
+    )
+    assert [payload["state"] for method, path, payload in calls if method == "POST"] == ([] if valid else ["pending"])
+    if valid:
+        assert len(calls) == 2
+
+
+def test_unbound_green_never_written(monkeypatch):
+    monkeypatch.setattr(core, "request_json", lambda *a, **kw: pytest.fail("unexpected API call"))
+    with pytest.raises(ValueError, match="Unbound"):
+        core.publish("a" * 40, core.Decision("success", "Ready"))
+
+
+def test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider(monkeypatch):
+    head = _install_owner_evidence(monkeypatch)
+    read = core.all_check_runs
+    calls = []
+
+    def checks(sha, **kwargs):
+        calls.append(sha)
+        return read(sha, **kwargs)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("advisory review contacted during merge eligibility")
+
+    monkeypatch.setattr(core, "all_check_runs", checks)
+    monkeypatch.setattr(core, "review_authority_state", unexpected)
+    verdict = core.decide_completion(501)
+    assert verdict is not None and verdict.accepted
+    assert calls == [head]
+
+
+def test_readiness_describes_a_review_that_has_not_started_without_changing_the_gate():
+    authority = core.review_wait_state("REVIEW_NOT_STARTED", "no authenticated cycle")
+    assert authority == ("pending", "REVIEW_NOT_STARTED: no authenticated cycle")
+    description = _success_description(authority)
+    assert "independent review not started" in description
+    assert "independent review pending" not in description
+
+
+@pytest.mark.parametrize("value", [None, "", "0", -1, True, 1.5, " 848", "0848"])
+def test_dispatch_requires_one_explicit_pr(monkeypatch, value):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setattr(core, "event_payload", lambda: {"inputs": {"pr_number": value}})
+    monkeypatch.setattr(core, "open_pull_requests", lambda: pytest.fail("unexpected inventory read"))
+    with pytest.raises(ValueError, match="dispatch requires"):
+        core.candidate_prs()
+
+
+def test_dispatch_recovery_is_scoped_to_input(monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    payload = {"inputs": {"pr_number": "848"}, "issue": {"number": 847, "pull_request": True}}
+    monkeypatch.setattr(core, "event_payload", lambda: payload)
+    assert core.candidate_prs() == (848,)
+
+
+def test_incomplete_hosted_publisher_stops_before_api(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
+    monkeypatch.setattr(core, "candidate_prs", lambda: pytest.fail("unattributable publisher reached API"))
+    assert core.main() == 1
+
+
+@pytest.mark.parametrize(
+    "app,head,conclusion,expected",
+    [
+        (57789, "a", "success", "pending"),
+        (15368, "b", "success", "pending"),
+        (99999, "a", "success", "pending"),
+        (None, "a", "success", "pending"),
+    ],
+)
+def test_live_codeql_requires_pinned_head_and_app(monkeypatch, app, head, conclusion, expected):
+    _install_green(monkeypatch)
+    runs = [_green_check(name, n) for n, name in enumerate(core.REQUIRED_CHECKS, 1)]
+    runs[-1].update(app={"id": app}, head_sha=head * 40, conclusion=conclusion)
+    monkeypatch.setattr(core, "all_check_runs", lambda sha, **_kwargs: runs)
+    assert core.decide(501)[1].state == expected
+
+
+@pytest.mark.parametrize("app,conclusion,expected", [(99999, "failure", "success"), (57789, "failure", "failure")])
+def test_live_codeql_preserves_native_veto(monkeypatch, app, conclusion, expected):
+    _install_green(monkeypatch)
+    runs = [_green_check(name, n) for n, name in enumerate(core.REQUIRED_CHECKS, 1)]
+    runs[-1].update(app={"id": 15368}, head_sha="a" * 40)
+    runs.append(dict(_green_check("CodeQL", 99), app={"id": app}, head_sha="a" * 40, conclusion=conclusion))
+    reads = []
+    monkeypatch.setattr(core, "all_check_runs", lambda sha, **_kwargs: reads.append(sha) or runs)
+    assert core.decide(501)[1].state == expected
+    assert reads == ["a" * 40]
+
+
+@pytest.mark.parametrize("state", ["failure", "pending"])
+def test_readiness_single_rejected_decision(monkeypatch, state):
+    _install_green(monkeypatch)
+    calls = []
+    monkeypatch.setattr(core, "evaluate", lambda obs: calls.append(obs) or core.Decision(state, "blocked"))
+    assert core.decide(848) == ("a" * 40, core.Decision(state, "blocked"))
+    assert len(calls) == 1
+
+
+def test_hosted_readiness_skips_advisory_provider_io(monkeypatch):
+    _install_green(monkeypatch)
+    monkeypatch.setattr(core, "review_authority_state", lambda *a, **kw: pytest.fail("advisory request"))
+    _, decision = core.decide(501)
+    assert decision.state == "success"
+    assert "review" not in decision.description.lower()
+
+
+def test_shared_disposition_veto_reaches_readiness(monkeypatch):
+    import hunter_governance_review_v2 as governance
+
+    _install_green(monkeypatch)
+    monkeypatch.setattr(governance, "check_reviewer_dispositions", lambda *args: (False, "RFD-shared"))
+    _, decision = core.decide(501)
+    assert decision.state == "failure" and "RFD-shared" in decision.description
+
+
+def test_hosted_green_cannot_overrule_blocked_native_merge(monkeypatch):
+    _install_owner_evidence(monkeypatch)
+    read = core.request_json
+    monkeypatch.setattr(core, "request_json", lambda *a, **kw: read(*a, **kw) | {"mergeable": False})
+    verdict = core.decide_completion(501)
+    assert verdict is not None and not verdict.accepted
+
+
+def test_readiness_rejects_clean_native_pr_without_workflow_artifact(monkeypatch):
+    _install_owner_evidence(monkeypatch, provenance=False)
+    verdict = core.decide_completion(501)
+    assert verdict is not None and not verdict.accepted
+    assert "publisher" in verdict.reason.lower()
+
+
+@pytest.mark.parametrize(
+    "changed", [{"mergeable": False}, {"mergeable": None}, {"base": {"ref": "other", "sha": "b" * 40}}]
+)
+def test_native_readiness_final_recheck(monkeypatch, changed):
+    _install_owner_evidence(monkeypatch)
+    read = core.request_json
+    calls = []
+
+    def final(*args, **kwargs):
+        calls.append(args)
+        return read(*args, **kwargs) | (changed if len(calls) == 2 else {})
+
+    monkeypatch.setattr(core, "request_json", final)
+    verdict = core.decide_completion(501)
+    assert verdict is not None and not verdict.accepted
+    assert len(calls) == 2
+
+
+def test_scoped_recovery_refuses_unverified_green_status(monkeypatch):
+    _install_owner_evidence(monkeypatch, number=848, provenance=False)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setattr(core, "event_payload", lambda: {"inputs": {"pr_number": "848"}})
+    monkeypatch.setattr(core, "open_pull_requests", lambda: pytest.fail("unexpected inventory read"))
+    assert core.candidate_prs() == (848,)
+    verdict = core.decide_completion(848)
+    assert verdict is not None and not verdict.accepted
+
+
+def test_rejected_guard_stops_before_final_read(monkeypatch):
+    head = _install_owner_evidence(monkeypatch)
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
+    monkeypatch.setattr(core.subprocess, "run", lambda *a, **kw: type("Result", (), {"stdout": next(outputs)})())
+    rejected = core.CompletionVerdict(False, "MERGE_NOT_READY", "missing receipt")
+    monkeypatch.setattr(core, "_merge_completion", lambda *a, **kw: rejected)
+    monkeypatch.setattr(core, "request_json", lambda *a, **kw: pytest.fail("unnecessary final read"))
+    assert core.owner_merge_guard(848) == rejected

@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
+import pytest
+
 candidate_controller = importlib.import_module("hunter_candidate_admission")
 prevention = importlib.import_module("hunter_defect_prevention_preflight")
 governance = importlib.import_module("hunter_governance_review_v2")
@@ -344,9 +346,7 @@ def test_governance_required_status_succeeds_only_after_admission(monkeypatch) -
     )
 
     assert governance.review("fafa33/Project-Hunter", "token", 377) == 0
-    assert published == [
-        ("success", "Exact-head candidate admission and current merge-state governance checks passed.")
-    ]
+    assert published == [("success", "Exact-head governance admission passed.")]
 
 
 def test_trusted_upgrade_separates_untrusted_execution_from_status_write() -> None:
@@ -366,7 +366,8 @@ def test_trusted_upgrade_separates_untrusted_execution_from_status_write() -> No
     assert "Hunter Trusted Preflight Upgrade / PR #" in workflow
 
 
-def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
+@pytest.mark.parametrize("validation_attempt", [1, 2])
+def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch, validation_attempt) -> None:
     import hashlib
 
     run = {**_trusted_run(376), "run_attempt": 2}
@@ -378,7 +379,7 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
         "workflow": governance.TRUSTED_UPGRADE_WORKFLOW_PATH,
         "run_id": TRUSTED_RUN_ID,
         "run_attempt": 2,
-        "validation_attempt": 1,
+        "validation_attempt": validation_attempt,
         "job_id": 9876,
         "conclusion": "success",
         "provenance": "github-actions-api",
@@ -386,24 +387,31 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
     digest = hashlib.sha256(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     status = {
         **_trusted_status(376),
-        "description": f"Trusted proof success; attempt=2; validation=1; job=9876; sha256={digest}",
+        "description": f"Trusted proof success; attempt=2; validation={validation_attempt}; job=9876; sha256={digest}",
     }
     job = {
         "id": 9876,
         "run_id": TRUSTED_RUN_ID,
-        "run_attempt": 1,
+        "run_attempt": validation_attempt,
         "name": "Trusted Candidate Preflight Validation",
         "status": "completed",
         "conclusion": "success",
     }
+
+    total_count = 1
+    jobs_path = (
+        f"actions/runs/{TRUSTED_RUN_ID}/attempts/2/jobs?per_page=100"
+        if validation_attempt == 2
+        else f"actions/runs/{TRUSTED_RUN_ID}/jobs?per_page=100&filter=all"
+    )
 
     def fake_request(_repo, _token, _method, path, _payload=None):
         if path.startswith("commits/"):
             return [status]
         if path == f"actions/runs/{TRUSTED_RUN_ID}":
             return run
-        if path == f"actions/runs/{TRUSTED_RUN_ID}/jobs?per_page=100&filter=all":
-            return {"total_count": 1, "jobs": [job]}
+        if path == jobs_path:
+            return {"total_count": total_count, "jobs": [job]}
         raise AssertionError(path)
 
     monkeypatch.setattr(governance, "request_json", fake_request)
@@ -413,6 +421,9 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch) -> None:
     status["description"] = status["description"].replace("attempt=1", "attempt=2").replace(digest, "0" * 64)
     assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
     status["description"] = status["description"].replace("0" * 64, digest)
+    total_count = 2
+    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
+    total_count = 1
     job["conclusion"] = "failure"
     assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
 
@@ -428,7 +439,7 @@ def test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound() -> None:
     assert publisher["permissions"]["statuses"] == "write"
     step = publisher["steps"][0]
     assert "actions/checkout" not in step.get("uses", "")
-    assert "/jobs?per_page=100&filter=all" in step["run"]
+    assert "/attempts/{attempt}/jobs?per_page=100" in step["run"]
     assert "sha256=" in step["run"]
     assert "run_attempt" in step["run"]
     assert 'job.get("run_attempt") == attempt' in step["run"]
@@ -484,6 +495,9 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
                 response = io.BytesIO(b"{}")
                 response.status = 201
                 return response
+            assert request.full_url == (
+                "https://api.github.com/repos/fafa33/Project-Hunter/actions/runs/3760/attempts/2/jobs?per_page=100"
+            )
             jobs = next(reads)
             return io.BytesIO(json.dumps({"jobs": jobs, "total_count": len(jobs)}).encode())
 
@@ -499,3 +513,163 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
                 exec(compile(script, "trusted-publisher", "exec"), {})
             assert not posts
             assert len(sleeps) <= 4
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure", "cancelled"])
+def test_terminal_exact_head_run_without_published_proof_stays_blocked(monkeypatch, conclusion):
+    seen = []
+
+    def request(_repo, _token, method, path, _payload=None):
+        seen.append((method, path))
+        if path.startswith("commits/"):
+            return []
+        if path.startswith("actions/runs?"):
+            return {"workflow_runs": [{**_trusted_run(376), "run_attempt": 2, "conclusion": conclusion}]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(governance, "request_json", request)
+    state, reason = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    assert state == "missing"
+    assert "completed without a verified publication" in reason
+    assert len(seen) == 2
+    assert all(method == "GET" for method, _ in seen)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        "lost_response",
+        "server_error_without_cooldown",
+        "foreign_receipt",
+        "stale_attempt",
+        "foreign_head",
+        "forbidden",
+        "retry_after",
+        "invalid_retry_after",
+        "exhausted_core",
+    ],
+)
+def test_trusted_publisher_fails_closed_without_a_confirmed_publication(monkeypatch, outcome):
+    import io
+    import urllib.error
+    import urllib.request
+
+    import yaml
+
+    workflow = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )
+    script = workflow["jobs"]["publish-proof"]["steps"][0]["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    for key, value in {
+        "VALIDATION_RESULT": "success",
+        "RUN_ID": "3760",
+        "RUN_ATTEMPT": "2",
+        "GH_REPO": "fafa33/Project-Hunter",
+        "GITHUB_TOKEN": "fixture",
+        "HEAD_SHA": HEAD_A,
+        "PR_NUMBER": "376",
+        "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
+    }.items():
+        monkeypatch.setenv(key, value)
+    verbs = []
+    sent = {}
+
+    def open_fixture(request, *, timeout):
+        method = request.get_method()
+        verbs.append(method)
+        if method == "POST":
+            sent.update(json.loads(request.data))
+            if outcome == "forbidden":
+                raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+            http_headers = {
+                "retry_after": {"Retry-After": "45"},
+                "invalid_retry_after": {"retry-after": "invalid"},
+                "exhausted_core": {"X-RateLimit-Resource": "core", "X-RateLimit-Remaining": "0"},
+                "server_error_without_cooldown": {},
+            }
+            if outcome in http_headers:
+                raise urllib.error.HTTPError(request.full_url, 503, "Unavailable", http_headers[outcome], None)
+            raise TimeoutError("response was lost")
+        if "/attempts/2/jobs?" in request.full_url:
+            job = {
+                "name": "Trusted Candidate Preflight Validation",
+                "run_id": 3760,
+                "run_attempt": 2,
+                "id": 12,
+                "status": "completed",
+                "conclusion": "success",
+            }
+            return io.BytesIO(json.dumps({"jobs": [job], "total_count": 1}).encode())
+        assert request.full_url == f"https://api.github.com/repos/fafa33/Project-Hunter/commits/{HEAD_A}/status"
+        creator = (
+            {"type": "Bot", "login": "foreign[bot]"}
+            if outcome == "foreign_receipt"
+            else {"type": "Bot", "login": "github-actions[bot]"}
+        )
+        row = {**sent, "creator": creator}
+        if outcome == "stale_attempt":
+            row["description"] = row["description"].replace("attempt=2", "attempt=1")
+        sha = HEAD_B if outcome == "foreign_head" else HEAD_A
+        return io.BytesIO(json.dumps({"sha": sha, "statuses": [row]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_fixture)
+    # No status GET or second POST can upgrade an indeterminate response to proof.
+    expected = (
+        TimeoutError if outcome in {"lost_response", "foreign_receipt", "stale_attempt", "foreign_head"} else SystemExit
+    )
+    with pytest.raises(expected):
+        exec(compile(script, "trusted-publisher", "exec"), {})
+    assert verbs == ["GET", "POST"]
+
+
+def test_trusted_publisher_composition_reports_redacted_403_and_does_not_post(monkeypatch, capsys):
+    import io
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+
+    import yaml
+
+    path = Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+    workflow = yaml.safe_load(path.read_text())
+    publisher = workflow["jobs"]["publish-proof"]
+    assert publisher["needs"] == "validate-candidate"
+    assert len(publisher["steps"]) == 1
+    script = publisher["steps"][0]["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    for key, value in {
+        "VALIDATION_RESULT": "success",
+        "RUN_ID": "3760",
+        "RUN_ATTEMPT": "2",
+        "GH_REPO": "fafa33/Project-Hunter",
+        "GITHUB_TOKEN": "fixture-no-log",
+    }.items():
+        monkeypatch.setenv(key, value)
+    verbs = []
+    headers = Message()
+    headers["X-RateLimit-Limit"] = "5000"
+    headers["X-RateLimit-Remaining"] = "0"
+    headers["X-RateLimit-Resource"] = "core"
+    headers["X-Untrusted"] = "private-fixture"
+
+    def deny(request, *, timeout):
+        verbs.append(request.get_method())
+        assert "/attempts/2/jobs?" in request.full_url
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", headers, io.BytesIO(b'{"message":"private-fixture"}')
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", deny)
+    with pytest.raises(SystemExit) as error:
+        exec(compile(script, "trusted-publisher", "exec"), {})
+    assert error.value.code == 1
+    assert verbs == ["GET"]
+    output = capsys.readouterr().out
+    assert "private-fixture" not in output and "fixture-no-log" not in output
+    assert json.loads(output) == {
+        "operation": "list_validation_jobs",
+        "http_status": 403,
+        "reason": "primary_rate_limit",
+        "x-ratelimit-limit": 5000,
+        "x-ratelimit-remaining": 0,
+        "x-ratelimit-resource": "core",
+    }

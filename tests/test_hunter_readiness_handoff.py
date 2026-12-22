@@ -290,7 +290,7 @@ def test_every_trusted_producer_publishes_real_handoff(workflow, path, tmp_path)
     if builder["id"] == "reconcile":
         # Exercise the actual handoff tail without performing privileged reconciliation.
         shell = (
-            'failures=0\npr_numbers="$AFFECTED_PR_NUMBERS"\n'
+            'failures=0\nhandoff_pr_numbers="$AFFECTED_PR_NUMBERS"\n'
             + shell[shell.index('handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"') :]
         )
     runner_temp = tmp_path / "runner"

@@ -14,7 +14,6 @@ import json
 import os
 import re
 import sys
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -84,11 +83,12 @@ PREFLIGHT_OWNED_PATHS = frozenset(
 )
 
 
-def check_reviewer_dispositions() -> tuple[bool, str]:
-    if not REVIEWER_DISPOSITIONS_PATH.is_file():
+def check_reviewer_dispositions(path: Path | None = None) -> tuple[bool, str]:
+    path = REVIEWER_DISPOSITIONS_PATH if path is None else path
+    if not path.is_file():
         return True, ""
     try:
-        data = json.loads(REVIEWER_DISPOSITIONS_PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         findings = data.get("findings", [])
         for f in findings:
             if (
@@ -97,7 +97,7 @@ def check_reviewer_dispositions() -> tuple[bool, str]:
                 and f.get("resolution_state") == "unresolved"
             ):
                 fid = f.get("id", "unknown")
-                return False, f"Unresolved validated reviewer finding: {fid}"
+                return False, f"Unresolved validated reviewer findings: {fid}"
     except Exception as exc:
         return False, f"Failed to check reviewer dispositions: {exc}"
     return True, ""
@@ -187,17 +187,11 @@ def publish(repository: str, token: str, sha: str, state: str, description: str)
 
 
 def read_mergeability(repository: str, token: str, pr_number: int) -> dict[str, Any]:
-    pr: dict[str, Any] = {}
-    for attempt in range(3):
-        payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
-        if not isinstance(payload, dict):
-            raise RuntimeError("Pull request payload is unavailable")
-        pr = payload
-        if pr.get("mergeable") is not None:
-            break
-        if attempt < 2:
-            time.sleep(2)
-    return pr
+    """Read one snapshot; the consumer owns any decision about unknown mergeability."""
+    payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
+    if not isinstance(payload, dict):
+        raise RuntimeError("Pull request payload is unavailable")
+    return payload
 
 
 @dataclass(frozen=True, order=True)
@@ -1951,6 +1945,11 @@ def read_active_trusted_upgrade_run(
         if age < -60 or age > TRUSTED_PROOF_PENDING_DEADLINE_SECONDS:
             return "failure", "Candidate admission blocked: trusted pending proof exceeded its deadline."
         return "active", TRUSTED_PROOF_WAITING_DESCRIPTION
+    if latest.get("status") == "completed":
+        return (
+            "terminal",
+            "Candidate admission blocked: exact-head trusted workflow completed without a verified publication (proof missing).",
+        )
     return "absent", ""
 
 
@@ -1979,6 +1978,8 @@ def read_trusted_upgrade_status(
             return "pending", active_description
         if active_state == "failure":
             return "failure", active_description
+        if active_state == "terminal":
+            return "missing", active_description
         return "missing", "Candidate admission blocked: exact-head trusted preflight upgrade status is missing."
 
     latest = max(matching, key=lambda status: int(status.get("id") or 0))
@@ -2043,13 +2044,21 @@ def read_trusted_upgrade_status(
         if validation_attempt > attempt:
             return "failure", "Candidate admission blocked: trusted validation attempt is in the future."
         try:
-            jobs_payload = request_json(repository, token, "GET", f"actions/runs/{run_id}/jobs?per_page=100&filter=all")
+            # Modern receipts bind publication and validation to the same attempt.
+            # Keep the bounded historical lookup for legacy cross-attempt receipts.
+            jobs_path = (
+                f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
+                if validation_attempt == attempt
+                else f"actions/runs/{run_id}/jobs?per_page=100&filter=all"
+            )
+            jobs_payload = request_json(repository, token, "GET", jobs_path)
         except Exception as exc:
             return "failure", f"Candidate admission blocked: trusted proof job unavailable ({type(exc).__name__})."
         if (
             not isinstance(jobs_payload, dict)
             or not isinstance(jobs_payload.get("jobs"), list)
-            or not isinstance(jobs_payload.get("total_count"), int)
+            or type(jobs_payload.get("total_count")) is not int
+            or jobs_payload["total_count"] != len(jobs_payload["jobs"])
             or jobs_payload["total_count"] > 100
         ):
             return "failure", "Candidate admission blocked: trusted proof jobs malformed or incomplete."
@@ -2308,6 +2317,9 @@ def valid_current_review_request(
     return True, verdict.reason
 
 
+REVIEW_NOT_STARTED = "REVIEW_NOT_STARTED"
+
+
 def review_orchestration_state(repository: str, token: str, pr_number: int, head_sha: str) -> tuple[str, str]:
     """Read the trusted exact-head orchestration state used by merge readiness."""
 
@@ -2320,7 +2332,7 @@ def review_orchestration_state(repository: str, token: str, pr_number: int, head
             detail += f" generation={cycle.generation_id}"
         return cycle.state, detail
     if state == "absent":
-        return "WAITING_FOR_REVIEWER", "no trusted exact-head orchestration cycle has been published"
+        return REVIEW_NOT_STARTED, "no trusted exact-head orchestration cycle has been published"
     raise RuntimeError(error or f"invalid review orchestration state: {state}")
 
 
@@ -2328,15 +2340,45 @@ def pending_review_authority_state(repository: str, token: str, pr_number: int, 
     """Distinguish live exact-head review from missing or terminal authority."""
 
     cycle_state, detail = review_orchestration_state(repository, token, pr_number, head_sha)
+    if cycle_state == REVIEW_NOT_STARTED:
+        # No successful disposition or live reviewer is inferred from absent evidence.
+        return "pending", f"WAITING_FOR_REVIEWER: {cycle_state}: {detail}"
     if cycle_state in {"REVIEW_IN_PROGRESS", "FAILOVER_IN_PROGRESS"}:
         return "pending", f"{cycle_state}: {detail}"
     if cycle_state == "WAITING_FOR_REVIEWER":
-        # The privileged reconcile/collector path is asynchronous and is woken by
-        # trusted-preflight completion. Absence of a cycle before that dispatch
-        # settles is waiting, not failed authority. Merge readiness remains closed
-        # until authenticated exact-head authority is actually published.
+        # An authenticated cycle exists, but no reviewer response is adopted yet.
         return "pending", f"{cycle_state}: {detail}"
     return "failure", f"MISSING_REVIEW_AUTHORITY: {cycle_state}: {detail}"
+
+
+REPAIR_ONLY_CRITERION = "The repair does not grant, exercise, or reactivate operational governance authority"
+
+
+def _authorized_repair_scope(scopes: Any, issue: str | None, head: str) -> bool:
+    criterion = pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)
+    return bool(
+        issue
+        and any(
+            scope.issue == issue
+            and scope.mode == pre_ready.SCOPED_MODE
+            and scope.head_sha == head
+            and criterion in scope.criteria
+            for scope in scopes
+        )
+    )
+
+
+def _review_satisfies_repair(document: dict[str, Any]) -> bool:
+    criterion = pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)
+    declared = document.get("coverage_scope") or {}
+    claims = document.get("claims") or {}
+    if criterion not in {pre_ready.normalize_criterion(text) for text in declared.get("criteria", [])}:
+        return False
+    return [
+        item.get("verdict")
+        for item in claims.get("acceptance_criteria", [])
+        if pre_ready.normalize_criterion(item["criterion"]) == criterion
+    ] == ["satisfied"]
 
 
 def verify_pre_ready_hostile_review(
@@ -2344,6 +2386,8 @@ def verify_pre_ready_hostile_review(
     token: str,
     head_sha: str,
     pr_number: int | None,
+    *,
+    verified_repair: list[str] | None = None,
 ) -> tuple[str, str]:
     """Require a complete base->HEAD hostile review bound to this exact content.
 
@@ -2674,6 +2718,12 @@ def verify_pre_ready_hostile_review(
             f"{claimed_base_ref!r}, not this pull request's {base_ref!r}."
         )
     if scoped_detail:
+        if (
+            verified_repair is not None
+            and _authorized_repair_scope(coverage_scopes, branch_issue, head_sha)
+            and _review_satisfies_repair(document)
+        ):
+            verified_repair.append(merge_base)
         return "success", f"VALID_SCOPED_CORRECTION: {scoped_detail}"
     kind = "VALID_LAST_RESORT_GUARD" if authority["type"] == pool["last_resort"] else "VALID_AGENT_REVIEW"
     return (
@@ -2734,6 +2784,8 @@ def evaluate_issue_acceptance(
     *,
     runs_for: Any,
     trust_root_sha256: Any,
+    pr_number: int | None = None,
+    base_sha: str | None = None,
     now: datetime,
 ) -> tuple[str, str]:
     """Pure decision. ``runs_for(spec)`` -> producer runs or None; ``trust_root_sha256(path)`` -> hex or None."""
@@ -2761,7 +2813,20 @@ def evaluate_issue_acceptance(
             "it cannot vouch for itself.",
         )
 
-    results = {spec.id: _evidence_status(spec, runs_for(spec), head_sha) for spec in entry.evidence}
+    exercises = {spec.workflow: spec for spec in entry.evidence if spec.id in REPAIRABILITY_PROOFS}
+    if exercises:
+        if pr_number is None or base_sha is None:
+            return "pending", f"{ACCEPTANCE_UNRESOLVED}: repairability requires an exact PR and Base."
+        verdict = _exercise_verdict(
+            entry, changed_paths, pr_number, head_sha, base_sha, lambda workflow: runs_for(exercises[workflow])
+        )
+        if verdict[0] != "success":
+            return verdict
+    results = {
+        spec.id: _evidence_status(spec, runs_for(spec), head_sha)
+        for spec in entry.evidence
+        if spec.id not in REPAIRABILITY_PROOFS
+    }
     exception = entry.production_only
     deferred_ids: frozenset[str] = exception.deferred_evidence if exception is not None else frozenset()
     unavailable = sorted(i for i, (state, _) in results.items() if state == "unavailable")
@@ -2826,11 +2891,32 @@ def issue_acceptance_state(
     if not ok_files:
         return "pending", f"{ACCEPTANCE_UNRESOLVED}: changed-file evidence is unavailable ({files_error})."
     paths = tuple(sorted({path for item in files for path in item.affected_paths() if path}))
-    ok_refs, head_ref, base_ref, refs_error = read_pr_refs(repository, token, pr_number)
-    if not ok_refs:
-        return "pending", f"{ACCEPTANCE_UNRESOLVED}: pull-request ref evidence is unavailable ({refs_error})."
+    from hunter_workflow_state import path_matches_scope_entry
+
+    needs_exercises = any(
+        any(spec.id in REPAIRABILITY_PROOFS for spec in entry.evidence)
+        and any(path_matches_scope_entry(path, g) for path in paths for g in entry.governed_paths)
+        for entry in registry
+    )
+    base_sha = None
+    if needs_exercises:
+        try:
+            snapshot = request_json(repository, token, "GET", f"pulls/{pr_number}")
+        except transport.GitHubRequestError:
+            snapshot = None
+        revision = _exercise_revision(snapshot, head_sha)
+        if revision is None:
+            return "pending", f"{ACCEPTANCE_STALE}: current exercise revision unavailable."
+        head_ref, base_sha = revision
+        base_ref = "main"
+    else:
+        ok_refs, head_ref, base_ref, refs_error = read_pr_refs(repository, token, pr_number)
+        if not ok_refs:
+            return "pending", f"{ACCEPTANCE_UNRESOLVED}: pull-request ref evidence is unavailable ({refs_error})."
 
     def runs_for(spec: pre_ready.EvidenceSpec) -> list[dict[str, Any]] | None:
+        if spec.id in REPAIRABILITY_PROOFS:
+            return _exercise_runs(repository, token, spec.workflow)
         name = quote(Path(spec.workflow).name, safe="")
         collected: dict[int, dict[str, Any]] = {}
         try:
@@ -2855,18 +2941,263 @@ def issue_acceptance_state(
         except Exception:
             return None
 
-    return evaluate_issue_acceptance(
+    decision = evaluate_issue_acceptance(
         registry,
         paths,
         head_sha,
         runs_for=runs_for,
         trust_root_sha256=trust_root_sha256,
         now=now or datetime.now(UTC),
+        pr_number=pr_number,
+        base_sha=base_sha,
     )
+    if needs_exercises and decision[0] == "success":
+        try:
+            current = request_json(repository, token, "GET", f"pulls/{pr_number}")
+        except transport.GitHubRequestError:
+            current = None
+        if _exercise_revision(current, head_sha) != (head_ref, base_sha):
+            return "pending", f"{ACCEPTANCE_STALE}: PR revision changed during exercise verification."
+    return decision
+
+
+def _exercise_revision(pr: Any, head_sha: str) -> tuple[str, str] | None:
+    if not isinstance(pr, dict) or not isinstance(pr.get("head"), dict) or not isinstance(pr.get("base"), dict):
+        return None
+    head, base = pr["head"], pr["base"]
+    ref, sha = head.get("ref"), base.get("sha")
+    if head.get("sha") != head_sha or base.get("ref") != "main" or not isinstance(ref, str) or not ref:
+        return None
+    return (ref, sha) if isinstance(sha, str) and _is_commit_sha(sha) else None
+
+
+REPAIRABILITY_PROOFS = frozenset(
+    {"governance-repair", "governance-upgrade", "governance-rollback", "governance-recovery"}
+)
+
+
+def _independent_repairability(
+    registry: tuple[pre_ready.AcceptanceRequirement, ...],
+    new_roots: frozenset[str],
+    changed_paths: tuple[str, ...],
+    pr_number: int,
+    head: str,
+    base: str,
+    runs_for: Any,
+) -> tuple[str, str]:
+    """Admit newly declared trust roots only after pre-registered independent exercises."""
+    if not new_roots:
+        return "success", "No newly declared governance trust roots."
+    entries = [
+        entry
+        for entry in registry
+        if all(
+            any(ingress.path_matches_scope_entry(path, scope) for scope in entry.governed_paths) for path in new_roots
+        )
+    ]
+    if len(entries) != 1:
+        return "failure", "GOVERNANCE_REPAIRABILITY: no unique trusted exercise registration covers the new roots."
+    entry = entries[0]
+    return _exercise_verdict(entry, changed_paths, pr_number, head, base, runs_for)
+
+
+def _exercise_verdict(
+    entry: pre_ready.AcceptanceRequirement,
+    changed_paths: tuple[str, ...],
+    pr_number: int,
+    head: str,
+    base: str,
+    runs_for: Any,
+) -> tuple[str, str]:
+    """The protected run belongs to Base. Its PR association binds the candidate."""
+    if type(pr_number) is not int or pr_number <= 0 or not _is_commit_sha(head) or not _is_commit_sha(base):
+        return "failure", "GOVERNANCE_REPAIRABILITY: invalid exercise revision."
+    specs = [spec for spec in entry.evidence if spec.id in REPAIRABILITY_PROOFS]
+    if (
+        {spec.id for spec in specs} != REPAIRABILITY_PROOFS
+        or entry.production_only is not None
+        or any(spec.event != "workflow_run" or spec.workflow in changed_paths for spec in specs)
+    ):
+        return "failure", "GOVERNANCE_REPAIRABILITY: four non-deferrable independent exercises are required."
+    for workflow in sorted({spec.workflow for spec in specs}):
+        rows = runs_for(workflow)
+        if rows is None:
+            return "pending", "GOVERNANCE_REPAIRABILITY: trusted exercise runs unavailable."
+        exact = [
+            run
+            for run in rows
+            if run.get("path") == workflow
+            and run.get("event") == "workflow_run"
+            and run.get("head_branch") == "main"
+            and run.get("head_sha") == base
+            and type(run.get("id")) is int
+            and isinstance(run.get("pull_requests"), list)
+            and any(
+                type(pr.get("number")) is int
+                and pr["number"] == pr_number
+                and isinstance(pr.get("head"), dict)
+                and isinstance(pr.get("base"), dict)
+                and pr["head"].get("sha") == head
+                and pr["base"].get("sha") == base
+                for pr in run["pull_requests"]
+                if isinstance(pr, dict)
+            )
+        ]
+        if not exact:
+            return "pending", "GOVERNANCE_REPAIRABILITY: no trusted exercise for the exact PR, HEAD and Base."
+        latest_id = max(run["id"] for run in exact)
+        latest = [run for run in exact if run["id"] == latest_id]
+        if len(latest) != 1 or latest[0].get("status") != "completed" or latest[0].get("conclusion") != "success":
+            return "pending", "GOVERNANCE_REPAIRABILITY: current independent exercise is not proven successful."
+    return "success", "Independent repair, upgrade, rollback and recovery exercises verified."
+
+
+def _governance_policy_admission(
+    repository: str,
+    token: str,
+    pr_number: int,
+    pr: dict[str, Any],
+    head: str,
+    paths: tuple[str, ...],
+    *,
+    verified_repair: bool = False,
+) -> tuple[str, str]:
+    # This file and the registry are both loaded by the protected controller,
+    # never from the proposed policy. Candidate policy is comparison input only.
+    try:
+        protected = json.loads(CODE_WRITE_POLICY_PATH.read_text(encoding="utf-8"))
+        trusted, trusted_error = ingress.parse_policy(protected)
+        if trusted is None:
+            raise ValueError(trusted_error)
+        from hunter_controller_admission import CONTROLLER_OWNED_PATHS
+
+        # A protected proof tool remains in its existing exact-head preflight lane.
+        # Operational controller entrypoints and governed workflow changes also owe
+        # repairability evidence; a new authority declaration always owes it.
+        controller_paths = CONTROLLER_OWNED_PATHS | {
+            "scripts/hunter_governance_review_v2.py",
+            "scripts/hunter_merge_readiness_v2.py",
+        }
+        governed = {
+            path
+            for path in paths
+            if trusted.is_root_of_trust(path)
+            and (
+                path in controller_paths or path.startswith((".github/workflows/", "scripts/hunter_governance_review/"))
+            )
+        }
+        new_roots: set[str] = set()
+        authority_change = False
+        if CODE_WRITE_POLICY_RELATIVE_PATH in paths:
+            state, proposed, error = read_head_code_write_policy(repository, token, head)
+            if state != "present":
+                raise ValueError(error or "candidate code-write policy unavailable")
+            candidate, candidate_error = ingress.parse_policy(proposed)
+            if candidate is None:
+                raise ValueError(candidate_error)
+            new_roots = set(candidate.root_of_trust_paths) - set(trusted.root_of_trust_paths)
+            # Ignore documentation-only edits, but do not let an authority edit use the repair path.
+            old_policy, new_policy = protected.copy(), proposed.copy()
+            for policy in (old_policy, new_policy):
+                grant = policy.get("connector_write_ingress")
+                if isinstance(grant, dict):
+                    policy["connector_write_ingress"] = {
+                        key: value for key, value in grant.items() if key != "root_of_trust_semantics"
+                    }
+            # The first owner-scoped repair authorization is evidence for a later
+            # repair, not permission for this PR to activate itself. Compare it
+            # separately and only when this is exactly one pinned repair scope.
+            old_scopes, _ = pre_ready.load_coverage_scopes(protected)
+            proposed_scopes, _ = pre_ready.load_coverage_scopes(proposed)
+            pr_head = pr.get("head")
+            head_ref = pr_head.get("ref") if isinstance(pr_head, dict) else None
+            governing_issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
+            if (
+                old_scopes == ()
+                and proposed_scopes is not None
+                and len(proposed_scopes) == 1
+                and _is_commit_sha(proposed_scopes[0].head_sha)
+                and proposed_scopes[0].criteria == frozenset({pre_ready.normalize_criterion(REPAIR_ONLY_CRITERION)})
+                and _authorized_repair_scope(proposed_scopes, governing_issue, proposed_scopes[0].head_sha)
+                and proposed_scopes[0].head_sha != head
+            ):
+                old_authority = old_policy["review_progression"]["review_authority"]
+                new_progression = new_policy["review_progression"].copy()
+                registration = new_progression["review_authority"].copy()
+                if "coverage_scopes" in old_authority:
+                    registration["coverage_scopes"] = old_authority["coverage_scopes"]
+                else:
+                    registration.pop("coverage_scopes", None)
+                new_progression["review_authority"] = registration
+                new_policy["review_progression"] = new_progression
+            authority_change = old_policy != new_policy
+    except (OSError, ValueError) as exc:
+        return "failure", f"GOVERNANCE_REPAIRABILITY: cannot compare trust-root declarations ({exc})."
+    if not new_roots and not authority_change and not governed:
+        return "success", "No affected governance authority."
+    base = pr.get("base") or {}
+    if not isinstance(base, dict) or base.get("ref") != "main" or not _is_commit_sha(str(base.get("sha", ""))):
+        return "failure", "GOVERNANCE_REPAIRABILITY: exact PR Base is unavailable."
+    if not new_roots and not authority_change:
+        # Publishing a repair is not activation. Native proof of suspension is
+        # required for a changed workflow; a code-only repair continues through
+        # ordinary signed ingress, findings and exact-revision proof below.
+        for workflow in sorted(path for path in governed if path.startswith(".github/workflows/")):
+            name = quote(Path(workflow).name, safe="")
+            try:
+                current = request_json(repository, token, "GET", f"actions/workflows/{name}")
+            except (transport.GitHubRequestError, transport.GitHubUnavailable):
+                return "pending", "GOVERNANCE_REPAIRABILITY: cannot verify suspension of modified workflow."
+            if not isinstance(current, dict) or (current.get("path"), current.get("state")) != (
+                workflow,
+                "disabled_manually",
+            ):
+                if verified_repair:
+                    return "pending", "GOVERNANCE_REPAIRABILITY: modified workflow is not confirmed suspended."
+                break
+        else:
+            return "success", "Code admission only; no operational activation authorized."
+    affected = governed | new_roots
+    if authority_change:
+        affected.add(CODE_WRITE_POLICY_RELATIVE_PATH)
+    registry, error = pre_ready.load_acceptance_registry()
+    if registry is None:
+        return "failure", f"GOVERNANCE_REPAIRABILITY: trusted registry unavailable ({error})."
+
+    return _independent_repairability(
+        registry,
+        frozenset(affected),
+        paths,
+        pr_number,
+        head,
+        base["sha"],
+        lambda workflow: _exercise_runs(repository, token, workflow),
+    )
+
+
+def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str, Any]] | None:
+    name = quote(Path(workflow).name, safe="")
+    try:
+        payload = request_json(
+            repository, token, "GET", f"actions/workflows/{name}/runs?branch=main&event=workflow_run&per_page=30"
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+            return None
+        return [
+            run
+            for run in payload["workflow_runs"]
+            if isinstance(run, dict)
+            and isinstance(run.get("head_repository"), dict)
+            and run["head_repository"].get("full_name") == repository
+        ]
+    except transport.GitHubRequestError:
+        return None
 
 
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
+    repair_review: tuple[str, str] | None = None
+    policy_state, policy_reason = "success", ""
     if pr_number is not None:
         try:
             pr_payload = request_json(repository, token, "GET", f"pulls/{pr_number}")
@@ -2918,11 +3249,37 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         if unresolved_threads:
             return "failure", f"BLOCKING_FINDINGS: {len(unresolved_threads)} unresolved review thread(s) remain"
 
+    # Preserve ingress provenance and authoritative live findings before proof diagnostics.
+    if pr_number is not None:
+        head_ref = (pr_payload.get("head") or {}).get("ref")
+        issue = issue_for_branch(head_ref) if isinstance(head_ref, str) else None
+        scopes, _ = pre_ready.load_coverage_scopes()
+        repair_proof: list[str] = []
+        if _authorized_repair_scope(scopes or (), issue, head_sha):
+            repair_review = verify_pre_ready_hostile_review(
+                repository, token, head_sha, pr_number, verified_repair=repair_proof
+            )
+        if repair_proof and repair_proof != [(pr_payload.get("base") or {}).get("sha")]:
+            return "failure", "GOVERNANCE_REPAIRABILITY: repair review Base does not match the live PR Base."
+        policy_state, policy_reason = _governance_policy_admission(
+            repository,
+            token,
+            pr_number,
+            pr_payload,
+            head_sha,
+            changed_paths,
+            **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
+        )
+    if policy_state != "success":
+        return policy_state, policy_reason
+
     # External LLM review is optional defense-in-depth. Candidate admission is
     # governed by deterministic exact-head provenance/preflight evidence. Review
     # findings remain blockers through canonical dispositions/threads, but
     # provider quota, outage, or absence must never deadlock admission.
-    review_state, review_message = verify_pre_ready_hostile_review(repository, token, head_sha, pr_number)
+    review_state, review_message = repair_review or verify_pre_ready_hostile_review(
+        repository, token, head_sha, pr_number
+    )
     if review_state != "success":
         blocking_review = review_state == "failure" and (
             "BLOCKING_FINDINGS" in review_message or "MALFORMED_REVIEW" in review_message
@@ -2938,6 +3295,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             recheck_head = str(recheck["head"].get("sha") or "").strip()
             if recheck_head != head_sha:
                 return "failure", f"Candidate admission blocked: PR #{pr_number} head changed during validation."
+            if recheck.get("base") != pr_payload.get("base"):
+                return "failure", f"Candidate admission blocked: PR #{pr_number} Base changed during policy validation."
         except Exception as exc:
             return "failure", f"Candidate admission blocked: PR head SHA recheck failed ({type(exc).__name__}: {exc})."
 
@@ -2952,6 +3311,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
                 final_pr = request_json(repository, token, "GET", f"pulls/{pr_number}")
                 if not isinstance(final_pr, dict) or not isinstance(final_pr.get("head"), dict):
                     return "failure", "Candidate admission blocked: final PR payload is malformed."
+                if final_pr.get("base") != pr_payload.get("base"):
+                    return "failure", "Candidate admission blocked: Base changed during trusted proof validation."
                 if str(final_pr["head"].get("sha") or "").strip() != head_sha:
                     return (
                         "failure",
@@ -3044,15 +3405,9 @@ def review(repository: str, token: str, pr_number: int, expected_head: str | Non
         publish(repository, token, head_sha, "failure", f"Blocking governance finding: {disp_msg}")
         return 0
 
-    if pr.get("mergeable") is False:
-        publish(
-            repository, token, head_sha, "failure", "Blocking governance finding: pull request has merge conflicts."
-        )
-        return 0
-    if pr.get("mergeable") is None:
-        publish(repository, token, head_sha, "pending", "Waiting for GitHub to resolve current mergeability.")
-        return 0
-
+    # Report governance admission, not mergeability. The canonical Readiness
+    # evaluator handles unknown/conflicting PRs and GitHub enforces conflicts
+    # at merge. A governance finding still blocks admission independently.
     admission_state, admission_description = candidate_admission(repository, token, head_sha, pr_number)
     if admission_state != "success":
         status_state = "pending" if admission_state == "pending" else "failure"
@@ -3064,7 +3419,7 @@ def review(repository: str, token: str, pr_number: int, expected_head: str | Non
         token,
         head_sha,
         "success",
-        "Exact-head candidate admission and current merge-state governance checks passed.",
+        "Exact-head governance admission passed.",
     )
     return 0
 

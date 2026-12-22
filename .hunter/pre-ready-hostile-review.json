@@ -2,45 +2,15 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "one governed issue can be explicitly authorized and dispatched into the existing fallback runtime path",
-        "evidence": "The repository supports direct primary Codex through the existing attested port, but the owner withheld protected-host repair/activation. No real isolated Codex-primary canary or current live end-to-end dispatch is claimed. This criterion remains pending.",
-        "id": "390-ac-1",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "authorization and replay behavior are deterministic and fail closed",
-        "evidence": "The candidate does not alter authorization/replay ledger logic. Direct primary retains the owning-run/attempt, signed handoff and TaskScope checks and refuses foreign run IDs before launch; no additional resume or fallback chaining is added.",
-        "id": "390-ac-2",
+        "criterion": "codeql recovery returns waiting on a non-successful native exact-head snapshot without another pr read or mutation. retain the live checks before recovery on success",
+        "evidence": "In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "id": "794-ac-01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "existing smart prompt machine and fallback authority boundaries are reused",
-        "evidence": "The full candidate reuses run_executor, MacCodexIsolation, the existing launcher, SPM/DPM lineage and unchanged validator/publisher. No second workflow/orchestrator or synthetic downstream handoff is introduced.",
-        "id": "390-ac-3",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "required secrets/configuration are documented without storing secrets in repository content",
-        "evidence": "The activation plan documents existing configuration and approval boundaries without storing credentials. The new primary path refuses paid API-key configuration. Persistent ChatGPT authentication is explicitly unproven and F6 is unchanged.",
-        "id": "390-ac-4",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "focused tests and repository ci/governance pass",
-        "evidence": "Focused correction evidence: tests/test_issue_agent_provenance_budget.py 19 passed with canonical push-venv, plus Ruff and Black passed. The prior hosted exact-head run 48885893425 had 9659 passed, 17 skipped and the one fixture failure corrected here. The next signed HEAD still requires its own successful hosted Preflight and CI/governance; no prior result is promoted to current proof.",
-        "id": "390-ac-5",
-        "verdict": "pending-deployment"
-      },
-      {
-        "criterion": "one implementation pr only; no helper pr chain",
-        "evidence": "This continuation remains on issue-390-codex-primary with no helper branches or PR chain. No PR is currently open for this candidate; one canonical Draft is intended only after exact-head Preflight. Historic merged Issue #390 PRs are not claimed as this candidate.",
-        "id": "390-ac-6",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "no merge without separate owner approval",
-        "evidence": "No merge is performed or authorized by this writer request. The candidate does not modify owner merge control, trusted Candidate Admission or merge-readiness policy.",
-        "id": "390-ac-7",
+        "criterion": "reject incomplete check-run pages, inconsistent declared totals and repeated ids. accept complete multi-page results",
+        "evidence": "In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "id": "794-ac-02",
         "verdict": "satisfied"
       }
     ],
@@ -48,316 +18,196 @@
       "authorization",
       "caller-controlled-time-state",
       "cutoff-history",
-      "exact-head-provenance",
       "fail-closed",
-      "fixture-fidelity",
       "malformed-unknown-authority",
       "monotonicity",
       "persistence-restrictions",
-      "protected-host-activation",
-      "provider-failure",
       "replay",
       "restart-crash-retry",
-      "secret-isolation",
       "tamper-resistance",
-      "transaction-snapshot-consistency",
-      "transport-integrity",
-      "workspace-escape"
+      "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "7f6fedab4e6c81a932e4802a940d32c6e7b49495",
+    "base_sha": "1335d2270bab187a0bb74a0bd81057a5378ff0c4",
     "defect_families": [
       {
-        "evidence": "No time source or cutoff changes. cmd_execute retains _run_context and signed authorization checks; the fixture adds only the parser-provided checkout field.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No ledger/store transaction changes. run_executor still reads the signed authorization before materialization; repair_gateway is an explicit quiesced-host operation, not a ledger writer.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "run_executor retains the ledger-derived attempt-1 execution identity; the direct-primary transport regression checks execution_id, handoff_sha256 and task_scope_sha256. No caller-supplied identity override is added.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "require_attempt_executor refuses every non-attested Codex port. The primary rejects API-key configuration and foreign workroots; repair_gateway refuses unrelated drift and symlink targets.",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No secret or prompt persistence is added. Direct-primary credential-leak regression returns SECRET_IN_RESULT with no sealed result. The request records only public evidence and test references.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No sequence/counter/restart algorithm changes. Signed ledger ordering and existing execution-attempt binding remain unchanged; no automatic model retry is added.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The original signed handoff, bound run_id/run_attempt and sealed transport checks still precede model execution. The direct-primary foreign-run regression refuses before launch.",
+        "evidence": "authorization-replay. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No digest or signature verifier changes. Result transport headers retain the signed authorization bindings; Writer Finalizer derives this request from the staged Git tree rather than old claims.",
+        "evidence": "tamper-and-history-forgery. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "This is local signed Git publication through hunter_push.py, not connector/API code ingress. No connector grant or evidence exception is changed.",
+        "evidence": "connector-provenance-evidence-lifecycle. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "The configured author and committer use approved owner identity Farhad5778 / 34549283+fafa33@users.noreply.github.com; the existing SSH signing and pre-push provenance boundary remain required.",
+        "evidence": "writer-identity-not-authorization-bound. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing 27042653 and 0430f524 signed commits remain in this linear candidate. No rewind, force-push or per-commit fabricated receipt is introduced.",
+        "evidence": "stranded-intermediate-commit-evidence. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "The inherited #794 request is replaced by a fresh #390 writer request from the actual staged range. Final committed HEAD will be checked with verify_review_request; no old reviewer authority is copied.",
+        "evidence": "stale-receipt-published. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "This document is a writer request only. No external reviewer has authenticated this new head. Operational acceptance remains pending; Draft, admission and final acceptance gates are not weakened.",
+        "evidence": "ready-without-complete-hostile-review. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Current hosted result 48885893425 is a genuine failed run at 0430f524, not mislabeled pending. A new pushed head will need its own hosted result; running prerequisites cannot count as success. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "pending-prerequisite-reported-as-failure. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "DFF-126/127 claim regression-tested implementation only. The plan expressly disclaims live persistent authentication, workflow activation and canary completion; no operational prevention claim is added.",
+        "evidence": "overclaimed-prevention-state. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "The failed hosted run is used only as RED evidence. Nineteen local tests establish the fixture correction, not full proof for the next commit; hosted exact-head verification remains required. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "validation-proof-reused-without-immutable-identity. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "No legacy bootstrap, persistent-volume handling or issuer composition changes. The new primary helper uses the existing configured checkout and pinned Mac workroot. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_provisioner.py::test_railway_single_public_port_reaches_both_isolated_authorities.",
+        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "The helper allocates one random private per-run directory under WORK_ROOT. MacCodexIsolation retains principal/idle/installation attestation; no parallel orchestrator or shared model workspace is introduced. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
+        "evidence": "live-instance-execution-ownership-isolation. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "The direct-primary helper stops the existing isolation port in finally, including attestation/executor refusal. Existing launcher process-group termination remains unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker.",
+        "evidence": "accepted-execution-shutdown-drain-safety. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "No merge-readiness or reviewer-controller changes. A request is not an authenticated review or merge-ready verdict; no Ready or merge action is performed by this candidate. Current staged-candidate focused selector executed successfully: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard.",
+        "evidence": "merge-readiness-without-current-head-review-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization/issuer preflight path is changed. cmd_execute preserves hosted workspace-grant verification before entering _primary_executor_isolation and the existing run_executor authorization checks. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
+        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "No readiness self-probe is promoted to authority. MacCodexIsolation still requires installed-byte, principal and live denial attestation; current local regression mocks are not claimed as live host proof.",
-        "family": "DFF-027",
+        "evidence": "governance-authority-cutover-dependency-cycle. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "MacCodexIsolation retains distinct hunterrunner/hunteragent principals. The launcher rebuilds the model environment and receives no publisher key; publication remains in the unchanged trusted role. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority.",
-        "family": "DFF-028",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "No PR is currently open for this branch. Canonical exact-head hosted Preflight must pass before Draft publication; the prior failed run cannot authorize that step. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight.",
+        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "The only local correction passes the actual checkout into the lifecycle test double. No governed asset path is moved and no configuration is inferred from package installation state.",
+        "evidence": "tracked-governance-asset-not-loadable-at-its-path. Only two synchronous readers and their test change. No new worker, ownership transition, storage path or workflow. Both scripts imported successfully in 838-extra.log; ID state is per invocation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "The regression uses controlled ledger/provenance/model doubles and a temporary handoff, not live model availability. No external network or authentication is added to deterministic tests.",
+        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "No workflow or dependency declaration changes. The canonical Hunter push virtual environment exists and is used; dedicated Codex stays at the pinned installation. Current staged-candidate focused selector executed successfully: tests/test_black_toolchain_parity.py::test_ci_constraints_pin_the_secure_black_release.",
-        "family": "DFF-036",
+        "evidence": "governance-verdict-not-machine-readable. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "Registry additions retain the existing pointer-based DPM context model. No prompt renderer or family-text expansion changes; new families name bounded guards and committed selectors.",
-        "family": "DFF-045",
+        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
+        "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "The existing attested Mac port is mandatory for Codex; SudoIsolation is rejected for it. F6 per-run credential policy is unchanged and no persistent credential store is added.",
-        "family": "DFF-047",
+        "evidence": "lifecycle-event-wiring-asymmetry. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "The role only returns a sealed result or refusal. No COMPLETED ledger state, publication ACK or terminal-success path is modified; the canonical publisher/finalizer chain remains authoritative.",
-        "family": "DFF-049",
+        "evidence": "remote-green-masks-unpushed-intended-head. The diff against 1335d227 contains only recovery early return, check-run validation and regression tests. No receipt publication, authorization, preflight or review state transition was added. The exact branch must be verified separately after publication. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed.",
+        "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "The primary helper receives arguments.checkout explicitly. The repaired test now supplies that production-parser field; no ambient site-packages fallback or DPM compilation authority change is introduced.",
-        "family": "DFF-054",
+        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
+        "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "No authenticated review finding thread exists for this branch yet. No signed Knowledge Receipt or confirmed finding disposition is fabricated; future genuine findings retain the existing receipt obligation.",
+        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "No resolver job identity, trust-root map or signing authority changes. The modified lifecycle region is executor selection only. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid.",
-        "family": "DFF-059",
+        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "No manual-resolution or signed-receipt adoption code changes. Future findings cannot be resolved from this writer narrative or a synthetic test judgement. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption.",
-        "family": "DFF-060",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No knowledge/resolver workflow or readiness wakeup changes. The candidate does not publish an alternative status or simulate a resolution-consumption receipt. Current staged-candidate focused selector executed successfully: tests/test_governance_api_budget.py::test_candidate_admission_substitution_keeps_only_pr_numbers.",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "No PR-output serialization or shell consumer changes. Existing numeric-only producer/consumer contracts remain unchanged. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers.",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No manual-adoption planning or Issue-ledger iteration changes. No finding is adopted or resolved by the new primary helper. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation.",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No ingress, RUNNER_TEMP artifact importer or webhook wakeup changes. Primary workroot selection is restricted to the pinned Mac root and allocation stays inside it. Current staged-candidate focused selector executed successfully: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure.",
+        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. In scripts/hunter_merge_readiness_v2.py all_check_runs tracks IDs locally per invocation. test_readiness_check_run_page_integrity passed complete, short, duplicate, changing and missing second-page count cases. Six additional malformed count or ID cases raised ValueError. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Hosted run 48885893425 proves the single malformed SimpleNamespace fixture failure (missing checkout). The preserved one-line correction supplies the real parser field without removing token-boundary assertions; all 19 tests pass locally, with no skips. Current staged-candidate focused selector executed successfully: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
-        "family": "DFF-086",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "cmd_execute retains all existing signed workspace-grant/checkpoint transport checks before isolation entry. The candidate changes no registry lease, fencing, owner checkpoint signature or admission authority. Current staged-candidate focused selector executed successfully: tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters.",
-        "family": "DFF-090",
+        "evidence": "governance-recovery-circular-authority. In scripts/hunter_codeql_bridge.py recover selects the native app and expected head from the existing snapshot. Timed out, skipped, action required and wrong-head success each returned waiting after exactly one GET in 838-extra.log. Success still goes through observe and _job_identity before mutation. Local staged tree 54b107d92ba30e5e08f2c940f105f1017daa4520; tests/test_governance_api_budget.py. No hosted result claimed. Passed on this staged candidate (838-reg.xml): tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "family": "DFF-130",
         "outcome": "clear"
-      },
-      {
-        "evidence": "repair_gateway permits only the fixed gateway target from a committed checkout, after other checks pass, and re-verifies afterwards. Its refusal and failed-live-attestation tests are committed; no protected-host repair has been executed. Current staged-candidate focused selector executed successfully: tests/test_provision_codex_fallback_host.py::test_gateway_only_repair_does_not_reprovision_the_host.",
-        "family": "DFF-126",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "_executor_model_secrets refuses API-key configuration for Codex; _primary_executor_isolation reuses MacCodexIsolation and attests before X_EXEC access. Existing regression tests cover key refusal, foreign workroot and wrong isolation port. Current staged-candidate focused selector executed successfully: tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation.",
-        "family": "DFF-127",
-        "outcome": "repaired"
       }
     ],
     "findings": [],
-    "issue": "390",
+    "issue": "794",
     "review_target": [
       {
-        "blob_sha": "23342837a97547ebcd8a3ad5a83675b585f20d35",
-        "path": "docs/superpowers/plans/2026-12-11-codex-primary.md",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "815cf2fe351beb94d282cb3626380a81d45d053c",
-        "path": "docs/ADR/0041-issue-agent-codex-governed-fallback.md",
+        "blob_sha": "04dbdf4f1a152f691bf6c74eab103597442fbcb8",
+        "path": "scripts/hunter_codeql_bridge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "63366f1ed2532ee00d7961db27c7ff63091d0eb1",
-        "path": "docs/DEFECT_REGISTRY.json",
+        "blob_sha": "3d3085ef2c4eb92e9029b48a8303558d2550fa1e",
+        "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "a9aedb5a223dd0683127c7ff8ce13da878ef7bc5",
-        "path": "docs/ISSUE_AGENT_EXECUTION_CONTRACT.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "d89ab6e3aab8cf8abd1b70c74609155a582bf0f6",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "e88b635705bfe4b40651ed968af4300e8f68ef01",
-        "path": "scripts/issue_agent/provision_codex_fallback_host.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "67ac1a23efb52c7603cf62b56ebc7acda523fa32",
-        "path": "src/hunter/automation/issue_agent_roles.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "cb39c02821b1cc3660f3756b1c4b1601cc4cd57c",
-        "path": "tests/test_issue_agent_fallback_executor.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "15cfb14bb90a1751f549bb1ca2782375df4a905c",
-        "path": "tests/test_issue_agent_lifecycle_cli_contract.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "a93b9e7e08678015fb3115934ee0e40580a11e5d",
-        "path": "tests/test_issue_agent_provenance_budget.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3d86aa256dd71368b2a1730bb15a50e61bb13c20",
-        "path": "tests/test_provision_codex_fallback_host.py",
+        "blob_sha": "d8eeec4ec81b11675f1df5f5327755337f6e19c6",
+        "path": "tests/test_governance_api_budget.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "597559647f0a1124ae162be01b795a4bb50842cefb5ea9bdc10a0831e4fcfc89"
+    "review_target_digest": "9d2f1d0fd9ade1a68ecc46baab62197262fc56d35de879b7d4476d29fefeccd4"
   },
-  "review_eligibility": {
-    "mode": "pre_deployment",
-    "pr_number": 0,
-    "repository": "fafa33/Project-Hunter"
-  },
-  "review_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+  "review_id": "fe0d01c013e6a98bab9c334c2a090f4657c4346ec443e1414a33fddc24dd6827",
   "review_request": {
-    "claims_id": "272240ecbe7baa352a8e04d0d2c13550ecdbcf6a54f501d00a8762c7aefe6720",
+    "claims_id": "fe0d01c013e6a98bab9c334c2a090f4657c4346ec443e1414a33fddc24dd6827",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

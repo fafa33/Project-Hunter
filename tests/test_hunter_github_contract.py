@@ -223,3 +223,73 @@ def test_applicable_main_ruleset_requires_no_bypass_actors(bypass):
         ruleset["bypass_actors"] = bypass
     with pytest.raises(ValueError, match="bypass actors"):
         hgcc.required_checks({"rulesets": [ruleset]}, target_ref="refs/heads/main")
+
+
+def test_required_codeql_is_selected_by_exact_head_and_pinned_publisher_before_latest():
+    h = "a" * 40
+    checks = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": "CodeQL", "integration_id": 15368}]},
+                    }
+                ]
+            }
+        ]
+    }
+    current = {
+        "id": 1,
+        "name": "CodeQL",
+        "head_sha": h,
+        "status": "completed",
+        "conclusion": "success",
+        "app": {"id": 15368},
+    }
+    foreign = {**current, "id": 20, "app": {"id": 57789}}
+    older_head = {**current, "id": 30, "head_sha": "b" * 40}
+    assert hgcc.verify_required_checks(checks, [current, foreign, older_head], expected_head=h)[0]
+    assert not hgcc.verify_required_checks(checks, [foreign, older_head], expected_head=h)[0]
+    later_red = {**current, "id": 10, "conclusion": "failure"}
+    assert not hgcc.verify_required_checks(checks, [current, later_red, foreign], expected_head=h)[0]
+    assert not hgcc.verify_required_checks(checks, [current, later_red | {"id": 1}], expected_head=h)[0]
+
+
+def test_readiness_requires_official_publication_even_with_a_pinned_check():
+    head = "a" * 40
+    name = "Hunter Merge Readiness"
+    app = 15368
+    contract = {
+        "rulesets": [
+            {
+                "rules": [
+                    {
+                        "type": "required_status_checks",
+                        "parameters": {"required_status_checks": [{"context": name, "integration_id": app}]},
+                    }
+                ]
+            }
+        ]
+    }
+    status = {"id": 5, "context": name, "state": "success"}
+    check = {
+        "id": 1,
+        "name": name,
+        "head_sha": head,
+        "app": {"id": app},
+        "status": "completed",
+        "conclusion": "success",
+    }
+
+    def verify(rows, provenance=None, sha=head):
+        return hgcc.verify_required_checks(
+            contract, [check], statuses=rows, expected_head=sha, readiness_provenance=provenance
+        )[0]
+
+    assert not verify([status])
+    assert not verify([], lambda *_: True)
+    assert not verify([status], lambda *_: True, None)
+    assert verify([status], lambda row, publisher: row == status and publisher == app)
+    assert not verify([status, status], lambda *_: True)
+    assert not verify([status, status | {"id": 6, "state": "failure"}], lambda *_: True)

@@ -204,15 +204,19 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
 
 
 @pytest.mark.parametrize(
-    ("argv", "state", "publish_fails", "expected"),
+    ("argv", "state", "published", "expected"),
     [
-        (["knowledge-ingest"], "open", False, "affected_pr_numbers=561"),
-        (["knowledge-ingest"], "open", True, "affected_pr_numbers="),
-        (["knowledge-ingest", "--pr", "561"], "closed", False, "affected_pr_numbers="),
+        (["knowledge-ingest"], "open", True, "affected_pr_numbers=561"),
+        (["knowledge-ingest"], "open", None, "affected_pr_numbers="),
+        (["knowledge-ingest"], "open", False, "affected_pr_numbers="),
+        (["knowledge-ingest", "--pr", "561"], "closed", True, "affected_pr_numbers="),
+        (["knowledge-ingest", "--pr", "561", "--expected-head", "a" * 40], "open", True, "affected_pr_numbers=561"),
+        (["knowledge-ingest", "--pr", "561", "--expected-head", "c" * 40], "open", True, "affected_pr_numbers="),
+        (["knowledge-ingest", "--pr", "561", "--expected-head", "a" * 40], "closed", True, "affected_pr_numbers="),
     ],
 )
 def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv, state, publish_fails, expected
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv, state, published, expected
 ) -> None:
     """Issue #794 / DFF-063: the producer output is exactly the readiness-relevant identities."""
     from types import SimpleNamespace
@@ -228,10 +232,14 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
         "state": state,
         "merged_at": "2026-12-01T00:00:00Z" if state == "closed" else None,
         "head": {"sha": "a" * 40},
-        "base": {"sha": "b" * 40},
+        "base": {"sha": "b" * 40, "ref": "main", "repo": {"full_name": "fafa33/Project-Hunter"}},
     }
 
+    paths = []
+    writes = []
+
     def get(path: str):
+        paths.append(path)
         if path.endswith("/pulls?state=open&per_page=100"):
             return control.Read("ok", [{"number": 561}])
         if path.endswith("/pulls/561"):
@@ -260,8 +268,10 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
     monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
 
     def publish(*_args, **_kwargs):
-        if publish_fails:
+        writes.append(True)
+        if published is None:
             raise RuntimeError("transport unavailable")
+        return published
 
     monkeypatch.setattr(lifecycle, "_publish_knowledge_receipt_check", publish)
     args = lifecycle._parser().parse_args(argv)
@@ -269,6 +279,9 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
     assert lifecycle.cmd_knowledge_ingest(config, args) == 0
     lines = output.read_text(encoding="utf-8").splitlines()
     assert expected in lines
+    if "--expected-head" in argv:
+        assert paths == ["/repos/fafa33/Project-Hunter/pulls/561"]
+        assert bool(writes) is (expected == "affected_pr_numbers=561")
 
 
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64

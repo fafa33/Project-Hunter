@@ -91,7 +91,9 @@ TERMINAL_NONBLOCKING_REVIEW_STATES = frozenset(
 
 def review_wait_state(orchestration_state: str, detail: str) -> tuple[str, str] | None:
     """Project reviewer availability states as blocked/pending, never red."""
-    if orchestration_state in NON_RED_REVIEW_STATES:
+    from hunter_governance_review_v2 import REVIEW_NOT_STARTED
+
+    if orchestration_state == REVIEW_NOT_STARTED or orchestration_state in NON_RED_REVIEW_STATES:
         suffix = f": {detail}" if detail else ""
         return "pending", f"{orchestration_state}{suffix}"
     return None
@@ -139,6 +141,10 @@ def review_disposition_phrase(authority_state: str, authority_detail: str) -> st
         if exhausted is not None:
             return f"review exhausted under policy ({exhausted}), none completed"
     if authority_state == "pending":
+        from hunter_governance_review_v2 import REVIEW_NOT_STARTED
+
+        if token_of((REVIEW_NOT_STARTED,)) is not None:
+            return "independent review not started"
         pending = token_of(tuple(_PENDING_REVIEW_STATES))
         if pending is not None:
             return f"independent review pending ({pending})"
@@ -562,11 +568,14 @@ def knowledge_receipt_state(head_sha: str, pr_number: int) -> tuple[str, str]:
 
 
 def knowledge_receipt_check_state(
-    head_sha: str, pr_number: int, load_checks: Callable[[], tuple[dict[str, Any], ...]] | None = None
+    head_sha: str,
+    pr_number: int,
+    *,
+    read_checks: Callable[[], tuple[dict[str, Any], ...]] | None = None,
 ) -> tuple[str, str]:
     """Read the one authenticated mutable receipt Check Run for this exact PR/head."""
     try:
-        checks = all_check_runs(head_sha) if load_checks is None else list(load_checks())
+        checks = list(read_checks()) if read_checks is not None else all_check_runs(head_sha)
         return knowledge_receipt_check_bound(checks, pr_number, head_sha)
     except Exception as exc:
         return "pending", f"Knowledge Receipt evidence unavailable: {type(exc).__name__}: {exc}"
@@ -670,29 +679,11 @@ def review_authority_state(
     *,
     observed_review_blockers: tuple[tuple[str, ...], tuple[str, ...]] | None = None,
 ) -> tuple[str, str]:
-    """Fail-closed exact-head review prerequisite for merge readiness.
+    """Report exact-head independent-review diagnostics without granting merge authority.
 
-    Merge Readiness is the final current-state controller, so it must itself
-    establish that the candidate has been adversarially reviewed as it stands
-    right now -- it cannot take another controller's earlier word for it. The
-    canonical pre-ready hostile review is content-bound state, so it must exist
-    at the exact PR head and verify against trusted PR evidence. Verification
-    reuses the governance controller's single implementation, so readiness and
-    candidate admission cannot drift. A missing, stale, incomplete, or still
-    contested review is a hard merge blocker, never a warning.
-
-    Issue #467: the review authority is recorded at document level beside the
-    canonical claims (never as a claim, so the claims stay exactly the canonical
-    claim set the trusted controller verifies). The authority is an ordered
-    reviewer pool: Codex is preferred, approved agent reviewers are Tier 2, and
-    the canonical OpenCode hostile review is the last-resort guard -- admissible
-    only when it records machine-checkable evidence that every higher-priority
-    enabled reviewer was exhausted within the bounded timeout policy, and (for
-    the guard) that every snapshot gate it relied on was green. The state
-    reported here is the verified review state any way a reviewer reached it.
-
-    This function now uses the pure `resolve_review_authority` resolver so the
-    authority logic is shared and testable without network calls.
+    The canonical verifier owns structured review evidence. Provider completion
+    alone is not clearance; the caller checks admission, Knowledge Receipt, and
+    authenticated findings separately before it can report readiness.
     """
 
     # Imported here rather than at module scope: hunter_workflow_state imports
@@ -730,6 +721,11 @@ def review_authority_state(
         waiting = review_wait_state(orchestration_state, orchestration_detail)
         if waiting is not None:
             return waiting
+        if orchestration_state == "REVIEW_COMPLETED_NO_AUTHORITY":
+            return (
+                "success",
+                f"{orchestration_state}: review completed without approval authority; {orchestration_detail}",
+            )
         if orchestration_state in TERMINAL_NONBLOCKING_REVIEW_STATES:
             return (
                 "success",
@@ -769,7 +765,7 @@ class ReadinessObservation(Protocol):
     def knowledge_receipt(self) -> tuple[str, str]: ...
 
     @property
-    def review_authority(self) -> tuple[str, str]: ...
+    def review_authority(self) -> tuple[str, str] | None: ...
 
     @property
     def candidate_admission(self) -> tuple[str, str]: ...
@@ -803,7 +799,7 @@ class StaticReadinessObservation:
     # supplies it explicitly via knowledge_receipt_state(); legacy/no-obligation PRs still read as
     # success, but only because that trusted function itself says so, never because of this default.
     knowledge_receipt: tuple[str, str] = ("pending", "no Knowledge Receipt evidence supplied")
-    review_authority: tuple[str, str] = ("success", "")
+    review_authority: tuple[str, str] | None = None
     candidate_admission: tuple[str, str] = ("success", "")
     issue_acceptance: tuple[str, str] = ("success", "")
     check_runs: tuple[dict[str, Any], ...] = ()
@@ -815,10 +811,21 @@ class StaticReadinessObservation:
 class LiveReadinessObservation:
     """Observation that reads each signal from GitHub only when consulted."""
 
-    def __init__(self, pr_number: int, pr: dict[str, Any], head_sha: str) -> None:
+    def __init__(
+        self,
+        pr_number: int,
+        pr: dict[str, Any],
+        head_sha: str,
+        *,
+        check_token: str = "",
+        collect_review_diagnostics: bool = True,
+    ) -> None:
         self._pr_number = int(pr_number)
         self._pr = pr
         self._head_sha = head_sha
+        self._check_token = check_token
+        self._collect_review_diagnostics = collect_review_diagnostics
+        self.codeql_publisher_id: int | None = codeql_bridge.ACTIONS_APP
 
     @property
     def draft(self) -> bool:
@@ -838,10 +845,14 @@ class LiveReadinessObservation:
 
     @cached_property
     def knowledge_receipt(self) -> tuple[str, str]:
-        return knowledge_receipt_check_state(self._head_sha, self._pr_number, lambda: self.check_runs)
+        return knowledge_receipt_check_state(self._head_sha, self._pr_number, read_checks=lambda: self.check_runs)
 
     @cached_property
     def review_authority(self) -> tuple[str, str]:
+        if not self._collect_review_diagnostics:
+            # Final decisions still require live review blockers, Knowledge,
+            # admission and all pinned checks. Advisory provider status has no veto.
+            return "not_collected", ""
         return review_authority_state(
             self._head_sha,
             self._pr_number,
@@ -858,7 +869,17 @@ class LiveReadinessObservation:
 
     @cached_property
     def check_runs(self) -> tuple[dict[str, Any], ...]:
-        return tuple(all_check_runs(self._head_sha))
+        return tuple(all_check_runs(self._head_sha, **({"token": self._check_token} if self._check_token else {})))
+
+    def required_codeql_runs(self) -> tuple[dict[str, Any], ...]:
+        """Selected required App only; native security veto still uses full snapshot."""
+        return tuple(
+            row
+            for row in self.check_runs
+            if row.get("head_sha") == self._head_sha
+            and isinstance(row.get("app"), dict)
+            and row["app"].get("id") == self.codeql_publisher_id
+        )
 
     @cached_property
     def codeql_evidence(self) -> tuple[str, str] | None:
@@ -910,22 +931,11 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     if mergeable is None:
         return Decision("pending", "Waiting for GitHub to resolve current mergeability.")
 
-    # Check canonical reviewer dispositions
-    if REVIEWER_DISPOSITIONS_PATH.is_file():
-        try:
-            data = json.loads(REVIEWER_DISPOSITIONS_PATH.read_text(encoding="utf-8"))
-            findings = data.get("findings", [])
-            unresolved = [
-                f.get("id")
-                for f in findings
-                if isinstance(f, dict)
-                and f.get("validation_state") == "validated"
-                and f.get("resolution_state") == "unresolved"
-            ]
-            if unresolved:
-                return Decision("failure", f"Unresolved validated reviewer findings: {', '.join(unresolved)}.")
-        except Exception as exc:
-            return Decision("failure", f"Failed to check reviewer dispositions: {exc}")
+    from hunter_governance_review_v2 import check_reviewer_dispositions
+
+    dispositions_ok, detail = check_reviewer_dispositions(REVIEWER_DISPOSITIONS_PATH)
+    if not dispositions_ok:
+        return Decision("failure", detail)
 
     if observation.unresolved_review_threads:
         return Decision("failure", f"Unresolved review threads remain: {len(observation.unresolved_review_threads)}.")
@@ -947,8 +957,6 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     # authority. Provider silence, timeout, quota, or orchestration defects must
     # never park an otherwise-ready PR. Authenticated reviewer findings remain
     # fail-closed above through unresolved threads / CHANGES_REQUESTED state.
-    # Observe the state for diagnostics, but deliberately do not gate readiness.
-    _authority_state, _authority_detail = observation.review_authority
 
     admission_state, admission_detail = observation.candidate_admission
     if admission_state == "pending":
@@ -976,7 +984,10 @@ def evaluate(observation: ReadinessObservation) -> Decision:
         if name == "CodeQL" and codeql_state is not None and codeql_state[0] == "pending":
             pending.append(name)
             continue
-        run = latest_check(runs, name)
+        eligible = runs
+        if name == "CodeQL" and isinstance(observation, LiveReadinessObservation) and observation.codeql_publisher_id:
+            eligible = list(observation.required_codeql_runs())
+        run = latest_check(eligible, name)
         if run is None:
             missing.append(name)
             continue
@@ -1011,17 +1022,15 @@ def evaluate(observation: ReadinessObservation) -> Decision:
         # exists to preserve comes FIRST and must never be the part that is cut.
         return Decision(
             "success",
-            "Issue acceptance NOT complete (production-only exception); "
-            "required PR checks pass; main SonarCloud not assessed.",
+            _PRODUCTION_NOTICE + "; required PR checks pass; main SonarCloud not assessed.",
         )
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
-    return Decision(
-        "success",
-        "Required PR checks pass; main SonarCloud not assessed; "
-        + review_disposition_phrase(_authority_state, _authority_detail)
-        + ".",
-    )
+    description = "Required PR checks pass; main SonarCloud not assessed"
+    if isinstance(observation, StaticReadinessObservation) and observation.review_authority is not None:
+        state, detail = observation.review_authority
+        description += "; " + review_disposition_phrase(state, detail)
+    return Decision("success", description)
 
 
 @dataclass(frozen=True)
@@ -1043,6 +1052,7 @@ class CompletionVerdict:
     accepted: bool
     state: str
     reason: str
+    rejected_state: str = "pending"
 
 
 def evaluate_completion_claim(observation: ReadinessObservation) -> CompletionVerdict:
@@ -1055,54 +1065,238 @@ def evaluate_completion_claim(observation: ReadinessObservation) -> CompletionVe
 
     decision = evaluate(observation)
     if decision.state != "success":
-        return CompletionVerdict(False, "COMPLETION_REJECTED", decision.description)
+        return CompletionVerdict(False, "COMPLETION_REJECTED", decision.description, decision.state)
     return CompletionVerdict(True, "COMPLETION_ACCEPTED", decision.description)
 
 
-def decide(pr_number: int) -> tuple[str, Decision] | None:
+def decide(
+    pr_number: int, *, expected_base: str | None = None, observations: list[LiveReadinessObservation] | None = None
+) -> tuple[str, Decision] | None:
     pr = request_json("GET", f"pulls/{pr_number}")
     if not isinstance(pr, dict) or pr.get("state") != "open":
         return None
+    if expected_base is not None:
+        base = pr.get("base")
+        if not isinstance(base, dict) or (base.get("ref"), base.get("sha")) != ("main", expected_base):
+            return None  # an old hosted controller may not decide for a new protected Base
 
     head_sha = str((pr.get("head") or {}).get("sha") or "").strip()
     if not head_sha:
         return "", Decision("pending", "Waiting: current PR head SHA is unavailable.")
 
-    observation = LiveReadinessObservation(pr_number, pr, head_sha)
-    verdict = evaluate_completion_claim(observation)
-    if verdict.accepted:
-        return head_sha, Decision("success", verdict.reason)
-    decision = evaluate(observation)
-    return head_sha, Decision(decision.state, verdict.reason)
+    # Hosted publication and owner completion share the same evaluator.
+    # Do not evaluate a negative or pending observation twice.
+    live = LiveReadinessObservation(pr_number, pr, head_sha)
+    if observations is not None:
+        observations.append(live)
+    return head_sha, evaluate(live)
+
+
+def _open_main_revision(pr: object) -> tuple[str, str] | None:
+    """An immutable (HEAD, Base) snapshot for the existing owner decision."""
+    if not isinstance(pr, dict) or pr.get("state") != "open" or pr.get("draft") is not False:
+        return None
+    head, base = pr.get("head"), pr.get("base")
+    if not isinstance(head, dict) or not isinstance(base, dict) or base.get("ref") != "main":
+        return None
+    head_sha, base_sha = head.get("sha"), base.get("sha")
+    if not isinstance(head_sha, str) or not isinstance(base_sha, str):
+        return None
+    if not all(re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (head_sha, base_sha)):
+        return None
+    return head_sha, base_sha
+
+
+_PRODUCTION_NOTICE = "Issue acceptance NOT complete (production-only exception)"
+
+
+def _stage_description(number: int, base: str, production_only: bool = False) -> str:
+    if production_only:
+        return f"{_PRODUCTION_NOTICE} [rr4:{base}:{number}]"
+    return f"Validating official Readiness receipt [rr4:{base}:{number}]"
+
+
+def _ready_description(status_id: int, production_only: bool = False) -> str:
+    if production_only:
+        return f"{_PRODUCTION_NOTICE} [verified receipt:{status_id}]"
+    return f"Ready for owner approval [verified receipt:{status_id}]"
+
+
+def _receipt_source(statuses, latest, number, base, pending_id, production_only=False):
+    rows = [s for s in statuses if s.get("context") == CONTEXT]
+    if not rows or any(type(s.get("id")) is not int or s["id"] <= 0 for s in rows):
+        return None
+    rows.sort(key=lambda s: s["id"], reverse=True)
+    if rows[0] != latest or len({s["id"] for s in rows}) != len(rows):
+        return None
+    if pending_id is None:
+        if len(rows) < 2 or latest.get("state") != "success":
+            return None
+        stage = rows[1]
+        if (
+            latest.get("description") != _ready_description(stage["id"], production_only)
+            or latest.get("target_url") != stage.get("target_url")
+            or latest.get("url") != stage.get("url")
+        ):
+            return None
+    else:
+        if latest["id"] != pending_id:
+            return None
+        stage = latest
+    if stage.get("state") != "pending" or stage.get("description") != _stage_description(number, base, production_only):
+        return None
+    return stage
+
+
+# Keep the scoped ruleset reader out of child process environments.
+_RULESET_READER = os.environ.pop("HUNTER_HGCC_READ_TOKEN", "")
+
+
+def _ruleset_get(path: str, token: str) -> Any:
+    prefix = f"repos/{REPO}/"
+    relative = path.removeprefix(prefix)
+    if not path.startswith(prefix) or not re.fullmatch(
+        r"rulesets(?:/[1-9][0-9]*|\?includes_parents=true&per_page=100&page=[1-9][0-9]*)", relative
+    ):
+        raise ValueError("Invalid HGCC ruleset endpoint")
+    if _RULESET_READER and REPO == "fafa33/Project-Hunter" and _owner_receipt_run() is not None:
+        token = _RULESET_READER
+    return request_json("GET", relative, token=token)
+
+
+def _merge_completion(
+    pr_number: int,
+    pr: dict[str, Any],
+    head_sha: str,
+    *,
+    token: str,
+    pending_publication_id: int | None = None,
+    observed: LiveReadinessObservation | None = None,
+) -> CompletionVerdict:
+    """One OWNER-READY rule for the operator and the last pre-merge boundary."""
+    from hunter_github_contract import observe_contract, required_checks, verify_required_checks
+
+    if not token:
+        return CompletionVerdict(False, "MERGE_NOT_READY", "Authenticated GitHub ruleset observer required")
+    revision = _open_main_revision(pr)
+    if revision is None or revision[0] != head_sha:
+        return CompletionVerdict(False, "MERGE_NOT_READY", "Exact open PR HEAD and main Base unavailable")
+    controller_sha = revision[1]
+    # Only reuse an observation from this invocation and this exact PR snapshot.
+    if (
+        observed is not None
+        and observed._pr_number == pr_number
+        and observed._pr == pr
+        and observed._head_sha == head_sha
+        and token == TOKEN
+    ):
+        observation = observed
+    else:
+        observation = LiveReadinessObservation(
+            pr_number, pr, head_sha, check_token=token, collect_review_diagnostics=False
+        )
+
+    def get(path: str) -> Any:
+        return request_json("GET", path, **({"token": token} if token else {}))
+
+    def status_receipt(status: dict[str, Any], app_id: int) -> bool:
+        source = _receipt_source(
+            history,
+            status,
+            pr_number,
+            controller_sha,
+            pending_publication_id,
+            readiness.reason.startswith(_PRODUCTION_NOTICE),
+        )
+        if source is None:
+            return False
+        return readiness_handoff.verify_owner_status_receipt(
+            source,
+            app_id,
+            repository=REPO,
+            pr_number=pr_number,
+            head_sha=head_sha,
+            controller_sha=controller_sha,
+            get=get,
+            get_bytes=lambda path: transport.request_rest_bytes(
+                url=f"https://api.github.com/repos/{REPO}/{path}", token=token, what="GET readiness receipt"
+            ),
+        )
+
+    try:
+        contract = observe_contract(REPO, get=lambda path: _ruleset_get(path, token), require_current_details=True)
+        pins = required_checks(contract, target_ref="refs/heads/main")
+        if pins.get("CodeQL") is None or pins.get(CONTEXT) is None:
+            return CompletionVerdict(False, "MERGE_NOT_READY", "Canonical CodeQL and Readiness publisher pins required")
+        observation.codeql_publisher_id = pins["CodeQL"]
+        readiness = evaluate_completion_claim(observation)
+        if not readiness.accepted:
+            return readiness
+        history = paged(f"commits/{head_sha}/statuses", token=token)
+        ok, reason = verify_required_checks(
+            contract,
+            list(observation.check_runs),
+            target_ref="refs/heads/main",
+            statuses=history,
+            pending_publication_id=pending_publication_id,
+            expected_head=head_sha,
+            readiness_provenance=status_receipt,
+        )
+    except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+        return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1 indeterminate: {type(exc).__name__}")
+    if not ok:
+        return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1: {reason}")
+    if pending_publication_id is not None:
+        return CompletionVerdict(True, "PUBLICATION_VERIFIED", "Receipt and live gates verified")
+    return CompletionVerdict(True, "OWNER_READY", f"Exact HEAD {head_sha}; live gates and publisher proof verified")
 
 
 def decide_completion(pr_number: int) -> CompletionVerdict | None:
-    """The real, PR-scoped counterpart to `evaluate_completion_claim`.
-
-    Codex P1 (PR #530): a repo-wide search found no production caller of
-    `evaluate_completion_claim` -- only the unit tests exercised it, so it
-    could not actually reject any real worker's completion claim. This is
-    that caller: it builds the same live observation `decide()` uses against
-    a real GitHub PR and asks the completion question against it, so a
-    worker (or a CI step) can run
-    `python scripts/hunter_merge_readiness_v2.py completion <pr>` and get an
-    answer that depends on nothing it asserted about its own work.
-    """
-
+    """Revalidate the same gates and receipt used to publish the hosted success."""
     pr = request_json("GET", f"pulls/{pr_number}")
     if not isinstance(pr, dict) or pr.get("state") != "open":
         return None
-    head_sha = str((pr.get("head") or {}).get("sha") or "").strip()
-    if not head_sha:
-        return CompletionVerdict(False, "COMPLETION_REJECTED", "current PR head SHA is unavailable")
-    completion = evaluate_completion_claim(LiveReadinessObservation(pr_number, pr, head_sha))
-    return completion
+    revision = _open_main_revision(pr)
+    if revision is None:
+        return CompletionVerdict(False, "COMPLETION_REJECTED", "Exact open PR HEAD and main Base unavailable")
+    verdict = _merge_completion(pr_number, pr, revision[0], token=TOKEN)
+    if verdict.accepted:
+        try:
+            final = request_json("GET", f"pulls/{pr_number}", token=TOKEN)
+        except (transport.GitHubUnavailable, transport.GitHubRequestError):
+            return CompletionVerdict(False, "HEAD_DIVERGENCE", "Final PR revision unavailable")
+        if _open_main_revision(final) != revision or final.get("mergeable") is not True:
+            return CompletionVerdict(False, "HEAD_DIVERGENCE", "PR HEAD or main Base changed during evaluation")
+    return verdict
 
 
-def publish(sha: str, decision: Decision) -> None:
+def publish(
+    sha: str,
+    decision: Decision,
+    *,
+    refresh_receipt: bool = False,
+    expected_pr: tuple[int, str] | None = None,
+    receipt_run: dict[str, Any] | None = None,
+    observed: LiveReadinessObservation | None = None,
+) -> dict[str, Any] | None:
     if not sha:
-        return
+        return None
+    receipt_bound = expected_pr is not None and decision.state == "success"
+    target_url = RUN_URL
+    if receipt_bound:
+        if receipt_run is None:
+            raise ValueError("Readiness publication requires the exact producing attempt")
+        target_url = readiness_handoff.owner_status_run_url(REPO, receipt_run["run_id"], receipt_run["run_attempt"])
+    production_only = decision.description.startswith(_PRODUCTION_NOTICE)
+    if decision.state == "success" and not receipt_bound and production_only:
+        # Legacy diagnostic callers must preserve the warning without authorizing a merge.
+        decision = Decision("pending", _PRODUCTION_NOTICE + "; awaiting verified receipt")
+    if decision.state == "success" and not receipt_bound:
+        raise ValueError("Unbound Readiness success refused")
     description = decision.description[:140]
+    if receipt_bound and expected_pr is not None:
+        description = _stage_description(*expected_pr, production_only)
+        decision = Decision("pending", description)
     # GitHub caps statuses per SHA/context at 1000. A workflow run URL is
     # diagnostic metadata, not a reason to republish an unchanged verdict.
     # Never suppress a changed state or description: doing so could leave
@@ -1112,24 +1306,92 @@ def publish(sha: str, decision: Decision) -> None:
     combined = request_json("GET", f"commits/{sha}/status")
     if not isinstance(combined, dict) or not isinstance(combined.get("statuses"), list):
         raise ValueError("Malformed combined commit status response")
-    previous = next(
-        (entry for entry in combined["statuses"] if isinstance(entry, dict) and entry.get("context") == CONTEXT),
-        None,
-    )
-    if previous is not None and previous.get("state") == decision.state and previous.get("description") == description:
+    entries = [entry for entry in combined["statuses"] if isinstance(entry, dict) and entry.get("context") == CONTEXT]
+    if len(entries) > 1:
+        raise ValueError("Ambiguous combined Readiness status")
+    previous = entries[0] if entries else None
+    age = _status_age_seconds(previous) if receipt_bound and previous is not None else None
+    if (
+        receipt_bound
+        and expected_pr is not None
+        and previous is not None
+        and type(previous.get("id")) is int
+        and previous["id"] > 0
+        and previous.get("state") in {"pending", "success"}
+        and readiness_handoff.owner_status_origin(previous, REPO) is not None
+        and (previous.get("description") == description or previous.get("state") == "success")
+        and age is not None
+        and 0 <= age < readiness_handoff.OWNER_RENEWAL_SECONDS
+    ):
+        number, base = expected_pr
+        current = request_json("GET", f"pulls/{number}")
+        if _open_main_revision(current) != (sha, base):
+            return None
+        staged = previous["state"] == "pending"
+        try:
+            verdict = _merge_completion(
+                number,
+                current,
+                sha,
+                token=TOKEN,
+                pending_publication_id=previous["id"] if staged else None,
+                observed=observed,
+            )
+        except (transport.GitHubUnavailable, transport.GitHubRequestError, ValueError, RuntimeError):
+            verdict = CompletionVerdict(False, "MERGE_NOT_READY", "Evidence unavailable")
+        if verdict.accepted and not staged and verdict.state == "OWNER_READY":
+            return None
+        if staged and verdict.accepted and verdict.state == "PUBLICATION_VERIFIED":
+            snapshot = request_json("GET", f"commits/{sha}/status")
+            matches = [s for s in snapshot["statuses"] if s.get("context") == CONTEXT]
+            if matches != [previous] or _open_main_revision(request_json("GET", f"pulls/{number}")) != (sha, base):
+                return None
+            payload = {
+                "state": "success",
+                "context": CONTEXT,
+                "description": _ready_description(previous["id"], production_only),
+                "target_url": previous["target_url"],
+            }
+            result = request_json("POST", f"statuses/{sha}", payload)
+            if (
+                not isinstance(result, dict)
+                or type(result.get("id")) is not int
+                or result["id"] <= previous["id"]
+                or any(result.get(k) != v for k, v in payload.items())
+            ):
+                raise ValueError("Readiness promotion not confirmed")
+            return None
+        if staged and not refresh_receipt:
+            if not readiness_handoff.owner_receipt_is_missing(previous, REPO, lambda p: request_json("GET", p)):
+                return None
+    if (
+        not receipt_bound
+        and not refresh_receipt
+        and previous is not None
+        and previous.get("state") == decision.state
+        and previous.get("description") == description
+    ):
         print(f"{sha[:10]} {CONTEXT}: unchanged {decision.state} — publication skipped")
-        return
-    request_json(
+        return None
+    if expected_pr is not None:
+        pr_number, base_sha = expected_pr
+        if _open_main_revision(request_json("GET", f"pulls/{pr_number}")) != (sha, base_sha):
+            print(f"PR #{pr_number} changed before Readiness publication; no status written")
+            return None
+    published = request_json(
         "POST",
         f"statuses/{sha}",
         {
             "state": decision.state,
             "context": CONTEXT,
             "description": description,
-            "target_url": RUN_URL,
+            "target_url": target_url,
         },
     )
     print(f"{sha[:10]} {CONTEXT}: {decision.state} — {description}")
+    if receipt_bound and not isinstance(published, dict):
+        raise ValueError("Readiness status write returned no publication identity")
+    return published if isinstance(published, dict) else None
 
 
 def open_pull_requests() -> tuple[int, ...]:
@@ -1242,6 +1504,12 @@ def _log_workflow_source(event: dict[str, Any]) -> None:
 
 def candidate_prs() -> tuple[int, ...]:
     event = event_payload()
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        inputs = event.get("inputs")
+        number = inputs.get("pr_number") if isinstance(inputs, dict) else None
+        if type(number) not in (int, str) or not re.fullmatch(r"[1-9][0-9]*", str(number)):
+            raise ValueError("Readiness dispatch requires one positive PR number")
+        return (int(number),)
     _log_workflow_source(event)
     review_event = os.environ.get("GITHUB_EVENT_NAME") in {"pull_request_review", "pull_request_review_comment"}
     pull = event.get("pull_request") or {}
@@ -1340,54 +1608,93 @@ def owner_merge_guard(pr_number: int) -> CompletionVerdict:
         return CompletionVerdict(
             False, "HEAD_DIVERGENCE", f"PR head evidence unavailable through authenticated gh: {exc}"
         )
-    if not isinstance(pr, dict) or pr.get("state") != "open":
-        return CompletionVerdict(False, "HEAD_DIVERGENCE", "target PR is not open")
-    pr_head = str((pr.get("head") or {}).get("sha") or "").strip()
-    if not remote_head or not pr_head or len({local_head, remote_head, pr_head}) != 1:
+    revision = _open_main_revision(pr)
+    if revision is None:
+        return CompletionVerdict(False, "HEAD_DIVERGENCE", "Exact open PR HEAD and main Base unavailable")
+    pr_head = revision[0]
+    if not remote_head or len({local_head, remote_head, pr_head}) != 1:
         return CompletionVerdict(
             False,
             "HEAD_DIVERGENCE",
             f"intended local HEAD, remote branch HEAD and PR HEAD are not identical ({local_head[:10]}, {remote_head[:10] or 'missing'}, {pr_head[:10] or 'missing'})",
         )
-    # HGCC-1 at the owner merge boundary: independently verify current-head
-    # required checks and publisher IDs against the live GitHub contract.
-    from hunter_github_contract import observe_contract, verify_required_checks
+    readiness = _merge_completion(pr_number, pr, pr_head, token=auth_token)
+    if readiness is None or not readiness.accepted:
+        reason = "merge readiness is unavailable" if readiness is None else readiness.reason
+        return CompletionVerdict(False, "MERGE_NOT_READY", reason)
 
-    try:
-        contract = observe_contract(
-            REPO, get=lambda path: request_json("GET", path.removeprefix(f"repos/{REPO}/"), token=auth_token)
-        )
-        checks_ok, checks_reason = verify_required_checks(
-            contract,
-            all_check_runs(pr_head, token=auth_token),
-            target_ref="refs/heads/main",
-            statuses=paged(f"commits/{pr_head}/statuses", token=auth_token),
-        )
-    except (ValueError, TypeError, KeyError, transport.GitHubUnavailable, transport.GitHubRequestError) as exc:
-        return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1 indeterminate: {exc}")
-    if not checks_ok:
-        return CompletionVerdict(False, "MERGE_NOT_READY", f"HGCC-1: {checks_reason}")
-
-    readiness = decide_completion(pr_number)
     # M4: completion re-reads the live PR. A successful decision for a newer
     # head must never authorize merging the earlier local/remote candidate.
     try:
         current_pr = request_json("GET", f"pulls/{pr_number}", token=auth_token)
     except (transport.GitHubUnavailable, transport.GitHubRequestError) as exc:
         return CompletionVerdict(False, "HEAD_DIVERGENCE", f"final PR head unavailable: {exc}")
-    current_head = (
-        str((current_pr.get("head") or {}).get("sha") or "").strip()
-        if isinstance(current_pr, dict) and current_pr.get("state") == "open"
-        else ""
-    )
-    if current_head != local_head:
-        return CompletionVerdict(False, "HEAD_DIVERGENCE", "PR head changed during live merge decision")
-    if readiness is None or not readiness.accepted:
-        reason = "merge readiness is unavailable" if readiness is None else readiness.reason
-        return CompletionVerdict(False, "MERGE_NOT_READY", reason)
+    if _open_main_revision(current_pr) != revision or current_pr.get("mergeable") is not True:
+        return CompletionVerdict(
+            False, "HEAD_DIVERGENCE", "PR HEAD, main Base or mergeability changed during live merge decision"
+        )
     return CompletionVerdict(
         True, "OWNER_MERGE_GUARD_ACCEPTED", f"exact intended head {local_head} is clean, pushed and merge-ready"
     )
+
+
+def _owner_receipt_run() -> dict[str, Any] | None:
+    """Only the existing main Readiness job may produce a receipt artifact."""
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if os.environ.get("GITHUB_ACTIONS") != "true" or event not in readiness_handoff.OWNER_EVENTS:
+        return None
+    run = os.environ.get("GITHUB_RUN_ID", "")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    revision = os.environ.get("GITHUB_WORKFLOW_SHA", "")
+    expected = f"{REPO}/{readiness_handoff.OWNER_WORKFLOW_PATH}@refs/heads/main"
+    if (
+        not REPO
+        or os.environ.get("GITHUB_REPOSITORY") != REPO
+        or os.environ.get("GITHUB_WORKFLOW_REF") != expected
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+        or not re.fullmatch(r"[1-9][0-9]*", run)
+        or not re.fullmatch(r"[1-9][0-9]*", attempt)
+        or not re.fullmatch(r"[a-f0-9]{40}", revision)
+        or RUN_URL != f"https://github.com/{REPO}/actions/runs/{run}"
+    ):
+        return None
+    return {
+        "schema": readiness_handoff.OWNER_SCHEMA,
+        "repository": REPO,
+        "run_id": int(run),
+        "run_attempt": int(attempt),
+        "controller_sha": revision,
+        "receipts": [],
+    }
+
+
+def _append_owner_receipt(run: dict[str, Any], pr: int, head: str, status: dict[str, Any]) -> None:
+    if (
+        status.get("context") != CONTEXT
+        or status.get("state") != "pending"
+        or status.get("description")
+        not in (_stage_description(pr, run["controller_sha"]), _stage_description(pr, run["controller_sha"], True))
+        or status.get("target_url") != readiness_handoff.owner_status_run_url(REPO, run["run_id"], run["run_attempt"])
+        or type(status.get("id")) is not int
+        or status["id"] <= 0
+        or not isinstance(status.get("description"), str)
+        or not re.fullmatch(r"[a-f0-9]{40}", head)
+    ):
+        raise ValueError("Staged Readiness publication is not attributable to this exact execution")
+    run["receipts"].append(
+        {"pr": pr, "head_sha": head, "status_id": status["id"], "description": status["description"]}
+    )
+
+
+def _write_owner_receipt(run: dict[str, Any]) -> None:
+    if not run["receipts"]:
+        return
+    if len(run["receipts"]) > 100:
+        raise ValueError("Too many owner-readiness receipts in one execution")
+    directory = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    file = directory / readiness_handoff.OWNER_FILE
+    with file.open("x", encoding="utf-8") as stream:
+        json.dump(run, stream, sort_keys=True, separators=(",", ":"))
 
 
 def main() -> int:
@@ -1417,6 +1724,11 @@ def main() -> int:
         print(f"{verdict.state}: {verdict.reason}")
         return 0 if verdict.accepted else 1
 
+    receipt_run = _owner_receipt_run()
+    if os.environ.get("GITHUB_ACTIONS") == "true" and receipt_run is None:
+        print("Readiness publisher identity unavailable; publication refused", file=sys.stderr)
+        return 1
+
     try:
         numbers = candidate_prs()
     except transport.GitHubUnavailable as exc:
@@ -1430,11 +1742,38 @@ def main() -> int:
     failures = 0
     for number in numbers:
         try:
-            result = decide(number)
+            refresh = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            controller_sha = receipt_run["controller_sha"] if receipt_run is not None else None
+            observations: list[LiveReadinessObservation] = []
+            result = (
+                decide(number, expected_base=controller_sha, observations=observations)
+                if controller_sha is not None
+                else decide(number)
+            )
             if result is None:
+                if refresh:
+                    failures += 1
+                    print(f"PR #{number} not current for this Readiness controller; no status written", file=sys.stderr)
                 continue
             sha, decision = result
-            publish(sha, decision)
+            if receipt_run is not None and decision.state == "success":
+                # Only intentional PR-scoped manual recovery refreshes an
+                # unchanged legacy status that lacks an attributable receipt.
+                # Revalidate the revision pair only when about to write.
+                response = publish(
+                    sha,
+                    decision,
+                    refresh_receipt=refresh,
+                    expected_pr=(number, controller_sha),
+                    receipt_run=receipt_run,
+                    observed=observations[0] if observations else None,
+                )
+                if response is not None:
+                    _append_owner_receipt(receipt_run, number, sha, response)
+                elif refresh:
+                    print(f"PR #{number} no new receipt staged; consult latest official status")
+            else:
+                publish(sha, decision)
         except transport.GitHubUnavailable as exc:
             failures += 1
             print(f"PR #{number} readiness infrastructure unavailable: {exc}", file=sys.stderr)
@@ -1447,9 +1786,15 @@ def main() -> int:
             try:
                 current = request_json("GET", f"pulls/{number}")
                 head = (current.get("head") or {}).get("sha") if isinstance(current, dict) else None
+                base = current.get("base") if isinstance(current, dict) else None
                 if (
                     isinstance(current, dict)
                     and current.get("state") == "open"
+                    and (
+                        receipt_run is None
+                        or isinstance(base, dict)
+                        and (base.get("ref"), base.get("sha")) == ("main", receipt_run["controller_sha"])
+                    )
                     and isinstance(head, str)
                     and len(head) == 40
                     and all(ch in "0123456789abcdefABCDEF" for ch in head)
@@ -1457,6 +1802,21 @@ def main() -> int:
                     publish(head, Decision("pending", f"Readiness evidence invalid: {type(exc).__name__}"))
             except Exception as recovery_exc:
                 print(f"PR #{number} fail-closed publication unavailable: {recovery_exc}", file=sys.stderr)
+    if receipt_run is not None and receipt_run["receipts"]:
+        # Declare the obligation before writing: an absent file must fail the
+        # upload step even if writing the receipt itself raises.
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+            print("receipt_required=true", file=output)
+            if failures:
+                print("partial_failure=true", file=output)
+        _write_owner_receipt(receipt_run)
+        receipt_path = Path(os.environ["RUNNER_TEMP"]) / readiness_handoff.OWNER_FILE
+        if not receipt_path.is_file() or receipt_path.stat().st_size == 0:
+            print("Required Readiness publication receipt missing", file=sys.stderr)
+            return 1
+        # The existing publication step succeeded for these rows. Upload them
+        # before the workflow's last step reports any other PR's failure.
+        return 0
     return 1 if failures else 0
 
 
