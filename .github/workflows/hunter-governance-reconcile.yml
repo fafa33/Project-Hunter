@@ -198,7 +198,10 @@ jobs:
             shift
             if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
               stop_on_confirmed_core_exhaustion
-              if [[ "${category}" != "status_write" ]]; then
+              if [[ "${category}" == "status_write" ]]; then
+                python scripts/hunter_github_transport.py --reconcile-receipt "${invocation_head}" "${resolution_marker}"
+                return
+              else
                 if [[ "$#" -eq 2 && "$1" == "api" ]]; then
                   python scripts/hunter_github_transport.py --reconcile-read "$2"
                 elif [[ "$#" -eq 4 && "$1" == "api" && "$3" == "--jq" ]]; then
@@ -505,6 +508,7 @@ jobs:
                 failures=1
                 continue
               fi
+              stop_on_confirmed_core_exhaustion
               # Re-read the trusted PR after writing the marker. A push between
               # the two reads makes this invocation stale; the new head keeps its
               # own scheduled/event-driven path and is never refreshed here.

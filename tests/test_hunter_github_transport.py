@@ -1072,3 +1072,65 @@ def test_reconcile_cli_reads_one_same_repository_endpoint_without_retry(monkeypa
     assert transport._reconcile_read_cli("repos/example/project/actions/jobs/31") == 0
     assert capsys.readouterr().out == '{"ok":true}'
     assert sent == [("https://api.github.com/repos/example/project/actions/jobs/31", 1)]
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["actions/jobs/43/rerun", "actions/workflows/hunter-reviewer-collector.yml/dispatches", "receipt"]
+)
+@pytest.mark.parametrize("status", [201, 204, 403, 429])
+def test_reconcile_write_stops_next_request(monkeypatch, tmp_path, endpoint, status):
+    marker = tmp_path / "stop"
+    marker.touch(mode=0o600)
+    for name, value in {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_WORKFLOW": "Hunter Governance Review Reconcile",
+        "GITHUB_REPOSITORY": "example/project",
+        "GITHUB_TOKEN": "fixture",
+        "RUNNER_TEMP": str(tmp_path),
+        "HUNTER_RECONCILE_CORE_RESET_FILE": str(marker),
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(transport.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(transport, "_CORE_RESET_BY_CREDENTIAL", {})
+    calls = []
+    base = "https://api.github.com/repos/example/project/"
+
+    def send(request, *, timeout):
+        calls.append(request)
+        headers = {"X-RateLimit-Reset": "1060", "X-RateLimit-Resource": "core", "X-RateLimit-Remaining": "0"}
+        if status >= 400:
+            raise _http_error(status, '{"message":"API rate limit exceeded"}', headers)
+        response = io.BytesIO(b"" if status == 204 else b"{}")
+        response.status = status
+        response.headers = headers
+        return response
+
+    monkeypatch.setattr(transport.urllib.request, "urlopen", send)
+    if endpoint == "receipt":
+        context = "hunter-resolution-reconcile/12/1"
+        assert transport._reconcile_receipt_cli("a" * 40, "untrusted") == 2
+        assert transport._reconcile_receipt_cli("../bad", context) == 2
+        assert transport._reconcile_receipt_cli("a" * 40, context) == int(status >= 400)
+        assert calls[0].full_url == base + "statuses/" + "a" * 40
+        assert json.loads(calls[0].data)["context"] == context
+    else:
+        try:
+            transport.request_rest_json(
+                url=base + endpoint,
+                method="POST",
+                headers={},
+                data=b'{"inputs":{"pr_number":"847"}}',
+                token="fixture",
+                what="fixture",
+                policy=transport.RetryPolicy(attempts=1),
+            )
+        except transport.GitHubUnavailable:
+            assert status >= 400
+    assert marker.read_text() == "1060\n"
+    transport._CORE_RESET_BY_CREDENTIAL.clear()
+    with pytest.raises(transport.GitHubUnavailable) as stopped:
+        transport.request_rest_json(
+            url=base + "pulls/848", method="GET", headers={}, data=None, token="fixture", what="fixture"
+        )
+    assert stopped.value.attempts == 0
+    assert len(calls) == 1

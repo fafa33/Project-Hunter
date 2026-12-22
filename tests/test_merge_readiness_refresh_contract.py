@@ -594,6 +594,11 @@ export GITHUB_ACTIONS=true
 gh() { echo 'UNOBSERVED CLI' >&2; return 93; }
 stop_on_confirmed_core_exhaustion() { [[ ! -s "$HUNTER_RECONCILE_CORE_RESET_FILE" ]] || exit 17; }
 python() {
+  if [[ "$2" == "--reconcile-receipt" ]]; then
+    [[ "$3" == "$invocation_head" && "$4" == "$resolution_marker" ]] || return 94
+    echo receipt >&2
+    return 0
+  fi
   [[ "$1 $2" == 'scripts/hunter_github_transport.py --reconcile-read' ]] || return 92
   printf '%s\n' "$3" >&2
   if [[ "$3" == */actions/artifacts/3/zip ]]; then
@@ -605,6 +610,9 @@ python() {
 """
         + wrapper
         + r"""
+invocation_head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+resolution_marker=hunter-resolution-reconcile/12/1
+reconcile_gh status_write api "repos/example/project/statuses/$invocation_head"
 reconcile_gh pull_detail api repos/example/project/pulls/847 --jq '.head.sha'
 reconcile_gh artifact_download api repos/example/project/actions/artifacts/3/zip
 reconcile_gh pull_detail api repos/example/project/pulls/848
@@ -620,6 +628,7 @@ reconcile_gh pull_detail api repos/example/project/pulls/848
     assert run.returncode == 17, run.stderr
     assert run.stdout.strip() == "bound"
     assert run.stderr.splitlines() == [
+        "receipt",
         "repos/example/project/pulls/847",
         "repos/example/project/actions/artifacts/3/zip",
     ]

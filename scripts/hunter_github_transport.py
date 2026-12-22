@@ -598,12 +598,10 @@ def _core_credential(request: urllib.request.Request) -> bytes | None:
             _CORE_PROOF_JOB_LIST_PATH.fullmatch(url.path) is not None
             or _CORE_RECOVERY_READ_PATH.fullmatch(url.path) is not None
             or _CORE_REVIEW_COMMENT_READ_PATH.fullmatch(url.path) is not None
-            # Reconcile stops on actual confirmed core headers, not endpoint guessing.
-            # This never extends the behavior to a foreign repo, another token, or GraphQL.
-            or _reconcile_job_request(request)
         )
     )
-    if not known_core:
+    # Same-job REST reads and mutations share the confirmed core stop.
+    if not known_core and not (method in {"GET", "POST"} and _reconcile_job_request(request)):
         return None
     auth = request.get_header("Authorization", "")
     if not isinstance(auth, str) or not auth.startswith("Bearer ") or not auth[7:]:
@@ -1031,7 +1029,36 @@ def _reconcile_read_cli(endpoint: str) -> int:
     return 0
 
 
+def _reconcile_receipt_cli(head: str, context: str) -> int:
+    """Write only the existing resolution receipt, without replaying a mutation."""
+    if not re.fullmatch(r"[a-f0-9]{40}", head) or not re.fullmatch(
+        r"hunter-resolution-reconcile/[1-9][0-9]*/[1-9][0-9]*", context
+    ):
+        return 2
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    url = f"https://api.github.com/repos/{repo}/statuses/{head}"
+    if not _reconcile_job_request(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})):
+        return 2
+    payload = {"state": "success", "context": context, "description": "Resolution wake-up consumed at this exact HEAD"}
+    try:
+        request_rest_json(
+            url=url,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps(payload).encode(),
+            token=token,
+            what="Reconcile resolution receipt",
+            policy=RetryPolicy(attempts=1),
+        )
+    except (GitHubRequestError, RequestDeadlineExceeded, OSError, ValueError):
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--reconcile-receipt":
+        raise SystemExit(_reconcile_receipt_cli(sys.argv[2], sys.argv[3]))
     if len(sys.argv) != 3 or sys.argv[1] != "--reconcile-read":
         raise SystemExit(2)
     raise SystemExit(_reconcile_read_cli(sys.argv[2]))
