@@ -219,6 +219,8 @@ def paged(path: str, *, token: str | None = None) -> list[Any]:
 def all_check_runs(sha: str, *, token: str | None = None) -> list[dict[str, Any]]:
     runs: list[dict[str, Any]] = []
     page = 1
+    expected_total: int | None = None
+    observed_ids: set[int] = set()
     while True:
         payload = request_json(
             "GET",
@@ -230,8 +232,25 @@ def all_check_runs(sha: str, *, token: str | None = None) -> list[dict[str, Any]
         batch = payload["check_runs"]
         if not all(isinstance(run, dict) for run in batch):
             raise ValueError("Malformed GitHub check-run entry")
+        if "total_count" in payload:
+            total = payload["total_count"]
+            if type(total) is not int or total < 0 or (page > 1 and total != expected_total):
+                raise ValueError("Inconsistent GitHub check-runs count")
+            expected_total = total
+        elif expected_total is not None:
+            raise ValueError("Missing GitHub check-runs count on a subsequent page")
+        if expected_total is not None:
+            for run in batch:
+                run_id = run.get("id")
+                if type(run_id) is not int or run_id < 1 or run_id in observed_ids:
+                    raise ValueError("Malformed or repeated GitHub check-run identity")
+                observed_ids.add(run_id)
+            if len(runs) + len(batch) > expected_total:
+                raise ValueError("GitHub check-runs exceed declared total")
         runs.extend(batch)
         if len(batch) < 100:
+            if expected_total is not None and len(runs) != expected_total:
+                raise ValueError("Incomplete GitHub check-runs snapshot")
             return runs
         page += 1
 

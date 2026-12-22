@@ -9,6 +9,7 @@ import sys
 import urllib.error
 from pathlib import Path
 
+import hunter_codeql_bridge as codeql_bridge
 import hunter_github_transport as transport
 import hunter_merge_readiness_v2 as readiness
 import pytest
@@ -300,3 +301,65 @@ def test_unbound_workflow_completion_never_runs_the_open_pr_sweep(monkeypatch, e
     monkeypatch.setattr(readiness, "open_pull_requests", spy_sweep)
     assert readiness.candidate_prs() == ()
     assert sweeps == []
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion"),
+    [("queued", None), ("in_progress", None), ("completed", "failure"), ("completed", "cancelled")],
+)
+def test_reconcile_codeql_recovery_non_success_native_snapshot_stops_without_pr_reread_or_write(status, conclusion):
+    head = "a" * 40
+    checks = [
+        {
+            "id": 40,
+            "name": "CodeQL",
+            "head_sha": head,
+            "app": {"id": codeql_bridge.NATIVE_APP},
+            "status": status,
+            "conclusion": conclusion,
+        },
+        {
+            "id": 50,
+            "name": "CodeQL",
+            "head_sha": head,
+            "app": {"id": codeql_bridge.ACTIONS_APP},
+            "status": "completed",
+            "conclusion": "failure",
+            "details_url": "https://github.com/fafa33/Project-Hunter/actions/runs/60/job/70",
+        },
+    ]
+    calls = []
+
+    def request(method, path, body=None):
+        calls.append((method, path))
+        if path == "pulls/796":
+            return {
+                "state": "open",
+                "head": {"sha": head, "repo": {"full_name": "fafa33/Project-Hunter"}},
+                "base": {"ref": "main"},
+                "merge_commit_sha": "",
+            }
+        if path.startswith("commits/") and "/check-runs" in path:
+            return {"total_count": len(checks), "check_runs": checks}
+        raise AssertionError((method, path))
+
+    result = codeql_bridge.recover(request, 796, repository="fafa33/Project-Hunter", expected_head=head)
+    assert result == "waiting"
+    assert calls == [("GET", f"commits/{head}/check-runs?per_page=100&filter=latest")]
+
+
+@pytest.mark.parametrize("case", ["short", "duplicate", "changed", "missing", "complete"])
+def test_readiness_check_run_page_integrity(monkeypatch, case):
+    head = "b" * 40
+    first = [{"id": i, "head_sha": head} for i in range(1, 101)]
+    last = {"id": 100 if case == "duplicate" else 101, "head_sha": head}
+    second = {"check_runs": [] if case == "short" else [last]}
+    if case != "missing":
+        second["total_count"] = 102 if case == "changed" else 101
+    pages = iter([{"total_count": 101, "check_runs": first}, second])
+    monkeypatch.setattr(readiness, "request_json", lambda *_args: next(pages))
+    if case == "complete":
+        assert readiness.all_check_runs(head) == [*first, last]
+    else:
+        with pytest.raises(ValueError):
+            readiness.all_check_runs(head)

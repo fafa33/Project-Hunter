@@ -2,27 +2,21 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "reject proven no-op producer events before allocating a runner, and do not read resolver jobs when the exact-attempt resolution artifact is absent; preserve the authenticated path when evidence exists",
-        "evidence": "The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "id": "844-ac-01",
+        "criterion": "codeql recovery returns waiting on a non-successful native exact-head snapshot without another pr read or mutation. retain the live checks before recovery on success",
+        "evidence": "Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
+        "id": "794-ac-01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "keep artifact authentication on the original api request, strip it from redirect; require existing digest, provenance and exact-head checks unchanged",
-        "evidence": "The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "id": "844-ac-02",
+        "criterion": "reject incomplete check-run pages, inconsistent declared totals and repeated ids. accept complete multi-page results",
+        "evidence": "Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
+        "id": "794-ac-02",
         "verdict": "satisfied"
       },
       {
-        "criterion": "for a confirmed primary quota reset, do not send a second request from the same process, effective credential and recognized rest core request family before the reset; preserve independent credentials and distinguish permission errors and other buckets",
-        "evidence": "No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "id": "844-ac-03",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "maintain focused executable red/green coverage and canonical dpm/spm selectors; candidate has 41 passing focused regressions",
-        "evidence": "Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "id": "844-ac-04",
+        "criterion": "keep the sqlite wal writer alive during the private copy, even under garbage collection, and verify that the committed error is read from the wal. close the writer deterministically",
+        "evidence": "test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b.",
+        "id": "794-ac-03",
         "verdict": "satisfied"
       }
     ],
@@ -40,659 +34,192 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "b85ae0f903c54db0b6a34dda7341090ca8991c9c",
+    "base_sha": "1335d2270bab187a0bb74a0bd81057a5378ff0c4",
     "defect_families": [
       {
-        "evidence": "bounded-preflight-timeout-leaked-worker-processes. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process",
-        "family": "DFF-117",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "normal-push-safety-regression-mocked-shared-subprocess. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary",
-        "family": "DFF-119",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "untrusted-temporal-authority. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "transaction-snapshot-inconsistency. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "logical-identity-reuse. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "schema-fail-closed-incompleteness. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "nested-metadata-persistence-bypass. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "monotonicity-and-restart-instability. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "authorization-replay. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "authorization-replay. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "tamper-and-history-forgery. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "tamper-and-history-forgery. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "connector-provenance-evidence-lifecycle. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "connector-provenance-evidence-lifecycle. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "writer-identity-not-authorization-bound. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "writer-identity-not-authorization-bound. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "stranded-intermediate-commit-evidence. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "stranded-intermediate-commit-evidence. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "stale-receipt-published. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "stale-receipt-published. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "ready-without-complete-hostile-review. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "ready-without-complete-hostile-review. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "pending-prerequisite-reported-as-failure. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "pending-prerequisite-reported-as-failure. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "overclaimed-prevention-state. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "overclaimed-prevention-state. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "validation-proof-reused-without-immutable-identity. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "validation-proof-reused-without-immutable-identity. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "candidate-configuration-unrunnable-in-the-trusted-environment. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-017",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "rendered-budget-not-raw-input-decides-dispatchability. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build",
-        "family": "DFF-018",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "runtime-bootstrap-not-volume-aware-before-issuer-composition. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "live-instance-execution-ownership-isolation. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
+        "evidence": "live-instance-execution-ownership-isolation. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "accepted-execution-shutdown-drain-safety. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
+        "evidence": "accepted-execution-shutdown-drain-safety. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "merge-readiness-without-current-head-review-authority. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "merge-readiness-without-current-head-review-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
+        "evidence": "preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-024",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "governance-authority-cutover-dependency-cycle. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "governance-authority-cutover-dependency-cycle. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "external-reviewer-availability-cannot-deadlock-merge-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding.",
         "family": "DFF-026",
         "outcome": "clear"
       },
       {
-        "evidence": "readiness-probe-must-exercise-real-execution-boundary. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "candidate-code-must-not-execute-with-publication-credentials. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "candidate-must-pass-canonical-preflight-before-pr-publication. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "tracked-governance-asset-not-loadable-at-its-path. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "tracked-governance-asset-not-loadable-at-its-path. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "transient-retry-budget-not-derived-from-operation-timeout. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
-        "family": "DFF-034",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "external-precondition-asserted-inside-deterministic-test-lane. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "workflow-environment-dependency-not-provisioned. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "governance-verdict-not-machine-readable. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
+        "evidence": "governance-verdict-not-machine-readable. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
         "family": "DFF-037",
         "outcome": "clear"
       },
       {
-        "evidence": "required-governance-capability-degraded-best-effort-silently. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-038",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "global-rest-endpoint-addressed-through-repository-scoped-seam. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
-        "family": "DFF-039",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base",
-        "family": "DFF-040",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery",
-        "family": "DFF-042",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
+        "evidence": "reviewer-chain-timeout-not-derived-from-canonical-budget. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_codex_hard_review_budget_covers_its_observed_hosted_latency",
         "family": "DFF-043",
         "outcome": "clear"
       },
       {
-        "evidence": "exact-head-initial-dispatch-not-idempotent-under-stale-status-read. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-044",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-045",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "lifecycle-event-wiring-asymmetry. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "lifecycle-event-wiring-asymmetry. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "untrusted-code-must-not-share-a-uid-with-credential-holding-processes. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-047",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "terminal-success-recorded-before-trusted-publication. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-049",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "accepted-review-request-read-as-provider-execution. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-050",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "remote-green-masks-unpushed-intended-head. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
+        "evidence": "remote-green-masks-unpushed-intended-head. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages.",
         "family": "DFF-051",
         "outcome": "clear"
       },
       {
-        "evidence": "multiline-workflow-command-detaches-required-cli-arguments. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-052",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
+        "evidence": "trusted-preflight-success-masks-unresolved-review-threads. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success",
         "family": "DFF-053",
         "outcome": "clear"
       },
       {
-        "evidence": "hosted-authorize-dpm-registry-checkout-authority-drift. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-054",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "stale-exact-head-review-request-reconcile-terminal-error-loop. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors).",
-        "family": "DFF-055",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. No transport logic or quota limits changed. The hosted shell contract explicitly selects GITHUB_ACTIONS=true and verifies stop before another request. Receipt POST has one attempt and no replay. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-057",
         "outcome": "clear"
       },
       {
-        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
+        "evidence": "governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority",
         "family": "DFF-058",
         "outcome": "clear"
       },
       {
-        "evidence": "resolver-writer-job-id-not-a-trusted-workflow-job. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
-        "family": "DFF-059",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "manual-pr-confirmed-finding-cannot-be-resolved-from-signed-evidence. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_repeating_the_claim_blocks_adoption",
-        "family": "DFF-060",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "post-resolution-readiness-wakeup-asymmetry. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
+        "evidence": "post-resolution-readiness-wakeup-asymmetry. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle",
-        "family": "DFF-075",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "normalized-freshness-must-be-monotonic-and-bounded. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
-        "family": "DFF-077",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "unsupported-workflow-step-output-cross-workflow-evidence. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_resolution_reconcile.py::test_cli_input_paths_cannot_escape_the_trusted_workflow_root",
-        "family": "DFF-080",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "producer-consumer-pr-identity-format-mismatch. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_resolution_reconcile.py::test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head",
-        "family": "DFF-081",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "long-running-issuer-frozen-dpm-context. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine",
-        "family": "DFF-082",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "manual-adoption-gated-by-unrelated-issue-ledgers. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_manual_pr_resolution.py::test_a_current_thread_reopened_after_manual_proof_blocks_mutation",
-        "family": "DFF-083",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "untrusted-cli-and-temp-input-escape-into-trusted-ingress. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged all_check_runs guards on count and identity. Five page tests passed in 838-pages.log including complete and inconsistent pages. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "non-executable-version-specific-preventive-fixtures. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_ci_impact.py::test_registry_history_rejects_git_options_before_any_file_write",
-        "family": "DFF-086",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "native-workspace-admission-requires-exact-run-and-fenced-lineage. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
-        "family": "DFF-090",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "mutation-harness-must-not-modify-shared-candidate-repository. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_575_root_cause_boundaries.py::test_abc_mutation_is_invisible_to_concurrent_candidate_consumer",
-        "family": "DFF-091",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "red-to-normal-transition-required-once-correction-implemented. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget",
-        "family": "DFF-092",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "volatile-discovery-metadata-refresh-must-not-conflict. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
-        "family": "DFF-102",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "duplicated-preventive-selector-execution-and-serial-independent-gates. Both preflights failed the same four tests on f0bf0ce5. Reproduced all four locally with GITHUB_ACTIONS=true. Explicit subprocess environment isolation then passed 69 tests under that same outer variable, including the hosted wrapper. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_hunter_ci_impact.py::test_an_exit_code_with_no_attributable_failure_blocks_the_batch",
-        "family": "DFF-093",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "subscription-executor-enters-paid-provider-secret-path. Compared the signed parent f0bf0ce5b340badd4e0ba66fbc0cc70d611f3f58 with this delta. Only subprocess fixture environment selection changed in two test modules. No change to producer identity, evidence acceptance, reviewer authority, persisted policy or execution grants. No hosted approval inferred. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_fallback_executor.py::test_direct_codex_primary_rejects_non_mac_or_unattested_isolation",
-        "family": "DFF-127",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "lifecycle-command-coverage-and-trusted-candidate-import-drift. The exact signed parent retains producer guards and the bounded scheduled wake. Fixture changes only select the local gh shim for local CLI assertions. Hosted shell checks the job signal before recheck and handoff. No new readiness authority. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
-        "family": "DFF-128",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "governance-recovery-circular-authority. The production workflow and artifact transport are byte-identical to f0bf0ce5. Real resolution ingress and runner temp assertions still run in the shim test. No producer data executes as code. The live PR must still be open against this repository main. Stage 5efa7ca2ab925883710503371edd3cc8df11b622, #844 DPM a52625c1b87cc6ddee16320a3084eb8b337ed2e2276490329c277833948caaa5 (210 selectors). Verified regression tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "evidence": "governance-recovery-circular-authority. test_an_uncheckpointed_write_ahead_log_is_still_read_from_the_private_copy owns a closing writer through both copies. Forced GC before and between copies preserved APIError. Omitting WAL failed as expected. 97 file tests passed for patch 23a4b87b. Only the test fixture changed since 1858d86a; no live storage, policy or publication change. Unchanged recover early return on non-successful native evidence; 838-extra.log verified four no-write cases. Successful path retains live PR binding. Passed on ef5fb46ce1909b25079593f3f766ab4cff2893a9: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
         "family": "DFF-130",
         "outcome": "clear"
       }
     ],
     "findings": [],
-    "issue": "844",
+    "issue": "794",
     "review_target": [
       {
-        "blob_sha": "2614984dae1014854c5fafd4cc6984fac7ae6b7d",
-        "path": ".github/workflows/codeql-default-setup-bridge.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "77d3929c447401c167adae8d235640c79d4c83b2",
-        "path": ".github/workflows/hunter-candidate-admission.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "21db13cf0d289fdf7712a3c4584128339c0d4756",
-        "path": ".github/workflows/hunter-governance-reconcile.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "1d85f1fece6171e46e8c63d4907f8f2434d01c13",
-        "path": ".github/workflows/hunter-issue-agent-knowledge.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "d7dac6c6b6acf2ae75d7fdbc26f69c8c2f1d522a",
-        "path": ".github/workflows/hunter-merge-readiness.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "60d20171ff679ee5a2153aa31de35d46503a0781",
-        "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "96a484eb979c720598281e69c20c34542fedc95e",
-        "path": "docs/ARCHITECTURE_AUDITS/HUNTER_FAST_MERGE_M1.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "02ccf590c4a4593fc6b753b7fcd210837204df2a",
-        "path": "docs/CODE_WRITE_POLICY.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "5f15e35e554fd198704d15ad17ace3d8f3c95891",
-        "path": "docs/DEFECT_REGISTRY.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b735f8ac98ca154b0c4043de2f0d2af7bcb8422f",
-        "path": "docs/MERGE_READINESS_GATE.md",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "f6594f2e1d1713b938ccb4944aec3972f9a87847",
+        "blob_sha": "04dbdf4f1a152f691bf6c74eab103597442fbcb8",
         "path": "scripts/hunter_codeql_bridge.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "5888ee1e492a8da148b82434d5bfe4d8ea4aa5c9",
-        "path": "scripts/hunter_collect_sonar_observations.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "854d498fa5b091511331db21abed8c3a67f339cb",
-        "path": "scripts/hunter_defect_prevention_preflight.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "710e8242eac5cf060e13d0e3640fef5e742eccba",
-        "path": "scripts/hunter_github_transport.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "128e26105dd6e69418aeb162c4250671b9134c37",
-        "path": "scripts/hunter_governance_review_v2.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "2f5b18f3a53f32f5b88dd74e86737c30f0c257bf",
-        "path": "scripts/hunter_issue_agent_lifecycle.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "8ac658c0858fe9f63fd5103322b3b18ce0d2ea91",
+        "blob_sha": "3d3085ef2c4eb92e9029b48a8303558d2550fa1e",
         "path": "scripts/hunter_merge_readiness_v2.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c650160dd0c546ac160e03debff887efd9bfc0bd",
-        "path": "scripts/hunter_pre_push.py",
+        "blob_sha": "d8eeec4ec81b11675f1df5f5327755337f6e19c6",
+        "path": "tests/test_governance_api_budget.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "e38b4ce240c8c969b7cbea2f65ea776ff2b81171",
-        "path": "scripts/hunter_review_orchestrator.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "40d4c7c59a6776b83050221e91431b3955e540f0",
-        "path": "scripts/hunter_reviewer_collector.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "5822d835b9f96ae9df2de9f2bc426be5fa5dc289",
-        "path": "src/hunter/automation/issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "c218ee34cf9bb6d4244dc3592725779f86d0350a",
-        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "9b3bd3f4fc352b464e984f12e1020d810d8c0e1f",
-        "path": "tests/test_code_write_policy.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3f9ad4f873b5834b9816665723efb5edee5a2744",
-        "path": "tests/test_codeql_bridge_resilience.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "27cea336979bc2725a753518e83a365b31b357c5",
-        "path": "tests/test_engineering_context_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "519b6717c77dd3b0f9c60aa811b3083a4b1c9514",
-        "path": "tests/test_full_history_defect_scan.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b84fadb5bd6d8d406e38adaf6a0aa7533678110e",
-        "path": "tests/test_hunter_candidate_admission.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "f39ecc9709886501e00019443f1256b641cbbf99",
-        "path": "tests/test_hunter_github_contract.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "1e4f4a63398704bcc3592d684e8b5cca5889ab1e",
-        "path": "tests/test_hunter_github_transport.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "cfbfbabbe6eb763837b3f3cf7814ade95059130c",
-        "path": "tests/test_hunter_governance_review_v2.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "19ad2a05456463970a81f3d2ab015244ef0e892e",
-        "path": "tests/test_hunter_governance_revision.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "9c1ec3f5ab83a85fc3802329806e486732a0cbd9",
-        "path": "tests/test_hunter_merge_readiness_v2.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "405d16650b186a6aa240aa5a9ec9e568e87f36b3",
-        "path": "tests/test_hunter_pre_push.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "040edd499547ec2b1ef1782ce78bfec24f3fbbdc",
-        "path": "tests/test_hunter_readiness_handoff.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "5cc3885d9a80ae937d8f131827b5a9cd63b48820",
-        "path": "tests/test_hunter_review_orchestrator.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "68435130acacdce0566d801b3846ce08a8134ad9",
-        "path": "tests/test_hunter_reviewer_collector.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "363bf771ebbf1ba1229f8d4feaa32f00e2eaa080",
-        "path": "tests/test_issue_575_root_cause_boundaries.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "7ee1e4a11ba0282bb2bb925597874c5a75576652",
-        "path": "tests/test_issue_575_workflow_temp_input_contract.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "156a1daf3db482f69fdfb8a9ee5b7e13f30fbd85",
-        "path": "tests/test_issue_agent_knowledge.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "dc5f5b9340fa2bf24c4c4e90f6ba22b3a0dba763",
-        "path": "tests/test_issue_agent_lifecycle_entry.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "5eace505ec46de55ff36bc854eb1f69e473a8d12",
-        "path": "tests/test_issue_agent_resolution_reconcile.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "183e1784e812cc818f92da916ec43edabe3dd45e",
-        "path": "tests/test_issue_agent_workflows.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "69fbfa4e99a067b0c9a3d9d891b4ea6162ebd600",
-        "path": "tests/test_knowledge_receipt_mutable_check.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "67d6735319dc2a452556a5ac6059266a02dd55d9",
-        "path": "tests/test_merge_readiness_refresh_contract.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "9064417491456f4a2dbf1d4d5b55decc7c48820c",
-        "path": "tests/test_pr376_prevention_regressions.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "8f8ab27a693e01701e44359c6db04a83bd86ea84",
-        "path": "tests/test_sonar_learning_observations.py",
+        "blob_sha": "003dfd7764bb6525d46112ebe64fe05d888c7772",
+        "path": "tests/test_issue_agent_kilo_container_port.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "f525219db677ffaddabe1c5096faf513f3c44d866c0b4cc958fea65dc1e3972f"
+    "review_target_digest": "979bf62ebbce8d8834fe9feee3fe20e95ca69f6e6782e9326a29eec36b65145a"
   },
-  "review_id": "0d50c2153e16bd7dce60a8f301217ec373e1bc737a4fee5c1bf94f6090f938cc",
+  "review_id": "827026f38b855df134f6f85be2ccb47141e3593cc5bd42868c7caae2a608e3d6",
   "review_request": {
-    "claims_id": "0d50c2153e16bd7dce60a8f301217ec373e1bc737a4fee5c1bf94f6090f938cc",
+    "claims_id": "827026f38b855df134f6f85be2ccb47141e3593cc5bd42868c7caae2a608e3d6",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
