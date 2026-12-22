@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import tomllib
 from collections.abc import Mapping
@@ -964,10 +965,154 @@ def validate_code_write_policy() -> list[str]:
     if "structured evidence" not in finding_resolution or "regression test" not in finding_resolution:
         errors.append("finding resolution must require structured evidence and a committed regression test")
 
+    errors.extend(validate_governance_recovery_contract(policy))
     errors.extend(validate_writer_identity_binding(policy))
     errors.extend(validate_connector_write_ingress(policy))
     errors.extend(validate_issue_agent_code_write_paths(policy))
     return errors
+
+
+def validate_governance_recovery_contract(policy: dict[str, Any]) -> list[str]:
+    """Check the permanent recovery constraints, never grant recovery authority.
+
+    These are policy invariants only. Passing this guard is not evidence that
+    an independent release path exists, that a publisher is authenticated, or
+    that any specific live operation is authorized. Existing checks remain
+    mandatory; a failed/absent component cannot be replaced by candidate code.
+    """
+    expected: dict[str, Any] = {
+        "governing_issue": "532",
+        "scope": "governance-maintenance-only",
+        "authority": "existing-owner-and-protected-review",
+        "authorizes_live_action": False,
+        "candidate_can_authorize_itself": False,
+        "requires_existing_authorization": True,
+        "requires_independent_review": True,
+        "requires_independent_recovery_when_component_unavailable": True,
+        "requires_authorized_independent_release_path": True,
+        "requires_verified_equivalent_protection_before_migration": True,
+        "requires_native_controls_first": True,
+        "hunter_specific_controls": {
+            "requires_documented_uncovered_need": True,
+            "requires_demonstrable_security_value": True,
+            "requires_proportionate_operational_cost": True,
+            "requires_independent_recovery_path": True,
+        },
+        "requires_operational_proof": True,
+        "requires_all_mandatory_gates": True,
+        "requires_owner_merge_approval": True,
+        "requires_exact_head_and_base": True,
+        "requires_publisher_provenance": True,
+        "requires_bounded_api": True,
+        "allows_unrelated_product_block": False,
+    }
+    if not _exactly(policy.get("governance_recovery"), expected):
+        return ["governance_recovery must preserve the closed, non-authorizing independent-recovery contract"]
+    return []
+
+
+# Closed security obligations for a recovery rehearsal. A fixture is never
+# authoritative live evidence, even if it satisfies all these checks.
+RECOVERY_GATES = frozenset(
+    {
+        "owner_approval",
+        "independent_review",
+        "signed_candidate",
+        "exact_head_and_base",
+        "publisher_provenance",
+        "github_mandatory_checks",
+        "github_branch_protection",
+    }
+)
+RECOVERY_COMPONENTS = frozenset({"readiness_publisher", "owner_merge_guard"})
+
+
+def verify_governance_recovery_rehearsal(document: Any) -> list[str]:
+    """Evaluate offline dependency and gate evidence; never authorize a release."""
+    if (
+        not isinstance(document, dict)
+        or set(document) != {"kind", "component", "nodes"}
+        or document["kind"] != "offline-recovery-rehearsal-v1"
+        or not isinstance(document["component"], str)
+        or document["component"] not in RECOVERY_COMPONENTS
+        or not isinstance(document["nodes"], dict)
+        or not 1 <= len(document["nodes"]) <= 32
+    ):
+        return ["unsupported recovery rehearsal input"]
+    component = document["component"]
+    roots = ("verify_independently", f"upgrade_{component}")
+    nodes = document["nodes"]
+    for name, node in nodes.items():
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name)
+            or not isinstance(node, dict)
+            or set(node) != {"requires", "gate_results"}
+            or not isinstance(node["requires"], list)
+            or len(node["requires"]) > 32
+            or any(not isinstance(dep, str) or dep not in nodes for dep in node["requires"])
+            or len(set(node["requires"])) != len(node["requires"])
+            or not isinstance(node["gate_results"], dict)
+            or any(gate not in RECOVERY_GATES or value is not True for gate, value in node["gate_results"].items())
+        ):
+            return ["invalid rehearsal node or failed/malformed gate evidence"]
+    if any(root not in nodes for root in roots):
+        return ["independent verifier or component upgrade entry point is absent"]
+
+    visited: set[str] = set()
+    active: set[str] = set()
+
+    cache: dict[str, set[str]] = {}
+
+    def walk(name: str) -> set[str]:
+        if name in cache:
+            return cache[name]
+        if name in {component, "candidate_as_authority"}:
+            raise ValueError(f"recovery requires unavailable or untrusted authority: {name}")
+        if name in active:
+            raise ValueError(f"recovery dependency cycle at: {name}")
+        active.add(name)
+        visited.add(name)
+        node = nodes[name]
+        gates = set(node["gate_results"])
+        for dep in node["requires"]:
+            gates.update(walk(dep))
+        active.remove(name)
+        cache[name] = gates
+        return gates
+
+    try:
+        if walk(roots[0]) != RECOVERY_GATES:
+            return ["independent verification did not preserve all required gates"]
+        if roots[1] in visited:
+            return ["independent verification requires upgrading first"]
+        walk(roots[1])
+    except ValueError as exc:
+        return [str(exc)]
+    if roots[0] not in nodes[roots[1]]["requires"]:
+        return ["upgrade does not require the independent verified decision"]
+    return []
+
+
+def _read_governance_recovery_rehearsal(path: Path) -> Any:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.json", str(path)):
+        raise ValueError("expected a local JSON fixture name")
+    fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("expected a regular fixture file")
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("recovery rehearsal exceeds its input bound")
+
+    def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key in recovery rehearsal")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_keys)
 
 
 def _validation_stage_ids() -> set[str]:
@@ -2480,7 +2625,33 @@ def main() -> int:
             "failing loudly rather than letting the lane degrade into a different execution."
         ),
     )
+    parser.add_argument(
+        "--rehearse-governance-recovery",
+        type=Path,
+        metavar="FIXTURE",
+        help="Evaluate a synthetic JSON fixture by filename in the current directory without live authority.",
+    )
     args = parser.parse_args()
+
+    if args.rehearse_governance_recovery:
+        if args.verify_parallel_runner or args.validate_candidate or args.run_candidate_gates:
+            parser.error("recovery rehearsal cannot be combined with another operation")
+        try:
+            errors = verify_governance_recovery_rehearsal(
+                _read_governance_recovery_rehearsal(args.rehearse_governance_recovery)
+            )
+        except (OSError, ValueError, RecursionError):
+            errors = ["malformed or unreadable local rehearsal fixture"]
+        print(
+            json.dumps(
+                {
+                    "result": "BLOCKED" if errors else "OFFLINE_REHEARSAL_PASS",
+                    "authorizes_live_action": False,
+                    "errors": errors,
+                }
+            )
+        )
+        return 1 if errors else 0
 
     if args.verify_parallel_runner:
         return verify_trusted_parallel_runner()

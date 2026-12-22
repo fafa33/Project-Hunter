@@ -37,7 +37,13 @@ def getter(*, sha=HEAD, issues=None, total=None):
                     ]
                 }
             }
-        return {"issues": issue_list, "total": len(issue_list) if total is None else total}
+        resolved = "resolved=true" in url
+        selected = [
+            issue
+            for issue in issue_list
+            if (isinstance(issue, dict) and issue.get("issueStatus") == "FIXED") == resolved
+        ]
+        return {"issues": selected, "total": len(selected) if total is None or resolved else total}
 
     return get
 
@@ -258,3 +264,99 @@ def test_duplication_observation_is_accepted_by_canonical_finding_contract():
     assert evidence["provenance"]["provider"] == "sonar"
     assert evidence["provenance"]["path"] == "src/x.py"
     assert evidence["provenance"]["reviewed_head_sha"] == HEAD
+
+
+def test_sonar_preserves_material_finding_category_and_status_without_adjudication():
+    for provider_fields, expected in (
+        ({"type": "VULNERABILITY"}, ("security",)),
+        ({"type": "BUG"}, ("correctness",)),
+        ({"type": "CODE_SMELL"}, ()),
+        (
+            {"impacts": [{"softwareQuality": "RELIABILITY"}, {"softwareQuality": "SECURITY"}]},
+            ("correctness", "security"),
+        ),
+    ):
+        issue = {
+            "key": "exact-finding",
+            "component": "fafa33_Project-Hunter:src/x.py",
+            "message": "provider finding",
+            "issueStatus": "FIXED",
+            **provider_fields,
+        }
+        [observation] = module.collect("fafa33_Project-Hunter", 494, HEAD, BASE, get_json=getter(issues=[issue]))
+        assert observation["sonar_material_categories"] == list(expected)
+        assert observation["sonar_provider_status"] == "FIXED"
+        assert observation["classification"] is None
+        assert observation["fix_reference"] is None
+        assert observation["reviewed_head_sha"] == HEAD
+
+
+def test_material_sonar_finding_requires_exact_signed_resolution_in_existing_verdict():
+    from types import SimpleNamespace
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    issue = {
+        "key": "material-finding",
+        "component": "fafa33_Project-Hunter:src/x.py",
+        "message": "provider finding",
+        "type": "VULNERABILITY",
+        "issueStatus": "FIXED",
+    }
+    [observation] = module.collect("fafa33_Project-Hunter", 494, HEAD, BASE, get_json=getter(issues=[issue]))
+    options = {"repository_id": 1292945327, "trusted_reviewers": frozenset()}
+    evidence = knowledge.finding_from_observation(observation, **options)
+    finding = evidence["finding_id"]
+
+    def verdict(view, row=observation):
+        return knowledge.receipt_verdict(view, [row], **options)[0]
+
+    assert verdict(SimpleNamespace(findings={})) == "failure"
+    item = SimpleNamespace(
+        ingested=evidence,
+        receipt={
+            "correction_commit": HEAD,
+            "finding_id": finding,
+            "fingerprint": evidence["fingerprint"],
+            "regression_evidence": ["tests/test_example.py::test_material"],
+        },
+        proven={
+            "remediated_head_sha": HEAD,
+            "regression_tests": ["tests/test_example.py::test_material"],
+        },
+    )
+    view = SimpleNamespace(findings={finding: item})
+    assert verdict(view) == "success"
+    assert verdict(view, {**observation, "reviewed_head_sha": "c" * 40}) == "failure"
+    assert verdict(view, {**observation, "sonar_provider_status": "OPEN"}) == "failure"
+    assert verdict(view, {**observation, "sonar_material_categories": []}) == "success"
+
+
+def test_disputed_sonar_status_cannot_erase_an_observed_material_finding():
+    from types import SimpleNamespace
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    key = "same-issue"
+    metadata = {"key": key, "component": "fafa33_Project-Hunter:src/a.py", "rule": "python:S8544"}
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if "resolved=false" in url:
+            return {"total": 1, "issues": [{**metadata, "type": "VULNERABILITY", "issueStatus": "OPEN"}]}
+        if "resolved=true" in url:
+            return {"total": 1, "issues": [{**metadata, "type": "CODE_SMELL", "issueStatus": "FIXED"}]}
+        return getter()(url)
+
+    [observation] = module.collect("fafa33_Project-Hunter", 494, HEAD, BASE, get_json=get)
+    assert observation["event_id"] == "sonar-issue-" + key
+    assert observation["sonar_material_categories"] == ["security"]
+    assert observation["sonar_provider_status"] == "UNKNOWN"
+    assert observation["classification"] is None
+    assert len(calls) == 5
+
+    state, _ = knowledge.receipt_verdict(
+        SimpleNamespace(findings={}), [observation], repository_id=1292945327, trusted_reviewers=frozenset()
+    )
+    assert state == "failure"

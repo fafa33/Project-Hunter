@@ -843,3 +843,26 @@ def test_the_hgcc_credential_reaches_only_the_publish_step_and_never_the_push_or
         for value in (step.get("with") or {}).values():
             assert "HGCC" not in str(value)
     assert "HUNTER_HGCC_READ_TOKEN" not in str(publish.get("env", {}))
+
+
+def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner():
+    workflow = load("hunter-issue-agent-knowledge.yml")
+    expression = workflow["jobs"]["knowledge-ingest"]["if"]
+    assert "github.event.workflow_run.conclusion == 'success'" in expression
+    assert "github.event.workflow_run.pull_requests[0].number > 0" in expression
+    assert "github.event.workflow_run.pull_requests[1] == null" in expression
+    assert "github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha" in expression
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in expression
+    assert workflow[True]["workflow_run"]["workflows"] == ["Hunter Governance Review"]
+    assert "hunter-knowledge-learning.yml" not in expression
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in expression
+    assert "github.event_name == 'schedule'" in expression
+    assert "github.event_name == 'workflow_dispatch'" in expression
+
+
+def test_knowledge_install_uses_locked_wheels_and_offline_project_build():
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
+    install = next(step for step in steps(job) if step.get("name") == "Install pinned runtime")
+    wheels, project = install["run"].strip().splitlines()
+    assert "--require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt" in wheels
+    assert "--no-index --no-deps --no-build-isolation ." in project

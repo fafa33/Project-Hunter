@@ -83,11 +83,12 @@ PREFLIGHT_OWNED_PATHS = frozenset(
 )
 
 
-def check_reviewer_dispositions() -> tuple[bool, str]:
-    if not REVIEWER_DISPOSITIONS_PATH.is_file():
+def check_reviewer_dispositions(path: Path | None = None) -> tuple[bool, str]:
+    path = REVIEWER_DISPOSITIONS_PATH if path is None else path
+    if not path.is_file():
         return True, ""
     try:
-        data = json.loads(REVIEWER_DISPOSITIONS_PATH.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         findings = data.get("findings", [])
         for f in findings:
             if (
@@ -96,7 +97,7 @@ def check_reviewer_dispositions() -> tuple[bool, str]:
                 and f.get("resolution_state") == "unresolved"
             ):
                 fid = f.get("id", "unknown")
-                return False, f"Unresolved validated reviewer finding: {fid}"
+                return False, f"Unresolved validated reviewer findings: {fid}"
     except Exception as exc:
         return False, f"Failed to check reviewer dispositions: {exc}"
     return True, ""
@@ -1944,6 +1945,11 @@ def read_active_trusted_upgrade_run(
         if age < -60 or age > TRUSTED_PROOF_PENDING_DEADLINE_SECONDS:
             return "failure", "Candidate admission blocked: trusted pending proof exceeded its deadline."
         return "active", TRUSTED_PROOF_WAITING_DESCRIPTION
+    if latest.get("status") == "completed":
+        return (
+            "terminal",
+            "Candidate admission blocked: exact-head trusted workflow completed without a verified publication (proof missing).",
+        )
     return "absent", ""
 
 
@@ -1972,6 +1978,8 @@ def read_trusted_upgrade_status(
             return "pending", active_description
         if active_state == "failure":
             return "failure", active_description
+        if active_state == "terminal":
+            return "missing", active_description
         return "missing", "Candidate admission blocked: exact-head trusted preflight upgrade status is missing."
 
     latest = max(matching, key=lambda status: int(status.get("id") or 0))
@@ -2036,13 +2044,21 @@ def read_trusted_upgrade_status(
         if validation_attempt > attempt:
             return "failure", "Candidate admission blocked: trusted validation attempt is in the future."
         try:
-            jobs_payload = request_json(repository, token, "GET", f"actions/runs/{run_id}/jobs?per_page=100&filter=all")
+            # Modern receipts bind publication and validation to the same attempt.
+            # Keep the bounded historical lookup for legacy cross-attempt receipts.
+            jobs_path = (
+                f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
+                if validation_attempt == attempt
+                else f"actions/runs/{run_id}/jobs?per_page=100&filter=all"
+            )
+            jobs_payload = request_json(repository, token, "GET", jobs_path)
         except Exception as exc:
             return "failure", f"Candidate admission blocked: trusted proof job unavailable ({type(exc).__name__})."
         if (
             not isinstance(jobs_payload, dict)
             or not isinstance(jobs_payload.get("jobs"), list)
-            or not isinstance(jobs_payload.get("total_count"), int)
+            or type(jobs_payload.get("total_count")) is not int
+            or jobs_payload["total_count"] != len(jobs_payload["jobs"])
             or jobs_payload["total_count"] > 100
         ):
             return "failure", "Candidate admission blocked: trusted proof jobs malformed or incomplete."
@@ -2301,6 +2317,9 @@ def valid_current_review_request(
     return True, verdict.reason
 
 
+REVIEW_NOT_STARTED = "REVIEW_NOT_STARTED"
+
+
 def review_orchestration_state(repository: str, token: str, pr_number: int, head_sha: str) -> tuple[str, str]:
     """Read the trusted exact-head orchestration state used by merge readiness."""
 
@@ -2313,7 +2332,7 @@ def review_orchestration_state(repository: str, token: str, pr_number: int, head
             detail += f" generation={cycle.generation_id}"
         return cycle.state, detail
     if state == "absent":
-        return "WAITING_FOR_REVIEWER", "no trusted exact-head orchestration cycle has been published"
+        return REVIEW_NOT_STARTED, "no trusted exact-head orchestration cycle has been published"
     raise RuntimeError(error or f"invalid review orchestration state: {state}")
 
 
@@ -2321,13 +2340,13 @@ def pending_review_authority_state(repository: str, token: str, pr_number: int, 
     """Distinguish live exact-head review from missing or terminal authority."""
 
     cycle_state, detail = review_orchestration_state(repository, token, pr_number, head_sha)
+    if cycle_state == REVIEW_NOT_STARTED:
+        # No successful disposition or live reviewer is inferred from absent evidence.
+        return "pending", f"WAITING_FOR_REVIEWER: {cycle_state}: {detail}"
     if cycle_state in {"REVIEW_IN_PROGRESS", "FAILOVER_IN_PROGRESS"}:
         return "pending", f"{cycle_state}: {detail}"
     if cycle_state == "WAITING_FOR_REVIEWER":
-        # The privileged reconcile/collector path is asynchronous and is woken by
-        # trusted-preflight completion. Absence of a cycle before that dispatch
-        # settles is waiting, not failed authority. Merge readiness remains closed
-        # until authenticated exact-head authority is actually published.
+        # An authenticated cycle exists, but no reviewer response is adopted yet.
         return "pending", f"{cycle_state}: {detail}"
     return "failure", f"MISSING_REVIEW_AUTHORITY: {cycle_state}: {detail}"
 

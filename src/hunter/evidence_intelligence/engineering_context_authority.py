@@ -42,40 +42,32 @@ ENGINEERING_CONTEXT_SCHEMA_VERSION = "engineering-context-authority-v2"
 #: both hold, because this scopes what "inspect" means to what this task
 #: actually needs, not a general audit.
 EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
-    "A fresh agent session continues from current repository state; it is not "
-    "a reason to restart repository onboarding or general architecture discovery.",
-    "Read a file only for a task-specific reason; do not scan unrelated "
-    "directories, and do not reread historical ADRs, Issues, or PRs merely for "
-    "general familiarity.",
-    "Do not run the full test suite for reassurance; verify this task with " "focused, scoped checks.",
-    "Before any expensive test run or publication, verify the current candidate "
-    "phase (committed .hunter-preflight-mode), the exact HEAD, the canonical "
-    "toolchain, and the applicable mapped/preventive selectors; prefer focused "
-    "local verification and reuse valid exact-HEAD proof where it is authorized.",
-    "A tests-first-red candidate proves only a declared RED result and is never "
-    "completion evidence; once the correction is implemented, transition out of "
-    "tests-first-red with the existing governed mechanism (remove the committed "
-    ".hunter-preflight-mode marker) so the canonical normal targeted local lane "
-    "and the authoritative hosted full proof govern the candidate.",
-    "Running the full local suite requires an existing mandatory contract or "
-    "documented, evidence-based necessity; never bypass a required gate to avoid "
-    "it. Do not retry an unchanged failure or restart an already-running suite: "
-    "preserve the checkpoint and diagnose the first failure before acting again.",
-    "Expanding scope beyond scope_allowed_paths above requires concrete "
-    "evidence that the current scope is insufficient, not a preference for "
-    "more context; state the evidence, the exact additional scope, and its "
-    "expected cost before acting on it, never after.",
-    "Acceptance criteria and mission scope are immutable to the agent: an "
-    "agent may not silently omit, defer, reinterpret, or narrow a criterion "
-    "it was given. A completion report that does so is not authoritative -- "
-    "only Hunter's own current-state controllers are.",
-    "An agent's own claim of completion, a final report, a passed local "
-    "preflight, a pushed commit, or an opened pull request does not itself "
-    "complete a mission. Completion is decided only by Hunter's independent, "
-    "current-state evaluation of the exact HEAD (for example Hunter Merge "
-    "Readiness's evaluate()/evaluate_completion_claim(), and the governing "
-    "Issue's acceptance-criteria coverage check in hunter_pre_ready_review.py) "
-    "-- never by what the agent asserts about its own work.",
+    "Resume current state. Never restart onboarding or rediscover the architecture.",
+    "Read only task-relevant files. Avoid unrelated scans and historical ADR, Issue or PR rereads.",
+    "Use focused checks. Never run the full test suite for reassurance.",
+    "Before expensive tests or publication, verify candidate phase (.hunter-preflight-mode), exact "
+    "HEAD, canonical toolchain and mapped preventive selectors. Prefer scoped local checks and reuse "
+    "authorized exact-HEAD proof.",
+    "The tests-first-red phase proves only declared RED, never completion evidence. After fixing, "
+    "remove the committed .hunter-preflight-mode marker via the governed transition to normal "
+    "targeted local checks and authoritative hosted full proof.",
+    "The full local suite requires a mandatory contract or documented evidence of necessity. Never "
+    "bypass gates, retry unchanged failures or restart an already-running suite. Preserve checkpoints "
+    "and diagnose the first failure.",
+    "Before expanding scope_allowed_paths, record concrete evidence of insufficiency, exact added "
+    "scope and expected cost.",
+    "For governance maintenance, prove independent recovery with the component under repair unavailable; "
+    "Use native GitHub protections first and retain Hunter-specific controls only for documented uncovered "
+    "needs, with demonstrable security value, proportionate operational cost, and independent recovery. "
+    "Remove or combine redundant controls only after equivalent protection is verified. "
+    "The recovery contract does not authorize live action or candidate self-approval. "
+    "Keep unproven recovery blocked without blocking unrelated authorized offline product work.",
+    "Acceptance criteria and mission scope are immutable to the agent. Never omit, defer, reinterpret "
+    "or narrow a criterion.",
+    "An agent claim, report, local preflight, push or PR does not itself complete a mission. Only "
+    "independent Hunter checks on current exact HEAD decide completion, including Readiness "
+    "evaluate()/evaluate_completion_claim() and Issue acceptance coverage in "
+    "hunter_pre_ready_review.py.",
 )
 
 CANONICAL_DEFECT_LIFECYCLES = frozenset(

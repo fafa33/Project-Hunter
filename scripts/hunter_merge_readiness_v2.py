@@ -91,7 +91,9 @@ TERMINAL_NONBLOCKING_REVIEW_STATES = frozenset(
 
 def review_wait_state(orchestration_state: str, detail: str) -> tuple[str, str] | None:
     """Project reviewer availability states as blocked/pending, never red."""
-    if orchestration_state in NON_RED_REVIEW_STATES:
+    from hunter_governance_review_v2 import REVIEW_NOT_STARTED
+
+    if orchestration_state == REVIEW_NOT_STARTED or orchestration_state in NON_RED_REVIEW_STATES:
         suffix = f": {detail}" if detail else ""
         return "pending", f"{orchestration_state}{suffix}"
     return None
@@ -139,6 +141,10 @@ def review_disposition_phrase(authority_state: str, authority_detail: str) -> st
         if exhausted is not None:
             return f"review exhausted under policy ({exhausted}), none completed"
     if authority_state == "pending":
+        from hunter_governance_review_v2 import REVIEW_NOT_STARTED
+
+        if token_of((REVIEW_NOT_STARTED,)) is not None:
+            return "independent review not started"
         pending = token_of(tuple(_PENDING_REVIEW_STATES))
         if pending is not None:
             return f"independent review pending ({pending})"
@@ -654,29 +660,11 @@ def review_authority_state(
     *,
     observed_review_blockers: tuple[tuple[str, ...], tuple[str, ...]] | None = None,
 ) -> tuple[str, str]:
-    """Fail-closed exact-head review prerequisite for merge readiness.
+    """Report exact-head independent-review diagnostics without granting merge authority.
 
-    Merge Readiness is the final current-state controller, so it must itself
-    establish that the candidate has been adversarially reviewed as it stands
-    right now -- it cannot take another controller's earlier word for it. The
-    canonical pre-ready hostile review is content-bound state, so it must exist
-    at the exact PR head and verify against trusted PR evidence. Verification
-    reuses the governance controller's single implementation, so readiness and
-    candidate admission cannot drift. A missing, stale, incomplete, or still
-    contested review is a hard merge blocker, never a warning.
-
-    Issue #467: the review authority is recorded at document level beside the
-    canonical claims (never as a claim, so the claims stay exactly the canonical
-    claim set the trusted controller verifies). The authority is an ordered
-    reviewer pool: Codex is preferred, approved agent reviewers are Tier 2, and
-    the canonical OpenCode hostile review is the last-resort guard -- admissible
-    only when it records machine-checkable evidence that every higher-priority
-    enabled reviewer was exhausted within the bounded timeout policy, and (for
-    the guard) that every snapshot gate it relied on was green. The state
-    reported here is the verified review state any way a reviewer reached it.
-
-    This function now uses the pure `resolve_review_authority` resolver so the
-    authority logic is shared and testable without network calls.
+    The canonical verifier owns structured review evidence. Provider completion
+    alone is not clearance; the caller checks admission, Knowledge Receipt, and
+    authenticated findings separately before it can report readiness.
     """
 
     # Imported here rather than at module scope: hunter_workflow_state imports
@@ -714,6 +702,11 @@ def review_authority_state(
         waiting = review_wait_state(orchestration_state, orchestration_detail)
         if waiting is not None:
             return waiting
+        if orchestration_state == "REVIEW_COMPLETED_NO_AUTHORITY":
+            return (
+                "success",
+                f"{orchestration_state}: review completed without approval authority; {orchestration_detail}",
+            )
         if orchestration_state in TERMINAL_NONBLOCKING_REVIEW_STATES:
             return (
                 "success",
@@ -753,7 +746,7 @@ class ReadinessObservation(Protocol):
     def knowledge_receipt(self) -> tuple[str, str]: ...
 
     @property
-    def review_authority(self) -> tuple[str, str]: ...
+    def review_authority(self) -> tuple[str, str] | None: ...
 
     @property
     def candidate_admission(self) -> tuple[str, str]: ...
@@ -787,7 +780,7 @@ class StaticReadinessObservation:
     # supplies it explicitly via knowledge_receipt_state(); legacy/no-obligation PRs still read as
     # success, but only because that trusted function itself says so, never because of this default.
     knowledge_receipt: tuple[str, str] = ("pending", "no Knowledge Receipt evidence supplied")
-    review_authority: tuple[str, str] = ("success", "")
+    review_authority: tuple[str, str] | None = None
     candidate_admission: tuple[str, str] = ("success", "")
     issue_acceptance: tuple[str, str] = ("success", "")
     check_runs: tuple[dict[str, Any], ...] = ()
@@ -919,22 +912,11 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     if mergeable is None:
         return Decision("pending", "Waiting for GitHub to resolve current mergeability.")
 
-    # Check canonical reviewer dispositions
-    if REVIEWER_DISPOSITIONS_PATH.is_file():
-        try:
-            data = json.loads(REVIEWER_DISPOSITIONS_PATH.read_text(encoding="utf-8"))
-            findings = data.get("findings", [])
-            unresolved = [
-                f.get("id")
-                for f in findings
-                if isinstance(f, dict)
-                and f.get("validation_state") == "validated"
-                and f.get("resolution_state") == "unresolved"
-            ]
-            if unresolved:
-                return Decision("failure", f"Unresolved validated reviewer findings: {', '.join(unresolved)}.")
-        except Exception as exc:
-            return Decision("failure", f"Failed to check reviewer dispositions: {exc}")
+    from hunter_governance_review_v2 import check_reviewer_dispositions
+
+    dispositions_ok, detail = check_reviewer_dispositions(REVIEWER_DISPOSITIONS_PATH)
+    if not dispositions_ok:
+        return Decision("failure", detail)
 
     if observation.unresolved_review_threads:
         return Decision("failure", f"Unresolved review threads remain: {len(observation.unresolved_review_threads)}.")
@@ -956,8 +938,6 @@ def evaluate(observation: ReadinessObservation) -> Decision:
     # authority. Provider silence, timeout, quota, or orchestration defects must
     # never park an otherwise-ready PR. Authenticated reviewer findings remain
     # fail-closed above through unresolved threads / CHANGES_REQUESTED state.
-    # Observe the state for diagnostics, but deliberately do not gate readiness.
-    _authority_state, _authority_detail = observation.review_authority
 
     admission_state, admission_detail = observation.candidate_admission
     if admission_state == "pending":
@@ -1027,12 +1007,11 @@ def evaluate(observation: ReadinessObservation) -> Decision:
         )
     # The required GitHub checks attest PR eligibility only. SonarCloud's target-branch
     # New Code baseline is a different scope, even when the candidate and merge trees match.
-    return Decision(
-        "success",
-        "Required PR checks pass; main SonarCloud not assessed; "
-        + review_disposition_phrase(_authority_state, _authority_detail)
-        + ".",
-    )
+    description = "Required PR checks pass; main SonarCloud not assessed"
+    if isinstance(observation, StaticReadinessObservation) and observation.review_authority is not None:
+        state, detail = observation.review_authority
+        description += "; " + review_disposition_phrase(state, detail)
+    return Decision("success", description)
 
 
 @dataclass(frozen=True)
@@ -1054,6 +1033,7 @@ class CompletionVerdict:
     accepted: bool
     state: str
     reason: str
+    rejected_state: str = "pending"
 
 
 def evaluate_completion_claim(observation: ReadinessObservation) -> CompletionVerdict:
@@ -1066,7 +1046,7 @@ def evaluate_completion_claim(observation: ReadinessObservation) -> CompletionVe
 
     decision = evaluate(observation)
     if decision.state != "success":
-        return CompletionVerdict(False, "COMPLETION_REJECTED", decision.description)
+        return CompletionVerdict(False, "COMPLETION_REJECTED", decision.description, decision.state)
     return CompletionVerdict(True, "COMPLETION_ACCEPTED", decision.description)
 
 
@@ -1266,7 +1246,7 @@ def decide_completion(pr_number: int) -> CompletionVerdict | None:
             final = request_json("GET", f"pulls/{pr_number}", token=TOKEN)
         except (transport.GitHubUnavailable, transport.GitHubRequestError):
             return CompletionVerdict(False, "HEAD_DIVERGENCE", "Final PR revision unavailable")
-        if _open_main_revision(final) != revision:
+        if _open_main_revision(final) != revision or final.get("mergeable") is not True:
             return CompletionVerdict(False, "HEAD_DIVERGENCE", "PR HEAD or main Base changed during evaluation")
     return verdict
 
@@ -1620,17 +1600,20 @@ def owner_merge_guard(pr_number: int) -> CompletionVerdict:
             f"intended local HEAD, remote branch HEAD and PR HEAD are not identical ({local_head[:10]}, {remote_head[:10] or 'missing'}, {pr_head[:10] or 'missing'})",
         )
     readiness = _merge_completion(pr_number, pr, pr_head, token=auth_token)
+    if readiness is None or not readiness.accepted:
+        reason = "merge readiness is unavailable" if readiness is None else readiness.reason
+        return CompletionVerdict(False, "MERGE_NOT_READY", reason)
+
     # M4: completion re-reads the live PR. A successful decision for a newer
     # head must never authorize merging the earlier local/remote candidate.
     try:
         current_pr = request_json("GET", f"pulls/{pr_number}", token=auth_token)
     except (transport.GitHubUnavailable, transport.GitHubRequestError) as exc:
         return CompletionVerdict(False, "HEAD_DIVERGENCE", f"final PR head unavailable: {exc}")
-    if _open_main_revision(current_pr) != revision:
-        return CompletionVerdict(False, "HEAD_DIVERGENCE", "PR HEAD or main Base changed during live merge decision")
-    if readiness is None or not readiness.accepted:
-        reason = "merge readiness is unavailable" if readiness is None else readiness.reason
-        return CompletionVerdict(False, "MERGE_NOT_READY", reason)
+    if _open_main_revision(current_pr) != revision or current_pr.get("mergeable") is not True:
+        return CompletionVerdict(
+            False, "HEAD_DIVERGENCE", "PR HEAD, main Base or mergeability changed during live merge decision"
+        )
     return CompletionVerdict(
         True, "OWNER_MERGE_GUARD_ACCEPTED", f"exact intended head {local_head} is clean, pushed and merge-ready"
     )

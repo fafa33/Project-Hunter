@@ -316,19 +316,24 @@ def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
     source = (root / ".github/workflows/hunter-governance-reconcile.yml").read_text()
     workflow = yaml.safe_load(source)
     events = workflow.get("on", workflow.get(True))
-    assert "CodeQL default setup bridge" in events["workflow_run"]["workflows"]
-    assert events["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert "CodeQL" in events["workflow_run"]["workflows"]
+    assert "CodeQL default setup bridge" not in events["workflow_run"]["workflows"]
+    assert '== "dynamic/github-code-scanning/codeql"' in source
+    assert '== "success"' in source
+    assert events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert workflow["permissions"]["actions"] == "write"
     assert "hunter_codeql_bridge.py --recover" in source
     assert "refs/heads/" not in str(events.get("pull_request_target", {}))
     # Keep the trust boundary and permit only the proven no-op agent handoff
     # to be skipped. CodeQL completion and scheduled recovery must still enter.
-    assert workflow["jobs"]["reconcile"]["if"] == (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        " && !(github.event_name == 'workflow_run'"
-        " && github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'"
-        " && github.event.workflow_run.conclusion != 'success')"
-    )
+    condition = workflow["jobs"]["reconcile"]["if"]
+    assert condition.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'" in condition
+    assert "github.event.workflow_run.conclusion != 'success'" in condition
+    assert "github.event.workflow_run.name == 'Hunter Governance Review'" in condition
+    assert "github.event.workflow_run.event == 'workflow_run'" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in condition
+    assert "!github.event.workflow_run.pull_requests[1].number" in condition
 
 
 def test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history():
@@ -744,3 +749,92 @@ def test_bridge_bounded_wait_never_masks_failure_or_exhaustion(monkeypatch):
         monkeypatch.setattr(m.time, "sleep", lambda _: None)
         assert m.observe_with_wait(None, 796, repository=REPO, expected_head=HEAD, attempts=3).state == state
         assert len(calls) == expected_calls
+
+
+def test_recovery_core_reserve_applies_only_before_first_mutation(monkeypatch):
+    m = module()
+    monkeypatch.setenv("GITHUB_TOKEN", "synthetic-only")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
+    calls = []
+
+    def fetch(**kwargs):
+        calls.append((kwargs["method"], kwargs.get("core_reserve", 0)))
+        return {}
+
+    def recover(api, number, *, repository, expected_head):
+        api("GET", f"pulls/{number}")
+        api("POST", f"statuses/{expected_head}", {})
+        api("GET", f"pulls/{number}")
+        api("POST", "actions/jobs/42/rerun", {})
+        return "fixture"
+
+    monkeypatch.setattr(m.transport, "request_rest_json", fetch)
+    monkeypatch.setattr(m, "recover", recover)
+    assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--recover", "--core-reserve", "12"]) == 0
+    assert calls == [("GET", 12), ("POST", 0), ("GET", 0), ("POST", 0)]
+
+
+def test_scoped_codeql_dispatch_is_single_pr_and_cannot_fall_into_sweep(tmp_path):
+    import os
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/hunter-governance-reconcile.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    inputs = events["workflow_dispatch"]["inputs"]
+    assert inputs["codeql_pr"]["type"] == inputs["codeql_head"]["type"] == "string"
+    steps = workflow["jobs"]["reconcile"]["steps"]
+    recovery = next(s for s in steps if s.get("id") == "scoped_codeql")
+    refresh = next(s for s in steps if s.get("id") == "reconcile")
+    assert recovery["if"].endswith("(inputs.codeql_pr != '' || inputs.codeql_head != '')")
+    assert refresh["if"] == "steps.scoped_codeql.outcome == 'skipped'"
+    args = tmp_path / "args"
+    fake = tmp_path / "python"
+    fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGS"\n')
+    fake.chmod(0o700)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARGS": str(args), "GITHUB_REPOSITORY": REPO}
+    for pr, head in [("847", ""), ("", HEAD), ("847", "../../main"), ("08", HEAD)]:
+        result = subprocess.run(["bash", "-c", recovery["run"]], env={**env, "CODEQL_PR": pr, "CODEQL_HEAD": head})
+        assert result.returncode != 0 and not args.exists()
+    subprocess.run(
+        ["bash", "-c", recovery["run"]],
+        env={**env, "CODEQL_PR": "847", "CODEQL_HEAD": HEAD},
+        check=True,
+    )
+    assert args.read_text().splitlines() == [
+        "scripts/hunter_codeql_bridge.py",
+        "--recover",
+        "--repository",
+        REPO,
+        "--pr",
+        "847",
+        "--head",
+        HEAD,
+    ]
+
+
+def test_bridge_workflow_observes_once_and_pending_is_not_green():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    steps = yaml.safe_load((root / module().WORKFLOW).read_text())["jobs"]["codeql"]["steps"]
+    observe_step = next(s for s in steps if s.get("id") == "evidence")
+    assert "--wait" not in observe_step["run"]
+    assert next(s for s in steps if s["name"] == module().PENDING_STEP)["run"] == "exit 75"
+
+
+def test_native_finishes_while_bridge_job_is_still_running():
+    m = module()
+    api = API()
+    api.ready()
+    api.bridge.update(status="in_progress", conclusion=None)
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "waiting"
+    assert not any(c[0] != "GET" for c in api.calls)
+    api.bridge.update(status="completed", conclusion="failure")
+    assert m.recover(api, 796, repository=REPO, expected_head=HEAD) == "requested"
+    assert sum(c[1] == "actions/jobs/70/rerun" for c in api.calls) == 1

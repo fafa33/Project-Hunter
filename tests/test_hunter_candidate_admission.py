@@ -213,7 +213,7 @@ def test_candidate_admission_workflow_is_trusted_and_reconciles_after_preflight(
     assert "pull_request_target:" not in workflow
     assert "workflow_run:" in workflow
     assert "schedule:" in workflow
-    assert 'cron: "9,19,29,39,49,59 * * * *"' in workflow
+    assert 'cron: "9,39 * * * *"' in workflow
     assert "Hunter / Pre-PR Preflight" in workflow
     assert "completed" in workflow
     assert "ready_for_review" not in workflow
@@ -656,7 +656,7 @@ def test_candidate_admission_schedule_reconciles_late_pre_ready_evidence() -> No
     import yaml
 
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    assert workflow[True]["schedule"] == [{"cron": "9,19,29,39,49,59 * * * *"}]
+    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]
     script = workflow["jobs"]["candidate-admission"]["steps"][-1]["run"]
     assert 'if [[ -n "${EVENT_HEAD_SHA}" ]]' in script
     assert '--head-sha "${EVENT_HEAD_SHA}"' in script
@@ -752,3 +752,17 @@ def test_hosted_candidate_admission_never_promotes_draft_without_owner() -> None
     assert 'if [[ "$(GH_TOKEN="${GITHUB_TOKEN}" gh api' in workflow
     assert "only the owner may mark it Ready" in workflow
     assert workflow.index('if [[ "$(GH_TOKEN=') < workflow.index('python "${BRIDGE}" candidate')
+
+
+def test_admission_completion_is_filtered_before_a_runner_or_app_token():
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
+    condition = workflow["jobs"]["candidate-admission"]["if"]
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    assert "github.event.workflow_run.head_sha != ''" in condition
+    assert "github.event.workflow_run.pull_requests[1] == null" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-pre-pr-preflight.yml'" in condition
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml'" in condition
+    assert "github.event_name == 'schedule'" in condition
+    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]

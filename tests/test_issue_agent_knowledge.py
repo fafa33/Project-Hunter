@@ -1554,3 +1554,55 @@ def test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersessi
     assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=old_head) == original_digest
     assert knowledge.verified_manual_adoption_at_head(replayed, edited_id, exact_head=exact_head) is None
     assert knowledge.verified_manual_adoption_at_head(replayed, valid_id, exact_head=exact_head)
+
+
+def test_sonar_material_continuity_reads_signed_history(store):
+    row = observation(
+        source="sonar",
+        provider="sonar",
+        reviewer="sonarqube-cloud",
+        event_id="sonar-issue-security-fixture",
+        sonar_material_categories=["security"],
+        sonar_provider_status="OPEN",
+    )
+    old_row = {**row, "sonar_material_categories": []}
+    ingest(store, old_row)
+    options = {"repository_id": 1, "trusted_reviewers": REVIEWERS}
+    _, before = knowledge.read(store, trust=TRUST, provenance=trusted)
+    writes, refusals = knowledge.ingestion_writes(
+        before, [row, row], applicability=applicability, exact_head=HEAD, pull_request_number=561, **options
+    )
+    by = {
+        **BY,
+        "role": "knowledge-ingest",
+        "workflow_path": ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "job": "knowledge-ingest",
+    }
+    write(store, *writes, by=by)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    def verdict(rows, *, head=HEAD, pr=561):
+        return knowledge.receipt_verdict(view, rows, exact_head=head, pull_request_number=pr, **options)[0]
+
+    assert not refusals
+    assert verdict([]) == "failure"
+    assert verdict([{**row, "availability": "unavailable"}]) == "failure"
+    assert verdict([], head=LATER) == "failure"
+    assert verdict([], pr=562) == "success"
+    assert len(writes) == 1
+    assert knowledge.ingestion_writes(
+        view, [row], applicability=applicability, exact_head=HEAD, pull_request_number=561, **options
+    ) == ([], [])
+    finding = knowledge.finding_from_observation(row, **options)["finding_id"]
+    write(store, proven_classification(finding), proof(finding, remediated_head_sha=HEAD))
+    _, before_receipt = knowledge.read(store, trust=TRUST, provenance=trusted)
+    [receipt] = knowledge.proven_receipt_writes(before_receipt, finding, exact_head=HEAD)
+    write(store, receipt)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+    fixed = {**row, "sonar_provider_status": "FIXED", "sonar_material_categories": []}
+    assert verdict([]) == "failure"
+    assert verdict([fixed, row]) == "failure"
+    assert verdict([{**fixed, "reviewed_head_sha": LATER}]) == "failure"
+    assert verdict([fixed], head=LATER) == "failure"
+    assert verdict([{**fixed, "event_id": "sonar-issue-unrelated"}]) == "failure"
+    assert verdict([fixed]) == "success"
