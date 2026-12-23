@@ -794,5 +794,9 @@ def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(t
     result = EngineeringContextAuthority(registry_path=path).compile(
         ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
     )
-    assert result["applicable_defect_families"][0]["id"] == "DFF-001"
-    assert result["applicable_defect_families"][0]["invariant"] == "invariant-DFF-001"
+    families = result["applicable_defect_families"]
+    assert isinstance(families, list) and families
+    family = families[0]
+    assert isinstance(family, dict)
+    assert family["id"] == "DFF-001"
+    assert family["invariant"] == "invariant-DFF-001"
