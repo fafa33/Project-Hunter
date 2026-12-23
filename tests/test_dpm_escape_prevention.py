@@ -129,3 +129,126 @@ def test_passing_required_selector_allows_publication(tmp_path: Path) -> None:
     base, head = _write_candidate(tmp_path, passing=True)
     code = ci.enforce_preventive_obligations(base, head, cwd=tmp_path)
     assert code == 0, "a passing mandatory preventive selector must allow publication"
+
+
+def test_unlisted_transitive_producer_change_executes_registered_consumer(tmp_path: Path, capsys) -> None:
+    """A changed producer need not be explicitly listed on its consumer obligation."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    (tmp_path / "tests/test_contract.py").write_text(
+        "from scripts.consumer import VALUE\ndef test_consumer(): assert VALUE == 1\n"
+    )
+    selector = "tests/test_contract.py::test_consumer"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TMP",
+                "applicability": {"changed_paths": ["scripts/consumer.py"]},
+                "regression_evidence": [selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TMP",
+                "finding_ids": ["finding"],
+                "families": ["DFF-TMP"],
+                "changed_paths": ["scripts/consumer.py"],
+                "selectors": [selector],
+            }
+        ],
+    }
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(json.dumps(registry))
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 2\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "regression")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    assert ci.enforce_preventive_obligations(base, head, cwd=tmp_path) == 2
+    assert selector in capsys.readouterr().out
+
+
+def test_unregistered_related_case_runs_with_registered_case_in_one_batch(tmp_path: Path, capsys) -> None:
+    """The exact failure family missing a selector must be caught before push."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "tests/test_contract.py").write_text(
+        "from scripts.producer import VALUE\n"
+        "def test_registered(): assert True\n"
+        "def test_unregistered_consumer(): assert VALUE == 1\n"
+    )
+    selector = "tests/test_contract.py::test_registered"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TMP",
+                "applicability": {"changed_paths": ["scripts/producer.py"]},
+                "regression_evidence": [selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TMP",
+                "finding_ids": ["finding"],
+                "families": ["DFF-TMP"],
+                "changed_paths": ["scripts/producer.py"],
+                "selectors": [selector],
+            }
+        ],
+    }
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(json.dumps(registry))
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 2\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "regression")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    assert ci.enforce_preventive_obligations(base, head, cwd=tmp_path) == 2
+    output = capsys.readouterr().out
+    assert '"focused_file": true' in output
+    assert '"invocations": 1' in output
+
+
+def test_explicit_changed_path_is_not_recursive_prepublication_closure(tmp_path: Path, monkeypatch, capsys) -> None:
+    """An explicit producer invocation must not activate unrelated outer consumers."""
+    import sys
+
+    for directory in ("docs", "scripts", "tests"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    (tmp_path / "tests/test_primary.py").write_text("def test_primary(): assert True\n")
+    (tmp_path / "tests/test_consumer.py").write_text(
+        "from scripts.consumer import VALUE\ndef test_consumer(): assert False\n"
+    )
+    entries = [
+        ("DFF-PRIMARY", "PO-PRIMARY", "scripts/producer.py", "tests/test_primary.py::test_primary"),
+        ("DFF-OUTER", "PO-OUTER", "scripts/consumer.py", "tests/test_consumer.py::test_consumer"),
+    ]
+    registry = {
+        "families": [
+            {"id": fam, "applicability": {"changed_paths": [path]}, "regression_evidence": [selector]}
+            for fam, _po, path, selector in entries
+        ],
+        "preventive_obligations": [
+            {"id": po, "finding_ids": ["finding"], "families": [fam], "changed_paths": [path], "selectors": [selector]}
+            for fam, po, path, selector in entries
+        ],
+    }
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(json.dumps(registry))
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "fixture")
+    monkeypatch.setattr(sys, "argv", ["preventive", "--root", str(tmp_path), "--changed-path", "scripts/producer.py"])
+    assert ci.obligations_main() == 0
+    output = capsys.readouterr().out
+    assert "test_primary" in output and "test_consumer" not in output

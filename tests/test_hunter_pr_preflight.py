@@ -706,3 +706,56 @@ def test_bounded_gate_timeout_terminates_its_child_process(tmp_path: Path) -> No
                 os.kill(int(ready.read_text()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_priority_order_is_single_suite_and_runs_changed_file_first(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    log = tmp_path / "order.txt"
+    for filename, tag in (("test_a.py", "other"), ("test_z.py", "related")):
+        (tests / filename).write_text(
+            "from pathlib import Path\n"
+            f"def test_once():\n    with Path({str(log)!r}).open('a') as f: f.write({tag!r}+'\\n')\n"
+        )
+    env = os.environ.copy()
+    env.pop("PYTEST_ADDOPTS", None)
+    env.pop("PYTEST_PLUGINS", None)
+    with hunter_pr_preflight.prioritized_pytest_environment(env, ("tests/test_z.py",)) as ordered:
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q"], cwd=tmp_path, env=ordered, capture_output=True, text=True
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert log.read_text().splitlines() == ["related", "other"]
+    assert "HUNTER_EARLY_TEST_PATHS" not in env
+    assert "PYTEST_PLUGINS" not in env
+
+
+def test_priority_parallel_native_loadfile_preserves_collection_and_nested_env(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    for name in ("test_a", "test_z", "test_m"):
+        (tests / (name + ".py")).write_text(
+            "import os\nfrom pathlib import Path\n"
+            f"def test_once():\n    assert 'HUNTER_EARLY_TEST_PATHS' not in os.environ\n"
+            f"    assert 'hunter_early_order_' not in os.environ.get('PYTEST_PLUGINS', '')\n"
+            f"    Path({name!r}+'.ran').open('x').close()\n"
+        )
+    env = os.environ.copy()
+    env["PYTEST_ADDOPTS"] = "-n 2 --dist loadfile"
+    env.pop("PYTEST_PLUGINS", None)
+    with hunter_pr_preflight.prioritized_pytest_environment(env, ("tests/test_z.py",)) as ordered:
+        assert ordered["PYTEST_ADDOPTS"].endswith("--no-loadscope-reorder")
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q"], cwd=tmp_path, env=ordered, capture_output=True, text=True
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert {p.name for p in tmp_path.glob("*.ran")} == {"test_a.ran", "test_m.ran", "test_z.ran"}
+    assert env["PYTEST_ADDOPTS"] == "-n 2 --dist loadfile"

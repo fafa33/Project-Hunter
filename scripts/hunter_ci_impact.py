@@ -9,6 +9,7 @@ push boundary. A recorded selector alone is never evidence.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -64,6 +65,8 @@ GIT_REPOSITORY_ENV: tuple[str, ...] = (
 )
 PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = (
     "PYTEST_ADDOPTS",
+    "PYTEST_PLUGINS",
+    "HUNTER_EARLY_TEST_PATHS",
     "HUNTER_575_PRODUCT_OVERLAY",
     # A nested selector may create its own signed fixture. Git gives these
     # inherited values precedence over that fixture's explicit user.* config.
@@ -116,10 +119,27 @@ def classify_cross_head_equivalence_candidate(
     return classify_review_metadata_only(changed) and base_unchanged and definitions_unchanged and toolchain_unchanged
 
 
-def select_tests(changed: list[str], available: set[str]) -> tuple[bool, tuple[str, ...], str]:
+def select_tests(
+    changed: list[str], available: set[str], *, root: Path | None = None, tracked_paths: Sequence[str] | None = None
+) -> tuple[bool, tuple[str, ...], str]:
     """Return full-proof requirement, focused tests and audit reason."""
     if not changed:
         return True, (), "empty diff or unknown provenance"
+    if root is not None:
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        impact = dependency_impact(root, changed, tracked_paths=tracked_paths)
+        selected_files = tuple(sorted(available.intersection(impact.affected_paths)))
+        # Retain exact-name legacy mapping as a lower bound; a graph that
+        # misses an implicit contract must not erase a registered test.
+        legacy_full, legacy_files, _reason = select_tests(changed, available)
+        selected_files = tuple(sorted(set(selected_files).union(legacy_files)))
+        full = impact.full_required or legacy_full or not selected_files
+        return (
+            full,
+            selected_files,
+            ("structural producer/consumer/fixture closure; full proof still required by policy"),
+        )
     selected: set[str] = set()
     for path in changed:
         if path.startswith("tests/") and path.endswith(".py") and path in available:
@@ -139,19 +159,43 @@ def select_tests(changed: list[str], available: set[str]) -> tuple[bool, tuple[s
 
 
 def applicable_obligations(
-    obligations: tuple[dict[str, Any], ...], changed_paths: tuple[str, ...]
+    obligations: tuple[dict[str, Any], ...],
+    changed_paths: tuple[str, ...],
+    *,
+    root: Path | None = None,
+    affected_paths: Sequence[str] = (),
 ) -> tuple[dict[str, Any], ...]:
-    """Return obligations whose declared applicability covers a changed path."""
-    return tuple(
-        obligation
-        for obligation in obligations
+    """Union declared path obligations with the canonical consumer closure."""
+    affected = set(changed_paths) | set(affected_paths)
+    structural = root is not None or bool(affected_paths)
+    if root is not None:
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        affected.update(dependency_impact(root, changed_paths).affected_paths)
+    selected: list[dict[str, Any]] = []
+    for obligation in obligations:
+        # Preserve every existing explicit obligation. An indirect match to a
+        # test file adds only the affected selector(s), not the union of every
+        # unrelated test co-registered under a broad family.
         if any(
             path_matches_scope_entry(path, str(entry))
             for path in changed_paths
             for entry in obligation["changed_paths"]
             if isinstance(entry, str) and entry.strip()
+        ):
+            selected.append(obligation)
+            continue
+        if not structural:
+            # Explicit-path callers retain their declared contract. Only the
+            # exact prepublication range can widen to transitive consumers.
+            continue
+        primary = tuple(selector for selector in obligation["selectors"] if _selector_file(selector) in affected)
+        consumers = tuple(
+            selector for selector in obligation.get("consumer_selectors", ()) if _selector_file(selector) in affected
         )
-    )
+        if primary or consumers:
+            selected.append({**obligation, "selectors": primary, "consumer_selectors": consumers})
+    return tuple(selected)
 
 
 def _selector_file(selector: str) -> str:
@@ -418,7 +462,12 @@ def _selector_case_outcomes(selector: str, outcomes: Sequence[Mapping[str, Any]]
 
 
 def _execute_selector_batch(
-    workspace: Path, selectors: Sequence[str], env: dict[str, str]
+    workspace: Path,
+    selectors: Sequence[str],
+    env: dict[str, str],
+    *,
+    focused_file: str | None = None,
+    focused_nodes: Sequence[str] = (),
 ) -> tuple[tuple[dict[str, Any], ...], dict[str, Any]]:
     """Execute one deterministic pytest batch and attribute evidence per selector.
 
@@ -428,8 +477,10 @@ def _execute_selector_batch(
     cover a skipped, failed or uncollected one.
     """
     ordered = tuple(selectors)
+    invoked = (focused_file,) if focused_file else tuple(dict.fromkeys((*ordered, *focused_nodes)))
+    selector_file = focused_file or (_selector_file(invoked[0]) if invoked else "")
     started = time.monotonic()
-    if any(selector.startswith("-") for selector in ordered):
+    if any(selector.startswith("-") for selector in invoked):
         rejected = tuple(
             {
                 "selector": selector,
@@ -446,7 +497,7 @@ def _execute_selector_batch(
             for selector in ordered
         )
         return rejected, {
-            "selector_file": _selector_file(ordered[0]) if ordered else "",
+            "selector_file": selector_file,
             "selectors": len(ordered),
             "pytest_returncode": None,
             "tests": 0,
@@ -455,7 +506,7 @@ def _execute_selector_batch(
     with tempfile.TemporaryDirectory(prefix="hunter-obligation-") as directory:
         report = Path(directory) / "junit.xml"
         completed = subprocess.run(
-            (sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *ordered),
+            (sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *invoked),
             cwd=workspace,
             env=env,
             check=False,
@@ -464,7 +515,7 @@ def _execute_selector_batch(
             text=True,
         )
         try:
-            counts = _junit_counts(report, _selector_file(ordered[0]))
+            counts = _junit_counts(report, selector_file)
             error = ""
         except RuntimeError as exc:
             counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": [], "outcomes": []}
@@ -507,10 +558,18 @@ def _execute_selector_batch(
             item["outcome"] = "blocked"
             item["error"] = f"pytest exited {completed.returncode} without an attributable selector failure"
     return tuple(results), {
-        "selector_file": _selector_file(ordered[0]) if ordered else "",
+        "selector_file": selector_file,
         "selectors": len(ordered),
         "pytest_returncode": completed.returncode,
         "tests": counts.get("tests", 0),
+        "focused_file": bool(focused_file or focused_nodes),
+        "focused_nodes": len(focused_nodes),
+        "focused_file_passed": bool(
+            (focused_file or focused_nodes)
+            and not error
+            and completed.returncode == 0
+            and counts.get("tests", 0) > counts.get("skipped", 0)
+        ),
         "duration_seconds": round(time.monotonic() - started, 2),
     }
 
@@ -522,7 +581,12 @@ def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> di
 
 
 def _execute_selectors(
-    workspace: Path, selectors: Sequence[str], env: dict[str, str]
+    workspace: Path,
+    selectors: Sequence[str],
+    env: dict[str, str],
+    *,
+    focused_files: Sequence[str] = (),
+    focused_nodes: Sequence[str] = (),
 ) -> tuple[tuple[dict[str, Any], ...], list[dict[str, Any]]]:
     """Group selectors by test file and execute one deterministic batch per file.
 
@@ -533,11 +597,27 @@ def _execute_selectors(
     groups: dict[str, list[str]] = {}
     for selector in selectors:
         groups.setdefault(_selector_file(selector), []).append(selector)
+    focus = set(focused_files)
+    node_groups: dict[str, list[str]] = {}
+    for selector in focused_nodes:
+        node_groups.setdefault(_selector_file(selector), []).append(selector)
+        groups.setdefault(_selector_file(selector), [])
+    for path in focus:
+        groups.setdefault(path, [])
     by_selector: dict[str, dict[str, Any]] = {}
     batches: list[dict[str, Any]] = []
-    for selector_file in sorted(groups):
-        results, batch = _execute_selector_batch(workspace, tuple(groups[selector_file]), env)
+    for selector_file in sorted(groups, key=lambda path: (path not in focus and path not in node_groups, path)):
+        results, batch = _execute_selector_batch(
+            workspace,
+            tuple(groups[selector_file]),
+            env,
+            focused_file=selector_file if selector_file in focus else None,
+            focused_nodes=tuple(node_groups.get(selector_file, ())),
+        )
         batches.append(batch)
+        # Expose bounded per-file progress and measured cost without raw
+        # test output. Only the completed exact-tree record is proof.
+        print("[Hunter Preventive Batch] " + json.dumps(batch, sort_keys=True), flush=True)
         for result in results:
             by_selector[result["selector"]] = result
     return tuple(by_selector[selector] for selector in selectors), batches
@@ -549,6 +629,8 @@ def execute_obligations(
     *,
     cwd: Path | None = None,
     include_consumers: bool = True,
+    focused_files: Sequence[str] = (),
+    focused_nodes: Sequence[str] = (),
 ) -> tuple[dict[str, Any], int]:
     """Run applicable selectors against exact content and bind the outcome."""
     workspace = cwd or root
@@ -585,7 +667,11 @@ def execute_obligations(
         "deduplicated_selectors": len(requested_selectors) - len(selectors),
         "batches": [],
     }
-    missing = [selector for selector in selectors if not (workspace / _selector_file(selector)).is_file()]
+    missing = [
+        selector
+        for selector in (*selectors, *focused_files, *focused_nodes)
+        if not (workspace / _selector_file(selector)).is_file()
+    ]
     if missing:
         return (
             _finalize_evidence(
@@ -602,10 +688,20 @@ def execute_obligations(
             2,
         )
     env = preventive_environment()
-    test_inputs, batches = _execute_selectors(workspace, selectors, env)
+    test_inputs, batches = _execute_selectors(
+        workspace, selectors, env, focused_files=focused_files, focused_nodes=focused_nodes
+    )
     execution["invocations"] = len(batches)
     execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")
     execution["batches"] = batches
+    failed_focus = [
+        batch["selector_file"]
+        for batch in batches
+        if batch.get("focused_file") and not batch.get("focused_file_passed")
+    ]
+    execution["focused_files"] = len({*focused_files, *(_selector_file(node) for node in focused_nodes)})
+    execution["focused_nodes"] = len(set(focused_nodes))
+    execution["focused_files_passed"] = execution["focused_files"] - len(failed_focus)
     blocked = [item for item in test_inputs if item["outcome"] != "executed"]
     error = ""
     if blocked:
@@ -615,6 +711,10 @@ def execute_obligations(
             + (f", line {item['failure_line']})" if "failure_line" in item else ")")
             for item in blocked
         )
+    if failed_focus:
+        error += (
+            ("; " if error else "") + "structurally related file failed or did not execute: " + ", ".join(failed_focus)
+        )
     try:
         unchanged = receipts.content_identity(workspace) == content_identity
     except Exception as exc:  # noqa: BLE001 - changed/unreadable content cannot produce proof
@@ -622,7 +722,7 @@ def execute_obligations(
         error = (error + "; " if error else "") + f"candidate changed during preventive execution: {exc}"
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
-    code = 2 if blocked or not unchanged else 0
+    code = 2 if blocked or failed_focus or not unchanged else 0
     record = _evidence_record(
         obligations=obligations,
         content_identity=content_identity,
@@ -697,6 +797,70 @@ def registry_contract_obligations(
     return tuple(selected)
 
 
+def changed_python_symbols(
+    workspace: Path, base: str, head: str, changed_paths: Sequence[str]
+) -> dict[str, frozenset[str] | None]:
+    """Diff exact named Python definitions, not an entire imported module.
+
+    Opaque/global changes fall back to file-level direct references only.
+    Missing/foreign revisions are never reusable proof. This function merely
+    narrows automatically derived early nodes, never registered obligations.
+    """
+
+    def declaration_index(text: str) -> tuple[dict[str, str], list[str]]:
+        named: dict[str, str] = {}
+        opaque: list[str] = []
+        for node in ast.parse(text).body:
+            value = ast.dump(node, include_attributes=False)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                named[node.name] = value
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    named[alias.asname or alias.name.split(".")[0]] = value
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if all(isinstance(target, ast.Name) for target in targets):
+                    for target in targets:
+                        if isinstance(target, ast.Name):
+                            named[target.id] = value
+                else:
+                    opaque.append(value)
+            elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+                opaque.append(value)
+        return named, opaque
+
+    base, head = (_exact_commit_id(workspace, revision) for revision in (base, head))
+    result: dict[str, frozenset[str] | None] = {}
+    env = repository_independent_environment()
+    for path in changed_paths:
+        if not path.endswith(".py") or path.startswith("tests/"):
+            continue
+        try:
+            before, after = (
+                declaration_index(
+                    subprocess.check_output(
+                        ("git", "show", f"{revision}:{path}"),
+                        cwd=workspace,
+                        env=env,
+                        text=True,
+                        stderr=subprocess.DEVNULL,
+                    )
+                )
+                for revision in (base, head)
+            )
+        except (OSError, SyntaxError, UnicodeError, subprocess.SubprocessError):
+            result[path] = None
+            continue
+        old, opaque_old = before
+        new, opaque_new = after
+        result[path] = (
+            None
+            if opaque_old != opaque_new
+            else frozenset(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+        )
+    return result
+
+
 def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:
     """Existing push-boundary seam: derive and execute exact-content obligations."""
     workspace = cwd or ROOT
@@ -717,7 +881,22 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     changed_paths = tuple(
         sorted({path for change in review.target_changes(changes) for path in change.affected_paths()})
     )
-    selected = {item["id"]: item for item in applicable_obligations(obligations, changed_paths)}
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+    closure = dependency_impact(workspace, changed_paths)
+    direct = applicable_obligations(obligations, changed_paths)
+    selected = {
+        item["id"]: item
+        for item in applicable_obligations(obligations, changed_paths, affected_paths=closure.affected_paths)
+    }
+    # Selection is advisory, never full-proof substitution; an unresolved
+    # dynamic/deleted dependency explicitly leaves the full hosted lane due.
+    print(
+        f"[Hunter Preventive Obligations] SELECTION: registered={len(obligations)} direct={len(direct)} "
+        f"selected={len(selected)} indexed={closure.indexed_files} affected={len(closure.affected_paths)} "
+        f"unknown={len(closure.unknown_paths)}; full hosted proof still required",
+        flush=True,
+    )
     if "docs/DEFECT_REGISTRY.json" in changed_paths:
         try:
             selected.update({item["id"]: item for item in registry_contract_obligations(workspace, base, head)})
@@ -728,10 +907,22 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
             )
             return 2
     applicable = tuple(selected.values())
-    if not applicable:
+    # Derive unregistered test functions rather than inflate a broad file
+    # dependency into a repeated local suite. Unclassifiable tests are
+    # explicit full-hosted-proof debt, never a successful local proof of them.
+    from hunter.evidence_intelligence.engineering_context_authority import related_test_nodes
+
+    focus, unresolved_tests = related_test_nodes(
+        workspace, changed_paths, closure, changed_symbols=changed_python_symbols(workspace, base, head, changed_paths)
+    )
+    print(
+        f"[Hunter Preventive Obligations] early_nodes={len(focus)} unresolved_test_files={len(unresolved_tests)}",
+        flush=True,
+    )
+    if not applicable and not focus:
         print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
         return 0
-    record, code = execute_obligations(workspace, applicable, cwd=workspace)
+    record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus)
     print(
         "[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + json.dumps(record, sort_keys=True)
     )
@@ -751,6 +942,9 @@ def obligations_main() -> int:
         print(f"[Hunter Preventive Obligations] BLOCKED: {error}", file=sys.stderr)
         return 2
     if args.changed_path:
+        # This is a bounded producer/diagnostic route, not immutable-range
+        # prepublication admission. Expanding it recursively activates outer
+        # consumer fixtures inside their own preventive execution.
         applicable = applicable_obligations(obligations, tuple(args.changed_path))
         if not applicable:
             print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations")
@@ -795,7 +989,7 @@ def main() -> int:
             "[Hunter CI Impact] REVIEW-METADATA-ONLY: advisory classification; authoritative full proof still required",
             flush=True,
         )
-    full, tests, reason = select_tests(changed, available)
+    full, tests, reason = select_tests(changed, available, root=ROOT if (ROOT / ".git").exists() else None)
     print(f"[Hunter CI Impact] {'FULL REQUIRED' if full else 'FOCUSED FIRST'}: {reason}", flush=True)
     if tests:
         print("[Hunter CI Impact] selected: " + " ".join(tests), flush=True)

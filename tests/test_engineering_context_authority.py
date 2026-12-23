@@ -778,3 +778,21 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         relevant = applicable_obligations(obligations, (path,))
         policy = next(item for item in relevant if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
         assert critical <= set(policy["selectors"]), path
+
+
+def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(tmp_path: Path) -> None:
+    import subprocess
+
+    for directory in ("docs", "scripts"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+    )
+    assert result["applicable_defect_families"][0]["id"] == "DFF-001"
+    assert result["applicable_defect_families"][0]["invariant"] == "invariant-DFF-001"

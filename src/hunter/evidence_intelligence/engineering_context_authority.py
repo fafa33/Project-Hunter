@@ -7,9 +7,15 @@ Issue/task prose when deciding which defect families apply.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+import os
+import subprocess
+from collections import defaultdict, deque
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +107,328 @@ class EngineeringContextAuthorityError(RuntimeError):
     def __init__(self, message: str, *, reason_code: str = "INVALID_ENGINEERING_CONTEXT_RECORD") -> None:
         super().__init__(message)
         self.reason_code = reason_code
+
+
+@dataclass(frozen=True)
+class DependencyImpact:
+    """Advisory closure; even a complete selection is never full-suite proof."""
+
+    affected_paths: tuple[str, ...]
+    unknown_paths: tuple[str, ...]
+    indexed_files: int
+    priority_paths: tuple[str, ...] = ()
+
+    @property
+    def full_required(self) -> bool:
+        return bool(self.unknown_paths)
+
+
+@lru_cache(maxsize=2048)
+def _python_references(source: str) -> tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[int, str], ...], bool]:
+    """Parse inert text only. Cache syntax facts by content, never test results."""
+    tree = ast.parse(source)
+    imports: set[str] = set()
+    literals: set[str] = set()
+    relative: set[tuple[int, str]] = set()
+    dynamic = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            names = (module, *(f"{module}.{alias.name}".strip(".") for alias in node.names))
+            if node.level:
+                relative.update((node.level, name) for name in names if name)
+            else:
+                imports.update(name for name in names if name)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # A bounded literal is often the path to a workflow, fixture, data
+            # or child script. Nothing from this scan is executed.
+            if 0 < len(node.value) <= 512 and "\n" not in node.value:
+                literals.add(node.value)
+        elif isinstance(node, ast.Call):
+            name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            if name in {"import_module", "__import__", "spec_from_file_location", "run_path"}:
+                if not node.args or not all(isinstance(arg, ast.Constant) for arg in node.args):
+                    dynamic = True
+                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    imports.add(node.args[0].value)
+    return tuple(sorted(imports)), tuple(sorted(literals)), tuple(sorted(relative)), dynamic
+
+
+def _tracked_dependency_paths(root: Path) -> tuple[str, ...]:
+    # Hooks can carry a different GIT_DIR/index. Do not bind a read-only
+    # dependency index to that ambient repository.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    raw = subprocess.check_output(("git", "ls-files", "-z"), cwd=root, env=env, stderr=subprocess.DEVNULL)
+    return tuple(os.fsdecode(path) for path in raw.split(b"\0") if path)
+
+
+def dependency_impact(
+    root: Path, changed_paths: Sequence[str], *, tracked_paths: Sequence[str] | None = None
+) -> DependencyImpact:
+    """Reverse transitive import/fixture/data/child-script closure of a diff.
+
+    Only tracked, non-symlink Python files are parsed. Unknown/deleted inputs,
+    malformed source and unresolved dynamic loads cannot justify a narrow
+    full-proof claim. Existing explicit path obligations are always retained.
+    Cycles terminate by path identity. The same function serves SPM and DPM.
+    """
+    initial = tuple(sorted(set(changed_paths)))
+    try:
+        paths = set(tracked_paths if tracked_paths is not None else _tracked_dependency_paths(root))
+    except (OSError, subprocess.SubprocessError):
+        return DependencyImpact(initial, ("tracked dependency inventory unavailable",), 0)
+    if not paths:
+        return DependencyImpact(initial, ("empty dependency inventory",), 0)
+
+    modules: dict[str, set[str]] = defaultdict(set)
+    basenames: dict[str, set[str]] = defaultdict(set)
+    reverse: dict[str, set[str]] = defaultdict(set)
+    uncertain: set[str] = set()
+    unreadable: set[str] = set()
+    safe_paths: set[str] = set()
+    indexed = 0
+    for name in sorted(paths):
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or path.as_posix() != name:
+            unreadable.add(name)
+            continue
+        safe_paths.add(name)
+        basenames[path.name].add(name)
+        if path.suffix != ".py":
+            continue
+        aliases = {name[:-3].replace("/", ".").removesuffix(".__init__")}
+        for prefix in ("src/", "scripts/"):
+            if name.startswith(prefix):
+                aliases.add(name[len(prefix) : -3].replace("/", ".").removesuffix(".__init__"))
+        for alias in aliases:
+            modules[alias].add(name)
+
+    def targets(name: str) -> set[str]:
+        # A dotted import may name a member rather than a module.
+        matches = modules.get(name, set())
+        if matches:
+            return matches
+        if "." in name:
+            return modules.get(name.rsplit(".", 1)[0], set())
+        return set()
+
+    for name in sorted(safe_paths):
+        path = root / name
+        if path.suffix != ".py" or not name.startswith(("src/", "scripts/", "tests/")):
+            continue
+        try:
+            if (
+                path.is_symlink()
+                or not path.resolve().is_relative_to(root.resolve())
+                or path.stat().st_size > 2_000_000
+            ):
+                raise ValueError("unindexable source")
+            imports, literals, relative, dynamic = _python_references(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, SyntaxError, ValueError):
+            unreadable.add(name)
+            continue
+        indexed += 1
+        deps: set[str] = set()
+        for module in imports:
+            deps.update(targets(module))
+        module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+        for level, relative_module in relative:
+            if level <= len(module_parts) + 1:
+                prefix = module_parts[: len(module_parts) - level + 1]
+                deps.update(targets(".".join((*prefix, relative_module))))
+        for literal in literals:
+            # Exact paths and unique leaf names cover runpy/importlib,
+            # subprocess fixtures and Path(...)/"filename" without guessing.
+            value = literal.removeprefix("./")
+            if value in safe_paths:
+                deps.add(value)
+            elif value in basenames and len(basenames[value]) == 1:
+                deps.update(basenames[value])
+        if name.startswith("tests/"):
+            for parent in Path(name).parents:
+                fixture = (parent / "conftest.py").as_posix()
+                if fixture in safe_paths:
+                    deps.add(fixture)
+        if dynamic:
+            uncertain.add(name)
+        for dep in deps - {name}:
+            reverse[dep].add(name)
+
+    affected: set[str] = set(initial)
+    frontier = deque()
+    unresolved: set[str] = set()
+    for change in initial:
+        matches = {name for name in safe_paths if _path_intersects(change, name)}
+        if not matches:
+            unresolved.add(change)
+        affected.update(matches)
+        frontier.extend(sorted(matches))
+    # The full transitive closure governs existing contract selection and
+    # hosted full-suite ordering. For fast local discovery, start with changed
+    # inputs and their immediate executable consumers, not every unrelated
+    # downstream symbol of a shared dependency.
+    priority = set(affected) - {"docs/DEFECT_REGISTRY.json"}
+    for producer in tuple(priority):
+        priority.update(reverse.get(producer, ()))
+    while frontier:
+        for consumer in sorted(reverse.get(frontier.popleft(), ())):
+            if consumer not in affected:
+                affected.add(consumer)
+                frontier.append(consumer)
+    # A dynamic call in a reached module is an unresolved dependency, not a
+    # reason to pretend the static graph is exhaustive. Full proof stays due.
+    unresolved.update(unreadable)
+    unresolved.update(uncertain.intersection(affected))
+    return DependencyImpact(tuple(sorted(affected)), tuple(sorted(unresolved)), indexed, tuple(sorted(priority)))
+
+
+def related_test_nodes(
+    root: Path,
+    changed_paths: Sequence[str],
+    impact: DependencyImpact,
+    *,
+    changed_symbols: Mapping[str, frozenset[str] | None] | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Select direct, symbol-bound tests; retain indirect contracts separately.
+
+    The transitive file closure still drives registered consumer obligations and
+    full-suite ordering. A module-level indirect import alone cannot establish
+    that every test executes the affected path (especially nested DPM callers).
+    Unclassified paths remain explicitly due in full hosted proof.
+    """
+    sources = set(changed_paths) - {"docs/DEFECT_REGISTRY.json"}
+    modules: dict[str, frozenset[str] | None] = {}
+    leaves = {Path(path).name for path in sources}
+    for path in sources:
+        if path.endswith(".py"):
+            exports = (changed_symbols or {}).get(path)
+            for name in (path, path.removeprefix("src/"), path.removeprefix("scripts/")):
+                modules[name[:-3].replace("/", ".").removesuffix(".__init__")] = exports
+
+    def bindings(node: ast.AST) -> tuple[dict[str, frozenset[str] | None], set[str]]:
+        aliases: dict[str, frozenset[str] | None] = {}
+        direct: set[str] = set()
+        for value in ast.walk(node):
+            if isinstance(value, ast.Import):
+                for alias in value.names:
+                    if alias.name in modules:
+                        aliases[alias.asname or alias.name] = modules[alias.name]
+            elif isinstance(value, ast.ImportFrom):
+                module = value.module or ""
+                for alias in value.names:
+                    imported = f"{module}.{alias.name}".strip(".")
+                    if imported in modules:
+                        aliases[alias.asname or alias.name] = modules[imported]
+                    elif module in modules and alias.name != "*":
+                        exports = modules[module]
+                        if exports is None or alias.name in exports:
+                            direct.add(alias.asname or alias.name)
+        return aliases, direct
+
+    def dotted(node: ast.AST) -> str:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            parent = dotted(node.value)
+            return f"{parent}.{node.attr}" if parent else ""
+        return ""
+
+    def references(node: ast.AST) -> set[str]:
+        names = {value.id for value in ast.walk(node) if isinstance(value, ast.Name)}
+        names.update(value.arg for value in ast.walk(node) if isinstance(value, ast.arg))
+        names.update(
+            value.attr
+            for value in ast.walk(node)
+            if isinstance(value, ast.Attribute)
+            and isinstance(value.value, ast.Name)
+            and value.value.id in {"self", "cls"}
+        )
+        return names
+
+    def contains_affected(
+        node: ast.AST, global_aliases: Mapping[str, frozenset[str] | None], global_direct: set[str]
+    ) -> bool:
+        local_aliases, local_direct = bindings(node)
+        aliases = {**global_aliases, **local_aliases}
+        direct = global_direct | local_direct
+        for value in ast.walk(node):
+            if isinstance(value, ast.Name) and isinstance(value.ctx, ast.Load) and value.id in direct:
+                return True
+            if isinstance(value, ast.Attribute):
+                name = dotted(value)
+                for alias, exports in aliases.items():
+                    prefix = alias + "."
+                    if name.startswith(prefix):
+                        symbol = name[len(prefix) :].split(".", 1)[0]
+                        if exports is None or symbol in exports:
+                            return True
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                if value.value.removeprefix("./") in sources or value.value in leaves or value.value in modules:
+                    return True
+        return False
+
+    selected: set[str] = set()
+    unknown: set[str] = set()
+    changed = set(changed_paths)
+    for name in impact.affected_paths:
+        if not (name.startswith("tests/") and Path(name).name.startswith("test_") and name.endswith(".py")):
+            continue
+        path = root / name
+        try:
+            if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+                raise ValueError("unconfined test source")
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, SyntaxError, ValueError):
+            unknown.add(name)
+            continue
+        # Only top-level imports are global. Imports inside one test cannot
+        # silently make every other test in the file a consumer.
+        aliases: dict[str, frozenset[str] | None] = {}
+        direct: set[str] = set()
+        symbols: dict[str, ast.AST] = {}
+        tests: list[tuple[str, ast.AST]] = []
+        for statement in tree.body:
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                module_aliases, module_direct = bindings(statement)
+                aliases.update(module_aliases)
+                direct.update(module_direct)
+            elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                symbols[statement.name] = statement
+                if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)) and statement.name.startswith(
+                    "test_"
+                ):
+                    tests.append((statement.name, statement))
+                elif isinstance(statement, ast.ClassDef) and statement.name.startswith("Test"):
+                    for member in statement.body:
+                        if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and member.name.startswith(
+                            "test_"
+                        ):
+                            tests.append((f"{statement.name}::{member.name}", member))
+            elif isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                for target in statement.targets if isinstance(statement, ast.Assign) else [statement.target]:
+                    if isinstance(target, ast.Name):
+                        symbols[target.id] = statement
+        # One direct test's import must never infect the entire module. Resolve
+        # named helpers, fixtures and assignments by their actual use.
+        affected: set[str] = set()
+        direct_hits = {symbol for symbol, node in symbols.items() if contains_affected(node, aliases, direct)}
+        refs = {symbol: references(node) for symbol, node in symbols.items()}
+        while True:
+            expanded = direct_hits | {symbol for symbol, names in refs.items() if names.intersection(affected)}
+            if expanded <= affected:
+                break
+            affected.update(expanded)
+        local = {
+            f"{name}::{selector}"
+            for selector, node in tests
+            if name in changed or contains_affected(node, aliases, direct) or references(node).intersection(affected)
+        }
+        selected.update(local)
+        if not local or len(local) < len(tests):
+            unknown.add(name)
+    return tuple(sorted(selected)), tuple(sorted(unknown))
 
 
 def _required_text(name: str, value: object) -> str:
@@ -256,8 +584,22 @@ class EngineeringContextAuthority:
         if isinstance(budget_bytes, bool) or not isinstance(budget_bytes, int) or budget_bytes <= 0:
             raise EngineeringContextAuthorityError("prevention context budget_bytes must be a positive integer")
 
+        # Context is compiled from the same structural closure as execution.
+        # It expands knowledge, never the owner's allowed write paths.
+        permitted_scope = tuple(
+            entry
+            for entry in scope.allowed_paths
+            if not any(path_matches_scope_entry(entry, denied) for denied in scope.prohibited_paths)
+        )
+        impact = dependency_impact(self._registry_path.parent.parent, permitted_scope)
+        indirect_paths = tuple(
+            path
+            for path in impact.affected_paths
+            if not any(path_matches_scope_entry(path, denied) for denied in scope.prohibited_paths)
+        )
         candidates: list[dict[str, Any]] = []
-        for family in self._families():
+        families = self._families()
+        for family in families:
             paths = family["applicability"]["changed_paths"]
 
             def permitted(path: str) -> bool:
@@ -273,6 +615,11 @@ class EngineeringContextAuthority:
                 )
 
             matched = [path for path in paths if permitted(path)]
+            direct_match = bool(matched)
+            if not matched:
+                matched = [
+                    path for path in paths if any(_path_intersects(path, affected) for affected in indirect_paths)
+                ]
             if not matched:
                 continue
             prevention = family["prevention"]
@@ -296,6 +643,7 @@ class EngineeringContextAuthority:
                     "id": family["id"],
                     "canonical_rule": family,
                     "specificity": _specificity(matched),
+                    "direct_match": direct_match,
                     "lifecycle_rank": _lifecycle_rank(family["lifecycle"]),
                     "equivalence_class": prevention.get("equivalence_class"),
                     "full": full_item,
@@ -318,7 +666,7 @@ class EngineeringContextAuthority:
         # below (most specific match, then most-advanced lifecycle, then id
         # as a final fully-deterministic tiebreak), never by registry order.
         def priority(entry: dict[str, Any]) -> tuple[Any, ...]:
-            return (entry["specificity"], entry["lifecycle_rank"], entry["id"])
+            return (entry["direct_match"], entry["specificity"], entry["lifecycle_rank"], entry["id"])
 
         groups: dict[str, list[dict[str, Any]]] = {}
         singletons: list[dict[str, Any]] = []
@@ -399,6 +747,22 @@ class EngineeringContextAuthority:
             return [render(entry, entry["id"] in full_ids) for entry in included]
 
         rendered = rendered_now()
+        # Indirect context expands the applicable set, never displaces a
+        # previously fully rendered direct contract. An elision is explicit
+        # and requires execution rather than a silent claim of coverage.
+        indirect = sorted((entry for entry in included if not entry["direct_match"]), key=priority)
+        for entry in indirect:
+            if blob_bytes(rendered) <= budget_bytes:
+                break
+            full_ids.discard(entry["id"])
+            rendered = rendered_now()
+        for entry in indirect:
+            if blob_bytes(rendered) <= budget_bytes:
+                break
+            included.remove(entry)
+            full_ids.discard(entry["id"])
+            elided.append(str(entry["id"]))
+            rendered = rendered_now()
         if blob_bytes(rendered) > budget_bytes:
             # Tier 2: downgrade directory-matched (non-file-specific) entries
             # to compact, broadest/shortest/lowest-id first, until it fits or
@@ -468,6 +832,16 @@ class EngineeringContextAuthority:
             "applicable_defect_families": rendered,
             "selected_prevention_rules_sha256": selected_rules_digest,
             "execution_discipline": list(EXECUTION_DISCIPLINE_RULES),
+            "dependency_coverage": {
+                "registered_families": len(families),
+                "applicable_families": len(candidates),
+                "rendered_families": len(rendered),
+                "fully_rendered_families": sum("invariant" in item for item in rendered),
+                "indexed_files": impact.indexed_files,
+                "full_execution_required": impact.full_required
+                or bool(elided)
+                or len(full_ids) < len(rendered_entries),
+            },
         }
         if overlay_aliases:
             result["identical_finding_aliases"] = overlay_aliases

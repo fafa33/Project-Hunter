@@ -2805,7 +2805,15 @@ def run_candidate_quality_gates(candidate_root: Path) -> int:
             command = (command[0], str(trusted_root / command[1]), *command[2:])
         printable = " ".join(command)
         print(f"[Trusted Candidate Gates] {name}: {printable}", flush=True)
-        completed = subprocess.run(command, cwd=candidate_root, env=env, check=False)
+        if name == "Pytest" and (candidate_root / ".git").exists():
+            from hunter_pr_preflight import candidate_priority_paths, prioritized_pytest_environment
+
+            with prioritized_pytest_environment(
+                env, candidate_priority_paths(trusted_root, candidate_root)
+            ) as test_env:
+                completed = subprocess.run(command, cwd=candidate_root, env=test_env, check=False)
+        else:
+            completed = subprocess.run(command, cwd=candidate_root, env=env, check=False)
         if completed.returncode != 0:
             print(
                 f"[Trusted Candidate Gates] FAIL: {name} exited {completed.returncode}",

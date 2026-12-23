@@ -5324,18 +5324,19 @@
           "scripts/hunter_pre_ready_review.py",
           "scripts/hunter_canonicalization_candidate_pr.py",
           "tests/test_hunter_ci_impact.py",
-          "tests/test_hunter_canonicalization_candidate_pr.py"
+          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "tests/test_dpm_escape_prevention.py"
         ],
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
       "changed_paths": [],
       "id": "DFF-086",
-      "invariant": "Preventive proof requires real product API execution with positive test counts and zero skips, failures or errors across every claimed product version. Fixtures must not skip for version-specific helpers or inherit caller Git identity in nested selectors. Missing/skipped selectors, absent product modules and malformed overlays fail closed.",
+      "invariant": "Preventive proof requires real product API execution with positive counts and zero skips, failures or errors across each claimed version. Fixtures must not skip for version-specific helpers or inherit caller Git identity, test-order plugins or priority payloads. Explicit producer paths stay bounded; transitive consumers belong to exact prepublication ranges. Missing/skipped selectors, absent modules and malformed overlays fail closed.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations",
-        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and an isolated deterministic PR #788 product fixture, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. A verified repository-owned manifest replaces dependence on an ambient PR #788 Git object. The preventive boundary scrubs inherited pytest and product-overlay environment so foreign code cannot redirect evidence away from the candidate tree identity, and a paired regression proves the scrubbed gate still executes the candidate's own selectors. Registry contract deltas select both prior and current obligations, and consumer_selectors run through the same executor at pre-push; canonicalization executes primary selectors before writer judgement. Preventive subprocesses scrub Git hook repository bindings shared with the mapped-test path, and the executor rechecks clean content identity after all selectors before recording success. The shared scrub covers Git repository-local configuration variables and indexed config entries. Python bytecode generation is disabled for preventive subprocesses so runner artifacts cannot falsify the clean-content recheck. Nested preventive subprocesses additionally strip inherited Git author/committer identity and EMAIL; this is test isolation only, not a change to the actual writer provenance checks. The hostile-environment canonicalization consumer is mandatory at pre-push but excluded from its own nested producer selector run."
+        "mechanism": "`execute_obligations` parses pytest JUnit counts and blocks any selector with zero tests, any skip, any failure, any error, a missing selector file or a dirty/unidentifiable tree, then hashes the final record. The Issue #575 discovery and onchain fixtures construct their own API-shaped inputs, adapt to both the current checkout and an isolated deterministic PR #788 product fixture, and never call `pytest.skip`; optional PR #788-only surfaces are asserted only when present. A verified repository-owned manifest replaces dependence on an ambient PR #788 Git object. The preventive boundary scrubs inherited pytest and product-overlay environment so foreign code cannot redirect evidence away from the candidate tree identity, and a paired regression proves the scrubbed gate still executes the candidate's own selectors. Registry contract deltas select both prior and current obligations, and consumer_selectors run through the same executor at pre-push; canonicalization executes primary selectors before writer judgement. Preventive subprocesses scrub Git hook repository bindings shared with the mapped-test path, and the executor rechecks clean content identity after all selectors before recording success. The shared scrub covers Git repository-local configuration variables and indexed config entries. Python bytecode generation is disabled for preventive subprocesses so runner artifacts cannot falsify the clean-content recheck. Nested preventive subprocesses additionally strip inherited Git author/committer identity and EMAIL; this is test isolation only, not a change to the actual writer provenance checks. The hostile-environment canonicalization consumer is mandatory at pre-push but excluded from its own nested producer selector run. The preventive environment strips parent ordering plugin, priority payload and pytest options; the trusted ordering-only plugin also removes its own inputs in serial/worker sessions after configuration. Preserve nested writer identity and isolated repository boundaries. The explicit --changed-path producer/diagnostic route selects only declared path obligations and never expands through repository-wide consumer closure. Exact Base/HEAD prepublication still derives indirect obligations and early nodes. Boundary integration tests remain consumer-only, not nested primary evidence."
       },
       "regression_evidence": [
         "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
@@ -5367,7 +5368,9 @@
         "tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity",
-        "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion"
+        "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion",
+        "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure"
       ],
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
@@ -5380,7 +5383,8 @@
         "Issue #794 canonical push at signed3ce47cf8: existing DPM automatically blocked both real canonicalization producer consumers because the synthetic seed copied only two historical selector files. Registry evolution selected PO-794-CODEQL-LIFECYCLE, whose committed tests and workflow configuration were absent from the seed. The fixture now copies actual registered primary/consumer selector files plus workflow configuration, without mocking execution or relaxing missing-evidence rejection. Both producer integration tests then passed through the real executor (2 passed100.91s). The consumer fixture file itself is explicitly bound to PO-794-REGISTRY-EXTENSION for future edits.",
         "Issue #587 / PR #812 Trusted Preflight run 47890455967 attempt 1: a nested selector was correctly blocked, but its relative assertion location was discarded with the raw JUnit details. A post-merge controlled failing assertion reproduced the diagnostic loss. Retain only one bounded same-file assertion line per selector; never lift raw messages or stdout, and do not change gate decisions.",
         "Issue #794 / #819 integrated CI run 48251436604: the orphaned-branch canonicalization test rejected a nonzero nested preventive execution, but the aggregated Actions log cut off before the full-record exception; the direct job log retained it. The writer now projects bounded selector identifiers, attributable lines and numeric pytest status without raw record or log text. This is diagnostic only; the original inner failure is not established by this regression.",
-        "PR #852 hosted run 51199401191 job 158138301798, 2026-12-22: the canonicalization writer-identity consumer injected hostile author/committer variables, then real Issue #412 signed fixtures inherited them through preventive_environment. The two selectors failed at lines 4130 and 4160; reproduced using the actual nested obligation executor on Mac, independent of OS. Clean standalone DPM selected the inner tests but omitted this hostile consumer. Existing DFF-086 now requires subprocess identity isolation and explicitly selects the real consumer at pre-push."
+        "PR #852 hosted run 51199401191 job 158138301798, 2026-12-22: the canonicalization writer-identity consumer injected hostile author/committer variables, then real Issue #412 signed fixtures inherited them through preventive_environment. The two selectors failed at lines 4130 and 4160; reproduced using the actual nested obligation executor on Mac, independent of OS. Clean standalone DPM selected the inner tests but omitted this hostile consumer. Existing DFF-086 now requires subprocess identity isolation and explicitly selects the real consumer at pre-push.",
+        "Issue #532 Package 1B local tree 1c53b16d: process trace proved #575 explicit changed-path CLI reached canonicalization outer consumer through repository-wide graph. Root red reproduced two obligations from one explicit producer path; corrected to declared scope only and covered by actual CLI regression. Earlier successful batches preserved as partial, no completed exact-tree proof."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -5978,7 +5982,7 @@
     {
       "id": "DFF-093",
       "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
-      "invariant": "Required preventive selectors execute once per exact candidate content: selector identity is deduplicated across obligations, selectors sharing a test file share one deterministic pytest invocation, and each selector is still accepted or blocked from its own JUnit cases. Independent read-only push-safety gates may overlap in wall time but keep their exact commands, declared dependencies, fail-closed blocking and canonical report order. A trusted base ref is verified as current before expensive work; a stale cache is refreshed only for the canonical remote and the candidate is then judged by the refreshed authority. Reuse adjudication precedes dependency installation; the heavy lane is not repeated solely for transport or publication. For boundary-changing optimizations select regressions from each affected producer, legacy and proof-only consumer, admission/ingress route and workflow provenance contract, not just newly introduced cases. Keep this explicit dependency closure executable under the existing pre-push obligation.",
+      "invariant": "Required preventive selectors execute once per exact content, deduplicated and batched per file, with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, fail-closed blocking and order. Verify current trusted base before expensive work; refresh only canonical remote and re-adjudicate. Decide reuse before installation; never repeat the heavy lane solely for transport/publication. Derive shared DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, use exact changed-symbol references for unregistered early nodes, and require full proof for ambiguity. Consumer boundary tests run only at the outer boundary, never recursively as primary evidence. Related files run early in the same full Pytest invocation without dropping/repeating cases.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_ci_impact.py",
@@ -5996,12 +6000,14 @@
           "tests/test_hma1_trusted_gate.py",
           "tests/test_connector_write_ingress.py",
           "tests/test_engineering_context_authority.py",
-          "docs/DEFECT_REGISTRY.json"
+          "docs/DEFECT_REGISTRY.json",
+          "src/hunter/evidence_intelligence/engineering_context_authority.py",
+          "tests/test_dpm_escape_prevention.py"
         ],
         "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
       },
       "prevention": {
-        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip.",
+        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip. Package 1B slice A shares an inert, tracked-path reverse dependency index with SPM; explicit and structurally affected contracts are unioned, DPM selection and SPM coverage denominators are reported, and the trusted full Pytest invocation uses ordering-only collection partition and the existing xdist loadfile order option. No result reuse or new gate. Exact named AST declaration deltas narrow automatically discovered direct early tests; an imported module or function in one test never automatically binds unrelated test functions. Indirect registered consumer obligations remain selected from the full transitive file closure, unknown calls stay full-hosted. New executable boundary tests are consumer selectors, not nested primary selectors.",
         "boundary": "local-pre-push",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
       },
@@ -6021,14 +6027,27 @@
         "tests/test_validation_proof_reuse.py::test_532_proof_only_adjudicates_without_installed_tools",
         "tests/test_preflight_reuse_decision.py::test_532_preinstall_decision_requires_exact_head_and_current_base",
         "tests/test_issue_419_trusted_parallel_lane.py::test_532_structure_and_reuse_precede_all_dependency_installation",
-        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected"
+        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected",
+        "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
+        "tests/test_hunter_ci_impact.py::test_structural_selection_follows_nested_import_and_fixture_dependencies",
+        "tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure",
+        "tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping",
+        "tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed",
+        "tests/test_hunter_pr_preflight.py::test_priority_order_is_single_suite_and_runs_changed_file_first",
+        "tests/test_hunter_pr_preflight.py::test_priority_parallel_native_loadfile_preserves_collection_and_nested_env",
+        "tests/test_hunter_ci_impact.py::test_overlapping_parameter_selectors_do_not_execute_same_case_twice",
+        "tests/test_dpm_escape_prevention.py::test_unregistered_related_case_runs_with_registered_case_in_one_batch",
+        "tests/test_hunter_ci_impact.py::test_primary_executor_never_recurses_into_consumer_contracts",
+        "tests/test_hunter_ci_impact.py::test_early_nodes_do_not_propagate_module_alias_to_unrelated_functions"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
         "Issue #797 owner authorization (2026-12-04) under the #587 master execution plan: the PR #788 incident executed 10 preventive obligations / 37 selectors as 37 pytest subprocesses (146.67s reproduced, evidence_digest 085ba347a8a0715856eb20f335880f73056fc163a159411cb239b2dea78c433b) and serialized six independent push-safety gates (112.30s on the incident host).",
         "Measured on identical content at aea6271f: 37 -> 11 invocations (-70.3%) and 145.28s -> 105.72s with per-selector attribution intact; the six push-safety gates measured 58.3s sequential versus 27.4s on three workers with every gate still executed.",
         "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463.",
-        "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests."
+        "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests.",
+        "Issue #532, package 1B slice A; #852 prevention escapes 7971766616 and 7972932685; unified plan 7974608909.",
+        "Issue #532 Package 1B local tree ba29140a: actual DPM canonicalization batch expanded five registered selectors to 32 nodes and exceeded 19m39s in the same batch. Cancelled safely without claiming success. Root: module-wide downstream alias propagation plus consumer checks in primary nested selectors. Exact changed-definition binding and explicit outer-boundary role retain required coverage without multiplying unrelated nested fixtures."
       ]
     },
     {
@@ -6925,7 +6944,8 @@
         "scripts/hunter_canonicalization_candidate_pr.py",
         "tests/test_hunter_canonicalization_candidate_pr.py",
         "tests/test_hunter_ci_impact.py",
-        ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "tests/test_dpm_escape_prevention.py"
       ],
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
@@ -6937,7 +6957,8 @@
         "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
         "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure"
       ],
       "families": [
         "DFF-086"
@@ -6960,7 +6981,8 @@
         "tests/test_hunter_ci_impact.py::test_dpm_failure_location_omits_foreign_or_ambiguous_details",
         "tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity",
-        "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion"
+        "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion",
+        "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin"
       ]
     },
     {
@@ -7287,7 +7309,13 @@
         "scripts/hunter_validation_reuse.py",
         "tests/test_issue_419_trusted_parallel_lane.py",
         "tests/test_hma1_trusted_gate.py",
-        "tests/test_connector_write_ingress.py"
+        "tests/test_connector_write_ingress.py",
+        "scripts/hunter_ci_impact.py",
+        "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "scripts/hunter_pr_preflight.py",
+        "tests/test_dpm_escape_prevention.py",
+        "tests/test_hunter_ci_impact.py",
+        "tests/test_hunter_pr_preflight.py"
       ],
       "families": [
         "DFF-016",
@@ -7327,7 +7355,20 @@
         "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
         "tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active",
         "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
-        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected"
+        "tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected",
+        "tests/test_hunter_ci_impact.py::test_structural_selection_follows_nested_import_and_fixture_dependencies",
+        "tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure",
+        "tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed",
+        "tests/test_hunter_ci_impact.py::test_early_nodes_do_not_propagate_module_alias_to_unrelated_functions"
+      ],
+      "consumer_selectors": [
+        "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
+        "tests/test_dpm_escape_prevention.py::test_unregistered_related_case_runs_with_registered_case_in_one_batch",
+        "tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping",
+        "tests/test_hunter_pr_preflight.py::test_priority_order_is_single_suite_and_runs_changed_file_first",
+        "tests/test_hunter_pr_preflight.py::test_priority_parallel_native_loadfile_preserves_collection_and_nested_env",
+        "tests/test_hunter_ci_impact.py::test_overlapping_parameter_selectors_do_not_execute_same_case_twice",
+        "tests/test_hunter_ci_impact.py::test_primary_executor_never_recurses_into_consumer_contracts"
       ]
     }
   ],
