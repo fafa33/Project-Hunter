@@ -1583,3 +1583,55 @@ def test_532_shadow_real_two_head_receipt_and_hostile_fallback(tmp_path, monkeyp
     decision.finalize_incremental_shadow(source_tamper, source_hash)
     refused = json.loads((source_tamper / "shadow.json").read_text())
     assert refused["source_bytes_verified"] is False and refused["would_preserve"] == []
+
+
+def test_532_shadow_zero_common_digest_does_not_read_source(tmp_path, monkeypatch):
+    import json
+
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    base, head, previous = "1" * 40, "2" * 40, "3" * 40
+    root, trusted = tmp_path / "candidate", tmp_path / "base"
+    root.mkdir()
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: base if path == trusted else head)
+    monkeypatch.setattr(receipts, "definition_identity", lambda path: "sha256:" + "4" * 64)
+    monkeypatch.setattr(receipts, "measured_toolchain", lambda: {"pytest": "9.0.3"})
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("no identical qualified unaffected unit: source read is waste")
+
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", forbidden)
+    monkeypatch.setattr(decision.reuse, "download_shadow_artifact", forbidden)
+    test = "tests/test_a.py::test_green"
+    for i, (current, older, affected) in enumerate(
+        (
+            ({}, {}, []),
+            ({test: "a" * 64}, {test: "b" * 64}, []),
+            ({test: "a" * 64}, {test: "a" * 64}, ["tests/test_a.py"]),
+        )
+    ):
+        monkeypatch.setattr(
+            decision.impact,
+            "incremental_shadow_bundle",
+            lambda *args, current=current, older=older, affected=affected: (
+                {"linear": True, "full_required": False, "affected_paths": affected},
+                {"current": current, "previous": older},
+            ),
+        )
+        directory = tmp_path / str(i)
+        decision.prepare_incremental_shadow(
+            root,
+            trusted,
+            directory,
+            repository="fafa33/Project-Hunter",
+            pr=854,
+            base=base,
+            head=head,
+            previous=previous,
+            run_id=99,
+            attempt=1,
+            token="fixture",
+        )
+        assert json.loads((directory / "plan.json").read_text())["expected_source"] is None

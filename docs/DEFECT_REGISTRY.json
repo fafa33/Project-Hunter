@@ -6067,7 +6067,10 @@
         "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
         "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
         "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
-        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback"
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -7429,7 +7432,10 @@
         "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
         "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
         "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
-        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback"
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample"
       ]
     }
   ],

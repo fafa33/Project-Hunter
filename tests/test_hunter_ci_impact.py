@@ -1288,3 +1288,29 @@ def test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_
     git("commit", "-qm", "unqualified fixture")
     latest = git("rev-parse", "HEAD")
     assert not impact.incremental_shadow_inputs(tmp_path, latest, head)["current"]
+
+
+def test_532_shadow_valuation_profile_rejects_changed_code_and_fixture(monkeypatch):
+    import hashlib
+
+    import hunter_ci_impact as impact
+
+    test = "tests/test_valuation_methodology_v1.py"
+    fixture = "tests/conftest.py"
+    model = "src/hunter/valuation_methodology/models.py"
+    discovery = "src/hunter/plugins/discovery.py"
+    parent = "src/hunter/valuation_methodology/__init__.py"
+    entries = {
+        path: "100644 blob " + str(i) * 40 for i, path in enumerate((test, fixture, model, discovery, parent), 1)
+    }
+    dependencies = set(entries)
+    manifest = hashlib.sha256(impact._canonical(sorted(entries.items())).encode()).hexdigest()
+    monkeypatch.setattr(impact, "_VALUATION_PROFILE_CODE_DIGEST", manifest)
+    qualify = impact._valuation_profile_nodes
+    assert len(qualify(entries, dependencies, {discovery}, [fixture])) == 4
+    for path in (test, fixture, model, discovery, parent):
+        changed = {**entries, path: "100644 blob " + "9" * 40}
+        assert qualify(changed, dependencies, {discovery}, [fixture]) == ()
+    assert qualify(entries, dependencies, {discovery, model}, [fixture]) == ()
+    assert qualify(entries, dependencies - {parent}, {discovery}, [fixture]) == ()
+    assert qualify(entries, dependencies, {discovery}, [fixture, "tests/extra/conftest.py"]) == ()

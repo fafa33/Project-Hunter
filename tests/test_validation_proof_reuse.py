@@ -1323,3 +1323,69 @@ def test_532_shadow_download_binds_archive_id_and_never_forwards_token(monkeypat
     calls.clear()
     source["artifact_digest"] = "sha256:" + "0" * 64
     assert reuse.download_shadow_artifact("fafa33/Project-Hunter", "fixture-token", source) is None
+
+
+def test_532_shadow_zero_prediction_is_not_successful_sample():
+    import hashlib
+    import json
+
+    node = "tests/test_a.py::test_a"
+    identity = {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "base_sha": "c" * 40,
+        "definition_digest": "d" * 64,
+        "environment_digest": "e" * 64,
+    }
+    plan = {
+        **identity,
+        "head_sha": HEAD,
+        "run_id": 202,
+        "run_attempt": 1,
+        "impact": {"linear": True, "full_required": False, "affected_paths": []},
+        "expected_source": {
+            "head_sha": FOREIGN_HEAD,
+            "run_id": 101,
+            "run_attempt": 1,
+            "job_id": 1001,
+            "artifact_id": 10,
+            "artifact_digest": "sha256:" + "1" * 64,
+        },
+        "source_bytes_verified": True,
+        "current_inputs": {},
+        "previous_inputs": {},
+    }
+    current = {
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [node],
+        "units": {node: {"outcome": "passed", "seconds": 1}},
+    }
+    previous = {
+        **current,
+        **identity,
+        "head_sha": FOREIGN_HEAD,
+        "run_id": 101,
+        "run_attempt": 1,
+        "schema": receipts.INCREMENTAL_SHADOW_SCHEMA,
+        "freshly_executed": [node],
+        "unit_input_digests": {},
+    }
+    previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    assert report["sample_eligible"] is False and report["would_preserve"] == []
+    # A qualified current digest but no proven identical prior digest is also zero.
+    plan["current_inputs"] = {node: "a" * 64}
+    plan["previous_inputs"] = {node: "a" * 64}
+    previous["unit_input_digests"] = {
+        node: hashlib.sha256(
+            json.dumps(
+                ["b" * 64, hashlib.sha256(json.dumps([node], separators=(",", ":")).encode()).hexdigest()],
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+    }
+    previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
+    assert reuse.compare_shadow_observations(plan, current, previous)["sample_eligible"] is False

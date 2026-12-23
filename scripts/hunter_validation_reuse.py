@@ -940,7 +940,7 @@ def compare_shadow_observations(
         "collection_order_matches": same_order,
         "collection_complete": current_complete,
         "source_collection_complete": prior_complete,
-        "sample_eligible": sample_eligible and artifact_bound and not digest_escapes,
+        "sample_eligible": sample_eligible and artifact_bound and bool(predicted) and not digest_escapes,
         "missing_prior_units": missing_prior,
         "missing_current_reports": missing_current,
         "extra_current_reports": extra_current,

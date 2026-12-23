@@ -488,9 +488,15 @@ def prepare_incremental_shadow(
             for unit, digest in values.items()
         }
 
+    current_inputs, previous_inputs = bind(inputs["current"]), bind(inputs["previous"])
+    affected = set(closure["affected_paths"])
+    common = any(
+        current_inputs[node] == previous_inputs[node] and node.split("::", 1)[0] not in affected
+        for node in current_inputs.keys() & previous_inputs.keys()
+    )
     source = (
         reuse.find_shadow_source(repository, token, pr, base, previous)
-        if closure["linear"] and not closure["full_required"]
+        if closure["linear"] and not closure["full_required"] and common
         else None
     )
     observation = reuse.download_shadow_artifact(repository, token, source) if source else None
@@ -513,8 +519,8 @@ def prepare_incremental_shadow(
         "environment_digest": environment_digest,
         "impact": closure,
         "expected_source": source,
-        "current_inputs": bind(inputs["current"]),
-        "previous_inputs": bind(inputs["previous"]),
+        "current_inputs": current_inputs,
+        "previous_inputs": previous_inputs,
         "source_bytes_verified": bool(source_data),
         "source_observation_digest": hashlib.sha256(source_data).hexdigest() if source_data else "",
     }

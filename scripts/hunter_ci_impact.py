@@ -921,6 +921,37 @@ def _closed_literal_test_nodes(source: str) -> tuple[str, ...]:
     return tuple(nodes) if len(set(nodes)) == len(nodes) else ()
 
 
+# Shadow-only reviewed model-rejection profile. The exact Python closure of
+# these four real tests at protected main 8a197f0e contains 364 files (including
+# package initializers and root conftest). The entire code closure is pinned,
+# not only the test body. The only dynamic loader is PluginDiscovery's dormant
+# method; focused execution reaches the model's post-init and text/member
+# checks, not plugin discovery. All non-Python inputs remain bound separately.
+# A changed source, new fixture, changed import closure or additional unknown
+# invalidates this profile; it cannot certify arbitrary other pytest nodes.
+# This is a counterfactual observation profile, NEVER an admission authority.
+_VALUATION_PROFILE_CODE_DIGEST = "cbce070c637f5f9b6a3091b3e09485ac4dc5bfee12538ee0615d7810c7e12849"
+_VALUATION_PROFILE_PATH = "tests/test_valuation_methodology_v1.py"
+_VALUATION_PROFILE_NODES = (
+    "test_model_rejects_forged_permitted_model_identifier",
+    "test_model_rejects_forged_horizon_days",
+    "test_model_rejects_forged_correlation_group",
+    "test_model_rejects_forged_authorizing_adr_reference",
+)
+
+
+def _valuation_profile_nodes(
+    entries: Mapping[str, str], dependencies: set[str], uncertain: set[str], fixture_paths: Sequence[str]
+) -> tuple[str, ...]:
+    if set(fixture_paths) != {"tests/conftest.py"} or uncertain != {"src/hunter/plugins/discovery.py"}:
+        return ()
+    code = sorted(path for path in dependencies if path.endswith(".py"))
+    if not all(path in entries for path in code):
+        return ()
+    fingerprint = hashlib.sha256(_canonical([(path, entries[path]) for path in code]).encode()).hexdigest()
+    return _VALUATION_PROFILE_NODES if fingerprint == _VALUATION_PROFILE_CODE_DIGEST else ()
+
+
 def incremental_shadow_inputs(
     workspace: Path, head: str, previous: str = "", prepared: tuple[Any, Any] | None = None
 ) -> dict[str, dict[str, str]]:
@@ -928,8 +959,9 @@ def incremental_shadow_inputs(
 
     Reuse the canonical dependency snapshot/graph. Include all tracked data,
     configs and fixtures; only positively qualified closed units have complete
-    inputs. A complex conftest is a global uncertainty, not a bypass. This
-    conservative first implementation leaves unqualified units full-required.
+    inputs. An arbitrary complex conftest is a global uncertainty. Only a
+    byte-pinned, reviewed nonauthoritative family may be observed in addition
+    to closed literal units; all other units remain full-required.
     """
     result: dict[str, dict[str, str]] = {"current": {}, "previous": {}}
     env = repository_independent_environment()
@@ -993,6 +1025,7 @@ def incremental_shadow_inputs(
             if path != _REVIEW_REQUEST_PATH and (not path.endswith(".py") or receipts.is_definition_path(path))
         )
         fixture_paths = [path for path in current if Path(path).name == "conftest.py"]
+        literal_fixtures = True
         for path in fixture_paths:
             content = sources.get(path)
             if content is None:
@@ -1006,7 +1039,7 @@ def incremental_shadow_inputs(
                 )
                 for node in fixture.body
             ):
-                return result
+                literal_fixtures = False
         forward: dict[str, set[str]] = {}
         for dependency, consumers in graph.reverse.items():
             for consumer in consumers:
@@ -1020,32 +1053,49 @@ def incremental_shadow_inputs(
         for path, content in sources.items():
             if not path.startswith("tests/") or not Path(path).name.startswith("test_") or content is None:
                 continue
-            nodes = _closed_literal_test_nodes(content)
-            if not nodes:
+            valuation = path == _VALUATION_PROFILE_PATH
+            nodes = _closed_literal_test_nodes(content) if literal_fixtures else ()
+            if not nodes and not valuation:
                 continue
             dependencies = {path, *fixture_paths}
-            # The canonical graph supplies the reverse edges; invert once
-            # and walk to exact source inputs, not a second scanner.
-            # Closed literal modules have no imports/calls. Any additional
-            # graph edge must still be bound and cannot be uncertain.
+            # Invert the canonical graph once. Importing a dotted module also
+            # executes its package initializers; include their own transitive
+            # dependencies even when the file graph only names a submodule.
             pending = list(dependencies)
             while pending:
                 node = pending.pop()
-                for dep in forward.get(node, set()) - dependencies:
+                edges = set(forward.get(node, set()))
+                if node.startswith("src/"):
+                    edges.update(
+                        parent.joinpath("__init__.py").as_posix()
+                        for parent in Path(node).parents
+                        if parent.joinpath("__init__.py").as_posix() in current
+                    )
+                for dep in edges - dependencies:
                     dependencies.add(dep)
                     pending.append(dep)
-            if dependencies.intersection(graph.uncertain | graph.unreadable):
+            uncertain = dependencies.intersection(graph.uncertain | graph.unreadable)
+            if not valuation and uncertain:
                 continue
             for name, entries in (("current", current), ("previous", older)):
                 if name not in global_digests or not all(dep in entries for dep in dependencies):
                     continue
+                if valuation:
+                    nodes = _valuation_profile_nodes(entries, dependencies, uncertain, fixture_paths)
+                if not nodes:
+                    continue
+                # The module-name inventory is an input too: a new/deleted
+                # Python path can shadow an import even if known blobs match.
                 for node in nodes:
                     unit = f"{path}::{node}"
-                    result[name][unit] = hashlib.sha256(
-                        _canonical(
-                            [unit, global_digests[name], [(dep, entries[dep]) for dep in sorted(dependencies)]]
-                        ).encode()
-                    ).hexdigest()
+                    inputs: list[Any] = [
+                        unit,
+                        global_digests[name],
+                        [(dep, entries[dep]) for dep in sorted(dependencies)],
+                    ]
+                    if valuation:
+                        inputs.append(sorted(p for p in entries if p.endswith(".py")))
+                    result[name][unit] = hashlib.sha256(_canonical(inputs).encode()).hexdigest()
         if git("rev-parse", "HEAD").decode().strip() != head or git(
             "status", "--porcelain=v1", "--untracked-files=normal"
         ):
