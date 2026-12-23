@@ -1372,3 +1372,348 @@ def test_532_preinstall_decision_requires_exact_head_and_current_base(monkeypatc
     assert decision.decide(
         tmp_path, head_sha=HEAD, repository=REPO, pr_number=PR, token="token", trusted_definition_root=trusted
     )[0] == (not moved)
+
+
+def test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged(tmp_path, monkeypatch):
+    import json
+
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    base, head, previous = "1" * 40, "2" * 40, "3" * 40
+    root, trusted, directory = tmp_path / "candidate", tmp_path / "base", tmp_path / "observation"
+    root.mkdir()
+    trusted.mkdir()
+    output = tmp_path / "outputs"
+    output.write_text("reusable=false\n")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: base if path == trusted else head)
+    monkeypatch.setattr(receipts, "definition_identity", lambda path: "sha256:" + "4" * 64)
+    monkeypatch.setattr(receipts, "measured_toolchain", lambda: {"pytest": "9.0.3"})
+    monkeypatch.setattr(
+        decision.impact,
+        "incremental_shadow_bundle",
+        lambda *args: (
+            {
+                "linear": True,
+                "full_required": True,
+                "affected_paths": ["tests/test_a.py"],
+                "unknown_paths": ["dynamic"],
+            },
+            {"current": {}, "previous": {}},
+        ),
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("unknown impact must not fetch a source")
+
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", forbidden)
+    decision.prepare_incremental_shadow(
+        root,
+        trusted,
+        directory,
+        repository="fafa33/Project-Hunter",
+        pr=854,
+        base=base,
+        head=head,
+        previous=previous,
+        run_id=99,
+        attempt=1,
+        token="fixture",
+    )
+    (directory / "observation.json").write_text(
+        json.dumps(
+            {
+                "authoritative": False,
+                "execution": "full",
+                "exitstatus": 0,
+                "units": {"tests/test_a.py::test_green": {"outcome": "passed", "seconds": 0.1}},
+            }
+        )
+    )
+    shadow_digest = output.read_text().split("shadow_plan_digest=", 1)[1].strip()
+    decision.finalize_incremental_shadow(directory, shadow_digest)
+    report = json.loads((directory / "shadow.json").read_text())
+    assert output.read_text() == f"reusable=false\nshadow_plan_digest={shadow_digest}\n"
+    assert report["head_sha"] == head and report["base_sha"] == base
+    assert report["would_preserve"] == [] and report["freshly_executed"] == ["tests/test_a.py::test_green"]
+    assert report["unit_input_digests"] == {"tests/test_a.py::test_green": None}
+    assert receipts.ValidationReceipt.from_document(report)[0] is None
+
+
+def test_532_shadow_real_two_head_receipt_and_hostile_fallback(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import json
+    import os
+    import subprocess
+    import sys
+    import zipfile
+
+    import hunter_pr_preflight as preflight
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    root, trusted = tmp_path / "candidate", tmp_path / "trusted"
+    root.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=root, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (root / "tests").mkdir()
+    (root / "docs").mkdir()
+    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
+    (root / "docs/DEFECT_REGISTRY.json").write_text('{"families": [], "preventive_obligations": []}')
+    green = "tests/test_green.py::test_green"
+    other = "tests/test_other.py::test_other"
+    (root / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    change = root / "tests/test_other.py"
+    change.write_text("def test_other():\n    assert 0 == 0\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    git("worktree", "add", "--detach", str(trusted), base)
+    change.write_text("def test_other():\n    assert 1 == 1\n")
+    git("add", ".")
+    git("commit", "-qm", "previous")
+    old = git("rev-parse", "HEAD")
+    monkeypatch.setattr(
+        receipts, "definition_identity", lambda path: "sha256:" + "d" * 64
+    )  # compact fixture lacks repository-wide gate files
+    monkeypatch.setenv("HUNTER_SHADOW_LANE", "serial fixture")
+    output = tmp_path / "step-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    def prepare(directory, head, previous, run):
+        output.write_text("")
+        decision.prepare_incremental_shadow(
+            root,
+            trusted,
+            directory,
+            repository="fafa33/Project-Hunter",
+            pr=854,
+            base=base,
+            head=head,
+            previous=previous,
+            run_id=run,
+            attempt=1,
+            token="fixture",
+        )
+        return output.read_text().split("shadow_plan_digest=", 1)[1].strip()
+
+    def execute(directory):
+        env = os.environ.copy()
+        env.pop("PYTEST_ADDOPTS", None)
+        env.pop("PYTEST_PLUGINS", None)
+        env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+        env["HUNTER_INCREMENTAL_SHADOW_REPORT"] = str(directory / "observation.json")
+        with preflight.prioritized_pytest_environment(env, ()) as observed:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q"], cwd=root, env=observed, capture_output=True, text=True
+            )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    prior = tmp_path / "prior"
+    prior_hash = prepare(prior, old, "", 101)
+    execute(prior)
+    decision.finalize_incremental_shadow(prior, prior_hash)
+    old_report = json.loads((prior / "shadow.json").read_text())
+    assert old_report["collection_complete"] is True and old_report["unit_input_digests"][green]
+    archive_buf = io.BytesIO()
+    with zipfile.ZipFile(archive_buf, "w") as archive:
+        archive.writestr("shadow.json", (prior / "shadow.json").read_bytes())
+    archive_bytes = archive_buf.getvalue()
+    digest = "sha256:" + hashlib.sha256(archive_bytes).hexdigest()
+    source = {
+        "head_sha": old,
+        "run_id": 101,
+        "run_attempt": 1,
+        "job_id": 1001,
+        "artifact_id": 123,
+        "artifact_digest": digest,
+        "artifact_size": len(archive_bytes),
+    }
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", lambda *args: source)
+    monkeypatch.setattr(
+        decision.reuse,
+        "download_shadow_artifact",
+        lambda _repo, _token, actual: decision.reuse.verified_shadow_archive(archive_bytes, actual["artifact_digest"]),
+    )
+    change.write_text("def test_other():\n    assert 2 == 2\n")
+    git("add", ".")
+    git("commit", "-qm", "current")
+    head = git("rev-parse", "HEAD")
+    next_dir = tmp_path / "next"
+    next_hash = prepare(next_dir, head, old, 202)
+    execute(next_dir)
+    decision.finalize_incremental_shadow(next_dir, next_hash)
+    report = json.loads((next_dir / "shadow.json").read_text())
+    assert report["sample_eligible"] is True and report["would_preserve"] == [green]
+    assert report["would_rerun"] == [other] and report["freshly_executed"] == sorted([green, other])
+    assert report["source"]["proof_digest"] == digest.removeprefix("sha256:") and report["authoritative"] is False
+    assert receipts.ValidationReceipt.from_document(report)[0] is None
+    assert report["receipt_digest"] == receipts.incremental_shadow_receipt_digest(report)
+    assert report["preserved_unit_receipts"][green]["source_head"] == old
+    assert report["preserved_unit_receipts"][green]["artifact_digest"] == digest
+    # Same actual telemetry altered adversarially: observe an escape, but
+    # reject preservation / retain full. No third test execution.
+    attack = tmp_path / "attack"
+    attack_hash = prepare(attack, head, old, 203)
+    actual = json.loads((next_dir / "observation.json").read_text())
+    actual["units"][green]["outcome"] = "failed"
+    actual["exitstatus"] = 1
+    (attack / "observation.json").write_text(json.dumps(actual))
+    decision.finalize_incremental_shadow(attack, attack_hash)
+    bad = json.loads((attack / "shadow.json").read_text())
+    assert bad["digest_escapes"] == [green] and bad["would_preserve"] == [] and bad["execution"] == "full"
+    tamper = tmp_path / "tamper"
+    tamper_hash = prepare(tamper, head, old, 204)
+    (tamper / "observation.json").write_bytes((next_dir / "observation.json").read_bytes())
+    (tamper / "plan.json").write_text("{}")
+    decision.finalize_incremental_shadow(tamper, tamper_hash)
+    assert not (tamper / "shadow.json").exists()
+    source_tamper = tmp_path / "source-tamper"
+    source_hash = prepare(source_tamper, head, old, 205)
+    (source_tamper / "observation.json").write_bytes((next_dir / "observation.json").read_bytes())
+    (source_tamper / "previous.json").write_text("{}")
+    decision.finalize_incremental_shadow(source_tamper, source_hash)
+    refused = json.loads((source_tamper / "shadow.json").read_text())
+    assert refused["source_bytes_verified"] is False and refused["would_preserve"] == []
+
+
+def test_532_shadow_zero_common_digest_does_not_read_source(tmp_path, monkeypatch):
+    import json
+
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    base, head, previous = "1" * 40, "2" * 40, "3" * 40
+    root, trusted = tmp_path / "candidate", tmp_path / "base"
+    root.mkdir()
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: base if path == trusted else head)
+    monkeypatch.setattr(receipts, "definition_identity", lambda path: "sha256:" + "4" * 64)
+    monkeypatch.setattr(receipts, "measured_toolchain", lambda: {"pytest": "9.0.3"})
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("no identical qualified unaffected unit: source read is waste")
+
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", forbidden)
+    monkeypatch.setattr(decision.reuse, "download_shadow_artifact", forbidden)
+    test = "tests/test_a.py::test_green"
+    for i, (current, older, affected) in enumerate(
+        (
+            ({}, {}, []),
+            ({test: "a" * 64}, {test: "b" * 64}, []),
+            ({test: "a" * 64}, {test: "a" * 64}, ["tests/test_a.py"]),
+        )
+    ):
+        monkeypatch.setattr(
+            decision.impact,
+            "incremental_shadow_bundle",
+            lambda *args, current=current, older=older, affected=affected: (
+                {"linear": True, "full_required": False, "affected_paths": affected},
+                {"current": current, "previous": older},
+            ),
+        )
+        directory = tmp_path / str(i)
+        decision.prepare_incremental_shadow(
+            root,
+            trusted,
+            directory,
+            repository="fafa33/Project-Hunter",
+            pr=854,
+            base=base,
+            head=head,
+            previous=previous,
+            run_id=99,
+            attempt=1,
+            token="fixture",
+        )
+        assert json.loads((directory / "plan.json").read_text())["expected_source"] is None
+
+
+def test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments(tmp_path, monkeypatch):
+    import hunter_preflight_reuse_decision as decision
+
+    trusted = tmp_path / "trusted"
+    runner = tmp_path / "runner"
+    candidate = trusted / "candidate"
+    candidate.mkdir(parents=True)
+    runner.mkdir()
+    monkeypatch.setattr(decision, "__file__", str(trusted / "scripts/hunter_preflight_reuse_decision.py"))
+    monkeypatch.setenv("RUNNER_TEMP", str(runner))
+    monkeypatch.setenv("GITHUB_RUN_ID", "99")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("HUNTER_SHADOW_PLAN_DIGEST", "d" * 64)
+    calls = []
+    monkeypatch.setattr(decision, "prepare_incremental_shadow", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(decision, "finalize_incremental_shadow", lambda *args: calls.append(args))
+    common = ["--repository", REPO, "--head-sha", HEAD, "--candidate-root", str(candidate), "--pr", str(PR)]
+    outside = tmp_path / "outside"
+    with pytest.raises(SystemExit) as exc:
+        decision.main([*common, "--shadow-prepare", str(outside)])
+    assert exc.value.code == 2 and not calls and not outside.exists()
+    with pytest.raises(SystemExit):
+        decision.main([*common, "--shadow-finalize", str(outside)])
+    assert not calls
+    wrong_root = [*common[:5], str(outside), *common[6:]]
+    assert decision.main([*wrong_root, "--shadow-prepare"]) == 0
+    assert not calls
+    with pytest.raises(SystemExit):
+        decision.main([*common, "--shadow-prepare", "--shadow-finalize"])
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert calls == [(candidate, trusted, runner / "hunter-incremental-shadow")]
+    calls.clear()
+    (runner / "hunter-incremental-shadow").mkdir()
+    assert decision.main([*common, "--shadow-finalize"]) == 0
+    assert calls == [(runner / "hunter-incremental-shadow", "d" * 64)]
+    calls.clear()
+    (runner / "hunter-incremental-shadow").rmdir()
+    outside.mkdir()
+    (runner / "hunter-incremental-shadow").symlink_to(outside, target_is_directory=True)
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert decision.main([*common, "--shadow-finalize"]) == 0
+    assert not calls
+    monkeypatch.delenv("RUNNER_TEMP")
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert not calls
+
+
+def test_532_shadow_prepare_rejects_preexisting_or_indirected_directory(tmp_path, monkeypatch):
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    root, trusted = tmp_path / "candidate", tmp_path / "trusted"
+    root.mkdir()
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: BASE if path == trusted else HEAD)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("untrusted directory reached dependency or source work")
+
+    monkeypatch.setattr(decision.impact, "incremental_shadow_bundle", forbidden)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    indirect = tmp_path / "indirect"
+    indirect.symlink_to(outside, target_is_directory=True)
+    for directory in (outside, indirect):
+        with pytest.raises((ValueError, OSError)):
+            decision.prepare_incremental_shadow(
+                root,
+                trusted,
+                directory,
+                repository=REPO,
+                pr=PR,
+                base=BASE,
+                head=HEAD,
+                previous="",
+                run_id=99,
+                attempt=1,
+                token="fixture",
+            )
+    assert list(outside.iterdir()) == []

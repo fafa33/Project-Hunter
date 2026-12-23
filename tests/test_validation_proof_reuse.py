@@ -999,3 +999,393 @@ def test_532_proof_only_adjudicates_without_installed_tools(tmp_path, monkeypatc
     assert result.reusable == (defect == ""), result.reason
     if not defect:
         assert len(reads) == 2, reads
+
+
+def test_532_shadow_is_never_a_full_receipt() -> None:
+    payload = _receipt().to_document()
+    payload.update(schema=receipts.INCREMENTAL_SHADOW_SCHEMA, lane="incremental")
+    parsed, reason = receipts.ValidationReceipt.from_document(payload)
+    assert parsed is None and reason
+
+
+@pytest.mark.parametrize(
+    "problem", ["foreign-pr", "foreign-base", "foreign-producer", "nonlinear", "unknown", "env", "missing-source"]
+)
+def test_532_incremental_shadow_falls_back_to_full_on_incomplete_binding(problem: str) -> None:
+    from dataclasses import replace
+
+    base = "c" * 40
+    identity = reuse.ShadowIdentity("fafa33/Project-Hunter", 854, base, HEAD, "d" * 64, "e" * 64)
+    source_identity = replace(identity, head_sha=FOREIGN_HEAD)
+    source = reuse.ShadowSource(
+        source_identity, 123, 1, 456, "f" * 64, "trusted-full", {"tests/test_a.py::test_green": ("passed", "1" * 64)}
+    )
+    if problem == "foreign-pr":
+        source = replace(source, identity=replace(source_identity, pr_number=855))
+    elif problem == "foreign-base":
+        source = replace(source, identity=replace(source_identity, base_sha="0" * 40))
+    elif problem == "foreign-producer":
+        source = replace(source, producer="candidate")
+    elif problem == "env":
+        source = replace(source, identity=replace(source_identity, environment_digest="0" * 64))
+    decision = reuse.incremental_shadow_decision(
+        identity,
+        source if problem != "missing-source" else None,
+        {"tests/test_a.py::test_green": "1" * 64},
+        affected=(),
+        linear=problem != "nonlinear",
+        complete_closure=problem != "unknown",
+    )
+    assert decision["lane"] == "incremental" and decision["mode"] == "shadow"
+    assert decision["authoritative"] is False and decision["execution"] == "full"
+    assert decision["would_preserve"] == []
+
+
+def test_532_incremental_shadow_only_preserves_hypothetical_green_identical_inputs() -> None:
+    from dataclasses import replace
+
+    identity = reuse.ShadowIdentity("fafa33/Project-Hunter", 854, "c" * 40, HEAD, "d" * 64, "e" * 64)
+    source = reuse.ShadowSource(
+        replace(identity, head_sha=FOREIGN_HEAD),
+        123,
+        1,
+        456,
+        "f" * 64,
+        "trusted-full",
+        {
+            "green": ("passed", "1" * 64),
+            "red": ("failed", "1" * 64),
+            "changed": ("passed", "2" * 64),
+            "dependent": ("passed", "1" * 64),
+            "unknown": ("passed", "1" * 64),
+            "flaky": ("flaky", "1" * 64),
+        },
+    )
+    decision = reuse.incremental_shadow_decision(
+        identity,
+        source,
+        {
+            "green": "1" * 64,
+            "red": "1" * 64,
+            "changed": "1" * 64,
+            "dependent": "1" * 64,
+            "unknown": None,
+            "flaky": "1" * 64,
+            "new": "1" * 64,
+        },
+        affected=("dependent",),
+        linear=True,
+        complete_closure=True,
+    )
+    assert decision["would_preserve"] == ["green"]
+    assert set(decision["would_rerun"]) == {"red", "changed", "dependent", "unknown", "flaky", "new"}
+    assert decision["execution"] == "full" and decision["authoritative"] is False
+    assert decision["source"]["head_sha"] == FOREIGN_HEAD
+    assert decision["head_sha"] == HEAD
+
+
+def test_532_shadow_comparison_distinguishes_estimate_from_reusable_proof() -> None:
+    plan = {
+        "head_sha": HEAD,
+        "base_sha": "c" * 40,
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "run_id": 202,
+        "run_attempt": 1,
+        "impact": {"linear": True, "full_required": False, "affected_paths": ["tests/test_changed.py"]},
+        "expected_source": {"head_sha": FOREIGN_HEAD, "run_id": 101, "run_attempt": 1, "job_id": 1001},
+    }
+    previous = {
+        "head_sha": FOREIGN_HEAD,
+        "base_sha": "c" * 40,
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "run_id": 101,
+        "run_attempt": 1,
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "units": {
+            "tests/test_green.py::test_green": {"outcome": "passed", "seconds": 1.0},
+            "tests/test_changed.py::test_changed": {"outcome": "passed", "seconds": 3.0},
+        },
+    }
+    current = {
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 1,
+        "units": {
+            "tests/test_green.py::test_green": {"outcome": "failed", "seconds": 1.0},
+            "tests/test_changed.py::test_changed": {"outcome": "passed", "seconds": 3.0},
+        },
+    }
+    for document in (plan, previous):
+        document.update(definition_digest="d" * 64, environment_digest="e" * 64)
+    assert isinstance(current["units"], dict) and isinstance(previous["units"], dict)
+    current.update(collection=list(current["units"]), collection_complete=True)
+    previous.update(collection=list(previous["units"]), collection_complete=True)
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    assert report["potential_preserve"] == ["tests/test_green.py::test_green"]
+    assert report["observed_escapes"] == ["tests/test_green.py::test_green"]
+    assert report["would_preserve"] == [] and report["authoritative"] is False
+    assert report["execution"] == "full"
+    previous["pr"] = 855
+    refused = reuse.compare_shadow_observations(plan, current, previous)
+    assert refused["potential_preserve"] == [] and refused["would_preserve"] == []
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        None,
+        "foreign-pr",
+        "foreign-base",
+        "failed",
+        "wrong-attempt",
+        "retry",
+        "not-full",
+        "absent-artifact",
+        "oversized",
+    ],
+)
+def test_532_shadow_source_is_exact_bounded_run_and_artifact(monkeypatch, defect):
+    base, previous = "c" * 40, FOREIGN_HEAD
+    run = {
+        "id": 101,
+        "run_attempt": 1,
+        "head_sha": previous,
+        "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "event": "pull_request_target",
+        "status": "completed",
+        "conclusion": "success",
+        "pull_requests": [{"number": 854, "base": {"sha": base}, "head": {"sha": previous}}],
+    }
+    job = {
+        "id": 1001,
+        "name": "Trusted Candidate Preflight Validation",
+        "run_id": 101,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "steps": [{"name": "Execute immutable trusted gate chain against exact candidate", "conclusion": "success"}],
+    }
+    job["steps"].append({"name": "Retain incremental shadow observation (not proof)", "conclusion": "success"})
+    artifact = {
+        "name": "hunter-incremental-shadow-101-1",
+        "id": 10010,
+        "expired": False,
+        "size_in_bytes": 1000,
+        "digest": "sha256:" + "f" * 64,
+    }
+    if defect == "foreign-pr":
+        run["pull_requests"][0]["number"] = 855
+    elif defect == "foreign-base":
+        run["pull_requests"][0]["base"]["sha"] = "0" * 40
+    elif defect == "failed":
+        run["conclusion"] = "failure"
+    elif defect == "wrong-attempt":
+        job["run_attempt"] = 2
+    elif defect == "retry":
+        run["run_attempt"] = 2
+        job["run_attempt"] = 2
+    elif defect == "not-full":
+        job["steps"][0]["conclusion"] = "skipped"
+    elif defect == "oversized":
+        artifact["size_in_bytes"] = 5_000_000
+    calls = []
+
+    def fetch(repository, token, endpoint):
+        calls.append(endpoint)
+        if "workflows/" in endpoint:
+            assert f"head_sha={previous}" in endpoint
+            return {"total_count": 1, "workflow_runs": [run]}
+        if "/jobs?" in endpoint:
+            return {"total_count": 1, "jobs": [job]}
+        assert "/artifacts?name=hunter-incremental-shadow-101-1" in endpoint
+        return (
+            {"total_count": 0, "artifacts": []}
+            if defect == "absent-artifact"
+            else {"total_count": 1, "artifacts": [artifact]}
+        )
+
+    monkeypatch.setattr(reuse, "_fetch", fetch)
+    observed = reuse.find_shadow_source("fafa33/Project-Hunter", "fixture", 854, base, previous)
+    assert (observed is not None) == (defect is None)
+    assert 1 <= len(calls) <= 3
+
+
+def test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file():
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    def archive(extra=False):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("shadow.json", json.dumps({"head_sha": FOREIGN_HEAD}))
+            if extra:
+                z.writestr("unexpected.json", "{}")
+        return buf.getvalue()
+
+    payload = archive()
+    assert reuse.verified_shadow_archive(payload, "sha256:" + hashlib.sha256(payload).hexdigest()) == {
+        "head_sha": FOREIGN_HEAD
+    }
+    assert reuse.verified_shadow_archive(payload, "sha256:" + "0" * 64) is None
+    extra = archive(True)
+    assert reuse.verified_shadow_archive(extra, "sha256:" + hashlib.sha256(extra).hexdigest()) is None
+
+
+def test_532_shadow_missing_green_unit_is_not_erased_from_denominator():
+    old = "tests/test_a.py::test_a"
+    current_node = "tests/test_b.py::test_b"
+    identity = {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "base_sha": "c" * 40,
+        "definition_digest": "d" * 64,
+        "environment_digest": "e" * 64,
+    }
+    plan = {
+        **identity,
+        "head_sha": HEAD,
+        "run_id": 202,
+        "run_attempt": 1,
+        "impact": {"linear": True, "full_required": False, "affected_paths": []},
+        "expected_source": {
+            "head_sha": FOREIGN_HEAD,
+            "run_id": 101,
+            "run_attempt": 1,
+            "job_id": 1001,
+            "artifact_id": 10,
+            "artifact_digest": "sha256:" + "1" * 64,
+        },
+    }
+    previous = {
+        **identity,
+        "head_sha": FOREIGN_HEAD,
+        "run_id": 101,
+        "run_attempt": 1,
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [old, current_node],
+        "units": {old: {"outcome": "passed", "seconds": 1}, current_node: {"outcome": "passed", "seconds": 1}},
+    }
+    current = {
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [current_node],
+        "units": {current_node: {"outcome": "passed", "seconds": 1}},
+    }
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    assert old in report["missing_prior_units"] and old in report["observed_escapes"]
+    assert report["sample_eligible"] is False
+    assert report["would_preserve"] == []
+
+
+def test_532_shadow_download_binds_archive_id_and_never_forwards_token(monkeypatch):
+    import hashlib
+    import io
+    import json
+    import urllib.error
+    import zipfile
+    from email.message import Message
+    from types import SimpleNamespace
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("shadow.json", json.dumps({"head_sha": FOREIGN_HEAD}))
+    payload = buf.getvalue()
+    digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+    calls = []
+
+    def open_request(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            headers = Message()
+            headers["Location"] = "https://production.blob.core.windows.net/fixture/zip?signature=example"
+            raise urllib.error.HTTPError(request.full_url, 302, "redirect", headers, io.BytesIO())
+        return io.BytesIO(payload)
+
+    monkeypatch.setattr(reuse.urllib.request, "build_opener", lambda *args: SimpleNamespace(open=open_request))
+    source = {"artifact_id": 42, "artifact_digest": digest, "artifact_size": len(payload)}
+    assert reuse.download_shadow_artifact("fafa33/Project-Hunter", "fixture-token", source) == {
+        "head_sha": FOREIGN_HEAD
+    }
+    assert calls[0].full_url.endswith("/actions/artifacts/42/zip")
+    assert calls[0].get_header("Authorization") == "Bearer fixture-token"
+    assert calls[1].get_header("Authorization") is None
+    calls.clear()
+    source["artifact_digest"] = "sha256:" + "0" * 64
+    assert reuse.download_shadow_artifact("fafa33/Project-Hunter", "fixture-token", source) is None
+
+
+def test_532_shadow_zero_prediction_is_not_successful_sample():
+    import hashlib
+    import json
+
+    node = "tests/test_a.py::test_a"
+    identity = {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "base_sha": "c" * 40,
+        "definition_digest": "d" * 64,
+        "environment_digest": "e" * 64,
+    }
+    plan = {
+        **identity,
+        "head_sha": HEAD,
+        "run_id": 202,
+        "run_attempt": 1,
+        "impact": {"linear": True, "full_required": False, "affected_paths": []},
+        "expected_source": {
+            "head_sha": FOREIGN_HEAD,
+            "run_id": 101,
+            "run_attempt": 1,
+            "job_id": 1001,
+            "artifact_id": 10,
+            "artifact_digest": "sha256:" + "1" * 64,
+        },
+        "source_bytes_verified": True,
+        "current_inputs": {},
+        "previous_inputs": {},
+    }
+    current = {
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [node],
+        "units": {node: {"outcome": "passed", "seconds": 1}},
+    }
+    previous = {
+        **current,
+        **identity,
+        "head_sha": FOREIGN_HEAD,
+        "run_id": 101,
+        "run_attempt": 1,
+        "schema": receipts.INCREMENTAL_SHADOW_SCHEMA,
+        "freshly_executed": [node],
+        "unit_input_digests": {},
+    }
+    previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    assert report["sample_eligible"] is False and report["would_preserve"] == []
+    # A qualified current digest but no proven identical prior digest is also zero.
+    plan["current_inputs"] = {node: "a" * 64}
+    plan["previous_inputs"] = {node: "a" * 64}
+    previous["unit_input_digests"] = {
+        node: hashlib.sha256(
+            json.dumps(
+                ["b" * 64, hashlib.sha256(json.dumps([node], separators=(",", ":")).encode()).hexdigest()],
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+    }
+    previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
+    assert reuse.compare_shadow_observations(plan, current, previous)["sample_eligible"] is False

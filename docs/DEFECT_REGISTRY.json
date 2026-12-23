@@ -5199,7 +5199,11 @@
           "tests/test_hunter_merge_readiness_v2.py",
           ".github/workflows/hunter-merge-readiness.yml",
           "tests/test_hma1_trusted_gate.py",
-          "tests/test_hunter_review_orchestrator.py"
+          "tests/test_hunter_review_orchestrator.py",
+          "scripts/hunter_preflight_reuse_decision.py",
+          ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+          "tests/test_preflight_reuse_decision.py",
+          "tests/test_validation_stage_contract.py"
         ],
         "rationale": "The producer's temp-file creation and the CLI path are the two halves of this ingress boundary. Payload validation cannot repair evidence read from a caller-chosen or host-default external file, so the workflow producer, ingress validator and their executable regressions are one enforcement unit."
       },
@@ -5271,7 +5275,11 @@
         "tests/test_codeql_bridge_resilience.py::test_cli_cannot_choose_arbitrary_workflow_output_path",
         "tests/test_codeql_bridge_resilience.py::test_output_environment_must_be_contained_in_trusted_runner_root",
         "tests/test_hma1_trusted_gate.py::test_hma1_canonical_readiness_evaluate_smoke",
-        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head"
+        "tests/test_hunter_review_orchestrator.py::test_a_pushed_head_reaches_orchestration_as_the_exact_current_head",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory",
+        "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher"
       ],
       "sources": [
         "Post-#821 SonarCloud main checks: AaHFcZQrb44njyvMrB4V, AaDfLJLcAduN7hzM26gi, and AaHFcZXFb44njyvMrB5O share caller-controlled file provenance. The executing repository pins the public trust configuration. Rehearsal evidence and history decision inputs use workflow-derived roots and bounded descriptor-relative regular-file reads; authorization signatures and canonical checks remain independent.",
@@ -5279,7 +5287,8 @@
         "SonarCloud issue AaIfCc_g6-O7kMFOyZhr, 2026-11-28: DFF-080/081 validated what the ingress believed but not where its four CLI inputs came from. This family closes that missing provenance step without weakening the real artifact path used by hunter-governance-reconcile.yml.",
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots.",
         "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation.",
-        "Issue #794 / Sonar AaI4oj0SSB6Hhts3XHkw pythonsecurity:S8707 on4da12684: CodeQL main accepted an arbitrary output filepath from CLI. Actual RED also confirmed the same callable path-file surface in CLI provisioning. Both switches are now boolean and consume only precreated GITHUB_OUTPUT/GITHUB_PATH from runner environment through unchanged canonical _workflow_input_path containment/symlink guard. Positive real workflow consumers and negative CLI/outside-root/symlink/missing-root cases execute under existing CLI/CodeQL obligations; no vulnerability suppression or arbitrary filesystem write authority remains."
+        "Issue #794 / Sonar AaI4oj0SSB6Hhts3XHkw pythonsecurity:S8707 on4da12684: CodeQL main accepted an arbitrary output filepath from CLI. Actual RED also confirmed the same callable path-file surface in CLI provisioning. Both switches are now boolean and consume only precreated GITHUB_OUTPUT/GITHUB_PATH from runner environment through unchanged canonical _workflow_input_path containment/symlink guard. Positive real workflow consumers and negative CLI/outside-root/symlink/missing-root cases execute under existing CLI/CodeQL obligations; no vulnerability suppression or arbitrary filesystem write authority remains.",
+        "PR #854 exact 5466e9acf14ed2cb0df636deb071adb957d22d58 Sonar S8705 AaKk3sVL9ugyNcdai-0K and S8707 AaKk3sTV9ugyNcdai-0J: Shadow Git tree arguments lacked a sink-local closed revision and option terminator, and CLI prepare/finalize accepted caller-selected destinations. RED demonstrated the missing delimiter, arbitrary path acceptance and reused/symlinked output directory reaching dependency work. Use fixed Git arguments, exact 40-hex revisions and --end-of-options; boolean Shadow modes derive the fixed directory from canonical existing RUNNER_TEMP, require the exact candidate checkout and create a fresh directory. Full gate, read-only validator, existing proof publisher and nonauthoritative Shadow unchanged."
       ],
       "title": "untrusted-cli-and-temp-input-escape-into-trusted-ingress"
     },
@@ -5982,7 +5991,7 @@
     {
       "id": "DFF-093",
       "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
-      "invariant": "Run required selectors once per exact content, deduplicated and batched per file with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, order and fail-closed. Verify trusted base before costly work; refresh only canonical remote and re-adjudicate. Decide reuse before install; transport/publication must not repeat heavy validation. Share DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, exact changed symbols select unregistered early nodes, ambiguity requires full proof. Consumer tests run only outermost, not recursively as primary; prioritize cases within one full Pytest run without dropping/repeating them. Prewarm exact tracked graph before ACK (<2s), share immutable inputs only across Knowledge overlays; no request-time snapshot rebuild. Independently check exact bytes for prompt and lineage digest. Reject changed or unverifiable HEAD (including corrupt Git), same-HEAD source drift and retargeted registry root; unknown HEAD requires full DPM proof. Direct mandatory invariants fit unchanged budget or fail closed.",
+      "invariant": "Run required selectors once per exact content, deduplicated and batched per file with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, order and fail-closed. Verify trusted base before costly work; refresh only canonical remote and re-adjudicate. Decide reuse before install; transport/publication must not repeat heavy validation. Share DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, exact changed symbols select unregistered early nodes, ambiguity requires full proof. Consumer tests run only outermost, not recursively as primary; prioritize cases within one full Pytest run without dropping/repeating them. Prewarm exact tracked graph before ACK (<2s), share immutable inputs only across Knowledge overlays; no request-time snapshot rebuild. Independently check exact bytes for prompt and lineage digest. Reject changed or unverifiable HEAD (including corrupt Git), same-HEAD source drift and retargeted registry root; unknown HEAD requires full DPM proof. Direct mandatory invariants fit unchanged budget or fail closed. Shadow is nonauthoritative; bind inputs/collection/artifact bytes; bound observer.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_ci_impact.py",
@@ -6051,7 +6060,29 @@
         "tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry",
         "tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract",
         "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion",
-        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
+        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_is_never_a_full_receipt",
+        "tests/test_validation_proof_reuse.py::test_532_incremental_shadow_falls_back_to_full_on_incomplete_binding",
+        "tests/test_validation_proof_reuse.py::test_532_incremental_shadow_only_preserves_hypothetical_green_identical_inputs",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_comparison_distinguishes_estimate_from_reusable_proof",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_source_is_exact_bounded_run_and_artifact",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak",
+        "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_bad_report_is_bounded_and_never_raises",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_limits_and_worker_collection_conflict",
+        "tests/test_validation_proof_reuse.py::test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -7397,7 +7428,29 @@
         "tests/test_hunter_ci_impact.py::test_overlapping_parameter_selectors_do_not_execute_same_case_twice",
         "tests/test_hunter_ci_impact.py::test_primary_executor_never_recurses_into_consumer_contracts",
         "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion",
-        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
+        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_is_never_a_full_receipt",
+        "tests/test_validation_proof_reuse.py::test_532_incremental_shadow_falls_back_to_full_on_incomplete_binding",
+        "tests/test_validation_proof_reuse.py::test_532_incremental_shadow_only_preserves_hypothetical_green_identical_inputs",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_comparison_distinguishes_estimate_from_reusable_proof",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_source_is_exact_bounded_run_and_artifact",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak",
+        "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_bad_report_is_bounded_and_never_raises",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_limits_and_worker_collection_conflict",
+        "tests/test_validation_proof_reuse.py::test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory"
       ]
     }
   ],

@@ -31,13 +31,18 @@ Refusing reuse always runs the full trusted gates. It costs time, never proof.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
+import platform
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 
 import hunter_ci_impact as impact
@@ -402,6 +407,189 @@ def decide(
     return False, decision.reason
 
 
+def _read_shadow_bytes(path: Path) -> bytes:
+    # Diagnostic paths are still untrusted. Never follow symlinks or read an
+    # unbounded file after candidate execution.
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+        return b""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return b""
+            data = handle.read(8_000_001)
+        return data if len(data) <= 8_000_000 else b""
+    except OSError:
+        return b""
+
+
+def _shadow_document(data: bytes) -> dict:
+    try:
+        value = json.loads(data)
+        return value if isinstance(value, dict) else {}
+    except (ValueError, UnicodeError):
+        return {}
+
+
+def _shadow_runner_directory() -> Path:
+    """Mint the diagnostic directory only from the trusted runner root."""
+    raw = os.environ.get("RUNNER_TEMP")
+    if not raw:
+        raise ValueError("trusted RUNNER_TEMP is required")
+    root = Path(raw)
+    if not root.is_absolute() or ".." in root.parts or root.resolve(strict=True) != root or not root.is_dir():
+        raise ValueError("RUNNER_TEMP is not a canonical directory")
+    directory = root / "hunter-incremental-shadow"
+    if directory.is_symlink():
+        raise ValueError("shadow directory is indirect")
+    return directory
+
+
+def prepare_incremental_shadow(
+    root: Path,
+    trusted_root: Path,
+    directory: Path,
+    *,
+    repository: str,
+    pr: int,
+    base: str,
+    head: str,
+    previous: str,
+    run_id: int,
+    attempt: int,
+    token: str,
+) -> None:
+    """Existing trusted job, read-only preparation; no verdict or reuse output."""
+    if receipts.resolve_head_sha(trusted_root) != base or receipts.resolve_head_sha(root) != head:
+        raise ValueError("exact checkout binding unavailable")
+    # Preparation may create only a fresh directory, never reuse or follow
+    # an existing candidate-controlled directory.
+    directory.mkdir(mode=0o700, exist_ok=False)
+    closure, inputs = impact.incremental_shadow_bundle(root, base, previous, head)
+    # These are observed environment identities, not a certificate that an
+    # arbitrary unit has no time/network/random/order dependency.
+    environment = {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "toolchain": receipts.measured_toolchain(),
+        "lane": os.environ.get("HUNTER_SHADOW_LANE", ""),
+        "runner_image": os.environ.get("ImageVersion", ""),
+        "runner_os": os.environ.get("ImageOS", ""),
+        "hash_seed": os.environ.get("PYTHONHASHSEED", ""),
+        "worker_capacity": os.cpu_count(),
+        "installed_packages": sorted(
+            (str(dist.metadata.get("Name", "")), dist.version) for dist in metadata.distributions()
+        ),
+        "allowlisted_environment": {
+            key: os.environ.get(key, "")
+            for key in (
+                "PYTHONPATH",
+                "PYTEST_PLUGINS",
+                "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+                "TZ",
+                "LANG",
+                "LC_ALL",
+                "RUNNER_OS",
+                "RUNNER_ARCH",
+            )
+        },
+    }
+    definition = receipts.definition_identity(trusted_root).removeprefix("sha256:")
+    environment_digest = hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest()
+
+    def bind(values: dict[str, str]) -> dict[str, str]:
+        return {
+            unit: hashlib.sha256(
+                json.dumps([digest, definition, environment_digest], separators=(",", ":")).encode()
+            ).hexdigest()
+            for unit, digest in values.items()
+        }
+
+    current_inputs, previous_inputs = bind(inputs["current"]), bind(inputs["previous"])
+    affected = set(closure["affected_paths"])
+    common = any(
+        current_inputs[node] == previous_inputs[node] and node.split("::", 1)[0] not in affected
+        for node in current_inputs.keys() & previous_inputs.keys()
+    )
+    source = (
+        reuse.find_shadow_source(repository, token, pr, base, previous)
+        if closure["linear"] and not closure["full_required"] and common
+        else None
+    )
+    observation = reuse.download_shadow_artifact(repository, token, source) if source else None
+    source_data = (
+        json.dumps(observation, sort_keys=True, separators=(",", ":"), allow_nan=False).encode() if observation else b""
+    )
+    if len(source_data) > 8_000_000:
+        source_data = b""
+    if source_data:
+        with (directory / "previous.json").open("xb") as handle:
+            handle.write(source_data)
+    plan = {
+        "repository": repository,
+        "pr": pr,
+        "base_sha": base,
+        "head_sha": head,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "definition_digest": definition,
+        "environment_digest": environment_digest,
+        "impact": closure,
+        "expected_source": source,
+        "current_inputs": current_inputs,
+        "previous_inputs": previous_inputs,
+        "source_bytes_verified": bool(source_data),
+        "source_observation_digest": hashlib.sha256(source_data).hexdigest() if source_data else "",
+    }
+    data = json.dumps(plan, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(data) > 8_000_000:
+        raise ValueError("shadow plan too large")
+    with (directory / "plan.json").open("xb") as handle:
+        handle.write(data)
+    # GitHub captures the output of this step before candidate execution. The
+    # finalize step receives the digest independently of the files writable
+    # by candidate tests. It is not a trusted full-proof result.
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+            handle.write(f"shadow_plan_digest={hashlib.sha256(data).hexdigest()}\n")
+
+
+def finalize_incremental_shadow(directory: Path, expected_plan_digest: str) -> None:
+    plan_data = _read_shadow_bytes(directory / "plan.json")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_plan_digest or "")
+        or hashlib.sha256(plan_data).hexdigest() != expected_plan_digest
+    ):
+        print("[Hunter Incremental Shadow] pre-execution plan binding unavailable; full verdict unchanged")
+        return
+    plan = _shadow_document(plan_data)
+    current = _shadow_document(_read_shadow_bytes(directory / "observation.json"))
+    prior_data = _read_shadow_bytes(directory / "previous.json")
+    previous = (
+        _shadow_document(prior_data)
+        if plan.get("source_bytes_verified") is True
+        and hashlib.sha256(prior_data).hexdigest() == plan.get("source_observation_digest")
+        else None
+    )
+    if previous is None:
+        plan["source_bytes_verified"] = False
+    if not plan or not current:
+        print("[Hunter Incremental Shadow] observation unavailable; full verdict unchanged")
+        return
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    report["plan_digest"] = expected_plan_digest
+    report["receipt_digest"] = receipts.incremental_shadow_receipt_digest(report)
+    payload = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(payload) > 8_000_000:
+        print("[Hunter Incremental Shadow] report exceeds bound; full verdict unchanged")
+        return
+    with (directory / "shadow.json").open("xb") as handle:
+        handle.write(payload)
+    print(
+        f"[Hunter Incremental Shadow] observed={len(report['units'])}; counterfactual={len(report['would_preserve'])}; escapes={len(report['observed_escapes'])}; actual reuse=0; full verdict unchanged",
+        flush=True,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -423,7 +611,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="The exact candidate checkout the hosted exact-head proof validated.",
     )
+    shadow_mode = parser.add_mutually_exclusive_group()
+    shadow_mode.add_argument("--shadow-prepare", action="store_true")
+    shadow_mode.add_argument("--shadow-finalize", action="store_true")
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--previous-head", default="")
     args = parser.parse_args(argv)
+
+    if args.shadow_prepare or args.shadow_finalize:
+        try:
+            directory = _shadow_runner_directory()
+            trusted_root = Path(__file__).resolve().parents[1]
+            candidate_root = trusted_root / "candidate"
+            if (
+                args.candidate_root not in (Path("candidate"), candidate_root)
+                or candidate_root.resolve(strict=True) != candidate_root
+                or not candidate_root.is_dir()
+            ):
+                raise ValueError("shadow candidate checkout is outside the trusted boundary")
+            if args.shadow_prepare:
+                prepare_incremental_shadow(
+                    candidate_root,
+                    trusted_root,
+                    directory,
+                    repository=args.repository,
+                    pr=int(args.pr or 0),
+                    base=args.base_sha,
+                    head=args.head_sha,
+                    previous=args.previous_head,
+                    run_id=int(os.environ["GITHUB_RUN_ID"]),
+                    attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                    token=os.environ.get("GITHUB_TOKEN", ""),
+                )
+            else:
+                finalize_incremental_shadow(directory, os.environ.get("HUNTER_SHADOW_PLAN_DIGEST", ""))
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+            print(f"[Hunter Incremental Shadow] unavailable ({type(error).__name__}); full verdict unchanged")
+        return 0
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
     try:

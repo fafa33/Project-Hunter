@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import signal
@@ -49,21 +50,136 @@ QUALITY_GATES = NORMAL_QUALITY_GATES
 
 
 EARLY_TEST_PATHS_ENV = "HUNTER_EARLY_TEST_PATHS"
+SHADOW_REPORT_ENV = "HUNTER_INCREMENTAL_SHADOW_REPORT"
+_shadow_report: Path | None = None
+_shadow_phases: dict[str, dict[str, tuple[str, float]]] = {}
+_shadow_collection: tuple[str, ...] | None = None
+_shadow_invalid = False
+_SHADOW_MAX_UNITS = 25000
+_SHADOW_MAX_NODE = 2048
+_SHADOW_MAX_ID_BYTES = 2_000_000
+_shadow_id_bytes = 0
+
+
+def _observe_shadow_collection(ids: Any) -> None:
+    global _shadow_collection, _shadow_invalid
+    if _shadow_report is None or _shadow_invalid:
+        return
+    try:
+        if len(ids) > _SHADOW_MAX_UNITS or any(
+            not isinstance(node, str) or not node or len(node) > _SHADOW_MAX_NODE for node in ids
+        ):
+            raise ValueError("collection bounds")
+        names = tuple(ids)
+        if sum(len(node.encode("utf-8")) for node in names) > _SHADOW_MAX_ID_BYTES or len(set(names)) != len(names):
+            raise ValueError("collection identity")
+        if _shadow_collection is not None and _shadow_collection != names:
+            raise ValueError("worker collections differ")
+        _shadow_collection = names
+    except Exception:
+        _shadow_invalid = True
+
+
+class _ShadowXdistCollection:
+    def pytest_xdist_node_collection_finished(self, node: Any, ids: Any) -> None:
+        _observe_shadow_collection(ids)
+
+
+def pytest_runtest_logreport(report: Any) -> None:
+    """Observe the native controller's existing reports; never decide a test."""
+    global _shadow_invalid, _shadow_id_bytes
+    if _shadow_report is None or _shadow_invalid:
+        return
+    try:
+        node, phase, outcome = report.nodeid, report.when, report.outcome
+        if (
+            not isinstance(node, str)
+            or not node
+            or len(node) > _SHADOW_MAX_NODE
+            or phase not in ("setup", "call", "teardown")
+            or outcome not in ("passed", "failed", "skipped")
+        ):
+            raise ValueError("invalid unit report")
+        duration = float(report.duration)
+        if not math.isfinite(duration) or duration < 0 or duration > 1800:
+            raise ValueError("invalid unit duration")
+        if node not in _shadow_phases:
+            _shadow_id_bytes += len(node.encode("utf-8"))
+            if len(_shadow_phases) >= _SHADOW_MAX_UNITS or _shadow_id_bytes > _SHADOW_MAX_ID_BYTES:
+                raise ValueError("observation limit")
+        phases = _shadow_phases.setdefault(node, {})
+        if phase in phases:
+            raise ValueError("duplicate phase")
+        if getattr(report, "wasxfail", None):
+            outcome = "xfail"
+        phases[phase] = (outcome, duration)
+    except Exception:
+        _shadow_invalid = True
+
+
+def pytest_sessionfinish(session: Any, exitstatus: Any) -> None:
+    if _shadow_report is None:
+        return
+    try:
+        units = {}
+        for node, phases in sorted(_shadow_phases.items()):
+            outcomes = [value[0] for value in phases.values()]
+            if set(phases) == {"setup", "call", "teardown"} and all(value == "passed" for value in outcomes):
+                outcome = "passed"
+            elif "failed" in outcomes:
+                outcome = "failed"
+            else:
+                outcome = "unknown"
+            units[node] = {"outcome": outcome, "seconds": sum(value[1] for value in phases.values())}
+        collection = list(_shadow_collection or ())
+        complete = not _shadow_invalid and _shadow_collection is not None and set(collection) == set(units)
+        report = {
+            "authoritative": False,
+            "execution": "full",
+            "exitstatus": int(exitstatus),
+            "units": units,
+            "collection": collection,
+            "collection_complete": complete,
+        }
+        payload = json.dumps(report, sort_keys=True, allow_nan=False).encode()
+        if len(payload) > 8_000_000:
+            raise ValueError("observation bytes exceeded")
+        with _shadow_report.open("xb") as handle:
+            handle.write(payload)
+    except Exception:
+        print("[Hunter Incremental Shadow] observation unavailable; existing full verdict unchanged", flush=True)
 
 
 def pytest_configure(config: Any) -> None:
+    global _shadow_report, _shadow_collection, _shadow_invalid, _shadow_id_bytes
     raw = os.environ.get(EARLY_TEST_PATHS_ENV)
-    if not raw:
+    shadow = os.environ.get(SHADOW_REPORT_ENV)
+    if not raw and not shadow:
         return
-    paths = json.loads(raw)
+    _shadow_phases.clear()
+    _shadow_collection = None
+    _shadow_invalid = False
+    _shadow_id_bytes = 0
+    _shadow_report = Path(shadow) if shadow and not hasattr(config, "workerinput") else None
+    paths = json.loads(raw or "[]")
     if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         raise ValueError("invalid trusted early-test ordering")
     config._hunter_early_paths = frozenset(paths)
+    if (
+        _shadow_report is not None
+        and getattr(config.option, "numprocesses", None)
+        and config.pluginmanager.hasplugin("xdist")
+    ):
+        try:
+            config.pluginmanager.register(_ShadowXdistCollection(), "hunter-shadow-xdist-observer")
+        except Exception:
+            _shadow_invalid = True
     # xdist's controller must retain the declaration until workers start.
     # A worker or serial pytest process must not export it into nested test
     # subprocesses. Options have already been parsed for this session.
     if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
         os.environ.pop(EARLY_TEST_PATHS_ENV, None)
+        os.environ.pop(SHADOW_REPORT_ENV, None)
         plugins = [name for name in os.environ.get("PYTEST_PLUGINS", "").split(",") if name and name != __name__]
         if plugins:
             os.environ["PYTEST_PLUGINS"] = ",".join(plugins)
@@ -83,6 +199,15 @@ def pytest_collection_modifyitems(config: Any, items: list[Any]) -> None:
     """Stable partition only; this hook never adds, drops or deselects a test."""
     priority = getattr(config, "_hunter_early_paths", frozenset())
     items.sort(key=lambda item: item.nodeid.split("::", 1)[0] not in priority)
+    if _shadow_report is not None and not getattr(config.option, "numprocesses", None):
+        global _shadow_invalid
+        try:
+            if len(items) > _SHADOW_MAX_UNITS:
+                _shadow_invalid = True
+            else:
+                _observe_shadow_collection([item.nodeid for item in items])
+        except Exception:
+            _shadow_invalid = True
 
 
 @contextmanager
@@ -94,7 +219,7 @@ def prioritized_pytest_environment(environment: Mapping[str, str], paths: Sequen
     workers load the same hook and retain their existing file-level isolation.
     """
     env = dict(environment)
-    if not paths:
+    if not paths and not env.get(SHADOW_REPORT_ENV):
         yield env
         return
     with tempfile.TemporaryDirectory(prefix="hunter-early-order-") as directory:
@@ -106,7 +231,7 @@ def prioritized_pytest_environment(environment: Mapping[str, str], paths: Sequen
         # Pinned xdist 3.8's native loadfile scheduler normally re-sorts by
         # file size. Preserve collection priority without a custom scheduler.
         addopts = env.get("PYTEST_ADDOPTS", "")
-        if "--dist loadfile" in addopts:
+        if paths and "--dist loadfile" in addopts:
             env["PYTEST_ADDOPTS"] = addopts + " --no-loadscope-reorder"
         yield env
 

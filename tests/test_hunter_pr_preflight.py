@@ -759,3 +759,81 @@ def test_priority_parallel_native_loadfile_preserves_collection_and_nested_env(t
     assert result.returncode == 0, result.stdout + result.stderr
     assert {p.name for p in tmp_path.glob("*.ran")} == {"test_a.ran", "test_m.ran", "test_z.ran"}
     assert env["PYTEST_ADDOPTS"] == "-n 2 --dist loadfile"
+
+
+def test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    for name in ("test_a", "test_b"):
+        (tests / (name + ".py")).write_text(
+            "import os\nfrom pathlib import Path\n"
+            "def test_once():\n    assert 'HUNTER_INCREMENTAL_SHADOW_REPORT' not in os.environ\n"
+            f"    Path({name!r}+'.ran').open('x').close()\n"
+        )
+    report = tmp_path / "shadow.json"
+    env = os.environ.copy()
+    env["PYTEST_ADDOPTS"] = "-n 2 --dist loadfile"
+    env.pop("PYTEST_PLUGINS", None)
+    env["HUNTER_INCREMENTAL_SHADOW_REPORT"] = str(report)
+    with hunter_pr_preflight.prioritized_pytest_environment(env, ()) as ordered:
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q"], cwd=tmp_path, env=ordered, capture_output=True, text=True
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = json.loads(report.read_text())
+    assert data["authoritative"] is False and data["execution"] == "full"
+    assert set(data["units"]) == {"tests/test_a.py::test_once", "tests/test_b.py::test_once"}
+    assert {item["outcome"] for item in data["units"].values()} == {"passed"}
+    assert data["collection_complete"] is True and set(data["collection"]) == set(data["units"])
+    assert {p.name for p in tmp_path.glob("*.ran")} == {"test_a.ran", "test_b.ran"}
+
+
+def test_532_shadow_observer_bad_report_is_bounded_and_never_raises(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import hunter_pr_preflight as p
+
+    monkeypatch.setattr(p, "_shadow_report", tmp_path / "report.json")
+    monkeypatch.setattr(p, "_shadow_phases", {})
+    monkeypatch.setattr(p, "_shadow_collection", ("tests/test_a.py::test_green",))
+    monkeypatch.setattr(p, "_shadow_invalid", False)
+    p.pytest_runtest_logreport(
+        SimpleNamespace(nodeid="tests/test_a.py::test_green", when="call", outcome="passed", duration="not-a-number")
+    )
+    p.pytest_sessionfinish(SimpleNamespace(), 0)
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["collection_complete"] is False
+    assert report["exitstatus"] == 0
+    assert report["authoritative"] is False
+
+
+def test_532_shadow_observer_limits_and_worker_collection_conflict(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import hunter_pr_preflight as p
+
+    monkeypatch.setattr(p, "_shadow_report", tmp_path / "report.json")
+    monkeypatch.setattr(p, "_shadow_phases", {})
+    monkeypatch.setattr(p, "_shadow_collection", None)
+    monkeypatch.setattr(p, "_shadow_invalid", False)
+    monkeypatch.setattr(p, "_shadow_id_bytes", 0)
+    monkeypatch.setattr(p, "_SHADOW_MAX_UNITS", 1)
+    first = "tests/test_a.py::test_green"
+    second = "tests/test_b.py::test_green"
+    p._observe_shadow_collection([first])
+    p.pytest_runtest_logreport(SimpleNamespace(nodeid=first, when="call", outcome="passed", duration=0.1))
+    p.pytest_runtest_logreport(SimpleNamespace(nodeid=second, when="call", outcome="passed", duration=0.1))
+    assert p._shadow_invalid is True and len(p._shadow_phases) == 1
+    p.pytest_sessionfinish(SimpleNamespace(), 0)
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["collection_complete"] is False and report["exitstatus"] == 0
+    monkeypatch.setattr(p, "_shadow_invalid", False)
+    p._observe_shadow_collection([second])
+    assert p._shadow_invalid is True

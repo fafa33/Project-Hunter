@@ -1203,3 +1203,154 @@ def test_registry_invariant_text_delta_reselects_budget_contract(tmp_path) -> No
     selected = impact.registry_contract_obligations(tmp_path, base, head)
     assert len(selected) == 1
     assert selected[0]["selectors"] == (selector,)
+
+
+def test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Shadow fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 1\n")
+    (tmp_path / "scripts" / "consumer.py").write_text("from helper import answer\n")
+    (tmp_path / "tests" / "test_consumer.py").write_text(
+        "from consumer import answer\ndef test_answer(): assert answer()\n"
+    )
+    (tmp_path / "tests" / "test_other.py").write_text("def test_other(): assert True\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text('{"families": [], "preventive_obligations": []}')
+    git("add", ".")
+    git("commit", "-qm", "base")
+    old = git("rev-parse", "HEAD")
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 2\n")
+    git("add", ".")
+    git("commit", "-qm", "candidate")
+    head = git("rev-parse", "HEAD")
+    result = impact.incremental_shadow_impact(tmp_path, old, old, head)
+    assert result["linear"] is True
+    assert "tests/test_consumer.py" in result["affected_paths"]
+    assert "tests/test_other.py" not in result["affected_paths"]
+    assert result["changed_paths"] == ["scripts/helper.py"]
+    assert impact.incremental_shadow_impact(tmp_path, old, head, old)["full_required"] is True
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 3\n")
+    assert impact.incremental_shadow_impact(tmp_path, old, old, head)["full_required"] is True
+
+
+def test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    (tmp_path / "tests/test_other.py").write_text("def test_other():\n    assert 1 == 1\n")
+    (tmp_path / "tests/test_dynamic.py").write_text("import time\ndef test_dynamic():\n    assert time.time() > 0\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    old = git("rev-parse", "HEAD")
+    (tmp_path / "tests/test_other.py").write_text("def test_other():\n    assert 2 == 2\n")
+    git("add", ".")
+    git("commit", "-qm", "candidate")
+    head = git("rev-parse", "HEAD")
+    results = impact.incremental_shadow_inputs(tmp_path, head, old)
+    green = "tests/test_green.py::test_green"
+    other = "tests/test_other.py::test_other"
+    dynamic = "tests/test_dynamic.py::test_dynamic"
+    assert results["current"][green] == results["previous"][green] and len(results["current"][green]) == 64
+    assert results["current"][other] != results["previous"][other]
+    assert dynamic not in results["current"]
+    # Git status alone may miss assume-unchanged / same-HEAD source drift.
+    green_path = tmp_path / "tests/test_green.py"
+    git("update-index", "--assume-unchanged", "tests/test_green.py")
+    green_path.write_text("def test_green():\n    assert 3 + 3 == 6\n")
+    assert not git("status", "--porcelain")
+    assert not impact.incremental_shadow_inputs(tmp_path, head, old)["current"]
+    green_path.write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    git("update-index", "--no-assume-unchanged", "tests/test_green.py")
+
+    (tmp_path / "tests/conftest.py").write_text("import os\n")
+    git("add", ".")
+    git("commit", "-qm", "unqualified fixture")
+    latest = git("rev-parse", "HEAD")
+    assert not impact.incremental_shadow_inputs(tmp_path, latest, head)["current"]
+
+
+def test_532_shadow_valuation_profile_rejects_changed_code_and_fixture(monkeypatch):
+    import hashlib
+
+    import hunter_ci_impact as impact
+
+    test = "tests/test_valuation_methodology_v1.py"
+    fixture = "tests/conftest.py"
+    model = "src/hunter/valuation_methodology/models.py"
+    discovery = "src/hunter/plugins/discovery.py"
+    parent = "src/hunter/valuation_methodology/__init__.py"
+    entries = {
+        path: "100644 blob " + str(i) * 40 for i, path in enumerate((test, fixture, model, discovery, parent), 1)
+    }
+    dependencies = set(entries)
+    manifest = hashlib.sha256(impact._canonical(sorted(entries.items())).encode()).hexdigest()
+    monkeypatch.setattr(impact, "_VALUATION_PROFILE_CODE_DIGEST", manifest)
+    qualify = impact._valuation_profile_nodes
+    assert len(qualify(entries, dependencies, {discovery}, [fixture])) == 4
+    for path in (test, fixture, model, discovery, parent):
+        changed = {**entries, path: "100644 blob " + "9" * 40}
+        assert qualify(changed, dependencies, {discovery}, [fixture]) == ()
+    assert qualify(entries, dependencies, {discovery, model}, [fixture]) == ()
+    assert qualify(entries, dependencies - {parent}, {discovery}, [fixture]) == ()
+    assert qualify(entries, dependencies, {discovery}, [fixture, "tests/extra/conftest.py"]) == ()
+
+
+def test_532_shadow_tree_revision_is_closed_and_option_terminated(tmp_path, monkeypatch):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    original = subprocess.check_output
+
+    def git(*args):
+        return original(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    head = git("rev-parse", "HEAD")
+    observed = []
+
+    def spy(command, *args, **kwargs):
+        if tuple(command[:2]) == ("git", "ls-tree"):
+            observed.append(tuple(command))
+        return original(command, *args, **kwargs)
+
+    monkeypatch.setattr(impact.subprocess, "check_output", spy)
+    result = impact.incremental_shadow_inputs(tmp_path, head, head)
+    assert result["current"] == result["previous"] and len(result["current"]) == 1
+    assert observed == [("git", "ls-tree", "-r", "-z", "--end-of-options", head)] * 2
+    observed.clear()
+    malicious = "--output=" + str(tmp_path / "unexpected")
+    assert impact.incremental_shadow_inputs(tmp_path, malicious, head) == {"current": {}, "previous": {}}
+    assert observed == []
+    result = impact.incremental_shadow_inputs(tmp_path, head, malicious)
+    assert result["current"] and not result["previous"]
+    assert observed == [("git", "ls-tree", "-r", "-z", "--end-of-options", head)]
+    assert not (tmp_path / "unexpected").exists()
