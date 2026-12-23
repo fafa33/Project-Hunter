@@ -765,6 +765,8 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
         "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
         "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
     }
     for path in (
         "scripts/hunter_validation_reuse.py",
@@ -774,10 +776,15 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
         "tests/test_hma1_trusted_gate.py",
         "tests/test_connector_write_ingress.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
     ):
         relevant = applicable_obligations(obligations, (path,))
         policy = next(item for item in relevant if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
         assert critical <= set(policy["selectors"]), path
+        ack = "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
+        assert ack in policy["consumer_selectors"], path
+        assert ack not in policy["selectors"], path
 
 
 def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(tmp_path: Path) -> None:
@@ -800,3 +807,56 @@ def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(t
     assert isinstance(family, dict)
     assert family["id"] == "DFF-001"
     assert family["invariant"] == "invariant-DFF-001"
+
+
+def test_dependency_snapshot_prepared_once_before_compile_and_shared(tmp_path: Path) -> None:
+    import subprocess
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    before = eca._build_dependency_graph.cache_info().misses
+    first = EngineeringContextAuthority(registry_path=path)
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    second = EngineeringContextAuthority(registry_path=path)
+    scope = _scope("scripts/producer.py")
+    assert first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope) == second.canonical_json(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope
+    )
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    assert "DFF-001" in first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    impact = eca.dependency_impact(tmp_path, ("scripts/producer.py",))
+    assert "scripts/consumer.py" in impact.affected_paths
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+
+
+def test_dependency_snapshot_rejects_changed_source_not_just_changed_head(tmp_path: Path) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    consumer = tmp_path / "scripts/consumer.py"
+    consumer.write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    authority = EngineeringContextAuthority(registry_path=path)
+    assert "DFF-001" in authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    import os
+
+    original = consumer.stat()
+    consumer.write_text("#" * (original.st_size - 1) + "\n")
+    os.utime(consumer, ns=(original.st_atime_ns, original.st_mtime_ns))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        EngineeringContextAuthority(registry_path=path)

@@ -17,7 +17,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from threading import RLock
+from types import MappingProxyType
 from typing import Any
+from weakref import WeakValueDictionary
 
 from hunter.task_scope import TaskScopeContract, path_matches_scope_entry
 
@@ -164,24 +167,77 @@ def _tracked_dependency_paths(root: Path) -> tuple[str, ...]:
     return tuple(os.fsdecode(path) for path in raw.split(b"\0") if path)
 
 
-def dependency_impact(
-    root: Path, changed_paths: Sequence[str], *, tracked_paths: Sequence[str] | None = None
-) -> DependencyImpact:
-    """Reverse transitive import/fixture/data/child-script closure of a diff.
+@dataclass(frozen=True)
+class _DependencySnapshot:
+    """Exact immutable graph inputs, not a cached decision or test result."""
 
-    Only tracked, non-symlink Python files are parsed. Unknown/deleted inputs,
-    malformed source and unresolved dynamic loads cannot justify a narrow
-    full-proof claim. Existing explicit path obligations are always retained.
-    Cycles terminate by path identity. The same function serves SPM and DPM.
-    """
-    initial = tuple(sorted(set(changed_paths)))
+    root: Path
+    revision: str
+    paths: tuple[str, ...]
+    sources: tuple[tuple[str, str | None], ...]
+    inventory_error: str = ""
+
+
+def _capture_dependency_snapshot(root: Path, tracked_paths: Sequence[str] | None = None) -> _DependencySnapshot:
+    root = root.resolve()
     try:
-        paths = set(tracked_paths if tracked_paths is not None else _tracked_dependency_paths(root))
+        paths = tuple(sorted(set(tracked_paths if tracked_paths is not None else _tracked_dependency_paths(root))))
     except (OSError, subprocess.SubprocessError):
-        return DependencyImpact(initial, ("tracked dependency inventory unavailable",), 0)
+        return _DependencySnapshot(root, "", (), (), "tracked dependency inventory unavailable")
     if not paths:
-        return DependencyImpact(initial, ("empty dependency inventory",), 0)
+        return _DependencySnapshot(root, "", (), (), "empty dependency inventory")
+    # Include the exact checked-out commit when present. Staged/uncommitted
+    # fixture and pre-push inputs are still bound by their actual contents.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    revision = ""
+    if tracked_paths is None:
+        try:
+            revision = subprocess.check_output(
+                ("git", "rev-parse", "--verify", "HEAD"), cwd=root, env=env, stderr=subprocess.DEVNULL, text=True
+            ).strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    sources: list[tuple[str, str | None]] = []
+    parents: dict[Path, Path] = {}
+    for name in paths:
+        relative = Path(name)
+        if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:
+            continue
+        if relative.suffix != ".py" or not name.startswith(("src/", "scripts/", "tests/")):
+            continue
+        path = root / relative
+        try:
+            if path.parent not in parents:
+                parents[path.parent] = path.parent.resolve()
+            path = parents[path.parent] / path.name
+            if path.is_symlink() or not path.is_relative_to(root) or path.stat().st_size > 2_000_000:
+                raise ValueError("unindexable source")
+            with path.open("rb") as source:
+                raw = source.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise ValueError("unindexable source")
+            sources.append((name, raw.decode("utf-8")))
+        except (OSError, UnicodeError, ValueError):
+            sources.append((name, None))
+    return _DependencySnapshot(root, revision, paths, tuple(sources))
 
+
+@dataclass(frozen=True)
+class _DependencyGraph:
+    safe_paths: frozenset[str]
+    reverse: Mapping[str, tuple[str, ...]]
+    uncertain: frozenset[str]
+    unreadable: frozenset[str]
+    indexed: int
+
+
+_graph_lock = RLock()
+
+
+@lru_cache(maxsize=4)
+def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
+    """Parse and build once per exact content snapshot; never execute source."""
+    paths = snapshot.paths
     modules: dict[str, set[str]] = defaultdict(set)
     basenames: dict[str, set[str]] = defaultdict(set)
     reverse: dict[str, set[str]] = defaultdict(set)
@@ -214,19 +270,12 @@ def dependency_impact(
             return modules.get(name.rsplit(".", 1)[0], set())
         return set()
 
-    for name in sorted(safe_paths):
-        path = root / name
-        if path.suffix != ".py" or not name.startswith(("src/", "scripts/", "tests/")):
-            continue
+    for name, source in snapshot.sources:
         try:
-            if (
-                path.is_symlink()
-                or not path.resolve().is_relative_to(root.resolve())
-                or path.stat().st_size > 2_000_000
-            ):
+            if source is None:
                 raise ValueError("unindexable source")
-            imports, literals, relative, dynamic = _python_references(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, SyntaxError, ValueError):
+            imports, literals, relative, dynamic = _python_references(source)
+        except (SyntaxError, ValueError):
             unreadable.add(name)
             continue
         indexed += 1
@@ -256,6 +305,61 @@ def dependency_impact(
         for dep in deps - {name}:
             reverse[dep].add(name)
 
+    return _DependencyGraph(
+        frozenset(safe_paths),
+        MappingProxyType({name: tuple(sorted(consumers)) for name, consumers in reverse.items()}),
+        frozenset(uncertain),
+        frozenset(unreadable),
+        indexed,
+    )
+
+
+def _prepared_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
+    # lru_cache itself permits concurrent duplicate misses. Serialize cold
+    # preparations, not independent scope queries.
+    with _graph_lock:
+        return _build_dependency_graph(snapshot)
+
+
+@dataclass(frozen=True)
+class _PreparedDependencySnapshot:
+    snapshot: _DependencySnapshot
+    graph: _DependencyGraph
+
+
+# A live authority keeps its deployment snapshot alive even if unrelated DPM
+# preparations evict the bounded graph cache. Request-scoped knowledge overlay
+# authorities cannot silently re-base the active deployment on different files.
+_live_snapshots: WeakValueDictionary[Path, _PreparedDependencySnapshot] = WeakValueDictionary()
+
+
+def _prepare_authority_snapshot(root: Path) -> _PreparedDependencySnapshot:
+    snapshot = _capture_dependency_snapshot(root)
+    with _graph_lock:
+        live = _live_snapshots.get(snapshot.root)
+        if live is not None:
+            if live.snapshot != snapshot:
+                raise EngineeringContextAuthorityError(
+                    "dependency snapshot changed; replace the active authority before compiling",
+                    reason_code="DEPENDENCY_SNAPSHOT_CHANGED",
+                )
+            return live
+        prepared = _PreparedDependencySnapshot(snapshot, _prepared_graph(snapshot))
+        _live_snapshots[snapshot.root] = prepared
+        return prepared
+
+
+def _dependency_query(
+    snapshot: _DependencySnapshot, graph: _DependencyGraph, changed_paths: Sequence[str]
+) -> DependencyImpact:
+    initial = tuple(sorted(set(changed_paths)))
+    if snapshot.inventory_error:
+        return DependencyImpact(initial, (snapshot.inventory_error,), 0)
+    safe_paths = graph.safe_paths
+    reverse = graph.reverse
+    uncertain = graph.uncertain
+    unreadable = graph.unreadable
+    indexed = graph.indexed
     affected: set[str] = set(initial)
     frontier = deque()
     unresolved: set[str] = set()
@@ -282,6 +386,14 @@ def dependency_impact(
     unresolved.update(unreadable)
     unresolved.update(uncertain.intersection(affected))
     return DependencyImpact(tuple(sorted(affected)), tuple(sorted(unresolved)), indexed, tuple(sorted(priority)))
+
+
+def dependency_impact(
+    root: Path, changed_paths: Sequence[str], *, tracked_paths: Sequence[str] | None = None
+) -> DependencyImpact:
+    """Use the same exact-content graph for DPM and SPM; ambiguity stays full-required."""
+    snapshot = _capture_dependency_snapshot(root, tracked_paths)
+    return _dependency_query(snapshot, _prepared_graph(snapshot), changed_paths)
 
 
 def related_test_nodes(
@@ -500,6 +612,10 @@ class EngineeringContextAuthority:
         families, so prevention knowledge from an unmerged PR reaches a task before its model runs.
         """
         self._registry_path = Path(registry_path)
+        # Production composes its first authority before serving requests;
+        # per-authorization overlay authorities share only this inert graph,
+        # never the live knowledge overlay or signed dispatch decision.
+        self._prepared_dependency = _prepare_authority_snapshot(self._registry_path.parent.parent)
         self._overlay = tuple(dict(entry) for entry in knowledge_overlay)
         for entry in self._overlay:
             if not str(entry.get("id", "")).startswith(("KC-", "KF-")):
@@ -591,7 +707,16 @@ class EngineeringContextAuthority:
             for entry in scope.allowed_paths
             if not any(path_matches_scope_entry(entry, denied) for denied in scope.prohibited_paths)
         )
-        impact = dependency_impact(self._registry_path.parent.parent, permitted_scope)
+        # Do not silently use a stale graph (including uncommitted changes
+        # under an unchanged HEAD). Preparing a new authority is a lifecycle
+        # operation, not a fallback that rebuilds on the critical ACK path.
+        prepared = self._prepared_dependency
+        if _capture_dependency_snapshot(self._registry_path.parent.parent) != prepared.snapshot:
+            raise EngineeringContextAuthorityError(
+                "dependency snapshot changed; prepare a new authority before compiling",
+                reason_code="DEPENDENCY_SNAPSHOT_CHANGED",
+            )
+        impact = _dependency_query(prepared.snapshot, prepared.graph, permitted_scope)
         indirect_paths = tuple(
             path
             for path in impact.affected_paths
