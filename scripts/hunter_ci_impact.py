@@ -967,12 +967,23 @@ def incremental_shadow_inputs(
     env = repository_independent_environment()
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
 
-    def git(*args: str) -> bytes:
-        return subprocess.check_output(("git", *args), cwd=workspace, env=env)
+    def exact_checkout() -> bool:
+        return subprocess.check_output(
+            ("git", "rev-parse", "HEAD"), cwd=workspace, env=env
+        ).decode().strip() == head and not subprocess.check_output(
+            ("git", "status", "--porcelain=v1", "--untracked-files=normal"), cwd=workspace, env=env
+        )
 
     def tree(revision: str) -> dict[str, str]:
+        # Keep the trust boundary at the subprocess sink as well as the
+        # caller: no ref shorthand, option, revision expression or path.
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError("shadow tree evidence requires an exact commit SHA")
+        raw = subprocess.check_output(
+            ("git", "ls-tree", "-r", "-z", "--end-of-options", revision), cwd=workspace, env=env
+        )
         rows = {}
-        for row in git("ls-tree", "-r", "-z", revision).split(b"\0"):
+        for row in raw.split(b"\0"):
             if not row:
                 continue
             meta, name = row.split(b"\t", 1)
@@ -982,11 +993,7 @@ def incremental_shadow_inputs(
         return rows
 
     try:
-        if (
-            not receipts.is_object_sha(head)
-            or git("rev-parse", "HEAD").decode().strip() != head
-            or git("status", "--porcelain=v1", "--untracked-files=normal")
-        ):
+        if not re.fullmatch(r"[0-9a-f]{40}", head) or not exact_checkout():
             return result
         from hunter.evidence_intelligence.engineering_context_authority import (
             _capture_dependency_snapshot,
@@ -1014,7 +1021,7 @@ def incremental_shadow_inputs(
             if current[path].rsplit(" ", 1)[-1] != oid:
                 return result
         try:
-            older = tree(previous) if receipts.is_object_sha(previous) else {}
+            older = tree(previous) if re.fullmatch(r"[0-9a-f]{40}", previous) else {}
         except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
             older = {}
         # Bind all global definition/config/fixture/data inputs once. Review
@@ -1096,9 +1103,7 @@ def incremental_shadow_inputs(
                     if valuation:
                         inputs.append(sorted(p for p in entries if p.endswith(".py")))
                     result[name][unit] = hashlib.sha256(_canonical(inputs).encode()).hexdigest()
-        if git("rev-parse", "HEAD").decode().strip() != head or git(
-            "status", "--porcelain=v1", "--untracked-files=normal"
-        ):
+        if not exact_checkout():
             return {"current": {}, "previous": {}}
         return result
     except (OSError, ValueError, UnicodeError, SyntaxError, subprocess.SubprocessError):
@@ -1128,7 +1133,7 @@ def incremental_shadow_impact(
         return subprocess.check_output(("git", *args), cwd=workspace, env=env, text=True).strip()
 
     try:
-        if not all(receipts.is_object_sha(value) for value in (base, previous, head)) or previous == head:
+        if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (base, previous, head)) or previous == head:
             raise ValueError("exact distinct revisions required")
         if git("rev-parse", "HEAD") != head or git("status", "--porcelain=v1", "--untracked-files=normal"):
             raise ValueError("current checkout is not exact and clean")

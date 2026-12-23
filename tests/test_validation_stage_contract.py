@@ -445,6 +445,13 @@ def test_532_shadow_wiring_never_changes_full_gate_or_publisher() -> None:
     steps = validation["steps"]
     shadow_steps = [step for step in steps if "shadow" in step["name"].lower()]
     assert len(shadow_steps) == 3
+    prepare = next(step for step in shadow_steps if step["name"].startswith("Prepare"))
+    assert prepare["run"].rstrip().endswith("--candidate-root candidate --shadow-prepare")
+    assert (
+        next(step for step in shadow_steps if step["name"].startswith("Compare"))["run"]
+        .rstrip()
+        .endswith("--candidate-root candidate --shadow-finalize")
+    )
     compare = next(step for step in shadow_steps if step["name"].startswith("Compare"))
     assert compare["env"]["HUNTER_SHADOW_PLAN_DIGEST"] == "${{ steps.shadow-prepare.outputs.shadow_plan_digest }}"
     assert not any("download-artifact" in str(step.get("uses", "")) for step in shadow_steps)

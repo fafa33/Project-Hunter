@@ -130,7 +130,7 @@ jobs:
           python scripts/hunter_preflight_reuse_decision.py \
             --repository "${GH_REPO}" --head-sha "${HEAD_SHA}" --pr "${PR_NUMBER}" \
             --base-sha "${BASE_SHA}" --previous-head "${PREVIOUS_HEAD}" \
-            --candidate-root candidate --shadow-prepare "$RUNNER_TEMP/hunter-incremental-shadow"
+            --candidate-root candidate --shadow-prepare
 
       - name: Execute immutable trusted gate chain against exact candidate
         if: steps.reuse-decision.outputs.reusable != 'true'
@@ -160,7 +160,7 @@ jobs:
         run: |
           python scripts/hunter_preflight_reuse_decision.py \
             --repository "${{ github.repository }}" --head-sha "${{ github.event.pull_request.head.sha }}" \
-            --candidate-root candidate --shadow-finalize "$RUNNER_TEMP/hunter-incremental-shadow"
+            --candidate-root candidate --shadow-finalize
 
       - name: Retain incremental shadow observation (not proof)
         if: ${{ always() && !cancelled() && steps.reuse-decision.outputs.reusable != 'true' }}

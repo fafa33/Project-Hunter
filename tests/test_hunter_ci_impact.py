@@ -1314,3 +1314,43 @@ def test_532_shadow_valuation_profile_rejects_changed_code_and_fixture(monkeypat
     assert qualify(entries, dependencies, {discovery, model}, [fixture]) == ()
     assert qualify(entries, dependencies - {parent}, {discovery}, [fixture]) == ()
     assert qualify(entries, dependencies, {discovery}, [fixture, "tests/extra/conftest.py"]) == ()
+
+
+def test_532_shadow_tree_revision_is_closed_and_option_terminated(tmp_path, monkeypatch):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    original = subprocess.check_output
+
+    def git(*args):
+        return original(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    head = git("rev-parse", "HEAD")
+    observed = []
+
+    def spy(command, *args, **kwargs):
+        if tuple(command[:2]) == ("git", "ls-tree"):
+            observed.append(tuple(command))
+        return original(command, *args, **kwargs)
+
+    monkeypatch.setattr(impact.subprocess, "check_output", spy)
+    result = impact.incremental_shadow_inputs(tmp_path, head, head)
+    assert result["current"] == result["previous"] and len(result["current"]) == 1
+    assert observed == [("git", "ls-tree", "-r", "-z", "--end-of-options", head)] * 2
+    observed.clear()
+    malicious = "--output=" + str(tmp_path / "unexpected")
+    assert impact.incremental_shadow_inputs(tmp_path, malicious, head) == {"current": {}, "previous": {}}
+    assert observed == []
+    result = impact.incremental_shadow_inputs(tmp_path, head, malicious)
+    assert result["current"] and not result["previous"]
+    assert observed == [("git", "ls-tree", "-r", "-z", "--end-of-options", head)]
+    assert not (tmp_path / "unexpected").exists()

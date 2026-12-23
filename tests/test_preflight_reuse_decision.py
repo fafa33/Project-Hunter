@@ -1635,3 +1635,85 @@ def test_532_shadow_zero_common_digest_does_not_read_source(tmp_path, monkeypatc
             token="fixture",
         )
         assert json.loads((directory / "plan.json").read_text())["expected_source"] is None
+
+
+def test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments(tmp_path, monkeypatch):
+    import hunter_preflight_reuse_decision as decision
+
+    trusted = tmp_path / "trusted"
+    runner = tmp_path / "runner"
+    candidate = trusted / "candidate"
+    candidate.mkdir(parents=True)
+    runner.mkdir()
+    monkeypatch.setattr(decision, "__file__", str(trusted / "scripts/hunter_preflight_reuse_decision.py"))
+    monkeypatch.setenv("RUNNER_TEMP", str(runner))
+    monkeypatch.setenv("GITHUB_RUN_ID", "99")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("HUNTER_SHADOW_PLAN_DIGEST", "d" * 64)
+    calls = []
+    monkeypatch.setattr(decision, "prepare_incremental_shadow", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(decision, "finalize_incremental_shadow", lambda *args: calls.append(args))
+    common = ["--repository", REPO, "--head-sha", HEAD, "--candidate-root", str(candidate), "--pr", str(PR)]
+    outside = tmp_path / "outside"
+    with pytest.raises(SystemExit) as exc:
+        decision.main([*common, "--shadow-prepare", str(outside)])
+    assert exc.value.code == 2 and not calls and not outside.exists()
+    with pytest.raises(SystemExit):
+        decision.main([*common, "--shadow-finalize", str(outside)])
+    assert not calls
+    wrong_root = [*common[:5], str(outside), *common[6:]]
+    assert decision.main([*wrong_root, "--shadow-prepare"]) == 0
+    assert not calls
+    with pytest.raises(SystemExit):
+        decision.main([*common, "--shadow-prepare", "--shadow-finalize"])
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert calls == [(candidate, trusted, runner / "hunter-incremental-shadow")]
+    calls.clear()
+    (runner / "hunter-incremental-shadow").mkdir()
+    assert decision.main([*common, "--shadow-finalize"]) == 0
+    assert calls == [(runner / "hunter-incremental-shadow", "d" * 64)]
+    calls.clear()
+    (runner / "hunter-incremental-shadow").rmdir()
+    outside.mkdir()
+    (runner / "hunter-incremental-shadow").symlink_to(outside, target_is_directory=True)
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert decision.main([*common, "--shadow-finalize"]) == 0
+    assert not calls
+    monkeypatch.delenv("RUNNER_TEMP")
+    assert decision.main([*common, "--shadow-prepare"]) == 0
+    assert not calls
+
+
+def test_532_shadow_prepare_rejects_preexisting_or_indirected_directory(tmp_path, monkeypatch):
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    root, trusted = tmp_path / "candidate", tmp_path / "trusted"
+    root.mkdir()
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: BASE if path == trusted else HEAD)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("untrusted directory reached dependency or source work")
+
+    monkeypatch.setattr(decision.impact, "incremental_shadow_bundle", forbidden)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    indirect = tmp_path / "indirect"
+    indirect.symlink_to(outside, target_is_directory=True)
+    for directory in (outside, indirect):
+        with pytest.raises((ValueError, OSError)):
+            decision.prepare_incremental_shadow(
+                root,
+                trusted,
+                directory,
+                repository=REPO,
+                pr=PR,
+                base=BASE,
+                head=HEAD,
+                previous="",
+                run_id=99,
+                attempt=1,
+                token="fixture",
+            )
+    assert list(outside.iterdir()) == []

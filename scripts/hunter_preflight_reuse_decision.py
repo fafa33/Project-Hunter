@@ -430,6 +430,20 @@ def _shadow_document(data: bytes) -> dict:
         return {}
 
 
+def _shadow_runner_directory() -> Path:
+    """Mint the diagnostic directory only from the trusted runner root."""
+    raw = os.environ.get("RUNNER_TEMP")
+    if not raw:
+        raise ValueError("trusted RUNNER_TEMP is required")
+    root = Path(raw)
+    if not root.is_absolute() or ".." in root.parts or root.resolve(strict=True) != root or not root.is_dir():
+        raise ValueError("RUNNER_TEMP is not a canonical directory")
+    directory = root / "hunter-incremental-shadow"
+    if directory.is_symlink():
+        raise ValueError("shadow directory is indirect")
+    return directory
+
+
 def prepare_incremental_shadow(
     root: Path,
     trusted_root: Path,
@@ -447,7 +461,9 @@ def prepare_incremental_shadow(
     """Existing trusted job, read-only preparation; no verdict or reuse output."""
     if receipts.resolve_head_sha(trusted_root) != base or receipts.resolve_head_sha(root) != head:
         raise ValueError("exact checkout binding unavailable")
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Preparation may create only a fresh directory, never reuse or follow
+    # an existing candidate-controlled directory.
+    directory.mkdir(mode=0o700, exist_ok=False)
     closure, inputs = impact.incremental_shadow_bundle(root, base, previous, head)
     # These are observed environment identities, not a certificate that an
     # arbitrary unit has no time/network/random/order dependency.
@@ -595,19 +611,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="The exact candidate checkout the hosted exact-head proof validated.",
     )
-    parser.add_argument("--shadow-prepare", type=Path)
-    parser.add_argument("--shadow-finalize", type=Path)
+    shadow_mode = parser.add_mutually_exclusive_group()
+    shadow_mode.add_argument("--shadow-prepare", action="store_true")
+    shadow_mode.add_argument("--shadow-finalize", action="store_true")
     parser.add_argument("--base-sha", default="")
     parser.add_argument("--previous-head", default="")
     args = parser.parse_args(argv)
 
     if args.shadow_prepare or args.shadow_finalize:
         try:
+            directory = _shadow_runner_directory()
+            trusted_root = Path(__file__).resolve().parents[1]
+            candidate_root = trusted_root / "candidate"
+            if (
+                args.candidate_root not in (Path("candidate"), candidate_root)
+                or candidate_root.resolve(strict=True) != candidate_root
+                or not candidate_root.is_dir()
+            ):
+                raise ValueError("shadow candidate checkout is outside the trusted boundary")
             if args.shadow_prepare:
                 prepare_incremental_shadow(
-                    args.candidate_root,
-                    Path(__file__).resolve().parents[1],
-                    args.shadow_prepare,
+                    candidate_root,
+                    trusted_root,
+                    directory,
                     repository=args.repository,
                     pr=int(args.pr or 0),
                     base=args.base_sha,
@@ -618,7 +644,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     token=os.environ.get("GITHUB_TOKEN", ""),
                 )
             else:
-                finalize_incremental_shadow(args.shadow_finalize, os.environ.get("HUNTER_SHADOW_PLAN_DIGEST", ""))
+                finalize_incremental_shadow(directory, os.environ.get("HUNTER_SHADOW_PLAN_DIGEST", ""))
         except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
             print(f"[Hunter Incremental Shadow] unavailable ({type(error).__name__}); full verdict unchanged")
         return 0
