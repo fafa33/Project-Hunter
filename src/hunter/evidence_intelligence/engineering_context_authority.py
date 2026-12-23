@@ -176,6 +176,39 @@ class _DependencySnapshot:
     paths: tuple[str, ...]
     sources: tuple[tuple[str, str | None], ...]
     inventory_error: str = ""
+    revision_required: bool = True
+
+
+def _dependency_revision(root: Path) -> str:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        revision = subprocess.check_output(
+            ("git", "rev-parse", "--verify", "HEAD^{commit}"),
+            cwd=root,
+            env=env,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return revision if len(revision) == 40 and all(c in "0123456789abcdef" for c in revision) else ""
+
+
+def _read_dependency_source(root: Path, name: str, parents: dict[Path, Path]) -> str | None:
+    path = root / name
+    try:
+        if path.parent not in parents:
+            parents[path.parent] = path.parent.resolve()
+        path = parents[path.parent] / path.name
+        if path.is_symlink() or not path.is_relative_to(root) or path.stat().st_size > 2_000_000:
+            raise ValueError("unindexable source")
+        with path.open("rb") as source:
+            raw = source.read(2_000_001)
+        if len(raw) > 2_000_000:
+            raise ValueError("unindexable source")
+        return raw.decode("utf-8")
+    except (OSError, UnicodeError, ValueError):
+        return None
 
 
 def _capture_dependency_snapshot(root: Path, tracked_paths: Sequence[str] | None = None) -> _DependencySnapshot:
@@ -186,17 +219,7 @@ def _capture_dependency_snapshot(root: Path, tracked_paths: Sequence[str] | None
         return _DependencySnapshot(root, "", (), (), "tracked dependency inventory unavailable")
     if not paths:
         return _DependencySnapshot(root, "", (), (), "empty dependency inventory")
-    # Include the exact checked-out commit when present. Staged/uncommitted
-    # fixture and pre-push inputs are still bound by their actual contents.
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    revision = ""
-    if tracked_paths is None:
-        try:
-            revision = subprocess.check_output(
-                ("git", "rev-parse", "--verify", "HEAD"), cwd=root, env=env, stderr=subprocess.DEVNULL, text=True
-            ).strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
+    revision = _dependency_revision(root) if tracked_paths is None else ""
     sources: list[tuple[str, str | None]] = []
     parents: dict[Path, Path] = {}
     for name in paths:
@@ -205,21 +228,32 @@ def _capture_dependency_snapshot(root: Path, tracked_paths: Sequence[str] | None
             continue
         if relative.suffix != ".py" or not name.startswith(("src/", "scripts/", "tests/")):
             continue
-        path = root / relative
-        try:
-            if path.parent not in parents:
-                parents[path.parent] = path.parent.resolve()
-            path = parents[path.parent] / path.name
-            if path.is_symlink() or not path.is_relative_to(root) or path.stat().st_size > 2_000_000:
-                raise ValueError("unindexable source")
-            with path.open("rb") as source:
-                raw = source.read(2_000_001)
-            if len(raw) > 2_000_000:
-                raise ValueError("unindexable source")
-            sources.append((name, raw.decode("utf-8")))
-        except (OSError, UnicodeError, ValueError):
-            sources.append((name, None))
-    return _DependencySnapshot(root, revision, paths, tuple(sources))
+        sources.append((name, _read_dependency_source(root, name, parents)))
+    if tracked_paths is None and _dependency_revision(root) != revision:
+        return _DependencySnapshot(root, "", paths, (), "dependency HEAD changed during snapshot capture")
+    return _DependencySnapshot(root, revision, paths, tuple(sources), revision_required=tracked_paths is None)
+
+
+def _snapshot_matches(snapshot: _DependencySnapshot) -> bool:
+    """Check exact current bytes without rebuilding or retaining another snapshot.
+
+    Both prompt compilation and the independent dispatch digest call this
+    boundary. File metadata or an unchanged HEAD alone is not evidence.
+    """
+    if snapshot.inventory_error:
+        return _capture_dependency_snapshot(snapshot.root) == snapshot
+    if not snapshot.revision or _dependency_revision(snapshot.root) != snapshot.revision:
+        return False
+    try:
+        if tuple(sorted(set(_tracked_dependency_paths(snapshot.root)))) != snapshot.paths:
+            return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    parents: dict[Path, Path] = {}
+    for name, expected in snapshot.sources:
+        if _read_dependency_source(snapshot.root, name, parents) != expected:
+            return False
+    return _dependency_revision(snapshot.root) == snapshot.revision
 
 
 @dataclass(frozen=True)
@@ -334,18 +368,26 @@ _live_snapshots: WeakValueDictionary[Path, _PreparedDependencySnapshot] = WeakVa
 
 
 def _prepare_authority_snapshot(root: Path) -> _PreparedDependencySnapshot:
-    snapshot = _capture_dependency_snapshot(root)
+    root = root.resolve()
     with _graph_lock:
-        live = _live_snapshots.get(snapshot.root)
+        live = _live_snapshots.get(root)
         if live is not None:
-            if live.snapshot != snapshot:
+            # Resolving new Knowledge for a request must not re-read all source
+            # files before the actual compile. Pin the deployment revision now;
+            # exact source bytes are independently checked at each compile.
+            if live.snapshot.revision and _dependency_revision(root) != live.snapshot.revision:
                 raise EngineeringContextAuthorityError(
                     "dependency snapshot changed; replace the active authority before compiling",
                     reason_code="DEPENDENCY_SNAPSHOT_CHANGED",
                 )
             return live
+        snapshot = _capture_dependency_snapshot(root)
+        if not snapshot.revision and (snapshot.paths or (root / ".git").exists() or (root / ".git").is_symlink()):
+            raise EngineeringContextAuthorityError(
+                "dependency HEAD cannot be authenticated", reason_code="DEPENDENCY_HEAD_UNVERIFIABLE"
+            )
         prepared = _PreparedDependencySnapshot(snapshot, _prepared_graph(snapshot))
-        _live_snapshots[snapshot.root] = prepared
+        _live_snapshots[root] = prepared
         return prepared
 
 
@@ -363,6 +405,8 @@ def _dependency_query(
     affected: set[str] = set(initial)
     frontier = deque()
     unresolved: set[str] = set()
+    if snapshot.revision_required and not snapshot.revision:
+        unresolved.add("dependency HEAD unavailable")
     for change in initial:
         matches = {name for name in safe_paths if _path_intersects(change, name)}
         if not matches:
@@ -711,7 +755,9 @@ class EngineeringContextAuthority:
         # under an unchanged HEAD). Preparing a new authority is a lifecycle
         # operation, not a fallback that rebuilds on the critical ACK path.
         prepared = self._prepared_dependency
-        if _capture_dependency_snapshot(self._registry_path.parent.parent) != prepared.snapshot:
+        if self._registry_path.parent.parent.resolve() != prepared.snapshot.root or not _snapshot_matches(
+            prepared.snapshot
+        ):
             raise EngineeringContextAuthorityError(
                 "dependency snapshot changed; prepare a new authority before compiling",
                 reason_code="DEPENDENCY_SNAPSHOT_CHANGED",

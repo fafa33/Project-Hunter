@@ -5982,7 +5982,7 @@
     {
       "id": "DFF-093",
       "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
-      "invariant": "Required preventive selectors execute once per exact content, deduplicated and batched per file, with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, fail-closed blocking and order. Verify current trusted base before expensive work; refresh only canonical remote and re-adjudicate. Decide reuse before installation; never repeat the heavy lane solely for transport/publication. Derive shared DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, use exact changed-symbol references for unregistered early nodes, and require full proof for ambiguity. Consumer boundary tests run only at the outer boundary, never recursively as primary evidence. Related files run early in the same full Pytest invocation without dropping/repeating cases. Prepare the exact tracked dependency graph once at authority composition before synchronous authorization ACK, share only immutable graph inputs across knowledge-overlay authorities, and reject changed live snapshots; the unchanged authorized ACK contract remains under two seconds.",
+      "invariant": "Required preventive selectors execute once per exact content, deduplicated and batched per file, with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, fail-closed blocking and order. Verify current trusted base before expensive work; refresh only canonical remote and re-adjudicate. Decide reuse before installation; never repeat the heavy lane solely for transport/publication. Derive shared DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, use exact changed-symbol references for unregistered early nodes, and require full proof for ambiguity. Consumer boundary tests run only at the outer boundary, never recursively as primary evidence. Related files run early in the same full Pytest invocation without dropping/repeating cases. Prepare the exact tracked dependency graph once at authority composition before synchronous authorization ACK, share only immutable graph inputs across knowledge-overlay authorities, and reject changed live snapshots; the unchanged authorized ACK contract remains under two seconds. A real request-scoped Knowledge resolver must not reconstruct snapshots; both prompt and independent lineage digest verify exact current bytes. A changed or unverifiable actual HEAD (including corrupt Git metadata) must refuse authority and mark advisory DPM coverage incomplete; a retargeted registry root must not reuse a different deployment's snapshot.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_ci_impact.py",
@@ -6010,7 +6010,7 @@
         "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
       },
       "prevention": {
-        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip. Package 1B slice A shares an inert, tracked-path reverse dependency index with SPM; explicit and structurally affected contracts are unioned, DPM selection and SPM coverage denominators are reported, and the trusted full Pytest invocation uses ordering-only collection partition and the existing xdist loadfile order option. No result reuse or new gate. Exact named AST declaration deltas narrow automatically discovered direct early tests; an imported module or function in one test never automatically binds unrelated test functions. Indirect registered consumer obligations remain selected from the full transitive file closure, unknown calls stay full-hosted. New executable boundary tests are consumer selectors, not nested primary selectors. Split exact tracked source snapshot capture, one-time graph construction and immutable scope queries. Live instances pin the snapshot across overlay resolution; changed source under identical HEAD fails closed. Register the actual ACK timing witness and snapshot/closure regressions as pre-push selectors, not merely aggregate automatically discovered tests.",
+        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip. Package 1B slice A shares an inert, tracked-path reverse dependency index with SPM; explicit and structurally affected contracts are unioned, DPM selection and SPM coverage denominators are reported, and the trusted full Pytest invocation uses ordering-only collection partition and the existing xdist loadfile order option. No result reuse or new gate. Exact named AST declaration deltas narrow automatically discovered direct early tests; an imported module or function in one test never automatically binds unrelated test functions. Indirect registered consumer obligations remain selected from the full transitive file closure, unknown calls stay full-hosted. New executable boundary tests are consumer selectors, not nested primary selectors. Split exact tracked source snapshot capture, one-time graph construction and immutable scope queries. Live instances pin the snapshot across overlay resolution; changed source under identical HEAD fails closed. Register the actual ACK timing witness and snapshot/closure regressions as pre-push selectors, not merely aggregate automatically discovered tests. The real production resolver timing witness is an outer consumer; it asserts zero request-time snapshot reconstructions, two independent exact-content checks and the original ACK deadline. Real Git commits and missing HEAD distinguish revision drift from same-HEAD source drift.",
         "boundary": "local-pre-push",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
       },
@@ -6044,7 +6044,10 @@
         "tests/test_hunter_ci_impact.py::test_early_nodes_do_not_propagate_module_alias_to_unrelated_functions",
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
-        "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root",
+        "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion",
+        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6054,7 +6057,8 @@
         "PR #852 exact HEAD 661c8abd, Trusted run 51188189407/job 158100109876: 5 hosted failures, 10157 passed. All five independently reproduced locally. Prior PO-532 selected 391 exact selectors/680 cases but omitted all five cross-consumer contract tests.",
         "Issue #532, package 1B slice A; #852 prevention escapes 7971766616 and 7972932685; unified plan 7974608909.",
         "Issue #532 Package 1B local tree ba29140a: actual DPM canonicalization batch expanded five registered selectors to 32 nodes and exceeded 19m39s in the same batch. Cancelled safely without claiming success. Root: module-wide downstream alias propagation plus consumer checks in primary nested selectors. Exact changed-definition binding and explicit outer-boundary role retain required coverage without multiplying unrelated nested fixtures.",
-        "PR #853 exact HEAD e1da84de, Trusted run 51239784711/job 158273145382: ACK 6.0999s exceeded unchanged 2s limit; two synchronous graph builds on 1115 tracked Python files. Pre-push selected the affected issuer batch but aggregate automatic evidence missed hosted context sensitivity. Issue #532 comment 7978835987."
+        "PR #853 exact HEAD e1da84de, Trusted run 51239784711/job 158273145382: ACK 6.0999s exceeded unchanged 2s limit; two synchronous graph builds on 1115 tracked Python files. Pre-push selected the affected issuer batch but aggregate automatic evidence missed hosted context sensitivity. Issue #532 comment 7978835987.",
+        "Independent review of 0fef4c8: actual issuer resolver reproduced three request-time complete captures and unverified HEAD was accepted after releasing the prior live authority. Focused real resolver and revision regressions preserve fail-closed lineage and ACK, including native Linux CPython 3.11.18 validation."
       ]
     },
     {
@@ -7371,7 +7375,9 @@
         "tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed",
         "tests/test_hunter_ci_impact.py::test_early_nodes_do_not_propagate_module_alias_to_unrelated_functions",
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
-        "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head"
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
@@ -7381,7 +7387,8 @@
         "tests/test_hunter_pr_preflight.py::test_priority_parallel_native_loadfile_preserves_collection_and_nested_env",
         "tests/test_hunter_ci_impact.py::test_overlapping_parameter_selectors_do_not_execute_same_case_twice",
         "tests/test_hunter_ci_impact.py::test_primary_executor_never_recurses_into_consumer_contracts",
-        "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
+        "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion",
+        "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
       ]
     }
   ],

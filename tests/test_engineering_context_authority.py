@@ -767,6 +767,8 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root",
     }
     for path in (
         "scripts/hunter_validation_reuse.py",
@@ -785,6 +787,9 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         ack = "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
         assert ack in policy["consumer_selectors"], path
         assert ack not in policy["selectors"], path
+        resolver_ack = "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
+        assert resolver_ack in policy["consumer_selectors"], path
+        assert resolver_ack not in policy["selectors"], path
 
 
 def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(tmp_path: Path) -> None:
@@ -798,6 +803,7 @@ def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(t
     path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
     result = EngineeringContextAuthority(registry_path=path).compile(
         ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
     )
@@ -822,6 +828,7 @@ def test_dependency_snapshot_prepared_once_before_compile_and_shared(tmp_path: P
     path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
     before = eca._build_dependency_graph.cache_info().misses
     first = EngineeringContextAuthority(registry_path=path)
     assert eca._build_dependency_graph.cache_info().misses == before + 1
@@ -849,6 +856,7 @@ def test_dependency_snapshot_rejects_changed_source_not_just_changed_head(tmp_pa
     path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
     authority = EngineeringContextAuthority(registry_path=path)
     assert "DFF-001" in authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
     import os
@@ -859,4 +867,175 @@ def test_dependency_snapshot_rejects_changed_source_not_just_changed_head(tmp_pa
     with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
         authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
     with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
-        EngineeringContextAuthority(registry_path=path)
+        EngineeringContextAuthority(registry_path=path).compile(
+            ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+        )
+
+
+def _commit_snapshot(root: Path, *, empty: bool = False) -> None:
+    import subprocess
+
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Snapshot fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "snapshot",
+            "--no-verify",
+            *(["--allow-empty"] if empty else []),
+        ],
+        cwd=root,
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("change", ["new-head", "unverifiable-head", "corrupt-head"])
+def test_snapshot_rejects_real_revision_drift(tmp_path: Path, change: str) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/source.py").write_text("VALUE = 1\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+    authority = EngineeringContextAuthority(registry_path=path)
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change == "new-head":
+        _commit_snapshot(tmp_path, empty=True)
+        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path) != old
+    else:
+        if change == "corrupt-head":
+            (tmp_path / ".git" / "HEAD").write_text("not-a-valid-head\n")
+        else:
+            subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/missing"], cwd=tmp_path, check=True)
+        assert subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=tmp_path, capture_output=True).returncode
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed|dependency HEAD"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change != "new-head":
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        impact = dependency_impact(tmp_path, ("scripts/source.py",))
+        assert impact.full_required
+        assert impact.unknown_paths
+        assert "scripts/source.py" in impact.affected_paths
+        del authority
+        with pytest.raises(EngineeringContextAuthorityError, match="dependency HEAD"):
+            EngineeringContextAuthority(registry_path=path)
+
+
+def test_production_issuer_resolver_ack_does_not_recapture_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from types import SimpleNamespace
+
+    import test_issue_agent_issuer as wire
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    # Real resolver closure, HTTP edge, ECA, SPM, dispatch digest guard and ledger.
+    # Only external GitHub/verified ledger reads are replaced with fixture data.
+    wire._automation_keys.__wrapped__(monkeypatch)
+    document = wire._authorization_document()
+    signed = wire.SignedIssueAgentAuthorization.from_json(document)
+    signer_dir = tmp_path / "signer"
+    signer_dir.mkdir()
+    evidence = wire._compiled_lineage_evidence(wire.Deployment(signer_dir), document)
+    blocking = wire.BlockingFallback()
+    deployment = wire.Deployment(tmp_path, fallback=blocking)
+    issuer = wire.issuer
+    trusted = SimpleNamespace(repository_id=1, trust=object())
+    monkeypatch.setattr(issuer.control, "load_configuration", lambda *_: trusted)
+    monkeypatch.setattr(issuer.control, "run_provenance", lambda *_: object())
+    monkeypatch.setattr(issuer.control, "require_anchor", lambda *_: None)
+    ledger_entry = SimpleNamespace(record=object(), index=0)
+    monkeypatch.setattr(
+        issuer.state, "GitLedgerStore", lambda *_a, **_kw: SimpleNamespace(read=lambda *_: ("head", [ledger_entry]))
+    )
+    monkeypatch.setattr(
+        issuer.state,
+        "verify_chain",
+        lambda *_a, **_kw: SimpleNamespace(
+            active=signed.authorization.authorization_id,
+            authorizations={
+                signed.authorization.authorization_id: SimpleNamespace(evidence={issuer.state.AUTHORIZED: evidence})
+            },
+        ),
+    )
+    reads: list[str] = []
+
+    def read_knowledge(*_a: object, **_kw: object) -> tuple[str, object]:
+        reads.append("read")
+        return "head", object()
+
+    monkeypatch.setattr(issuer.knowledge, "read", read_knowledge)
+    monkeypatch.setattr(issuer.knowledge, "overlay_families", lambda *_: ())
+    binding = issuer.production_lineage_binding(deployment.configuration, environ={"GITHUB_TOKEN": "fixture-only"})
+    services = deployment.services(lineage_binding=binding)
+    assert binding.resolve_context is not None
+    captures: list[int] = []
+    checks: list[int] = []
+    match_snapshot = eca._snapshot_matches
+
+    def checked(snapshot: eca._DependencySnapshot) -> bool:
+        checks.append(1)
+        return match_snapshot(snapshot)
+
+    monkeypatch.setattr(eca, "_snapshot_matches", checked)
+    capture = eca._capture_dependency_snapshot
+
+    def counted(root: Path, tracked_paths: tuple[str, ...] | None = None) -> eca._DependencySnapshot:
+        captures.append(1)
+        return capture(root, tracked_paths)
+
+    monkeypatch.setattr(eca, "_capture_dependency_snapshot", counted)
+    hook = wire.Webhook(services)
+    try:
+        start = time.monotonic()
+        status, body = hook.post(document.encode())
+        elapsed = time.monotonic() - start
+        assert status == 200, body
+        assert elapsed < 2.0, elapsed
+        assert reads == ["read"]
+        assert not captures, f"request rebuilt {len(captures)} full snapshots"
+        assert len(checks) == 2, "prompt and independent digest both require exact bytes"
+        print(f"Production resolver ACK: {elapsed:.6f}s, full captures: {len(captures)}, exact checks: {len(checks)}")
+        assert blocking.started.wait(timeout=2)
+        assert services.ledger.entry(signed.authorization.authorization_id).state == "DISPATCHED"
+    finally:
+        blocking.release.set()
+        hook.close()
+
+
+def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+
+    root = tmp_path / "first"
+    (root / "docs").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "scripts/source.py").write_text("VALUE = 1\n")
+    (root / "docs/DEFECT_REGISTRY.json").write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    _commit_snapshot(root)
+    second = tmp_path / "second"
+    shutil.copytree(root, second)
+    link = tmp_path / "active"
+    link.symlink_to(root, target_is_directory=True)
+    authority = EngineeringContextAuthority(registry_path=link / "docs/DEFECT_REGISTRY.json")
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    link.unlink()
+    link.symlink_to(second, target_is_directory=True)
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
