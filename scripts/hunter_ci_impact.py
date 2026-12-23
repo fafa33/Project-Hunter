@@ -62,7 +62,18 @@ GIT_REPOSITORY_ENV: tuple[str, ...] = (
     "GIT_COMMON_DIR",
     "GIT_QUARANTINE_PATH",
 )
-PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = ("PYTEST_ADDOPTS", "HUNTER_575_PRODUCT_OVERLAY")
+PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = (
+    "PYTEST_ADDOPTS",
+    "HUNTER_575_PRODUCT_OVERLAY",
+    # A nested selector may create its own signed fixture. Git gives these
+    # inherited values precedence over that fixture's explicit user.* config.
+    # Scrub only test subprocesses, never the caller or publication identity.
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "EMAIL",
+)
 
 
 def repository_independent_environment() -> dict[str, str]:

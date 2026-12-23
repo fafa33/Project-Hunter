@@ -351,6 +351,66 @@ def test_preventive_git_subprocesses_ignore_hook_repository_binding(tmp_path, mo
             assert not (set(binding) & set(environment))
 
 
+def test_preventive_git_subprocesses_ignore_inherited_writer_identity(tmp_path, monkeypatch):
+    """Nested signed-provenance fixtures must use their own configured identities."""
+    import os
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "config", "user.name", "Fixture Writer"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "fixture@example.invalid"], cwd=tmp_path, check=True)
+    hostile = {
+        "GIT_AUTHOR_NAME": "GIT Hostile Author",
+        "GIT_AUTHOR_EMAIL": "git-hostile-author@example.invalid",
+        "GIT_COMMITTER_NAME": "GIT Hostile Committer",
+        "GIT_COMMITTER_EMAIL": "git-hostile-committer@example.invalid",
+        "EMAIL": "hostile-email@example.invalid",
+    }
+    for key, value in hostile.items():
+        monkeypatch.setenv(key, value)
+    env = impact.preventive_environment()
+    assert not (set(hostile) & set(env))
+    for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
+        identity = subprocess.check_output(["git", "var", role], cwd=tmp_path, env=env, text=True)
+        assert identity.startswith("Fixture Writer <fixture@example.invalid>")
+    # The caller remains untouched: an actual publication still evaluates
+    # the real commit headers rather than silently laundering its identity.
+    assert all(os.environ[key] == value for key, value in hostile.items())
+
+
+def test_852_nested_identity_consumer_is_selected_without_recursion():
+    import hunter_ci_impact as impact
+
+    obligations, error = impact.load_obligations(impact.ROOT)
+    assert not error, error
+    consumer = (
+        "tests/test_hunter_canonicalization_candidate_pr.py::"
+        "test_propose_records_canonicalized_commits_under_the_bound_writer_identity"
+    )
+    direct = "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity"
+    for path in ("scripts/hunter_ci_impact.py", ".github/workflows/hunter-trusted-preflight-upgrade.yml"):
+        selected = impact.applicable_obligations(obligations, (path,))
+        assert any(consumer in item.get("consumer_selectors", ()) for item in selected), path
+        assert any(direct in item["selectors"] for item in selected), path
+    assert all(consumer not in item["selectors"] for item in obligations)
+
+    from hunter.evidence_intelligence.engineering_context_authority import EngineeringContextAuthority
+    from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_TASK_KEY
+    from hunter.task_scope import TaskScopeContract
+
+    scope = TaskScopeContract(
+        task_id="852-nested-prevention",
+        branch_pattern="issue-*",
+        base_sha="a" * 40,
+        allowed_paths=("scripts/hunter_ci_impact.py",),
+    )
+    context = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    family = next(item for item in context["applicable_defect_families"] if item["id"] == "DFF-086")
+    assert "caller Git identity" in family["invariant"]
+
+
 def test_preventive_evidence_rejects_candidate_mutation_during_execution(tmp_path):
     import subprocess
 
