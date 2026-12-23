@@ -753,7 +753,7 @@ def registry_contract_obligations(
     """Select changed obligation/family contracts, including their prior consumers.
 
     Path applicability alone cannot notice an edit to applicability itself.
-    Compare the immutable registry blobs, ignoring unrelated source/prose churn.
+    Compare immutable registry blobs for selection and rendered-rule content; source-only citations are not capacity changes.
     Retain prior selectors so removing an obligation cannot erase its own check.
     """
     documents = []
@@ -779,7 +779,7 @@ def registry_contract_obligations(
         family_changed = any(
             any(
                 documents[0].get(family, {}).get(field) != documents[1].get(family, {}).get(field)
-                for field in ("applicability", "regression_evidence")
+                for field in ("title", "invariant", "prevention", "lifecycle", "applicability", "regression_evidence")
             )
             for family in families
         )

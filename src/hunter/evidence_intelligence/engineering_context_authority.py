@@ -668,7 +668,7 @@ class EngineeringContextAuthority:
                     reason_code="INVALID_KNOWLEDGE_OVERLAY_NAMESPACE",
                 )
 
-    def _families(self) -> list[dict[str, Any]]:
+    def _registry_payload(self) -> dict[str, Any]:
         try:
             payload = json.loads(self._registry_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as error:
@@ -679,6 +679,11 @@ class EngineeringContextAuthority:
             raise EngineeringContextAuthorityError(
                 "defect registry families must be a list", reason_code="DEFECT_REGISTRY_INVALID"
             )
+        return payload
+
+    def _families(self, payload: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        if payload is None:
+            payload = self._registry_payload()
         families: list[dict[str, Any]] = []
         seen: set[str] = set()
         for raw in [*payload["families"], *self._overlay]:
@@ -720,6 +725,36 @@ class EngineeringContextAuthority:
                 )
             families.append(raw)
         return families
+
+    @staticmethod
+    def _mandatory_family_ids(payload: dict[str, Any], scope_paths: Sequence[str]) -> frozenset[str]:
+        # Use the authored DPM obligations and the same exact path-membership
+        # predicate as applicable_obligations. A broad allowed directory is
+        # not a claim that every contained file is changed; DPM still expands
+        # actual changes and transitive consumers at the publication boundary.
+        # Registry fixtures without authored obligations retain advisory mode.
+        obligations = payload.get("preventive_obligations", [])
+        if not isinstance(obligations, list):
+            raise EngineeringContextAuthorityError("preventive obligations must be a list")
+        canonical_ids = {family["id"] for family in payload["families"]}
+        required: set[str] = set()
+        for obligation in obligations:
+            if not isinstance(obligation, dict):
+                raise EngineeringContextAuthorityError("preventive obligation must be an object")
+            paths = obligation.get("changed_paths")
+            families = obligation.get("families")
+            if (
+                not isinstance(paths, list)
+                or not paths
+                or not all(isinstance(path, str) and path.strip() for path in paths)
+                or not isinstance(families, list)
+                or not families
+                or not all(isinstance(family, str) and family in canonical_ids for family in families)
+            ):
+                raise EngineeringContextAuthorityError("invalid preventive obligation scope or family identity")
+            if any(path_matches_scope_entry(path, entry) for path in scope_paths for entry in paths):
+                required.update(families)
+        return frozenset(required)
 
     def compile(
         self,
@@ -769,7 +804,9 @@ class EngineeringContextAuthority:
             if not any(path_matches_scope_entry(path, denied) for denied in scope.prohibited_paths)
         )
         candidates: list[dict[str, Any]] = []
-        families = self._families()
+        payload = self._registry_payload()
+        families = self._families(payload)
+        mandatory_ids = self._mandatory_family_ids(payload, permitted_scope)
         for family in families:
             paths = family["applicability"]["changed_paths"]
 
@@ -791,8 +828,14 @@ class EngineeringContextAuthority:
                 matched = [
                     path for path in paths if any(_path_intersects(path, affected) for affected in indirect_paths)
                 ]
-            if not matched:
+            mandatory = family["id"] in mandatory_ids
+            if not matched and not mandatory:
                 continue
+            # An authored obligation explicitly selected by the allowed path
+            # governs all its family invariants, even when a family has a
+            # different applicability surface. This never expands write scope.
+            if mandatory and not matched:
+                matched = paths
             prevention = family["prevention"]
             full_item: dict[str, object] = {
                 "id": family["id"],
@@ -812,6 +855,12 @@ class EngineeringContextAuthority:
             candidates.append(
                 {
                     "id": family["id"],
+                    "mandatory": mandatory,
+                    "required_minimum": {
+                        "id": family["id"],
+                        "invariant": family["invariant"],
+                        "prevention_boundary": prevention["boundary"],
+                    },
                     "canonical_rule": family,
                     "specificity": _specificity(matched),
                     "direct_match": direct_match,
@@ -843,7 +892,9 @@ class EngineeringContextAuthority:
         singletons: list[dict[str, Any]] = []
         for entry in candidates:
             group_key = entry["equivalence_class"]
-            if group_key is None:
+            if group_key is None or entry["mandatory"]:
+                # An equivalence label must not erase a separately required
+                # family identity or its exact registered invariant.
                 singletons.append(entry)
             else:
                 groups.setdefault(group_key, []).append(entry)
@@ -895,9 +946,11 @@ class EngineeringContextAuthority:
         # entry's id is still recorded so nothing disappears silently.
         def render(entry: dict[str, Any], full: bool) -> dict[str, object]:
             representative = alias_representatives.get(str(entry["id"]))
-            if representative is not None:
+            if representative is not None and not entry["mandatory"]:
                 return {"id": entry["id"], "same_prevention_as": representative}
-            return entry["full"] if full else entry["compact"]
+            if full:
+                return entry["full"]
+            return entry["required_minimum"] if entry["mandatory"] else entry["compact"]
 
         def blob_bytes(items: list[dict[str, object]]) -> int:
             ordered = sorted(items, key=lambda item: str(item["id"]))
@@ -910,6 +963,15 @@ class EngineeringContextAuthority:
         alias_representatives = {
             alias: representative for representative, aliases in overlay_aliases.items() for alias in aliases
         }
+        mandatory_floor = [entry["required_minimum"] for entry in rendered_entries if entry["mandatory"]]
+        minimum_bytes = blob_bytes(mandatory_floor)
+        if minimum_bytes > budget_bytes:
+            raise EngineeringContextAuthorityError(
+                f"mandatory prevention invariants require {minimum_bytes} bytes, exceeding the {budget_bytes}-byte budget; "
+                "must preserve all registered rules: " + ", ".join(sorted(mandatory_ids)),
+                reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED",
+            )
+
         included = list(rendered_entries)
         elided: list[str] = []
         full_ids = {entry["id"] for entry in included}
@@ -921,7 +983,9 @@ class EngineeringContextAuthority:
         # Indirect context expands the applicable set, never displaces a
         # previously fully rendered direct contract. An elision is explicit
         # and requires execution rather than a silent claim of coverage.
-        indirect = sorted((entry for entry in included if not entry["direct_match"]), key=priority)
+        indirect = sorted(
+            (entry for entry in included if not entry["direct_match"] and not entry["mandatory"]), key=priority
+        )
         for entry in indirect:
             if blob_bytes(rendered) <= budget_bytes:
                 break
@@ -939,7 +1003,7 @@ class EngineeringContextAuthority:
             # to compact, broadest/shortest/lowest-id first, until it fits or
             # none of them remain full.
             downgradable = sorted(
-                (entry for entry in included if not entry["specificity"][0]),
+                (entry for entry in included if not entry["specificity"][0] and not entry["mandatory"]),
                 key=priority,
             )
             for entry in downgradable:
@@ -951,7 +1015,7 @@ class EngineeringContextAuthority:
             # Tier 3: drop directory-matched entries entirely, broadest first,
             # until it fits or none remain.
             droppable = sorted(
-                (entry for entry in included if not entry["specificity"][0]),
+                (entry for entry in included if not entry["specificity"][0] and not entry["mandatory"]),
                 key=priority,
             )
             for entry in droppable:
@@ -964,7 +1028,10 @@ class EngineeringContextAuthority:
         if blob_bytes(rendered) > budget_bytes:
             # Tier 4: only file-specific entries remain full; downgrade them
             # to compact form, least-specific first, before failing closed.
-            downgrade_order = sorted((entry for entry in included if entry["id"] in full_ids), key=priority)
+            downgrade_order = sorted(
+                (entry for entry in included if entry["id"] in full_ids),
+                key=lambda entry: (entry["mandatory"], priority(entry)),
+            )
             for entry in downgrade_order:
                 if blob_bytes(rendered) <= budget_bytes:
                     break
@@ -977,12 +1044,23 @@ class EngineeringContextAuthority:
             for entry in included:
                 if blob_bytes(rendered) <= budget_bytes:
                     break
-                if entry["id"] not in full_ids and "title" in entry["compact"]:
+                if not entry["mandatory"] and entry["id"] not in full_ids and "title" in entry["compact"]:
                     entry["compact"] = {
                         "id": entry["id"],
                         "prevention_boundary": entry["canonical_rule"]["prevention"]["boundary"],
                     }
                     rendered = rendered_now()
+        if mandatory_ids and blob_bytes(rendered) > budget_bytes:
+            # Required invariants are not advisory metadata. When even
+            # optional identity-only records compete with the mandatory floor,
+            # retain the exact rules and explicitly report optional elisions.
+            for entry in sorted((entry for entry in included if not entry["mandatory"]), key=priority):
+                if blob_bytes(rendered) <= budget_bytes:
+                    break
+                included.remove(entry)
+                full_ids.discard(entry["id"])
+                elided.append(str(entry["id"]))
+                rendered = rendered_now()
         final_bytes = blob_bytes(rendered)
         if final_bytes > budget_bytes:
             overflow = final_bytes - budget_bytes
@@ -992,6 +1070,15 @@ class EngineeringContextAuthority:
                 f"{task_key} exceeds its {budget_bytes}-byte budget by {overflow} bytes even after full "
                 "compaction; largest remaining contributors: " + ", ".join(str(entry["id"]) for entry in largest),
                 reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED",
+            )
+        rendered_by_id = {item["id"]: item for item in rendered}
+        if any(
+            rendered_by_id.get(item["id"], {}).get("invariant") != item["invariant"]
+            or rendered_by_id.get(item["id"], {}).get("prevention_boundary") != item["prevention_boundary"]
+            for item in mandatory_floor
+        ):
+            raise EngineeringContextAuthorityError(
+                "mandatory prevention invariant not rendered intact", reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED"
             )
         result: dict[str, object] = {
             "schema_version": ENGINEERING_CONTEXT_SCHEMA_VERSION,

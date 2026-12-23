@@ -746,6 +746,26 @@ def test_532_trusted_preflight_families_render_full() -> None:
     assert expected.isdisjoint(context.get("elided_family_ids", []))
     assert expected <= rendered.keys()
     assert all(rendered[identifier].get("invariant") for identifier in expected)
+    # Independently derive every directly applicable authored obligation, not
+    # just the nine PO-532 members. Mandatory means exact canonical text.
+    from hunter.task_scope import path_matches_scope_entry
+
+    mandatory = {
+        identifier
+        for item in registry["preventive_obligations"]
+        if any(path_matches_scope_entry(path, entry) for path in scope.allowed_paths for entry in item["changed_paths"])
+        for identifier in item["families"]
+    }
+    canonical = {item["id"]: item for item in registry["families"]}
+    assert mandatory.isdisjoint(context.get("elided_family_ids", []))
+    assert mandatory <= rendered.keys()
+    for identifier in mandatory:
+        assert rendered[identifier]["invariant"] == canonical[identifier]["invariant"]
+        assert rendered[identifier]["prevention_boundary"] == canonical[identifier]["prevention"]["boundary"]
+    assert (
+        len(json.dumps(list(rendered.values()), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+        <= 12_000
+    )
 
 
 def test_852_preflight_security_dependency_closure_is_selected() -> None:
@@ -769,8 +789,14 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
         "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
         "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root",
+        "tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity",
+        "tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry",
+        "tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract",
+        "tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full",
     }
     for path in (
+        "docs/DEFECT_REGISTRY.json",
         "scripts/hunter_validation_reuse.py",
         "scripts/hunter_preflight_reuse_decision.py",
         "scripts/hunter_governance_review_v2.py",
@@ -1039,3 +1065,126 @@ def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
     link.symlink_to(second, target_is_directory=True)
     with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
         authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+
+
+def test_registry_growth_preserves_mandatory_invariants_or_fails_closed(tmp_path: Path) -> None:
+    """Optional detail may yield; registered direct obligations cannot lose their rule."""
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    target = "scripts/critical.py"
+    mandatory_ids = ("DFF-A", "DFF-B")
+    optional = [_family(f"DFF-Z{i:02d}", target, invariant=_LONG_INVARIANT) for i in range(24)]
+    for growth in (0, 1000, 2500, 5000):
+        required = [
+            _family(identifier, target, invariant=f"{identifier}: " + "x" * (2000 + growth))
+            for identifier in mandatory_ids
+        ]
+        payload = {
+            "version": 1,
+            "families": [*required, *optional],
+            "preventive_obligations": [
+                {
+                    "id": "PO-TEST",
+                    "families": list(mandatory_ids),
+                    "changed_paths": [target],
+                    "finding_ids": ["fixture"],
+                    "selectors": ["tests/test_example.py::test_example"],
+                }
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        authority = EngineeringContextAuthority(registry_path=path)
+        if growth == 5000:
+            with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
+                authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+            continue
+        result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+        rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+        by_id = {item["id"]: item for item in rendered}
+        for family in required:
+            assert by_id[family["id"]]["invariant"] == family["invariant"]
+            assert by_id[family["id"]]["prevention_boundary"] == "review"
+        assert set(mandatory_ids).isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+        assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+
+
+def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path) -> None:
+    target = "scripts/critical.py"
+    required = [
+        _family("DFF-A", target, invariant="first independently required rule", equivalence_class="shared"),
+        _family("DFF-B", target, invariant="second independently required rule", equivalence_class="shared"),
+    ]
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": required,
+                "preventive_obligations": [
+                    {
+                        "id": "PO-TEST",
+                        "families": ["DFF-A", "DFF-B"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        )
+    )
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target)
+    )
+    rendered = {item["id"]: item for item in cast(list[dict[str, object]], result["applicable_defect_families"])}
+    assert all(rendered[family["id"]]["invariant"] == family["invariant"] for family in required)
+
+
+def test_registered_scope_capacity_from_live_registry() -> None:
+    """Every declared single path and the complete trusted scope have capacity.
+
+    One independent static projection per distinct declared path is sufficient
+    for the necessary floor. The actual SPM compile checks the combined
+    trusted contract and exact invariant text; arbitrary unions can fail closed.
+    """
+    from hunter.task_scope import path_matches_scope_entry
+
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    obligations = registry["preventive_obligations"]
+    families = {family["id"]: family for family in registry["families"]}
+
+    def required(paths: tuple[str, ...]) -> set[str]:
+        return {
+            identifier
+            for obligation in obligations
+            if any(path_matches_scope_entry(path, entry) for path in paths for entry in obligation["changed_paths"])
+            for identifier in obligation["families"]
+        }
+
+    def floor(ids: set[str]) -> int:
+        records = [
+            {
+                "id": identifier,
+                "invariant": families[identifier]["invariant"],
+                "prevention_boundary": families[identifier]["prevention"]["boundary"],
+            }
+            for identifier in sorted(ids)
+        ]
+        return len(json.dumps(records, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+
+    paths = {path for obligation in obligations for path in obligation["changed_paths"]}
+    assert paths
+    for path in sorted(paths):
+        assert floor(required((path,))) <= 12_000, path
+
+    trusted = next(obligation for obligation in obligations if obligation["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    trusted_paths = tuple(trusted["changed_paths"])
+    mandatory = required(trusted_paths)
+    assert floor(mandatory) <= 12_000
+    result = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(*trusted_paths))
+    rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+    by_id = {entry["id"]: entry for entry in rendered}
+    for identifier in mandatory:
+        assert by_id[identifier]["invariant"] == families[identifier]["invariant"]
+        assert by_id[identifier]["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
+    assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+    assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000

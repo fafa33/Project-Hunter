@@ -1141,3 +1141,65 @@ def test_primary_executor_never_recurses_into_consumer_contracts(tmp_path):
     outer, outer_code = impact.execute_obligations(tmp_path, obligations)
     assert outer_code == 2 and set(outer["selectors"]) == {primary, consumer}
     assert outer["execution"]["invocations"] == 1
+
+
+def test_registry_invariant_text_delta_reselects_budget_contract(tmp_path) -> None:
+    """A pure rule-content edit cannot evade the committed capacity witness."""
+    import json
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    (tmp_path / "docs").mkdir()
+    selector = "tests/test_contract.py::test_capacity"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TEST",
+                "invariant": "original invariant",
+                "applicability": {"changed_paths": ["docs/DEFECT_REGISTRY.json"]},
+                "regression_evidence": [selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TEST",
+                "finding_ids": ["fixture"],
+                "families": ["DFF-TEST"],
+                "changed_paths": ["docs/DEFECT_REGISTRY.json"],
+                "selectors": [selector],
+            }
+        ],
+    }
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    families = registry["families"]
+    assert isinstance(families, list) and isinstance(families[0], dict)
+    families[0]["invariant"] = "original invariant " + "additional required content " * 100
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "invariant-only growth")
+    head = git("rev-parse", "HEAD")
+    selected = impact.registry_contract_obligations(tmp_path, base, head)
+    assert len(selected) == 1
+    assert selected[0]["selectors"] == (selector,)
