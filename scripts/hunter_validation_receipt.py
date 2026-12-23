@@ -52,6 +52,15 @@ RECEIPT_SCHEMA = "hunter.validation-receipt/1"
 # Shadow reports are telemetry, never a full receipt or admission claim.
 INCREMENTAL_SHADOW_SCHEMA = "hunter.incremental-validation-shadow/1"
 
+
+def incremental_shadow_receipt_digest(document: Mapping[str, Any]) -> str:
+    """Content digest for a non-authoritative shadow observation only."""
+    payload = {key: value for key, value in document.items() if key != "receipt_digest"}
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+
+
 #: The only lane a receipt may stand for. The push-safety lane is cheap and is
 #: never reused: its whole purpose is to run again on the exact head being
 #: published.

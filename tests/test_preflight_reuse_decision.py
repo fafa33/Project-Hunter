@@ -1392,13 +1392,16 @@ def test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged(tmp_path,
     monkeypatch.setattr(receipts, "measured_toolchain", lambda: {"pytest": "9.0.3"})
     monkeypatch.setattr(
         decision.impact,
-        "incremental_shadow_impact",
-        lambda *args: {
-            "linear": True,
-            "full_required": True,
-            "affected_paths": ["tests/test_a.py"],
-            "unknown_paths": ["dynamic"],
-        },
+        "incremental_shadow_bundle",
+        lambda *args: (
+            {
+                "linear": True,
+                "full_required": True,
+                "affected_paths": ["tests/test_a.py"],
+                "unknown_paths": ["dynamic"],
+            },
+            {"current": {}, "previous": {}},
+        ),
     )
 
     def forbidden(*args, **kwargs):
@@ -1428,10 +1431,155 @@ def test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged(tmp_path,
             }
         )
     )
-    decision.finalize_incremental_shadow(directory)
+    shadow_digest = output.read_text().split("shadow_plan_digest=", 1)[1].strip()
+    decision.finalize_incremental_shadow(directory, shadow_digest)
     report = json.loads((directory / "shadow.json").read_text())
-    assert output.read_text() == "reusable=false\n"
+    assert output.read_text() == f"reusable=false\nshadow_plan_digest={shadow_digest}\n"
     assert report["head_sha"] == head and report["base_sha"] == base
     assert report["would_preserve"] == [] and report["freshly_executed"] == ["tests/test_a.py::test_green"]
     assert report["unit_input_digests"] == {"tests/test_a.py::test_green": None}
     assert receipts.ValidationReceipt.from_document(report)[0] is None
+
+
+def test_532_shadow_real_two_head_receipt_and_hostile_fallback(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import json
+    import os
+    import subprocess
+    import sys
+    import zipfile
+
+    import hunter_pr_preflight as preflight
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    root, trusted = tmp_path / "candidate", tmp_path / "trusted"
+    root.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=root, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (root / "tests").mkdir()
+    (root / "docs").mkdir()
+    (root / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
+    (root / "docs/DEFECT_REGISTRY.json").write_text('{"families": [], "preventive_obligations": []}')
+    green = "tests/test_green.py::test_green"
+    other = "tests/test_other.py::test_other"
+    (root / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    change = root / "tests/test_other.py"
+    change.write_text("def test_other():\n    assert 0 == 0\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    git("worktree", "add", "--detach", str(trusted), base)
+    change.write_text("def test_other():\n    assert 1 == 1\n")
+    git("add", ".")
+    git("commit", "-qm", "previous")
+    old = git("rev-parse", "HEAD")
+    monkeypatch.setattr(
+        receipts, "definition_identity", lambda path: "sha256:" + "d" * 64
+    )  # compact fixture lacks repository-wide gate files
+    monkeypatch.setenv("HUNTER_SHADOW_LANE", "serial fixture")
+    output = tmp_path / "step-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    def prepare(directory, head, previous, run):
+        output.write_text("")
+        decision.prepare_incremental_shadow(
+            root,
+            trusted,
+            directory,
+            repository="fafa33/Project-Hunter",
+            pr=854,
+            base=base,
+            head=head,
+            previous=previous,
+            run_id=run,
+            attempt=1,
+            token="fixture",
+        )
+        return output.read_text().split("shadow_plan_digest=", 1)[1].strip()
+
+    def execute(directory):
+        env = os.environ.copy()
+        env.pop("PYTEST_ADDOPTS", None)
+        env.pop("PYTEST_PLUGINS", None)
+        env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+        env["HUNTER_INCREMENTAL_SHADOW_REPORT"] = str(directory / "observation.json")
+        with preflight.prioritized_pytest_environment(env, ()) as observed:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q"], cwd=root, env=observed, capture_output=True, text=True
+            )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    prior = tmp_path / "prior"
+    prior_hash = prepare(prior, old, "", 101)
+    execute(prior)
+    decision.finalize_incremental_shadow(prior, prior_hash)
+    old_report = json.loads((prior / "shadow.json").read_text())
+    assert old_report["collection_complete"] is True and old_report["unit_input_digests"][green]
+    archive_buf = io.BytesIO()
+    with zipfile.ZipFile(archive_buf, "w") as archive:
+        archive.writestr("shadow.json", (prior / "shadow.json").read_bytes())
+    archive_bytes = archive_buf.getvalue()
+    digest = "sha256:" + hashlib.sha256(archive_bytes).hexdigest()
+    source = {
+        "head_sha": old,
+        "run_id": 101,
+        "run_attempt": 1,
+        "job_id": 1001,
+        "artifact_id": 123,
+        "artifact_digest": digest,
+        "artifact_size": len(archive_bytes),
+    }
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", lambda *args: source)
+    monkeypatch.setattr(
+        decision.reuse,
+        "download_shadow_artifact",
+        lambda _repo, _token, actual: decision.reuse.verified_shadow_archive(archive_bytes, actual["artifact_digest"]),
+    )
+    change.write_text("def test_other():\n    assert 2 == 2\n")
+    git("add", ".")
+    git("commit", "-qm", "current")
+    head = git("rev-parse", "HEAD")
+    next_dir = tmp_path / "next"
+    next_hash = prepare(next_dir, head, old, 202)
+    execute(next_dir)
+    decision.finalize_incremental_shadow(next_dir, next_hash)
+    report = json.loads((next_dir / "shadow.json").read_text())
+    assert report["sample_eligible"] is True and report["would_preserve"] == [green]
+    assert report["would_rerun"] == [other] and report["freshly_executed"] == sorted([green, other])
+    assert report["source"]["proof_digest"] == digest.removeprefix("sha256:") and report["authoritative"] is False
+    assert receipts.ValidationReceipt.from_document(report)[0] is None
+    assert report["receipt_digest"] == receipts.incremental_shadow_receipt_digest(report)
+    assert report["preserved_unit_receipts"][green]["source_head"] == old
+    assert report["preserved_unit_receipts"][green]["artifact_digest"] == digest
+    # Same actual telemetry altered adversarially: observe an escape, but
+    # reject preservation / retain full. No third test execution.
+    attack = tmp_path / "attack"
+    attack_hash = prepare(attack, head, old, 203)
+    actual = json.loads((next_dir / "observation.json").read_text())
+    actual["units"][green]["outcome"] = "failed"
+    actual["exitstatus"] = 1
+    (attack / "observation.json").write_text(json.dumps(actual))
+    decision.finalize_incremental_shadow(attack, attack_hash)
+    bad = json.loads((attack / "shadow.json").read_text())
+    assert bad["digest_escapes"] == [green] and bad["would_preserve"] == [] and bad["execution"] == "full"
+    tamper = tmp_path / "tamper"
+    tamper_hash = prepare(tamper, head, old, 204)
+    (tamper / "observation.json").write_bytes((next_dir / "observation.json").read_bytes())
+    (tamper / "plan.json").write_text("{}")
+    decision.finalize_incremental_shadow(tamper, tamper_hash)
+    assert not (tamper / "shadow.json").exists()
+    source_tamper = tmp_path / "source-tamper"
+    source_hash = prepare(source_tamper, head, old, 205)
+    (source_tamper / "observation.json").write_bytes((next_dir / "observation.json").read_bytes())
+    (source_tamper / "previous.json").write_text("{}")
+    decision.finalize_incremental_shadow(source_tamper, source_hash)
+    refused = json.loads((source_tamper / "shadow.json").read_text())
+    assert refused["source_bytes_verified"] is False and refused["would_preserve"] == []

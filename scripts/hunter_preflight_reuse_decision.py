@@ -36,11 +36,13 @@ import json
 import os
 import platform
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 
 import hunter_ci_impact as impact
@@ -405,14 +407,26 @@ def decide(
     return False, decision.reason
 
 
-def _read_shadow_json(path: Path) -> dict:
-    # Report data is untrusted even though the run identity is authenticated.
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 8_000_000:
-        return {}
+def _read_shadow_bytes(path: Path) -> bytes:
+    # Diagnostic paths are still untrusted. Never follow symlinks or read an
+    # unbounded file after candidate execution.
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+        return b""
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return b""
+            data = handle.read(8_000_001)
+        return data if len(data) <= 8_000_000 else b""
+    except OSError:
+        return b""
+
+
+def _shadow_document(data: bytes) -> dict:
+    try:
+        value = json.loads(data)
         return value if isinstance(value, dict) else {}
-    except (OSError, ValueError):
+    except (ValueError, UnicodeError):
         return {}
 
 
@@ -434,7 +448,7 @@ def prepare_incremental_shadow(
     if receipts.resolve_head_sha(trusted_root) != base or receipts.resolve_head_sha(root) != head:
         raise ValueError("exact checkout binding unavailable")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    closure = impact.incremental_shadow_impact(root, base, previous, head)
+    closure, inputs = impact.incremental_shadow_bundle(root, base, previous, head)
     # These are observed environment identities, not a certificate that an
     # arbitrary unit has no time/network/random/order dependency.
     environment = {
@@ -445,13 +459,49 @@ def prepare_incremental_shadow(
         "runner_image": os.environ.get("ImageVersion", ""),
         "runner_os": os.environ.get("ImageOS", ""),
         "hash_seed": os.environ.get("PYTHONHASHSEED", ""),
+        "worker_capacity": os.cpu_count(),
+        "installed_packages": sorted(
+            (str(dist.metadata.get("Name", "")), dist.version) for dist in metadata.distributions()
+        ),
+        "allowlisted_environment": {
+            key: os.environ.get(key, "")
+            for key in (
+                "PYTHONPATH",
+                "PYTEST_PLUGINS",
+                "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+                "TZ",
+                "LANG",
+                "LC_ALL",
+                "RUNNER_OS",
+                "RUNNER_ARCH",
+            )
+        },
     }
     definition = receipts.definition_identity(trusted_root).removeprefix("sha256:")
+    environment_digest = hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest()
+
+    def bind(values: dict[str, str]) -> dict[str, str]:
+        return {
+            unit: hashlib.sha256(
+                json.dumps([digest, definition, environment_digest], separators=(",", ":")).encode()
+            ).hexdigest()
+            for unit, digest in values.items()
+        }
+
     source = (
         reuse.find_shadow_source(repository, token, pr, base, previous)
         if closure["linear"] and not closure["full_required"]
         else None
     )
+    observation = reuse.download_shadow_artifact(repository, token, source) if source else None
+    source_data = (
+        json.dumps(observation, sort_keys=True, separators=(",", ":"), allow_nan=False).encode() if observation else b""
+    )
+    if len(source_data) > 8_000_000:
+        source_data = b""
+    if source_data:
+        with (directory / "previous.json").open("xb") as handle:
+            handle.write(source_data)
     plan = {
         "repository": repository,
         "pr": pr,
@@ -460,29 +510,60 @@ def prepare_incremental_shadow(
         "run_id": run_id,
         "run_attempt": attempt,
         "definition_digest": definition,
-        "environment_digest": hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest(),
+        "environment_digest": environment_digest,
         "impact": closure,
         "expected_source": source,
+        "current_inputs": bind(inputs["current"]),
+        "previous_inputs": bind(inputs["previous"]),
+        "source_bytes_verified": bool(source_data),
+        "source_observation_digest": hashlib.sha256(source_data).hexdigest() if source_data else "",
     }
-    with (directory / "plan.json").open("x", encoding="utf-8") as handle:
-        json.dump(plan, handle, sort_keys=True)
-    if source and os.environ.get("GITHUB_OUTPUT"):
+    data = json.dumps(plan, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(data) > 8_000_000:
+        raise ValueError("shadow plan too large")
+    with (directory / "plan.json").open("xb") as handle:
+        handle.write(data)
+    # GitHub captures the output of this step before candidate execution. The
+    # finalize step receives the digest independently of the files writable
+    # by candidate tests. It is not a trusted full-proof result.
+    if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-            handle.write(f"source_run={source['run_id']}\nsource_artifact={source['artifact']}\n")
+            handle.write(f"shadow_plan_digest={hashlib.sha256(data).hexdigest()}\n")
 
 
-def finalize_incremental_shadow(directory: Path) -> None:
-    plan = _read_shadow_json(directory / "plan.json")
-    current = _read_shadow_json(directory / "observation.json")
-    previous = _read_shadow_json(directory / "previous" / "shadow.json")
+def finalize_incremental_shadow(directory: Path, expected_plan_digest: str) -> None:
+    plan_data = _read_shadow_bytes(directory / "plan.json")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_plan_digest or "")
+        or hashlib.sha256(plan_data).hexdigest() != expected_plan_digest
+    ):
+        print("[Hunter Incremental Shadow] pre-execution plan binding unavailable; full verdict unchanged")
+        return
+    plan = _shadow_document(plan_data)
+    current = _shadow_document(_read_shadow_bytes(directory / "observation.json"))
+    prior_data = _read_shadow_bytes(directory / "previous.json")
+    previous = (
+        _shadow_document(prior_data)
+        if plan.get("source_bytes_verified") is True
+        and hashlib.sha256(prior_data).hexdigest() == plan.get("source_observation_digest")
+        else None
+    )
+    if previous is None:
+        plan["source_bytes_verified"] = False
     if not plan or not current:
         print("[Hunter Incremental Shadow] observation unavailable; full verdict unchanged")
         return
     report = reuse.compare_shadow_observations(plan, current, previous)
-    with (directory / "shadow.json").open("x", encoding="utf-8") as handle:
-        json.dump(report, handle, sort_keys=True)
+    report["plan_digest"] = expected_plan_digest
+    report["receipt_digest"] = receipts.incremental_shadow_receipt_digest(report)
+    payload = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(payload) > 8_000_000:
+        print("[Hunter Incremental Shadow] report exceeds bound; full verdict unchanged")
+        return
+    with (directory / "shadow.json").open("xb") as handle:
+        handle.write(payload)
     print(
-        f"[Hunter Incremental Shadow] observed={len(report['units'])}; static potential={len(report['potential_preserve'])}; escapes={len(report['observed_escapes'])}; admissible reuse=0; full verdict unchanged",
+        f"[Hunter Incremental Shadow] observed={len(report['units'])}; counterfactual={len(report['would_preserve'])}; escapes={len(report['observed_escapes'])}; actual reuse=0; full verdict unchanged",
         flush=True,
     )
 
@@ -531,7 +612,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     token=os.environ.get("GITHUB_TOKEN", ""),
                 )
             else:
-                finalize_incremental_shadow(args.shadow_finalize)
+                finalize_incremental_shadow(args.shadow_finalize, os.environ.get("HUNTER_SHADOW_PLAN_DIGEST", ""))
         except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
             print(f"[Hunter Incremental Shadow] unavailable ({type(error).__name__}); full verdict unchanged")
         return 0

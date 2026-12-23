@@ -862,7 +862,202 @@ def changed_python_symbols(
     return result
 
 
-def incremental_shadow_impact(workspace: Path, base: str, previous: str, head: str) -> dict[str, Any]:
+def _closed_literal_test_nodes(source: str) -> tuple[str, ...]:
+    """Positive, deliberately narrow deterministic subset; no assumed purity.
+
+    Arbitrary Python, external fixtures, imports, calls, parameters, dynamic
+    reads and global state are not certified by a static reverse graph.
+    Only closed literal assertions (no external names or calls) qualify.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return ()
+    allowed = (
+        ast.Assert,
+        ast.Constant,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.List,
+        ast.Tuple,
+        ast.Dict,
+        ast.Set,
+        ast.Load,
+        ast.operator,
+        ast.unaryop,
+        ast.boolop,
+        ast.cmpop,
+    )
+    nodes: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        if (
+            not isinstance(node, ast.FunctionDef)
+            or not node.name.startswith("test_")
+            or node.decorator_list
+            or node.returns is not None
+            or any(
+                (
+                    node.args.args,
+                    node.args.posonlyargs,
+                    node.args.kwonlyargs,
+                    node.args.vararg,
+                    node.args.kwarg,
+                    node.args.defaults,
+                    node.args.kw_defaults,
+                )
+            )
+        ):
+            return ()
+        if not node.body or not all(
+            isinstance(item, ast.Assert) and all(isinstance(part, allowed) for part in ast.walk(item))
+            for item in node.body
+        ):
+            return ()
+        nodes.append(node.name)
+    return tuple(nodes) if len(set(nodes)) == len(nodes) else ()
+
+
+def incremental_shadow_inputs(
+    workspace: Path, head: str, previous: str = "", prepared: tuple[Any, Any] | None = None
+) -> dict[str, dict[str, str]]:
+    """Derive current and predecessor unit inputs from Git, never candidate receipts.
+
+    Reuse the canonical dependency snapshot/graph. Include all tracked data,
+    configs and fixtures; only positively qualified closed units have complete
+    inputs. A complex conftest is a global uncertainty, not a bypass. This
+    conservative first implementation leaves unqualified units full-required.
+    """
+    result: dict[str, dict[str, str]] = {"current": {}, "previous": {}}
+    env = repository_independent_environment()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+
+    def git(*args: str) -> bytes:
+        return subprocess.check_output(("git", *args), cwd=workspace, env=env)
+
+    def tree(revision: str) -> dict[str, str]:
+        rows = {}
+        for row in git("ls-tree", "-r", "-z", revision).split(b"\0"):
+            if not row:
+                continue
+            meta, name = row.split(b"\t", 1)
+            if not meta.startswith((b"100644 blob ", b"100755 blob ")):
+                raise ValueError("unsupported tracked object")
+            rows[os.fsdecode(name)] = meta.decode("ascii")
+        return rows
+
+    try:
+        if (
+            not receipts.is_object_sha(head)
+            or git("rev-parse", "HEAD").decode().strip() != head
+            or git("status", "--porcelain=v1", "--untracked-files=normal")
+        ):
+            return result
+        from hunter.evidence_intelligence.engineering_context_authority import (
+            _capture_dependency_snapshot,
+            _prepared_graph,
+        )
+
+        snapshot, graph = prepared if prepared is not None else (None, None)
+        if snapshot is None:
+            snapshot = _capture_dependency_snapshot(workspace)
+            graph = _prepared_graph(snapshot)
+        if snapshot.inventory_error or snapshot.revision != head or graph.unreadable:
+            return result
+        sources = dict(snapshot.sources)
+        current = tree(head)
+        if set(snapshot.paths) != set(current):
+            return result
+        # Git's stat cache is not proof of the source bytes parsed by DPM.
+        # Every parsed source must match its immutable Git blob before any
+        # completeness qualification (including same-HEAD mtime drift).
+        for path, content in sources.items():
+            if content is None or path not in current:
+                return result
+            data = content.encode("utf-8")
+            oid = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+            if current[path].rsplit(" ", 1)[-1] != oid:
+                return result
+        try:
+            older = tree(previous) if receipts.is_object_sha(previous) else {}
+        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+            older = {}
+        # Bind all global definition/config/fixture/data inputs once. Review
+        # request metadata is outside the tested subtree by existing contract.
+        global_paths = sorted(
+            path
+            for path in current.keys() | older.keys()
+            if path != _REVIEW_REQUEST_PATH and (not path.endswith(".py") or receipts.is_definition_path(path))
+        )
+        fixture_paths = [path for path in current if Path(path).name == "conftest.py"]
+        for path in fixture_paths:
+            content = sources.get(path)
+            if content is None:
+                return result
+            fixture = ast.parse(content)
+            if any(
+                not (
+                    isinstance(node, ast.Expr)
+                    and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)
+                )
+                for node in fixture.body
+            ):
+                return result
+        forward: dict[str, set[str]] = {}
+        for dependency, consumers in graph.reverse.items():
+            for consumer in consumers:
+                forward.setdefault(consumer, set()).add(dependency)
+        global_digests = {}
+        for name, entries in (("current", current), ("previous", older)):
+            if entries and all(path in entries for path in global_paths):
+                global_digests[name] = hashlib.sha256(
+                    _canonical([(path, entries[path]) for path in global_paths]).encode()
+                ).hexdigest()
+        for path, content in sources.items():
+            if not path.startswith("tests/") or not Path(path).name.startswith("test_") or content is None:
+                continue
+            nodes = _closed_literal_test_nodes(content)
+            if not nodes:
+                continue
+            dependencies = {path, *fixture_paths}
+            # The canonical graph supplies the reverse edges; invert once
+            # and walk to exact source inputs, not a second scanner.
+            # Closed literal modules have no imports/calls. Any additional
+            # graph edge must still be bound and cannot be uncertain.
+            pending = list(dependencies)
+            while pending:
+                node = pending.pop()
+                for dep in forward.get(node, set()) - dependencies:
+                    dependencies.add(dep)
+                    pending.append(dep)
+            if dependencies.intersection(graph.uncertain | graph.unreadable):
+                continue
+            for name, entries in (("current", current), ("previous", older)):
+                if name not in global_digests or not all(dep in entries for dep in dependencies):
+                    continue
+                for node in nodes:
+                    unit = f"{path}::{node}"
+                    result[name][unit] = hashlib.sha256(
+                        _canonical(
+                            [unit, global_digests[name], [(dep, entries[dep]) for dep in sorted(dependencies)]]
+                        ).encode()
+                    ).hexdigest()
+        if git("rev-parse", "HEAD").decode().strip() != head or git(
+            "status", "--porcelain=v1", "--untracked-files=normal"
+        ):
+            return {"current": {}, "previous": {}}
+        return result
+    except (OSError, ValueError, UnicodeError, SyntaxError, subprocess.SubprocessError):
+        return {"current": {}, "previous": {}}
+
+
+def incremental_shadow_impact(
+    workspace: Path, base: str, previous: str, head: str, prepared: tuple[Any, Any] | None = None
+) -> dict[str, Any]:
     """Use the existing closure for a consecutive-HEAD shadow observation.
 
     This is deliberately not a completeness certificate for arbitrary Python
@@ -877,6 +1072,7 @@ def incremental_shadow_impact(workspace: Path, base: str, previous: str, head: s
         "unknown_paths": [],
     }
     env = repository_independent_environment()
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
 
     def git(*args: str) -> str:
         return subprocess.check_output(("git", *args), cwd=workspace, env=env, text=True).strip()
@@ -904,9 +1100,14 @@ def incremental_shadow_impact(workspace: Path, base: str, previous: str, head: s
         result["current_tree"] = git("rev-parse", f"{head}^{{tree}}")
         if not changed:
             raise ValueError("empty change range")
-        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+        from hunter.evidence_intelligence.engineering_context_authority import _dependency_query, dependency_impact
 
-        closure = dependency_impact(workspace, changed)
+        if prepared is not None:
+            if prepared[0].revision != head:
+                raise ValueError("prepared snapshot revision changed")
+            closure = _dependency_query(*prepared, changed)
+        else:
+            closure = dependency_impact(workspace, changed)
         affected = set(closure.affected_paths)
         unknown = set(closure.unknown_paths)
         obligations, error = load_obligations(workspace)
@@ -927,6 +1128,19 @@ def incremental_shadow_impact(workspace: Path, base: str, previous: str, head: s
         result["full_required"] = True
         result["unknown_paths"] = [str(error)]
     return result
+
+
+def incremental_shadow_bundle(
+    workspace: Path, base: str, previous: str, head: str
+) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    """One shared canonical source snapshot for the two shadow queries."""
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    snapshot = _capture_dependency_snapshot(workspace)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    return incremental_shadow_impact(workspace, base, previous, head, prepared), incremental_shadow_inputs(
+        workspace, head, previous, prepared
+    )
 
 
 def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:

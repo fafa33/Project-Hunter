@@ -132,16 +132,6 @@ jobs:
             --base-sha "${BASE_SHA}" --previous-head "${PREVIOUS_HEAD}" \
             --candidate-root candidate --shadow-prepare "$RUNNER_TEMP/hunter-incremental-shadow"
 
-      - name: Download exact prior shadow observation
-        if: steps.shadow-prepare.outputs.source_run != ''
-        continue-on-error: true
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: ${{ steps.shadow-prepare.outputs.source_artifact }}
-          run-id: ${{ steps.shadow-prepare.outputs.source_run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/hunter-incremental-shadow/previous
-
       - name: Execute immutable trusted gate chain against exact candidate
         if: steps.reuse-decision.outputs.reusable != 'true'
         env:
@@ -166,6 +156,7 @@ jobs:
         env:
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
+          HUNTER_SHADOW_PLAN_DIGEST: ${{ steps.shadow-prepare.outputs.shadow_plan_digest }}
         run: |
           python scripts/hunter_preflight_reuse_decision.py \
             --repository "${{ github.repository }}" --head-sha "${{ github.event.pull_request.head.sha }}" \

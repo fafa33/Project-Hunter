@@ -1121,6 +1121,9 @@ def test_532_shadow_comparison_distinguishes_estimate_from_reusable_proof() -> N
     }
     for document in (plan, previous):
         document.update(definition_digest="d" * 64, environment_digest="e" * 64)
+    assert isinstance(current["units"], dict) and isinstance(previous["units"], dict)
+    current.update(collection=list(current["units"]), collection_complete=True)
+    previous.update(collection=list(previous["units"]), collection_complete=True)
     report = reuse.compare_shadow_observations(plan, current, previous)
     assert report["potential_preserve"] == ["tests/test_green.py::test_green"]
     assert report["observed_escapes"] == ["tests/test_green.py::test_green"]
@@ -1133,7 +1136,17 @@ def test_532_shadow_comparison_distinguishes_estimate_from_reusable_proof() -> N
 
 @pytest.mark.parametrize(
     "defect",
-    [None, "foreign-pr", "foreign-base", "failed", "wrong-attempt", "not-full", "absent-artifact", "oversized"],
+    [
+        None,
+        "foreign-pr",
+        "foreign-base",
+        "failed",
+        "wrong-attempt",
+        "retry",
+        "not-full",
+        "absent-artifact",
+        "oversized",
+    ],
 )
 def test_532_shadow_source_is_exact_bounded_run_and_artifact(monkeypatch, defect):
     base, previous = "c" * 40, FOREIGN_HEAD
@@ -1159,6 +1172,7 @@ def test_532_shadow_source_is_exact_bounded_run_and_artifact(monkeypatch, defect
     job["steps"].append({"name": "Retain incremental shadow observation (not proof)", "conclusion": "success"})
     artifact = {
         "name": "hunter-incremental-shadow-101-1",
+        "id": 10010,
         "expired": False,
         "size_in_bytes": 1000,
         "digest": "sha256:" + "f" * 64,
@@ -1170,6 +1184,9 @@ def test_532_shadow_source_is_exact_bounded_run_and_artifact(monkeypatch, defect
     elif defect == "failed":
         run["conclusion"] = "failure"
     elif defect == "wrong-attempt":
+        job["run_attempt"] = 2
+    elif defect == "retry":
+        run["run_attempt"] = 2
         job["run_attempt"] = 2
     elif defect == "not-full":
         job["steps"][0]["conclusion"] = "skipped"
@@ -1195,3 +1212,114 @@ def test_532_shadow_source_is_exact_bounded_run_and_artifact(monkeypatch, defect
     observed = reuse.find_shadow_source("fafa33/Project-Hunter", "fixture", 854, base, previous)
     assert (observed is not None) == (defect is None)
     assert 1 <= len(calls) <= 3
+
+
+def test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file():
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    def archive(extra=False):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("shadow.json", json.dumps({"head_sha": FOREIGN_HEAD}))
+            if extra:
+                z.writestr("unexpected.json", "{}")
+        return buf.getvalue()
+
+    payload = archive()
+    assert reuse.verified_shadow_archive(payload, "sha256:" + hashlib.sha256(payload).hexdigest()) == {
+        "head_sha": FOREIGN_HEAD
+    }
+    assert reuse.verified_shadow_archive(payload, "sha256:" + "0" * 64) is None
+    extra = archive(True)
+    assert reuse.verified_shadow_archive(extra, "sha256:" + hashlib.sha256(extra).hexdigest()) is None
+
+
+def test_532_shadow_missing_green_unit_is_not_erased_from_denominator():
+    old = "tests/test_a.py::test_a"
+    current_node = "tests/test_b.py::test_b"
+    identity = {
+        "repository": "fafa33/Project-Hunter",
+        "pr": 854,
+        "base_sha": "c" * 40,
+        "definition_digest": "d" * 64,
+        "environment_digest": "e" * 64,
+    }
+    plan = {
+        **identity,
+        "head_sha": HEAD,
+        "run_id": 202,
+        "run_attempt": 1,
+        "impact": {"linear": True, "full_required": False, "affected_paths": []},
+        "expected_source": {
+            "head_sha": FOREIGN_HEAD,
+            "run_id": 101,
+            "run_attempt": 1,
+            "job_id": 1001,
+            "artifact_id": 10,
+            "artifact_digest": "sha256:" + "1" * 64,
+        },
+    }
+    previous = {
+        **identity,
+        "head_sha": FOREIGN_HEAD,
+        "run_id": 101,
+        "run_attempt": 1,
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [old, current_node],
+        "units": {old: {"outcome": "passed", "seconds": 1}, current_node: {"outcome": "passed", "seconds": 1}},
+    }
+    current = {
+        "authoritative": False,
+        "execution": "full",
+        "exitstatus": 0,
+        "collection_complete": True,
+        "collection": [current_node],
+        "units": {current_node: {"outcome": "passed", "seconds": 1}},
+    }
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    assert old in report["missing_prior_units"] and old in report["observed_escapes"]
+    assert report["sample_eligible"] is False
+    assert report["would_preserve"] == []
+
+
+def test_532_shadow_download_binds_archive_id_and_never_forwards_token(monkeypatch):
+    import hashlib
+    import io
+    import json
+    import urllib.error
+    import zipfile
+    from email.message import Message
+    from types import SimpleNamespace
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("shadow.json", json.dumps({"head_sha": FOREIGN_HEAD}))
+    payload = buf.getvalue()
+    digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+    calls = []
+
+    def open_request(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            headers = Message()
+            headers["Location"] = "https://production.blob.core.windows.net/fixture/zip?signature=example"
+            raise urllib.error.HTTPError(request.full_url, 302, "redirect", headers, io.BytesIO())
+        return io.BytesIO(payload)
+
+    monkeypatch.setattr(reuse.urllib.request, "build_opener", lambda *args: SimpleNamespace(open=open_request))
+    source = {"artifact_id": 42, "artifact_digest": digest, "artifact_size": len(payload)}
+    assert reuse.download_shadow_artifact("fafa33/Project-Hunter", "fixture-token", source) == {
+        "head_sha": FOREIGN_HEAD
+    }
+    assert calls[0].full_url.endswith("/actions/artifacts/42/zip")
+    assert calls[0].get_header("Authorization") == "Bearer fixture-token"
+    assert calls[1].get_header("Authorization") is None
+    calls.clear()
+    source["artifact_digest"] = "sha256:" + "0" * 64
+    assert reuse.download_shadow_artifact("fafa33/Project-Hunter", "fixture-token", source) is None

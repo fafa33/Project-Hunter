@@ -444,7 +444,11 @@ def test_532_shadow_wiring_never_changes_full_gate_or_publisher() -> None:
     validation = workflow["jobs"]["validate-candidate"]
     steps = validation["steps"]
     shadow_steps = [step for step in steps if "shadow" in step["name"].lower()]
-    assert len(shadow_steps) == 4
+    assert len(shadow_steps) == 3
+    compare = next(step for step in shadow_steps if step["name"].startswith("Compare"))
+    assert compare["env"]["HUNTER_SHADOW_PLAN_DIGEST"] == "${{ steps.shadow-prepare.outputs.shadow_plan_digest }}"
+    assert not any("download-artifact" in str(step.get("uses", "")) for step in shadow_steps)
+
     assert all(step["continue-on-error"] is True for step in shadow_steps)
     gates = [step for step in steps if "--run-candidate-gates" in step.get("run", "")]
     assert len(gates) == 1 and gates[0]["if"] == "steps.reuse-decision.outputs.reusable != 'true'"

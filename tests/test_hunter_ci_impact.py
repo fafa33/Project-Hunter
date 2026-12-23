@@ -1242,3 +1242,49 @@ def test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure(tmp_
     assert impact.incremental_shadow_impact(tmp_path, old, head, old)["full_required"] is True
     (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 3\n")
     assert impact.incremental_shadow_impact(tmp_path, old, old, head)["full_required"] is True
+
+
+def test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_green.py").write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    (tmp_path / "tests/test_other.py").write_text("def test_other():\n    assert 1 == 1\n")
+    (tmp_path / "tests/test_dynamic.py").write_text("import time\ndef test_dynamic():\n    assert time.time() > 0\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    old = git("rev-parse", "HEAD")
+    (tmp_path / "tests/test_other.py").write_text("def test_other():\n    assert 2 == 2\n")
+    git("add", ".")
+    git("commit", "-qm", "candidate")
+    head = git("rev-parse", "HEAD")
+    results = impact.incremental_shadow_inputs(tmp_path, head, old)
+    green = "tests/test_green.py::test_green"
+    other = "tests/test_other.py::test_other"
+    dynamic = "tests/test_dynamic.py::test_dynamic"
+    assert results["current"][green] == results["previous"][green] and len(results["current"][green]) == 64
+    assert results["current"][other] != results["previous"][other]
+    assert dynamic not in results["current"]
+    # Git status alone may miss assume-unchanged / same-HEAD source drift.
+    green_path = tmp_path / "tests/test_green.py"
+    git("update-index", "--assume-unchanged", "tests/test_green.py")
+    green_path.write_text("def test_green():\n    assert 3 + 3 == 6\n")
+    assert not git("status", "--porcelain")
+    assert not impact.incremental_shadow_inputs(tmp_path, head, old)["current"]
+    green_path.write_text("def test_green():\n    assert 2 + 2 == 4\n")
+    git("update-index", "--no-assume-unchanged", "tests/test_green.py")
+
+    (tmp_path / "tests/conftest.py").write_text("import os\n")
+    git("add", ".")
+    git("commit", "-qm", "unqualified fixture")
+    latest = git("rev-parse", "HEAD")
+    assert not impact.incremental_shadow_inputs(tmp_path, latest, head)["current"]

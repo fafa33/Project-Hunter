@@ -37,17 +37,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
+import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import hunter_github_transport as transport
 import hunter_validation_receipt as receipts
@@ -787,21 +791,70 @@ def compare_shadow_observations(
         and impact.get("linear") is True
         and impact.get("full_required") is False
     )
-    potential: list[str] = []
     affected = set(impact.get("affected_paths", []))
-    if eligible and isinstance(previous_units, dict):
-        potential = sorted(
-            node
-            for node in units
-            if node.split("::", 1)[0] not in affected
-            and isinstance(previous_units.get(node), dict)
-            and previous_units[node].get("outcome") == "passed"
+
+    def inventory(document: Mapping[str, Any] | None, rows: Mapping[str, Any]) -> tuple[set[str], bool]:
+        if document is None:
+            return set(), False
+        names = document.get("collection")
+        if (
+            not isinstance(names, list)
+            or len(names) > 25000
+            or not all(isinstance(node, str) and 0 < len(node) <= 2048 for node in names)
+        ):
+            return set(), False
+        members = set(names)
+        return members, bool(
+            document.get("collection_complete") is True and len(members) == len(names) and members == set(rows)
         )
-    escapes = [node for node in potential if units[node].get("outcome") != "passed"]
-    # The static closure is advisory, not a proof of all dynamic runtime
-    # inputs. Null is deliberate: no candidate-controlled report can upgrade
-    # an unverifiable input into a reusable digest.
-    current_inputs: dict[str, str | None] = dict.fromkeys(units)
+
+    current_inventory, current_complete = inventory(current, units)
+    prior_rows = previous_units if isinstance(previous_units, dict) else {}
+    prior_inventory, prior_complete = inventory(previous, prior_rows)
+    # The denominator is the prior complete expected collection as well as
+    # the current collection, never only test reports that happened to arrive.
+    potential = sorted(
+        node
+        for node in prior_inventory
+        if eligible
+        and node.split("::", 1)[0] not in affected
+        and isinstance(prior_rows.get(node), dict)
+        and prior_rows[node].get("outcome") == "passed"
+    )
+    missing_prior = sorted(set(potential) - current_inventory)
+    missing_current = sorted(current_inventory - set(units))
+    extra_current = sorted(set(units) - current_inventory)
+    new_collection = sorted(current_inventory - prior_inventory) if prior_complete else []
+    removed_collection = sorted(prior_inventory - current_inventory) if prior_complete else []
+    current_order = current.get("collection") if current_complete else []
+    previous_order = previous.get("collection") if previous and prior_complete else []
+    same_order = bool(current_complete and prior_complete and current_order == previous_order)
+    current_order_digest = hashlib.sha256(json.dumps(current_order, separators=(",", ":")).encode()).hexdigest()
+    prior_order_digest = hashlib.sha256(json.dumps(previous_order, separators=(",", ":")).encode()).hexdigest()
+    sample_eligible = bool(
+        eligible
+        and current_complete
+        and prior_complete
+        and same_order
+        and not missing_prior
+        and not new_collection
+        and not removed_collection
+    )
+    current_inputs_raw = plan.get("current_inputs") or {}
+    old_inputs_raw = plan.get("previous_inputs") or {}
+    prior_digests = previous.get("unit_input_digests", {}) if previous else {}
+
+    def bind_order(value: str | None, order: str) -> str | None:
+        return (
+            hashlib.sha256(json.dumps([value, order], separators=(",", ":")).encode()).hexdigest()
+            if _shadow_digest(value)
+            else None
+        )
+
+    current_inputs: dict[str, str | None] = {
+        node: bind_order(current_inputs_raw.get(node), current_order_digest) if current_complete else None
+        for node in current_inventory | set(units)
+    }
     identity = ShadowIdentity(
         str(plan.get("repository", "")),
         int(plan.get("pr", 0)),
@@ -810,28 +863,191 @@ def compare_shadow_observations(
         str(plan.get("definition_digest", "")),
         str(plan.get("environment_digest", "")),
     )
+    source_receipt = None
+    # Caller must supply the previous report from a digest-verified native
+    # artifact via the immutable, pre-execution plan binding. Independently
+    # compare each claimed prior digest with the Git-derived predecessor one.
+    digest = str(source.get("artifact_digest", "")).removeprefix("sha256:")
+    artifact_bound = (
+        plan.get("source_bytes_verified") is True
+        and _shadow_digest(digest)
+        and type(source.get("artifact_id")) is int
+        and source["artifact_id"] > 0
+    )
+    try:
+        artifact_bound = bool(
+            artifact_bound
+            and previous is not None
+            and previous.get("schema") == receipts.INCREMENTAL_SHADOW_SCHEMA
+            and previous.get("receipt_digest") == receipts.incremental_shadow_receipt_digest(previous)
+        )
+    except (ValueError, TypeError):
+        artifact_bound = False
+    if sample_eligible and artifact_bound and isinstance(prior_digests, dict) and previous is not None:
+        proven = {
+            node: ("passed", prior_digests[node])
+            for node in potential
+            if node in previous.get("freshly_executed", ())
+            and _shadow_digest(prior_digests.get(node))
+            and prior_digests[node] == bind_order(old_inputs_raw.get(node), prior_order_digest)
+            and isinstance(prior_rows.get(node), dict)
+            and prior_rows[node].get("outcome") == "passed"
+        }
+        source_receipt = ShadowSource(
+            ShadowIdentity(
+                identity.repository,
+                identity.pr_number,
+                identity.base_sha,
+                str(source["head_sha"]),
+                identity.definition_digest,
+                identity.environment_digest,
+            ),
+            int(source["run_id"]),
+            int(source["run_attempt"]),
+            int(source["job_id"]),
+            digest,
+            "trusted-full",
+            proven,
+        )
+    affected_units = tuple(node for node in current_inputs if node.split("::", 1)[0] in affected)
     decision = incremental_shadow_decision(
         identity,
-        None,
+        source_receipt,
         current_inputs,
-        affected=tuple(affected),
+        affected=affected_units,
         linear=impact.get("linear") is True,
-        complete_closure=False,
+        complete_closure=sample_eligible and artifact_bound,
     )
+    predicted = list(decision["would_preserve"])
+    # Report both genuine incremental prediction escapes and advisory static
+    # omissions; neither is allowed to be silently counted as zero.
+    escapes = sorted(
+        set(missing_prior) | {node for node in potential if node not in units or units[node].get("outcome") != "passed"}
+    )
+    digest_escapes = sorted(node for node in predicted if units.get(node, {}).get("outcome") != "passed")
+    if digest_escapes or not sample_eligible:
+        decision["would_preserve"] = []
+        decision["would_rerun"] = sorted(set(current_inputs) | set(missing_prior))
+    # Keep the byte-authenticated prior report outside the emitted report;
+    # never recursively embed artifacts or represent diagnostics as proof.
     return {
         **dict(plan),
         **decision,
         "exitstatus": current.get("exitstatus"),
         "units": units,
+        "collection": current_order,
+        "collection_digest": current_order_digest,
+        "collection_order_matches": same_order,
+        "collection_complete": current_complete,
+        "source_collection_complete": prior_complete,
+        "sample_eligible": sample_eligible and artifact_bound and not digest_escapes,
+        "missing_prior_units": missing_prior,
+        "missing_current_reports": missing_current,
+        "extra_current_reports": extra_current,
+        "new_collection_units": new_collection,
+        "removed_collection_units": removed_collection,
         "potential_preserve": potential,
-        "potential_unit_seconds": sum(units[node]["seconds"] for node in potential),
+        "potential_unit_seconds": sum(units[node]["seconds"] for node in potential if node in units),
         "observed_unit_seconds": sum(row["seconds"] for row in units.values()),
         "observed_escapes": escapes,
+        "digest_escapes": digest_escapes,
+        "predicted_preserve": predicted,
+        "preserved_unit_receipts": {
+            node: {
+                "source_head": source.get("head_sha"),
+                "source_run": source.get("run_id"),
+                "source_attempt": source.get("run_attempt"),
+                "source_job": source.get("job_id"),
+                "artifact_id": source.get("artifact_id"),
+                "artifact_digest": source.get("artifact_digest"),
+                "input_digest": current_inputs[node],
+                "authoritative": False,
+            }
+            for node in decision["would_preserve"]
+        },
         "unit_input_digests": current_inputs,
         "freshly_executed": sorted(units),
-        "input_identity_complete": False,
+        "input_identity_complete": bool(current_inputs)
+        and all(_shadow_digest(value) for value in current_inputs.values()),
         "source_observation_eligible": eligible,
     }
+
+
+def verified_shadow_archive(payload: bytes, digest: str) -> dict[str, Any] | None:
+    """Authenticate the entire immutable archive, never extract untrusted paths."""
+    if len(payload) > 4_000_000 or f"sha256:{hashlib.sha256(payload).hexdigest()}" != digest:
+        return None
+    try:
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            entries = archive.infolist()
+            if (
+                len(entries) != 1
+                or entries[0].filename != "shadow.json"
+                or entries[0].file_size > 8_000_000
+                or entries[0].is_dir()
+            ):
+                return None
+            with archive.open(entries[0]) as member:
+                value = json.loads(member.read(8_000_001))
+            return value if isinstance(value, dict) else None
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile):
+        return None
+
+
+class _NoShadowRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def download_shadow_artifact(repository: str, token: str, source: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One exact artifact GET plus signed archive transfer. No token on redirect."""
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+        or type(source.get("artifact_id")) is not int
+        or source["artifact_id"] <= 0
+        or not token
+    ):
+        return None
+    opener = urllib.request.build_opener(_NoShadowRedirect())
+    url = f"https://api.github.com/repos/{repository}/actions/artifacts/{source['artifact_id']}/zip"
+    try:
+        request = urllib.request.Request(
+            url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+        )
+        try:
+            with opener.open(request, timeout=15) as response:
+                payload = response.read(4_000_001)
+        except urllib.error.HTTPError as error:
+            try:
+                location = error.headers.get("Location", "")
+                parsed = urlsplit(location)
+                host = parsed.hostname or ""
+                if (
+                    error.code not in (301, 302, 303, 307, 308)
+                    or parsed.scheme != "https"
+                    or parsed.username
+                    or parsed.password
+                    or parsed.port not in (None, 443)
+                    or not any(
+                        host.endswith(suffix)
+                        for suffix in (
+                            ".blob.core.windows.net",
+                            ".githubusercontent.com",
+                            ".actions.githubusercontent.com",
+                        )
+                    )
+                ):
+                    return None
+            finally:
+                error.close()
+            # Never forward the GitHub credential to artifact object storage.
+            with opener.open(urllib.request.Request(location), timeout=20) as response:
+                payload = response.read(4_000_001)
+        if len(payload) != source.get("artifact_size"):
+            return None
+        return verified_shadow_archive(payload, str(source.get("artifact_digest", "")))
+    except (OSError, ValueError, RuntimeError, urllib.error.URLError):
+        return None
 
 
 def find_shadow_source(repository: str, token: str, pr: int, base: str, previous: str) -> dict[str, Any] | None:
@@ -873,7 +1089,7 @@ def find_shadow_source(repository: str, token: str, pr: int, base: str, previous
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             return None
         run_id, attempt = int(run["id"]), int(run["run_attempt"])
-        if run_id <= 0 or attempt <= 0:
+        if run_id <= 0 or attempt != 1:
             return None
         jobs_payload = _fetch(repository, token, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
         jobs = jobs_payload.get("jobs")
@@ -911,6 +1127,8 @@ def find_shadow_source(repository: str, token: str, pr: int, base: str, previous
         artifact = artifacts[0]
         if (
             artifact.get("name") != name
+            or type(artifact.get("id")) is not int
+            or artifact["id"] <= 0
             or artifact.get("expired") is not False
             or type(artifact.get("size_in_bytes")) is not int
             or not 0 < artifact["size_in_bytes"] <= 4_000_000
@@ -923,6 +1141,9 @@ def find_shadow_source(repository: str, token: str, pr: int, base: str, previous
             "run_attempt": attempt,
             "job_id": int(job["id"]),
             "artifact": name,
+            "artifact_id": artifact["id"],
+            "artifact_digest": artifact["digest"],
+            "artifact_size": artifact["size_in_bytes"],
         }
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
         return None

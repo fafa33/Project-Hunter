@@ -5982,7 +5982,7 @@
     {
       "id": "DFF-093",
       "title": "duplicated-preventive-selector-execution-and-serial-independent-gates",
-      "invariant": "Run required selectors once per exact content, deduplicated and batched per file with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, order and fail-closed. Verify trusted base before costly work; refresh only canonical remote and re-adjudicate. Decide reuse before install; transport/publication must not repeat heavy validation. Share DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, exact changed symbols select unregistered early nodes, ambiguity requires full proof. Consumer tests run only outermost, not recursively as primary; prioritize cases within one full Pytest run without dropping/repeating them. Prewarm exact tracked graph before ACK (<2s), share immutable inputs only across Knowledge overlays; no request-time snapshot rebuild. Independently check exact bytes for prompt and lineage digest. Reject changed or unverifiable HEAD (including corrupt Git), same-HEAD source drift and retargeted registry root; unknown HEAD requires full DPM proof. Direct mandatory invariants fit unchanged budget or fail closed. Shadow observations never confer full proof or admission.",
+      "invariant": "Run required selectors once per exact content, deduplicated and batched per file with individual JUnit evidence. Parallel read-only gates preserve commands, dependencies, order and fail-closed. Verify trusted base before costly work; refresh only canonical remote and re-adjudicate. Decide reuse before install; transport/publication must not repeat heavy validation. Share DPM/SPM producer/consumer/ingress/import/fixture/child-execution closure; retain registered contracts, exact changed symbols select unregistered early nodes, ambiguity requires full proof. Consumer tests run only outermost, not recursively as primary; prioritize cases within one full Pytest run without dropping/repeating them. Prewarm exact tracked graph before ACK (<2s), share immutable inputs only across Knowledge overlays; no request-time snapshot rebuild. Independently check exact bytes for prompt and lineage digest. Reject changed or unverifiable HEAD (including corrupt Git), same-HEAD source drift and retargeted registry root; unknown HEAD requires full DPM proof. Direct mandatory invariants fit unchanged budget or fail closed. Shadow is nonauthoritative; bind inputs/collection/artifact bytes; bound observer.",
       "applicability": {
         "changed_paths": [
           "scripts/hunter_ci_impact.py",
@@ -6060,7 +6060,14 @@
         "tests/test_hunter_ci_impact.py::test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure",
         "tests/test_hunter_pr_preflight.py::test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak",
         "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher",
-        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged"
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_bad_report_is_bounded_and_never_raises",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_limits_and_worker_collection_conflict",
+        "tests/test_validation_proof_reuse.py::test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -7415,7 +7422,14 @@
         "tests/test_hunter_ci_impact.py::test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure",
         "tests/test_hunter_pr_preflight.py::test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak",
         "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher",
-        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged"
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_bad_report_is_bounded_and_never_raises",
+        "tests/test_hunter_pr_preflight.py::test_532_shadow_observer_limits_and_worker_collection_conflict",
+        "tests/test_validation_proof_reuse.py::test_532_verified_shadow_observation_archive_rejects_digest_mismatch_and_extra_file",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_missing_green_unit_is_not_erased_from_denominator",
+        "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
+        "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback"
       ]
     }
   ],
