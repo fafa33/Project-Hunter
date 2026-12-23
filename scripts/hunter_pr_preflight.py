@@ -7,10 +7,12 @@ import re
 import signal
 import stat
 import subprocess
+import tempfile
 import time
-from collections.abc import Mapping, Sequence
+import uuid
+from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,116 @@ DEFAULT_GATE_DEPENDENCIES: dict[str, tuple[str, ...]] = {
 
 PUSH_SAFETY_GATES: tuple[tuple[str, tuple[str, ...]], ...] = TESTS_FIRST_HYGIENE_GATES
 QUALITY_GATES = NORMAL_QUALITY_GATES
+
+
+EARLY_TEST_PATHS_ENV = "HUNTER_EARLY_TEST_PATHS"
+
+
+def pytest_configure(config: Any) -> None:
+    raw = os.environ.get(EARLY_TEST_PATHS_ENV)
+    if not raw:
+        return
+    paths = json.loads(raw)
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        raise ValueError("invalid trusted early-test ordering")
+    config._hunter_early_paths = frozenset(paths)
+    # xdist's controller must retain the declaration until workers start.
+    # A worker or serial pytest process must not export it into nested test
+    # subprocesses. Options have already been parsed for this session.
+    if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
+        os.environ.pop(EARLY_TEST_PATHS_ENV, None)
+        plugins = [name for name in os.environ.get("PYTEST_PLUGINS", "").split(",") if name and name != __name__]
+        if plugins:
+            os.environ["PYTEST_PLUGINS"] = ",".join(plugins)
+        else:
+            os.environ.pop("PYTEST_PLUGINS", None)
+        own_path = str(Path(__file__).parent)
+        roots = [path for path in os.environ.get("PYTHONPATH", "").split(os.pathsep) if path and path != own_path]
+        if roots:
+            os.environ["PYTHONPATH"] = os.pathsep.join(roots)
+        else:
+            os.environ.pop("PYTHONPATH", None)
+        if os.environ.get("PYTEST_ADDOPTS", "").endswith(" --no-loadscope-reorder"):
+            os.environ["PYTEST_ADDOPTS"] = os.environ["PYTEST_ADDOPTS"].removesuffix(" --no-loadscope-reorder")
+
+
+def pytest_collection_modifyitems(config: Any, items: list[Any]) -> None:
+    """Stable partition only; this hook never adds, drops or deselects a test."""
+    priority = getattr(config, "_hunter_early_paths", frozenset())
+    items.sort(key=lambda item: item.nodeid.split("::", 1)[0] not in priority)
+
+
+@contextmanager
+def prioritized_pytest_environment(environment: Mapping[str, str], paths: Sequence[str]) -> Iterator[dict[str, str]]:
+    """One existing Pytest gate, with a trusted, isolated ordering-only hook.
+
+    Copy only this stdlib module to a unique temporary import directory: never
+    prepend the entire trusted source tree to candidate pytest imports. xdist
+    workers load the same hook and retain their existing file-level isolation.
+    """
+    env = dict(environment)
+    if not paths:
+        yield env
+        return
+    with tempfile.TemporaryDirectory(prefix="hunter-early-order-") as directory:
+        module = "hunter_early_order_" + uuid.uuid4().hex
+        (Path(directory) / f"{module}.py").write_bytes(Path(__file__).read_bytes())
+        env[EARLY_TEST_PATHS_ENV] = json.dumps(sorted(set(paths)))
+        env["PYTEST_PLUGINS"] = ",".join(filter(None, (env.get("PYTEST_PLUGINS"), module)))
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (directory, env.get("PYTHONPATH"))))
+        # Pinned xdist 3.8's native loadfile scheduler normally re-sorts by
+        # file size. Preserve collection priority without a custom scheduler.
+        addopts = env.get("PYTEST_ADDOPTS", "")
+        if "--dist loadfile" in addopts:
+            env["PYTEST_ADDOPTS"] = addopts + " --no-loadscope-reorder"
+        yield env
+
+
+def candidate_priority_paths(trusted_root: Path, candidate_root: Path) -> tuple[str, ...]:
+    """Compute priorities from exact trusted-base/candidate Git objects.
+
+    Inability to derive a priority is advisory only: run the unchanged full
+    gate rather than skipping any validation. No fetching or proof reuse.
+    """
+    if not (candidate_root / ".git").exists():
+        return ()
+    try:
+        import hunter_ci_impact as impact
+
+        # Do not let a Git hook's repository env alter the diff.
+        git_env = impact.repository_independent_environment()
+        base = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=trusted_root, env=git_env, text=True).strip()
+        head = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=candidate_root, env=git_env, text=True).strip()
+        if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)):
+            return ()
+        raw = subprocess.check_output(
+            ("git", "diff", "--name-only", "-z", base, head, "--"), cwd=candidate_root, env=git_env
+        )
+        changed = tuple(os.fsdecode(path) for path in raw.split(b"\0") if path)
+        available = {
+            path.relative_to(candidate_root).as_posix() for path in (candidate_root / "tests").rglob("test_*.py")
+        }
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        closure = dependency_impact(candidate_root, changed)
+        _legacy_full, legacy_files, _reason = impact.select_tests(list(changed), available)
+        candidates = set(legacy_files) | available.intersection(closure.affected_paths)
+        obligations, error = impact.load_obligations(candidate_root)
+        if error:
+            print(f"[Hunter Early Order] unavailable: {error}; full pytest retained", flush=True)
+            return ()
+        selected = impact.applicable_obligations(obligations, changed, affected_paths=closure.affected_paths)
+        files = {
+            selector.split("::", 1)[0]
+            for item in selected
+            for selector in (*item["selectors"], *item.get("consumer_selectors", ()))
+        }
+        paths = tuple(sorted(set(candidates) | files))
+        print(f"[Hunter Early Order] HEAD {head} Base {base}: {len(paths)} related files; one full suite", flush=True)
+        return paths
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"[Hunter Early Order] {type(error).__name__}; full pytest retained", flush=True)
+        return ()
 
 
 def _repository_root() -> Path:

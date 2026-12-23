@@ -746,6 +746,26 @@ def test_532_trusted_preflight_families_render_full() -> None:
     assert expected.isdisjoint(context.get("elided_family_ids", []))
     assert expected <= rendered.keys()
     assert all(rendered[identifier].get("invariant") for identifier in expected)
+    # Independently derive every directly applicable authored obligation, not
+    # just the nine PO-532 members. Mandatory means exact canonical text.
+    from hunter.task_scope import path_matches_scope_entry
+
+    mandatory = {
+        identifier
+        for item in registry["preventive_obligations"]
+        if any(path_matches_scope_entry(path, entry) for path in scope.allowed_paths for entry in item["changed_paths"])
+        for identifier in item["families"]
+    }
+    canonical = {item["id"]: item for item in registry["families"]}
+    assert mandatory.isdisjoint(context.get("elided_family_ids", []))
+    assert mandatory <= rendered.keys()
+    for identifier in mandatory:
+        assert rendered[identifier]["invariant"] == canonical[identifier]["invariant"]
+        assert rendered[identifier]["prevention_boundary"] == canonical[identifier]["prevention"]["boundary"]
+    assert (
+        len(json.dumps(list(rendered.values()), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+        <= 12_000
+    )
 
 
 def test_852_preflight_security_dependency_closure_is_selected() -> None:
@@ -765,8 +785,18 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
         "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
         "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root",
+        "tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity",
+        "tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry",
+        "tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract",
+        "tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full",
     }
     for path in (
+        "docs/DEFECT_REGISTRY.json",
         "scripts/hunter_validation_reuse.py",
         "scripts/hunter_preflight_reuse_decision.py",
         "scripts/hunter_governance_review_v2.py",
@@ -774,7 +804,387 @@ def test_852_preflight_security_dependency_closure_is_selected() -> None:
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
         "tests/test_hma1_trusted_gate.py",
         "tests/test_connector_write_ingress.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
     ):
         relevant = applicable_obligations(obligations, (path,))
         policy = next(item for item in relevant if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
         assert critical <= set(policy["selectors"]), path
+        ack = "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
+        assert ack in policy["consumer_selectors"], path
+        assert ack not in policy["selectors"], path
+        resolver_ack = "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
+        assert resolver_ack in policy["consumer_selectors"], path
+        assert resolver_ack not in policy["selectors"], path
+
+
+def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(tmp_path: Path) -> None:
+    import subprocess
+
+    for directory in ("docs", "scripts"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+    )
+    families = result["applicable_defect_families"]
+    assert isinstance(families, list) and families
+    family = families[0]
+    assert isinstance(family, dict)
+    assert family["id"] == "DFF-001"
+    assert family["invariant"] == "invariant-DFF-001"
+
+
+def test_dependency_snapshot_prepared_once_before_compile_and_shared(tmp_path: Path) -> None:
+    import subprocess
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    before = eca._build_dependency_graph.cache_info().misses
+    first = EngineeringContextAuthority(registry_path=path)
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    second = EngineeringContextAuthority(registry_path=path)
+    scope = _scope("scripts/producer.py")
+    assert first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope) == second.canonical_json(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope
+    )
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    assert "DFF-001" in first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    impact = eca.dependency_impact(tmp_path, ("scripts/producer.py",))
+    assert "scripts/consumer.py" in impact.affected_paths
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+
+
+def test_dependency_snapshot_rejects_changed_source_not_just_changed_head(tmp_path: Path) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    consumer = tmp_path / "scripts/consumer.py"
+    consumer.write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    authority = EngineeringContextAuthority(registry_path=path)
+    assert "DFF-001" in authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    import os
+
+    original = consumer.stat()
+    consumer.write_text("#" * (original.st_size - 1) + "\n")
+    os.utime(consumer, ns=(original.st_atime_ns, original.st_mtime_ns))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        EngineeringContextAuthority(registry_path=path).compile(
+            ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+        )
+
+
+def _commit_snapshot(root: Path, *, empty: bool = False) -> None:
+    import subprocess
+
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Snapshot fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "snapshot",
+            "--no-verify",
+            *(["--allow-empty"] if empty else []),
+        ],
+        cwd=root,
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("change", ["new-head", "unverifiable-head", "corrupt-head"])
+def test_snapshot_rejects_real_revision_drift(tmp_path: Path, change: str) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/source.py").write_text("VALUE = 1\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+    authority = EngineeringContextAuthority(registry_path=path)
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change == "new-head":
+        _commit_snapshot(tmp_path, empty=True)
+        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path) != old
+    else:
+        if change == "corrupt-head":
+            (tmp_path / ".git" / "HEAD").write_text("not-a-valid-head\n")
+        else:
+            subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/missing"], cwd=tmp_path, check=True)
+        assert subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=tmp_path, capture_output=True).returncode
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed|dependency HEAD"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change != "new-head":
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        impact = dependency_impact(tmp_path, ("scripts/source.py",))
+        assert impact.full_required
+        assert impact.unknown_paths
+        assert "scripts/source.py" in impact.affected_paths
+        del authority
+        with pytest.raises(EngineeringContextAuthorityError, match="dependency HEAD"):
+            EngineeringContextAuthority(registry_path=path)
+
+
+def test_production_issuer_resolver_ack_does_not_recapture_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from types import SimpleNamespace
+
+    import test_issue_agent_issuer as wire
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    # Real resolver closure, HTTP edge, ECA, SPM, dispatch digest guard and ledger.
+    # Only external GitHub/verified ledger reads are replaced with fixture data.
+    wire._automation_keys.__wrapped__(monkeypatch)
+    document = wire._authorization_document()
+    signed = wire.SignedIssueAgentAuthorization.from_json(document)
+    signer_dir = tmp_path / "signer"
+    signer_dir.mkdir()
+    evidence = wire._compiled_lineage_evidence(wire.Deployment(signer_dir), document)
+    blocking = wire.BlockingFallback()
+    deployment = wire.Deployment(tmp_path, fallback=blocking)
+    issuer = wire.issuer
+    trusted = SimpleNamespace(repository_id=1, trust=object())
+    monkeypatch.setattr(issuer.control, "load_configuration", lambda *_: trusted)
+    monkeypatch.setattr(issuer.control, "run_provenance", lambda *_: object())
+    monkeypatch.setattr(issuer.control, "require_anchor", lambda *_: None)
+    ledger_entry = SimpleNamespace(record=object(), index=0)
+    monkeypatch.setattr(
+        issuer.state, "GitLedgerStore", lambda *_a, **_kw: SimpleNamespace(read=lambda *_: ("head", [ledger_entry]))
+    )
+    monkeypatch.setattr(
+        issuer.state,
+        "verify_chain",
+        lambda *_a, **_kw: SimpleNamespace(
+            active=signed.authorization.authorization_id,
+            authorizations={
+                signed.authorization.authorization_id: SimpleNamespace(evidence={issuer.state.AUTHORIZED: evidence})
+            },
+        ),
+    )
+    reads: list[str] = []
+
+    def read_knowledge(*_a: object, **_kw: object) -> tuple[str, object]:
+        reads.append("read")
+        return "head", object()
+
+    monkeypatch.setattr(issuer.knowledge, "read", read_knowledge)
+    monkeypatch.setattr(issuer.knowledge, "overlay_families", lambda *_: ())
+    binding = issuer.production_lineage_binding(deployment.configuration, environ={"GITHUB_TOKEN": "fixture-only"})
+    services = deployment.services(lineage_binding=binding)
+    assert binding.resolve_context is not None
+    captures: list[int] = []
+    checks: list[int] = []
+    match_snapshot = eca._snapshot_matches
+
+    def checked(snapshot: eca._DependencySnapshot) -> bool:
+        checks.append(1)
+        return match_snapshot(snapshot)
+
+    monkeypatch.setattr(eca, "_snapshot_matches", checked)
+    capture = eca._capture_dependency_snapshot
+
+    def counted(root: Path, tracked_paths: tuple[str, ...] | None = None) -> eca._DependencySnapshot:
+        captures.append(1)
+        return capture(root, tracked_paths)
+
+    monkeypatch.setattr(eca, "_capture_dependency_snapshot", counted)
+    hook = wire.Webhook(services)
+    try:
+        start = time.monotonic()
+        status, body = hook.post(document.encode())
+        elapsed = time.monotonic() - start
+        assert status == 200, body
+        assert elapsed < 2.0, elapsed
+        assert reads == ["read"]
+        assert not captures, f"request rebuilt {len(captures)} full snapshots"
+        assert len(checks) == 2, "prompt and independent digest both require exact bytes"
+        print(f"Production resolver ACK: {elapsed:.6f}s, full captures: {len(captures)}, exact checks: {len(checks)}")
+        assert blocking.started.wait(timeout=2)
+        assert services.ledger.entry(signed.authorization.authorization_id).state == "DISPATCHED"
+    finally:
+        blocking.release.set()
+        hook.close()
+
+
+def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+
+    root = tmp_path / "first"
+    (root / "docs").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "scripts/source.py").write_text("VALUE = 1\n")
+    (root / "docs/DEFECT_REGISTRY.json").write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    _commit_snapshot(root)
+    second = tmp_path / "second"
+    shutil.copytree(root, second)
+    link = tmp_path / "active"
+    link.symlink_to(root, target_is_directory=True)
+    authority = EngineeringContextAuthority(registry_path=link / "docs/DEFECT_REGISTRY.json")
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    link.unlink()
+    link.symlink_to(second, target_is_directory=True)
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+
+
+def test_registry_growth_preserves_mandatory_invariants_or_fails_closed(tmp_path: Path) -> None:
+    """Optional detail may yield; registered direct obligations cannot lose their rule."""
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    target = "scripts/critical.py"
+    mandatory_ids = ("DFF-A", "DFF-B")
+    optional = [_family(f"DFF-Z{i:02d}", target, invariant=_LONG_INVARIANT) for i in range(24)]
+    for growth in (0, 1000, 2500, 5000):
+        required = [
+            _family(identifier, target, invariant=f"{identifier}: " + "x" * (2000 + growth))
+            for identifier in mandatory_ids
+        ]
+        payload = {
+            "version": 1,
+            "families": [*required, *optional],
+            "preventive_obligations": [
+                {
+                    "id": "PO-TEST",
+                    "families": list(mandatory_ids),
+                    "changed_paths": [target],
+                    "finding_ids": ["fixture"],
+                    "selectors": ["tests/test_example.py::test_example"],
+                }
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        authority = EngineeringContextAuthority(registry_path=path)
+        if growth == 5000:
+            with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
+                authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+            continue
+        result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+        rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+        by_id = {item["id"]: item for item in rendered}
+        for family in required:
+            assert by_id[family["id"]]["invariant"] == family["invariant"]
+            assert by_id[family["id"]]["prevention_boundary"] == "review"
+        assert set(mandatory_ids).isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+        assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+
+
+def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path) -> None:
+    target = "scripts/critical.py"
+    required = [
+        _family("DFF-A", target, invariant="first independently required rule", equivalence_class="shared"),
+        _family("DFF-B", target, invariant="second independently required rule", equivalence_class="shared"),
+    ]
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": required,
+                "preventive_obligations": [
+                    {
+                        "id": "PO-TEST",
+                        "families": ["DFF-A", "DFF-B"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        )
+    )
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target)
+    )
+    rendered = {item["id"]: item for item in cast(list[dict[str, object]], result["applicable_defect_families"])}
+    assert all(rendered[family["id"]]["invariant"] == family["invariant"] for family in required)
+
+
+def test_registered_scope_capacity_from_live_registry() -> None:
+    """Every declared single path and the complete trusted scope have capacity.
+
+    One independent static projection per distinct declared path is sufficient
+    for the necessary floor. The actual SPM compile checks the combined
+    trusted contract and exact invariant text; arbitrary unions can fail closed.
+    """
+    from hunter.task_scope import path_matches_scope_entry
+
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    obligations = registry["preventive_obligations"]
+    families = {family["id"]: family for family in registry["families"]}
+
+    def required(paths: tuple[str, ...]) -> set[str]:
+        return {
+            identifier
+            for obligation in obligations
+            if any(path_matches_scope_entry(path, entry) for path in paths for entry in obligation["changed_paths"])
+            for identifier in obligation["families"]
+        }
+
+    def floor(ids: set[str]) -> int:
+        records = [
+            {
+                "id": identifier,
+                "invariant": families[identifier]["invariant"],
+                "prevention_boundary": families[identifier]["prevention"]["boundary"],
+            }
+            for identifier in sorted(ids)
+        ]
+        return len(json.dumps(records, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+
+    paths = {path for obligation in obligations for path in obligation["changed_paths"]}
+    assert paths
+    for path in sorted(paths):
+        assert floor(required((path,))) <= 12_000, path
+
+    trusted = next(obligation for obligation in obligations if obligation["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    trusted_paths = tuple(trusted["changed_paths"])
+    mandatory = required(trusted_paths)
+    assert floor(mandatory) <= 12_000
+    result = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(*trusted_paths))
+    rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+    by_id = {entry["id"]: entry for entry in rendered}
+    for identifier in mandatory:
+        assert by_id[identifier]["invariant"] == families[identifier]["invariant"]
+        assert by_id[identifier]["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
+    assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+    assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000

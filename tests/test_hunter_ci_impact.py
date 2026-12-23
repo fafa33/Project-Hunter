@@ -935,3 +935,271 @@ def test_dpm_junit_reader_without_file_context_preserves_previous_contract(tmp_p
     counts = impact._junit_counts(report)
     assert counts["outcomes"] == [{"module": "tests.test_example", "name": "test_inner", "status": "failed"}]
     assert impact._junit_counts(report, "tests/test_example.py")["outcomes"][0]["failure_line"] == 13
+
+
+def test_structural_selection_follows_nested_import_and_fixture_dependencies(tmp_path):
+    import hunter_ci_impact as impact
+
+    files = {
+        "scripts/producer.py": "VALUE = 1\n",
+        "scripts/consumer.py": "from scripts.producer import VALUE\n",
+        "tests/conftest.py": "from scripts.consumer import VALUE\n",
+        "tests/test_other.py": "def test_other(): pass\n",
+        "tests/test_nested.py": "from scripts.consumer import VALUE\ndef test_nested(): pass\n",
+        "docs/fixture.json": "{}",
+    }
+    for name, content in files.items():
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content)
+    result = impact.select_tests(
+        ["scripts/producer.py"],
+        {"tests/test_other.py", "tests/test_nested.py"},
+        root=tmp_path,
+        tracked_paths=tuple(files),
+    )
+    assert set(result[1]) == {"tests/test_other.py", "tests/test_nested.py"}
+
+
+def test_overlapping_parameter_selectors_do_not_execute_same_case_twice(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    file = tmp_path / "tests/test_param.py"
+    file.write_text(
+        "import pytest\nfrom pathlib import Path\n"
+        "@pytest.mark.parametrize('value', [1, 2])\n"
+        "def test_param(value):\n"
+        "    with Path('case-log.txt').open('a') as f: f.write(str(value)+'\\n')\n"
+    )
+    parent = "tests/test_param.py::test_param"
+    child = parent + "[1]"
+    results, _batch = impact._execute_selector_batch(tmp_path, (parent, child), impact.preventive_environment())
+    assert all(result["outcome"] == "executed" for result in results)
+    assert sorted((tmp_path / "case-log.txt").read_text().splitlines()) == ["1", "2"]
+
+
+def test_nested_preventive_environment_does_not_inherit_early_suite_plugin(monkeypatch):
+    import hunter_ci_impact as impact
+
+    monkeypatch.setenv("PYTEST_PLUGINS", "hunter_early_order_parent")
+    monkeypatch.setenv("HUNTER_EARLY_TEST_PATHS", '["tests/test_parent.py"]')
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-n auto --dist loadfile --no-loadscope-reorder")
+    for mode in ("macos", "linux"):
+        monkeypatch.setenv("RUNNER_OS", mode)
+        env = impact.preventive_environment()
+        assert "PYTEST_PLUGINS" not in env
+        assert "HUNTER_EARLY_TEST_PATHS" not in env
+        assert "PYTEST_ADDOPTS" not in env
+        assert env["RUNNER_OS"] == mode
+
+
+def test_dependency_closure_real_852_consumers_without_manual_mapping():
+    from pathlib import Path
+
+    import hunter_ci_impact as impact
+
+    root = Path(impact.ROOT)
+    available = {path.relative_to(root).as_posix() for path in (root / "tests").rglob("test_*.py")}
+    for path, expected in (
+        (
+            "scripts/hunter_preflight_reuse_decision.py",
+            {"tests/test_hma1_trusted_gate.py", "tests/test_connector_write_ingress.py"},
+        ),
+        ("scripts/hunter_ci_impact.py", {"tests/test_hunter_canonicalization_candidate_pr.py"}),
+    ):
+        _full, selected, _reason = impact.select_tests([path], available, root=root)
+        assert expected <= set(selected), (path, expected - set(selected))
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact, related_test_nodes
+
+        closure = dependency_impact(root, (path,))
+        nodes, _unknown = related_test_nodes(root, (path,), closure)
+        obligations, error = impact.load_obligations(root)
+        assert not error
+        # Remove explicit path registration from this selection input. The
+        # historical consumer must still be found through the graph.
+        derived = impact.applicable_obligations(
+            tuple({**entry, "changed_paths": []} for entry in obligations),
+            (path,),
+            affected_paths=closure.affected_paths,
+        )
+        registered = {
+            selector for entry in derived for selector in (*entry["selectors"], *entry.get("consumer_selectors", ()))
+        }
+        assert expected <= {node.split("::", 1)[0] for node in (*nodes, *registered)}
+        if path.endswith("hunter_ci_impact.py"):
+            assert any(
+                "::test_propose_records_canonicalized_commits_under_the_bound_writer_identity" in node
+                for node in registered
+            )
+
+
+def test_dependency_closure_cycle_paths_and_unknown_fail_closed(tmp_path):
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+    files = {
+        "scripts/a.py": "from scripts import b\nDATA = 'fixtures/sample.json'\n",
+        "scripts/b.py": "from scripts import a\n",
+        "tests/test_contract.py": "from scripts import b\n",
+        "fixtures/sample.json": "{}",
+        "scripts/dynamic.py": "import importlib\ndef load(name): return importlib.import_module(name)\n",
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    closure = dependency_impact(tmp_path, ("fixtures/sample.json",), tracked_paths=tuple(files))
+    assert set(closure.affected_paths) == {
+        "scripts/a.py",
+        "scripts/b.py",
+        "tests/test_contract.py",
+        "fixtures/sample.json",
+    }
+    assert not closure.full_required
+    assert dependency_impact(tmp_path, ("scripts/deleted.py",), tracked_paths=tuple(files)).full_required
+    ambiguous = dependency_impact(tmp_path, ("scripts/dynamic.py",), tracked_paths=tuple(files))
+    assert ambiguous.full_required
+
+
+def test_early_nodes_do_not_propagate_module_alias_to_unrelated_functions(tmp_path):
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact, related_test_nodes
+
+    files = {
+        "scripts/producer.py": "def changed(): return 1\ndef unchanged(): return 2\n",
+        "scripts/consumer.py": "import scripts.producer as producer\ndef run(): return producer.changed()\n",
+        "tests/test_direct.py": (
+            "import scripts.producer as producer\n"
+            "def helper(): return producer.changed()\n"
+            "def test_changed(): assert helper() == 1\n"
+            "def test_unchanged(): assert producer.unchanged() == 2\n"
+        ),
+        "tests/test_indirect.py": (
+            "import scripts.consumer as consumer\n"
+            "def test_consumer(): assert consumer.run() == 1\n"
+            "def test_unrelated(): assert True\n"
+        ),
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    impact = dependency_impact(tmp_path, ("scripts/producer.py",), tracked_paths=tuple(files))
+    nodes, unknown = related_test_nodes(
+        tmp_path,
+        ("scripts/producer.py",),
+        impact,
+        changed_symbols={"scripts/producer.py": frozenset({"changed"})},
+    )
+    assert nodes == ("tests/test_direct.py::test_changed",)
+    assert "tests/test_indirect.py" in unknown  # Full hosted + registered consumer, not module-wide early execution.
+    import hunter_ci_impact as ci
+
+    obligation = {
+        "id": "consumer",
+        "changed_paths": ["scripts/consumer.py"],
+        "selectors": (),
+        "consumer_selectors": ("tests/test_indirect.py::test_consumer",),
+    }
+    direct = ci.applicable_obligations((obligation,), ("scripts/producer.py",))
+    derived = ci.applicable_obligations((obligation,), ("scripts/producer.py",), affected_paths=impact.affected_paths)
+    assert not direct
+    assert derived[0]["consumer_selectors"] == obligation["consumer_selectors"]
+
+
+def test_primary_executor_never_recurses_into_consumer_contracts(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text(
+        "def test_primary(): assert True\ndef test_consumer(): assert False\n"
+    )
+    primary = "tests/test_contract.py::test_primary"
+    consumer = "tests/test_contract.py::test_consumer"
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    obligations = ({"id": "test-contract", "selectors": (primary,), "consumer_selectors": (consumer,)},)
+    nested, nested_code = impact.execute_obligations(tmp_path, obligations, include_consumers=False)
+    assert nested_code == 0 and nested["selectors"] == [primary]
+    outer, outer_code = impact.execute_obligations(tmp_path, obligations)
+    assert outer_code == 2 and set(outer["selectors"]) == {primary, consumer}
+    assert outer["execution"]["invocations"] == 1
+
+
+def test_registry_invariant_text_delta_reselects_budget_contract(tmp_path) -> None:
+    """A pure rule-content edit cannot evade the committed capacity witness."""
+    import json
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    (tmp_path / "docs").mkdir()
+    selector = "tests/test_contract.py::test_capacity"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TEST",
+                "invariant": "original invariant",
+                "applicability": {"changed_paths": ["docs/DEFECT_REGISTRY.json"]},
+                "regression_evidence": [selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TEST",
+                "finding_ids": ["fixture"],
+                "families": ["DFF-TEST"],
+                "changed_paths": ["docs/DEFECT_REGISTRY.json"],
+                "selectors": [selector],
+            }
+        ],
+    }
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    families = registry["families"]
+    assert isinstance(families, list) and isinstance(families[0], dict)
+    families[0]["invariant"] = "original invariant " + "additional required content " * 100
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "invariant-only growth")
+    head = git("rev-parse", "HEAD")
+    selected = impact.registry_contract_obligations(tmp_path, base, head)
+    assert len(selected) == 1
+    assert selected[0]["selectors"] == (selector,)

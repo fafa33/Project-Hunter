@@ -3,85 +3,85 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "The new change edits only the existing preventive executor, its tests and registry; no additional controller or workflow.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Existing ECA renderer, DPM registry contract selector and existing PO-532 only; no new gate/controller/workflow.",
         "id": "AC-01",
         "verdict": "satisfied"
       },
       {
         "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
-        "evidence": "The exact published SHA, job log and identified consumer were the only diagnostic scope; no repository rediscovery.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Targeted prior failure and scope, no rediscovery. Mandatory floor based on authored direct path obligations, shared path matching, actual DPM transitive closure remains.",
         "id": "AC-02",
         "verdict": "satisfied"
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Five exact staged selectors passed, including the real recursive consumer; 10165 prior hosted successes are historical, not repeated. Natural hosted after-sample and current exact-head validation await publication.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Pre-Push job job_01MAHJBH3200JGR9MHYRQGV9VT blocked exact predecessor on DFF-034 invariant omission and three Canonicalization failures; red job job_01MAHKPHFX00SCDD2K41SMCV4Q reproduced all three at the same nested primary selector test_532_trusted_preflight_families_render_full line 748 (232.21s); structural red job job_01MAHM036000J3H0B2BBWFY3AC proved missing invariant, mandatory equivalence loss and invariant-only DPM contract omission. Final Mac job job_01MAHM9GD800AKHC869M0BZHB2: 52/52 focused, Mypy/Ruff/Black/diff passed. Exact staged tree job job_01MAHMB57D00BR0XW0VJVPSN4Q: 20/20 mandatory actual TaskScope, 11268-byte floor, 11963 serialized bytes; 21/21 complete trusted PO scope, 11879-byte floor, 11988 serialized bytes; three previously failing Canonicalization plus two issuer cases 5/5, 251.36s. Linux native filesystem job job_01MAHMKF7500DKK0SVHKM0QVQY exact tree, Python 3.11.18, pytest 9.0.3/xdist 3.8.0, four workers, 7/7 11.83s, real production resolver ACK 0.723869s (<2s), zero full captures/two exact byte checks. External GitHub/ledger/provider responses are fixture boundaries; no hosted proof claimed. No full suite/rerun or whole-cycle savings claim. Three focused Canonicalization scenarios perform their existing nested primary lane.",
         "id": "AC-03",
-        "verdict": "pending-deployment"
+        "verdict": "satisfied"
       },
       {
         "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
-        "evidence": "Existing advisory independent-review process is unchanged; no reviewer dispatch, approval or external authority is asserted.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No reviewer lifecycle altered. Prior conditional review bound to parent; fresh exact-head independent review remains due.",
         "id": "AC-04",
-        "verdict": "pending-deployment"
+        "verdict": "not-applicable"
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "PR is still Draft and the previous hosted failed result is explicitly preserved; no false Ready or merge claim.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Draft #853 remains on published e1da84de; predecessor failed prepush and candidate remains unpublished.",
         "id": "AC-05",
         "verdict": "satisfied"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Issue #532 machine TaskScope expanded by only scripts/hunter_ci_impact.py for the demonstrated nested environment defect; Base and existing acceptance criteria retained.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Five files already authorized, cumulative ten (including required Finalizer). Preserve every mandatory invariant and boundary, fixed 12000 bytes, exact HEAD/Base and digest; broad allowed directory is not actual edit authority.",
         "id": "AC-06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Local evidence is a publication candidate only; hosted evidence and owner approval remain separate.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Local proof remains local; hosted exact revision still mandatory after separate publication permission.",
         "id": "AC-07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "The current focused exact-tree proof is not hosted completion, and no existing required native gate or finding is suppressed.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No completion gate altered. Failed hosted evidence from old published HEAD remains and must not be relabeled.",
         "id": "AC-08",
-        "verdict": "pending-deployment"
+        "verdict": "not-applicable"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "No change to the automatic finding-remediation orchestration; this diagnosed defect is recorded in DFF-086.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Only prevention capture and selector changes; no live finding resolution or lifecycle automation altered.",
         "id": "AC-09",
         "verdict": "not-applicable"
       },
       {
         "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
-        "evidence": "Real canonicalization producer consumer passed against a local bare remote with mocked external GH calls; this is not an operational production run.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Canonicalization mechanism unchanged; three nested cases restored without changing recursion rules.",
         "id": "AC-10",
-        "verdict": "pending-deployment"
+        "verdict": "not-applicable"
       },
       {
         "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
-        "evidence": "The hosted workflow's true operational lifecycle has not been rerun; candidate awaits owner publication authorization.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Real local Canonicalization fixture exercised; not a new live canonicalization PR or production proof.",
         "id": "AC-11",
-        "verdict": "pending-deployment"
+        "verdict": "not-applicable"
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "The denylist applies to test subprocesses only; caller env, published commit identities, signatures, writer grants and protected main remain unchanged.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No authority, credential, policy grant or publication path broadened; no write to main.",
         "id": "AC-12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "No external paid service, new dependency or access introduced; existing local canonical path remains.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No paid/external provider dependencies; network disabled during focused testing after exact hash-locked setup in disposable container.",
         "id": "AC-13",
         "verdict": "satisfied"
       },
       {
         "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "No Ready transition, Push or Merge has been initiated; owner authorization is the boundary.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No Ready transition, Push, Merge or Ruleset change.",
         "id": "AC-14",
         "verdict": "satisfied"
       }
@@ -100,371 +100,346 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "b7ac25b00fc628c7b75fab703a403c123666e13f",
+    "base_sha": "b854cb273bee567facd6ad726a6009f0e931fa82",
     "defect_families": [
       {
-        "evidence": "New denylist only affects test child env, no authorization operation changed; caller environment explicitly preserved. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for untrusted-temporal-authority; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
+        "family": "DFF-001",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Preserved exact snapshot/root/revision/source-byte refusal unchanged; all ECA focused tests, including revision and root regressions passed.",
+        "family": "DFF-002",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No cached authorization, prompt, Knowledge or verdict; immutable graph remains shared; actual resolver test shows zero request-time captures and two exact checks.",
+        "family": "DFF-003",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Unknown HEAD full-required and unavailable/out-of-budget mandatory invariant fail closed; no inferred complete proof. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_noncanonical_registry_domains_fail_closed.",
+        "family": "DFF-004",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for nested-metadata-persistence-bypass; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
+        "family": "DFF-005",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for monotonicity-and-restart-instability; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
+        "family": "DFF-006",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Real issuer/digest guard remains; actual exact-overlay and ACK cases passed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact test evidence bound to snapshot content and digest; no modifications to evidence identity, immutable revision or tamper checks. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No source execution, confinement/head/root integrity unchanged; mandatory rules cannot be elided or aliased.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: connector-provenance-evidence-lifecycle is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for connector-provenance-evidence-lifecycle; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "The actual canonicalization writer identity consumer passed with hostile inherited identity; the two signed Issue #412 tests preserve rejection after key rotation. Real commit provenance code unchanged. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for writer-identity-not-authorization-bound; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: stranded-intermediate-commit-evidence is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for stranded-intermediate-commit-evidence; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: stale-receipt-published is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for stale-receipt-published; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: ready-without-complete-hostile-review is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for ready-without-complete-hostile-review; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: pending-prerequisite-reported-as-failure is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Canonical rule prose condensed equivalently, preserving exact observable running/pending vs only invalid/absent/untrusted/wrongly-bound proof failure, no admission from pending, status is not run state, wake on proof, bounded unique latest validation job exact run/HEAD/PR, separate attempts, stale/ambiguous/contradictory/later failure refuses publication/reuse. No publisher/control implementation changed. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "No enforcement lifecycle falsely promoted. DFF-086 remains regression-tested, focused proof exact staged tree, no hosted claim. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No inferred proof from mandatory render or compact optional detail; full hosted proof remains required.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "No positive reuse eligibility or validation identity changed in this delta; prior five preflight fixes preserved, new exact-hosted verification pending. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Canonical rule prose condensed equivalently: exact content, validation-definition including actual proof-producing dependencies, toolchain; all stale/failed/unverified/foreign proof refused; one hosted heavy owner, no duplicate race/poll; missing/invalid executes fresh; existing PR-bound admission cannot be narrowed; legacy mode and protected main Base/candidate HEAD preserved. No reuse implementation or admission policy change. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: candidate-configuration-unrunnable-in-the-trusted-environment is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Pre-Push job job_01MAHJBH3200JGR9MHYRQGV9VT blocked exact predecessor on DFF-034 invariant omission and three Canonicalization failures; red job job_01MAHKPHFX00SCDD2K41SMCV4Q reproduced all three at the same nested primary selector test_532_trusted_preflight_families_render_full line 748 (232.21s); structural red job job_01MAHM036000J3H0B2BBWFY3AC proved missing invariant, mandatory equivalence loss and invariant-only DPM contract omission. Final Mac job job_01MAHM9GD800AKHC869M0BZHB2: 52/52 focused, Mypy/Ruff/Black/diff passed. Exact staged tree job job_01MAHMB57D00BR0XW0VJVPSN4Q: 20/20 mandatory actual TaskScope, 11268-byte floor, 11963 serialized bytes; 21/21 complete trusted PO scope, 11879-byte floor, 11988 serialized bytes; three previously failing Canonicalization plus two issuer cases 5/5, 251.36s. Linux native filesystem job job_01MAHMKF7500DKK0SVHKM0QVQY exact tree, Python 3.11.18, pytest 9.0.3/xdist 3.8.0, four workers, 7/7 11.83s, real production resolver ACK 0.723869s (<2s), zero full captures/two exact byte checks. External GitHub/ledger/provider responses are fixture boundaries; no hosted proof claimed. Hosted Ubuntu/live network resource result not yet known. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: runtime-bootstrap-not-volume-aware-before-issuer-composition is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation, tests/test_full_history_defect_scan.py::test_global_seam_preserves_transient_retry_then_exhaustion.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Fixed 12000-byte capacity, full exact mandatory invariant+identity+boundary; optional metadata may compact and optional elision explicitly recorded; registry digest retains canonical content. 20/20 actual scope and 21/21 combined trusted scope; synthetic gradual growth and over-cap refusal. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build, tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_runs_exactly_once_for_a_genuinely_ready_build.",
+        "family": "DFF-018",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No ACK lifecycle or provider execution authority changed; new registry rule selection included in real resolver timing witness. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation, tests/test_full_history_defect_scan.py::test_global_seam_preserves_transient_retry_then_exhaustion.",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: live-instance-execution-ownership-isolation is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed, tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No new writer/ledger/worker; no cached decision. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed, tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution.",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: accepted-execution-shutdown-drain-safety is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker, tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Original and real resolver ACK under 2s on exact Linux Python/4-worker test; no timeout increase. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_issue_agent_issuer.py::test_shutdown_drains_an_accepted_execution_worker, tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider.",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: merge-readiness-without-current-head-review-authority is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard, tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for merge-readiness-without-current-head-review-authority; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard, tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: preflight-not-enforced-before-ledger-claim-on-every-execution-entry-point is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry, tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No authorization verification moved after ACK, exact-bound digest still checked; local real issuer positive witnesses. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry, tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422.",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: exhausted-exact-head-review-cycle-has-no-review-after-remediation-transition is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-024",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: governance-authority-cutover-dependency-cycle is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-025",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: external-reviewer-availability-cannot-deadlock-merge-authority is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-026",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: readiness-probe-must-exercise-real-execution-boundary is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-027",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No candidate-controlled code gains publication credentials; the new sanitizer only removes test identity variables, no trust-boundary changes. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_issue_agent_replacement_executor.py::test_candidate_pre_push_receives_only_an_explicit_allowlist_as_the_isolation_user, tests/test_issue_agent_replacement_executor.py::test_hostile_paths_fail_closed.",
-        "family": "DFF-028",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing push-safety lane, full hosted proof and review workflow unchanged. Real producer test and focused obligations passed locally; canonical pre-push remains required. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No canonical pre-push bypass, no fabricated hosted proof; owner forbids Push/Merge in this turn. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: tracked-governance-asset-not-loadable-at-its-path is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Registry substantive content (title/invariant/prevention/lifecycle/applicability/regression evidence) reselects prior/current obligations. New tests explicitly registered primary in existing DFF-093/PO-532; actual registry content-only red/green and selector mapping pass.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: transient-retry-budget-not-derived-from-operation-timeout is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible.",
-        "family": "DFF-034",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Nested fixtures use local Git and mock GH; the five focused tests execute without new real API calls. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Tests isolated, real code paths and fixture external boundary kept; no network during exact Linux execution.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: workflow-environment-dependency-not-provisioned is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth, tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No workflow/tool provisioning code touched. Locked dependencies in isolated existing Python image. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth, tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation.",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: governance-verdict-not-machine-readable is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
-        "family": "DFF-037",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: required-governance-capability-degraded-best-effort-silently is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-038",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: global-rest-endpoint-addressed-through-repository-scoped-seam is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_recovery_core_reserve_applies_only_before_first_mutation, tests/test_full_history_defect_scan.py::test_auth_verification_uses_global_rate_limit_endpoint.",
-        "family": "DFF-039",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Trusted workflow and base checkout pins are unchanged from prior HEAD; current nested proof exercises only subprocess identity isolation. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_hunter_governance_review_v2.py::test_candidate_repair_review_cannot_transfer_to_another_base, tests/test_hunter_governance_review_v2.py::test_governance_repair_is_distinct_from_authority_change.",
-        "family": "DFF-040",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing bounded SPM remains unchanged; compact equivalent DFF-086 invariant and focused SPM scope check passed without losing PO-532 mandatory family detail. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Mandatory floor and exact content check avoid silent compaction; optional rules may be explicitly elided, digest includes all selected rules. Live capacity and progressive growth pass. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt, tests/test_engineering_context_authority.py::test_broad_allowed_root_does_not_authorise_inlining_every_touching_family, tests/test_engineering_context_authority.py::test_a_specific_relevant_defect_survives_bounded_selection_in_full, tests/test_engineering_context_authority.py::test_equivalent_prevention_invariants_are_deduplicated_not_deleted, tests/test_engineering_context_authority.py::test_dedup_picks_the_more_specific_representative_deterministically, tests/test_engineering_context_authority.py::test_bounded_selection_fails_closed_rather_than_truncating_when_nothing_fits, tests/test_engineering_context_authority.py::test_selection_is_deterministic_and_offline_across_repeated_compiles, tests/test_engineering_context_authority.py::test_representative_engineering_implement_scope_fits_the_real_prevention_budget.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: lifecycle-event-wiring-asymmetry is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Canonical prose condensed equivalently: all downstream lifecycle transitions have direct trusted producer create/reconcile, recognize all legitimate states including waiting, Ready/synchronize primary, schedules/unrelated workflow completion bounded fallback only, no materialization inference from trigger/step success, verify content-bound independent-review request before publication, missing cycle is not active reviewer. No workflow/controller changes. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: multiline-workflow-command-detaches-required-cli-arguments is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-052",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Actual root binding still exact; tests on changed root and HEAD passed.",
+        "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: trusted-preflight-success-masks-unresolved-review-threads is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_hunter_governance_review_v2.py::test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_success, tests/test_hunter_governance_review_v2.py::test_candidate_admission_fails_closed_when_thread_evidence_is_unavailable.",
-        "family": "DFF-053",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: stale-exact-head-review-request-reconcile-terminal-error-loop is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd",
-        "family": "DFF-055",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Canonicalization host fixture ran with its own configured identities under hostile ambient author/committer variables; no SSH host-key, runner or publication credential behavior changed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth, tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for self-hosted-canonicalization-runner-ambient-home-resolution-and-unauthenticated-ssh-fail-open; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth, tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation.",
         "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: governance-runtime-context-must-bind-production-repository-and-isolate-hosted-fixtures is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_hunter_merge_readiness_v2.py::test_success_description_distinguishes_completion_without_authority, tests/test_hunter_review_orchestrator.py::test_exact_head_codex_completion_helper_binds_author_and_head.",
-        "family": "DFF-058",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Fresh delta review against published 99f9cb98: volatile-discovery-metadata-refresh-must-not-conflict is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle, tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for volatile-discovery-metadata-refresh-must-not-conflict; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_discovery_identity_handoff.py::test_bounded_rediscovery_preserves_accepted_lifecycle, tests/test_discovery_identity_handoff.py::test_legacy_persisted_identity_fingerprint_remains_accepted.",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: normalized-freshness-must-be-monotonic-and-bounded is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context, tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No changed executable boundary for normalized-freshness-must-be-monotonic-and-bounded; reviewed staged diff: only existing ECA mandatory rendering, DPM rule-content selection and registered regressions; no change to this family's authority, persistence, execution or publication logic. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context, tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness.",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: untrusted-cli-and-temp-input-escape-into-trusted-ingress is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Per-authorization Knowledge never cached, selected-rule exact digest includes required canonical invariants; actual resolver tests pass. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_issue575_eca_execution_binding.py::test_composition_root_passes_explicit_eca_into_the_smart_prompt_machine.",
+        "family": "DFF-082",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No ingress or path confinement change; previous snapshot integrity tests pass on new renderer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure, tests/test_codeql_bridge_resilience.py::test_api_budget_for_available_evidence_is_explicit.",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Reproduced exact selector failures 4130 and 4160 with the real obligation executor, then all five committed selectors passed on staged tree. DPM consumer registered outside its own primary set; SPM renders the identity-isolation invariant. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Current focused selectors: tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion, tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. All three previously failing nested Canonicalization cases reproduced the same primary SPM assertion then passed with existing nonrecursive lane; no nested invocation policy change. Current exact-tree tested selectors: tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding, tests/test_hunter_canonicalization_candidate_pr.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion, tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin, tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity.",
         "family": "DFF-086",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Proof executed against the exact staged snapshot in an isolated worktree; the actual recursive producer ran only a fixture bare remote, with no external GitHub write. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Current focused selectors: tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No mutation of shared worktree by synthetic tests; native Linux tree equals staged Mac tree, temporary test repos isolated. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture.",
         "family": "DFF-091",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: red-to-normal-transition-required-once-correction-implemented is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Actual red tests and green focused evidence, no premature full-proof claim; old prepush blocked and head remains unchanged. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
         "family": "DFF-092",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing per-file deterministic batching and deduplication remain unchanged; exact targeted selection includes the outer consumer once and never as an inner primary selector. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Current focused selectors: tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy, tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. Pre-Push job job_01MAHJBH3200JGR9MHYRQGV9VT blocked exact predecessor on DFF-034 invariant omission and three Canonicalization failures; red job job_01MAHKPHFX00SCDD2K41SMCV4Q reproduced all three at the same nested primary selector test_532_trusted_preflight_families_render_full line 748 (232.21s); structural red job job_01MAHM036000J3H0B2BBWFY3AC proved missing invariant, mandatory equivalence loss and invariant-only DPM contract omission. Final Mac job job_01MAHM9GD800AKHC869M0BZHB2: 52/52 focused, Mypy/Ruff/Black/diff passed. Exact staged tree job job_01MAHMB57D00BR0XW0VJVPSN4Q: 20/20 mandatory actual TaskScope, 11268-byte floor, 11963 serialized bytes; 21/21 complete trusted PO scope, 11879-byte floor, 11988 serialized bytes; three previously failing Canonicalization plus two issuer cases 5/5, 251.36s. Linux native filesystem job job_01MAHMKF7500DKK0SVHKM0QVQY exact tree, Python 3.11.18, pytest 9.0.3/xdist 3.8.0, four workers, 7/7 11.83s, real production resolver ACK 0.723869s (<2s), zero full captures/two exact byte checks. External GitHub/ledger/provider responses are fixture boundaries; no hosted proof claimed. Structural repair reserves minimum full canonical invariant, ID and boundary for direct authored obligations, retains all required identities through equivalence/compaction, rejects impossible floor, explicit optional elisions, no budget increase. DFF-014/016/046/093 redundant wording reduced without removing a condition; original content retained in predecessor. Live capacity covers all 122 declared individual paths plus complete trusted union. Pure invariant text growth reselects committed DPM witness, no gate added. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-093",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No retry, timeout or polling changes; ACK deadline retained. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_hunter_pr_preflight.py::test_bounded_gate_timeout_terminates_its_child_process.",
+        "family": "DFF-117",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: governance-recovery-circular-authority is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority, tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_missing_or_injected_authority.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No broken evidence accepted; exact local tests only. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_hunter_reviewer_disposition.py::test_deterministic_preflight_failure_cannot_cross_normal_push_boundary.",
+        "family": "DFF-119",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No new governance authority or operational activation; repair path unchanged. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery, tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority, tests/test_code_write_policy.py::test_governance_recovery_contract_rejects_missing_or_injected_authority.",
         "family": "DFF-130",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh delta review against published 99f9cb98: actions-workflow-rejected-before-dispatch is not altered by the new test-only environment denylist or registry additions. Historical hosted run 51199401191 passed 10165 tests; current full hosted proof is pending, not claimed. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer, tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No workflow or Actions parser budget changes. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer, tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary.",
         "family": "DFF-132",
         "outcome": "clear"
       },
       {
-        "evidence": "No gate, selector or proof is removed: existing exact security checks retained; new mandatory consumer and test env sanitation are tighter. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No candidate-controlled validation relaxation, no assertion weakened or trust policy change. Mandatory invariant exact equality strengthened and fail-closed when impossible. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-133",
         "outcome": "clear"
       },
       {
-        "evidence": "No controller authority change; independent repair/upgrade/rollback/recovery constraints unchanged; no activation. Focused exact-tree evidence digest: 6512992197f81e971dc89100b13e7c803cd8dcd76bbdba9d906a2950879395bd Historical verified selectors on prior staged tree 66a5218c (not claimed current): tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
+        "evidence": "Fresh substantive Writer Judgement for exact staged tree 66535d87670c27f4d39848a4a6c219f710865a73, parent fa7ce47631ca3e0a4aec96857f98b8c8d68d3a12, base b854cb273bee567facd6ad726a6009f0e931fa82. Five changed authorized paths, cumulative ten before required Finalizer. No authority return or change to independent repair/upgrade/rollback/recovery requirement. Current exact-tree tested selectors: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed, tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity, tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry, tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer. Historical predecessor selector references only, not re-executed/new-tree proof: tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift, tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root, tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot, tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head, tests/test_engineering_context_authority.py::test_852_preflight_security_dependency_closure_is_selected, tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion, tests/test_hunter_ci_impact.py::test_dependency_closure_real_852_consumers_without_manual_mapping, tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer, tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared, tests/test_engineering_context_authority.py::test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure, tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full, tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed, tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible, tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active.",
         "family": "DFF-134",
         "outcome": "clear"
       }
     ],
-    "findings": [],
+    "findings": [
+      {
+        "evidence": "No post-publication natural hosted whole-cycle cost sample; local graph timing only.",
+        "id": "SCOPE-AC-03-NATURAL-MEASUREMENT",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Independent review of exact resulting published HEAD not yet obtained; canonical request only.",
+        "id": "SCOPE-AC-04",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Prior e1da84de hosted Trusted failed; new hosted proof is required after explicit publication authority.",
+        "id": "SCOPE-AC-08",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "No live finding lifecycle action beyond DFF prevention registration.",
+        "id": "SCOPE-AC-09-10",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Live canonicalization outside this slice.",
+        "id": "SCOPE-AC-11",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Prior host-bind 2.704s failure retained. Exact new native Linux CPython 3.11.18 four-worker resolver ACK 0.723869s. Hosted Ubuntu, external network and resources not proven; hosted evidence remains due.",
+        "id": "ACK-ENVIRONMENT-BOUNDARY",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Prior local snapshot repair retained; 52 focused Mac cases include revision/root/refusal and resolver. New exact Linux ACK/lineage evidence local only; independent published-head confirmation still due.",
+        "id": "INDEPENDENT-853-RESOLVER-AND-HEAD",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Pre-Push job job_01MAHJBH3200JGR9MHYRQGV9VT blocked exact predecessor on DFF-034 invariant omission and three Canonicalization failures; red job job_01MAHKPHFX00SCDD2K41SMCV4Q reproduced all three at the same nested primary selector test_532_trusted_preflight_families_render_full line 748 (232.21s); structural red job job_01MAHM036000J3H0B2BBWFY3AC proved missing invariant, mandatory equivalence loss and invariant-only DPM contract omission. Final Mac job job_01MAHM9GD800AKHC869M0BZHB2: 52/52 focused, Mypy/Ruff/Black/diff passed. Exact staged tree job job_01MAHMB57D00BR0XW0VJVPSN4Q: 20/20 mandatory actual TaskScope, 11268-byte floor, 11963 serialized bytes; 21/21 complete trusted PO scope, 11879-byte floor, 11988 serialized bytes; three previously failing Canonicalization plus two issuer cases 5/5, 251.36s. Linux native filesystem job job_01MAHMKF7500DKK0SVHKM0QVQY exact tree, Python 3.11.18, pytest 9.0.3/xdist 3.8.0, four workers, 7/7 11.83s, real production resolver ACK 0.723869s (<2s), zero full captures/two exact byte checks. External GitHub/ledger/provider responses are fixture boundaries; no hosted proof claimed.  Local correction verified; official exact published-head independent/hosted disposition not claimed.",
+        "id": "SPM-BUDGET-853",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      }
+    ],
     "issue": "532",
     "review_target": [
       {
-        "blob_sha": "c8c5a5de6223505a1a93b7d78da8f08ddd493c44",
-        "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0c81bdf6cd2db9454fc5b9a52e07a43841622469",
+        "blob_sha": "c7585729e625617f5cd254e52bf222cecd3fb715",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "4e5799843e4aabac54a6c57fc201098215cd5083",
+        "blob_sha": "2b094d7332620458da0a44dd752f8589b1b47858",
         "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "b3a462d739a1138e313a4793dfd566a792f9db46",
+        "blob_sha": "65dd6281f08cb0aa9dd92854ff7811ef9d634ff4",
         "path": "scripts/hunter_defect_prevention_preflight.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "eb56b16356434b24b4e944c17cf4c5bc883db860",
-        "path": "scripts/hunter_governance_review_v2.py",
+        "blob_sha": "f69930e093380c83f11225c620576afde8db62ef",
+        "path": "scripts/hunter_pr_preflight.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "f5e498fc6f95cb8be375634ebab324c94dc4915f",
-        "path": "scripts/hunter_preflight_reuse_decision.py",
+        "blob_sha": "ac0300350784c31fb37699b40edeea3606aa7ffe",
+        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "9b6839098aa310a7e3e347ae767c6d13bcd983f7",
-        "path": "scripts/hunter_validation_receipt.py",
+        "blob_sha": "3f735e973b98d4ea62b44c4a165359f5f71be990",
+        "path": "tests/test_dpm_escape_prevention.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "23d85e59b9b4fada17b3a82f716d1f45a03fa051",
-        "path": "scripts/hunter_validation_reuse.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "0234935f575ea376747f303e9d3b0d3bf9dd3db9",
-        "path": "tests/test_connector_write_ingress.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "b9f92129658163c5b083f950721d94aaaabfe53b",
+        "blob_sha": "5459f0b0625cce018ef60d0b880b345fbcb9f011",
         "path": "tests/test_engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "eb869dd12c5dfd53d0d4a6a8e0893c3b61bec7f8",
-        "path": "tests/test_hma1_trusted_gate.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "da235bff306785bfef3f8e16b3551ce8b497bfed",
+        "blob_sha": "672dd451048906c581fcc5dc73263a8424f10cc7",
         "path": "tests/test_hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "149bacaaaf74a0be6d9b786cff637b1298bced3f",
-        "path": "tests/test_hunter_defect_prevention_preflight.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "fea61cd0e1b3697c03786b837ea4089f1b0d0801",
-        "path": "tests/test_hunter_governance_review_v2.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "da1f45e93af1f2d8d932432ecd43198d5388a037",
-        "path": "tests/test_issue_419_trusted_parallel_lane.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "3a7991602fbe30ecbf4de9362734d7149b7823f6",
-        "path": "tests/test_pr376_prevention_regressions.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "c355b647161c9139e9cce5d03393c915e491fb5f",
-        "path": "tests/test_preflight_reuse_decision.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "4589ff49b2d2d3510753072edebd3dd04f39391d",
-        "path": "tests/test_validation_proof_reuse.py",
+        "blob_sha": "c4117ea2d98e7b3af515ad0ae4f278d2608f9ab9",
+        "path": "tests/test_hunter_pr_preflight.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "bcc952274cdff3a8cda0e8cfcc8bbad23599fbc901b586978be7cd7fac25113f"
+    "review_target_digest": "69fced99ad4c946f0bcd6034aed9cc2a31873c39a0ad4c71bae73b9e0502a4d3"
   },
-  "review_eligibility": {
-    "mode": "pre_deployment",
-    "pr_number": 852,
-    "repository": "fafa33/Project-Hunter"
-  },
-  "review_id": "fa4ab6ccf2686f19e4813913747020e43059fb7df3ba7b6343a1b622eea80f60",
+  "review_id": "f27442252d93cc67c976d272bedb1d70d4583665e77ec680e4e912fe10dae034",
   "review_request": {
-    "claims_id": "fa4ab6ccf2686f19e4813913747020e43059fb7df3ba7b6343a1b622eea80f60",
+    "claims_id": "f27442252d93cc67c976d272bedb1d70d4583665e77ec680e4e912fe10dae034",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
