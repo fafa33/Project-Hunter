@@ -715,3 +715,66 @@ def test_actions_budget_reaches_writer(tmp_path: Path) -> None:
     context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(".github/workflows/"))
     rules = " ".join(cast(list[str], context["execution_discipline"]))
     assert "21000 UTF-16 units" in rules and "expressions via env" in rules
+
+
+def test_532_trusted_preflight_families_render_full() -> None:
+    scope = _scope(
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "docs/DEFECT_REGISTRY.json",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "scripts/hunter_validation_receipt.py",
+        "tests/test_engineering_context_authority.py",
+        "tests/test_preflight_reuse_decision.py",
+        "tests/test_pr376_prevention_regressions.py",
+        "tests/test_hunter_defect_prevention_preflight.py",
+        "tests/test_validation_proof_reuse.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_connector_write_ingress.py",
+        "scripts/hunter_validation_reuse.py",
+        "tests/test_hunter_ci_impact.py",
+        "tests/test_hunter_governance_review_v2.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_recent_preflight_defect_registry.py",
+    )
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    obligation = next(item for item in registry["preventive_obligations"] if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    expected = set(obligation["families"])
+    context = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    rendered = {item["id"]: item for item in context["applicable_defect_families"]}
+    assert expected.isdisjoint(context.get("elided_family_ids", []))
+    assert expected <= rendered.keys()
+    assert all(rendered[identifier].get("invariant") for identifier in expected)
+
+
+def test_852_preflight_security_dependency_closure_is_selected() -> None:
+    """Every affected security consumer is in the existing pre-push regression obligation."""
+    from hunter_ci_impact import applicable_obligations
+    from hunter_workflow_state import load_preventive_obligations_with_derived
+
+    root = Path(__file__).resolve().parents[1]
+    obligations, error = load_preventive_obligations_with_derived(root)
+    assert not error, error
+    critical = {
+        "tests/test_preflight_reuse_decision.py::test_rerun_with_new_run_attempt_uses_latest_attempt",
+        "tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_hma1_trusted_gate.py::test_hma1_candidate_workflow_and_test_tampering_prevents_reuse",
+        "tests/test_hma1_trusted_gate.py::test_protected_changed_path_forces_fresh_decision",
+        "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
+        "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
+    }
+    for path in (
+        "scripts/hunter_validation_reuse.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_validation_receipt.py",
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_connector_write_ingress.py",
+    ):
+        relevant = applicable_obligations(obligations, (path,))
+        policy = next(item for item in relevant if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
+        assert critical <= set(policy["selectors"]), path

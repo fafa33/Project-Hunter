@@ -673,3 +673,68 @@ def test_trusted_publisher_composition_reports_redacted_403_and_does_not_post(mo
         "x-ratelimit-remaining": 0,
         "x-ratelimit-resource": "core",
     }
+
+
+@pytest.mark.parametrize("first_failure", ["GET", "POST"])
+def test_532_publisher_only_rerun_reuses_authenticated_validation(monkeypatch, first_failure):
+    import io
+    import urllib.error
+    import urllib.request
+
+    import yaml
+
+    workflow = yaml.safe_load(
+        (Path(__file__).parents[1] / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text()
+    )
+    script = workflow["jobs"]["publish-proof"]["steps"][0]["run"].split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    for key, value in {
+        "VALIDATION_RESULT": "success",
+        "RUN_ID": "3760",
+        "RUN_ATTEMPT": "1",
+        "GH_REPO": "fafa33/Project-Hunter",
+        "GITHUB_TOKEN": "fixture",
+        "HEAD_SHA": HEAD_A,
+        "PR_NUMBER": "376",
+        "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
+    }.items():
+        monkeypatch.setenv(key, value)
+    old = {
+        "name": "Trusted Candidate Preflight Validation",
+        "run_id": 3760,
+        "run_attempt": 1,
+        "id": 11,
+        "status": "completed",
+        "conclusion": "success",
+    }
+    publisher = {
+        "name": "Publish Exact-Head Trusted Upgrade Proof",
+        "run_id": 3760,
+        "run_attempt": 2,
+        "id": 22,
+        "status": "in_progress",
+        "conclusion": None,
+    }
+    posts = []
+    first = True
+
+    def open_fixture(request, *, timeout):
+        verb = request.get_method()
+        if first and verb == first_failure:
+            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+        if verb == "POST":
+            posts.append(json.loads(request.data))
+            response = io.BytesIO(b"{}")
+            response.status = 201
+            return response
+        records = [old] if first else ([old, publisher] if "filter=all" in request.full_url else [publisher])
+        return io.BytesIO(json.dumps({"jobs": records, "total_count": len(records)}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_fixture)
+    with pytest.raises(SystemExit):
+        exec(compile(script, "trusted-publisher", "exec"), {})
+    assert not posts
+    first = False
+    monkeypatch.setenv("RUN_ATTEMPT", "2")
+    exec(compile(script, "trusted-publisher", "exec"), {})
+    assert len(posts) == 1
+    assert "attempt=2; validation=1; job=11;" in posts[0]["description"]

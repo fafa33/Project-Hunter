@@ -2044,8 +2044,8 @@ def read_trusted_upgrade_status(
         if validation_attempt > attempt:
             return "failure", "Candidate admission blocked: trusted validation attempt is in the future."
         try:
-            # Modern receipts bind publication and validation to the same attempt.
-            # Keep the bounded historical lookup for legacy cross-attempt receipts.
+            # A publication-only rerun can bind an earlier validation attempt.
+            # Read the complete same-run history so a later validation cannot be hidden.
             jobs_path = (
                 f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100"
                 if validation_attempt == attempt
@@ -2065,11 +2065,15 @@ def read_trusted_upgrade_status(
         all_validation_jobs = [
             job
             for job in jobs_payload["jobs"]
-            if isinstance(job, dict)
-            and job.get("name") == "Trusted Candidate Preflight Validation"
-            and isinstance(job.get("run_attempt"), int)
-            and 0 < job["run_attempt"] <= attempt
+            if isinstance(job, dict) and job.get("name") == "Trusted Candidate Preflight Validation"
         ]
+        if any(
+            job.get("run_id") != run_id
+            or type(job.get("run_attempt")) is not int
+            or not 0 < job["run_attempt"] <= attempt
+            for job in all_validation_jobs
+        ):
+            return "failure", "Candidate admission blocked: trusted proof validation job identity is malformed."
         if not all_validation_jobs or max(job["run_attempt"] for job in all_validation_jobs) != validation_attempt:
             return "failure", "Candidate admission blocked: trusted proof validation attempt is stale."
         jobs = [job for job in all_validation_jobs if job["run_attempt"] == validation_attempt]
@@ -3194,6 +3198,23 @@ def _exercise_runs(repository: str, token: str, workflow: str) -> list[dict[str,
         return None
 
 
+def requires_trusted_preflight_admission(path: str) -> bool:
+    """Preserve admission's security routing independently of proof reuse cost.
+
+    A test or unrelated workflow change can reuse a genuine same-HEAD proof
+    *inside* the trusted lane. It cannot skip the PR-bound trusted status.
+    Pre-push definitions retain their separate admission and ingress contract.
+    New proof-definition inputs are always protected too.
+    """
+    from hunter_preflight_reuse_decision import is_trusted_definition_path
+
+    return (
+        path in PREFLIGHT_OWNED_PATHS
+        or path.startswith(("tests/", ".github/workflows/"))
+        or is_trusted_definition_path(path)
+    )
+
+
 def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
     touches_protected_preflight = False
     repair_review: tuple[str, str] | None = None
@@ -3219,10 +3240,8 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
         ok, changed_paths, error = read_pr_changed_paths(repository, token, pr_number)
         if not ok:
             return "failure", f"Candidate admission blocked: changed-file evidence is unavailable ({error})."
-        # Share the trusted definition classifier with hosted proof-reuse routing.
-        from hunter_preflight_reuse_decision import is_trusted_definition_path
-
-        touches_protected_preflight = any(is_trusted_definition_path(path) for path in changed_paths)
+        # Admission authority must not change when reuse becomes cheaper.
+        touches_protected_preflight = any(requires_trusted_preflight_admission(path) for path in changed_paths)
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":

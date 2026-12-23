@@ -1129,23 +1129,18 @@ def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, st
         verified_repair.append(("d" * 40) if stale_base else base)
         return "success", "VALID_SCOPED_CORRECTION"
 
+    proof_reads = []
+
     def request(_repo, _token, method, path):
         assert method == "GET"
         if path == "pulls/849":
             return pr
-        assert path.startswith(f"actions/runs?head_sha={HEAD}&event=push")
-        return {
-            "workflow_runs": [
-                {
-                    "id": 1,
-                    "head_sha": HEAD,
-                    "name": core.PRE_PR_WORKFLOW_NAME,
-                    "path": core.PRE_PR_WORKFLOW_PATH,
-                    "event": "push",
-                    "status": "in_progress",
-                }
-            ]
-        }
+        # The protected controller repair requires the PR-bound Trusted
+        # Preflight status, not an ordinary branch preflight run. No success
+        # is fabricated; valid review evidence only permits a pending result.
+        assert path == f"commits/{HEAD}/statuses?per_page=100"
+        proof_reads.append(path)
+        return [{"id": 1, "context": core._upgrade_status_context(849), "state": "pending"}]
 
     monkeypatch.setattr(core, "request_json", request)
     monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, (root,), None))
@@ -1163,8 +1158,10 @@ def test_candidate_repair_review_cannot_transfer_to_another_base(monkeypatch, st
     if stale_base:
         assert state == "failure"
         assert reason.startswith("GOVERNANCE_REPAIRABILITY:")
+        assert not proof_reads
     else:
-        assert (state, reason) == ("pending", "Waiting for exact-head branch preflight to complete.")
+        assert (state, reason) == ("pending", "Waiting for exact-head trusted candidate preflight validation.")
+        assert len(proof_reads) == 1
 
 
 @pytest.mark.parametrize(

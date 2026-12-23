@@ -219,6 +219,8 @@ def _definition_root(tmp_path: Path) -> Path:
         destination = root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes((ROOT / relative).read_bytes())
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
     return root
 
 
@@ -895,3 +897,105 @@ def test_m3_canonical_job_proof_rejects_missing_foreign_failed_job(jobs: list[di
     )
     assert digest is None
     assert reason
+
+
+def test_532_nested_conftest_is_definition_identity(tmp_path: Path) -> None:
+    root = _committed_definition_repo(tmp_path)
+    before = receipts.definition_identity(root)
+    nested = root / "tests" / "new" / "conftest.py"
+    nested.parent.mkdir(parents=True)
+    nested.write_text("# new proof input", encoding="utf-8")
+    _git(root, "add", nested.as_posix())
+    assert receipts.definition_identity(root) != before
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "",
+        "missing_install",
+        "failed_install",
+        "incomplete_jobs",
+        "foreign_head",
+        "foreign_repo",
+        "wrong_attempt",
+        "stale",
+        "failed",
+        "different_definition",
+        "different_pin",
+        "unavailable",
+        "incomplete_runs",
+        "red",
+    ],
+)
+def test_532_proof_only_adjudicates_without_installed_tools(tmp_path, monkeypatch, defect):
+    _stub_identity(monkeypatch)
+    trusted = tmp_path / "trusted"
+    trusted.mkdir()
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda root: HEAD)
+    monkeypatch.setattr(receipts, "measured_toolchain", lambda: pytest.fail("proof-only must not require tools"))
+    if defect == "different_definition":
+        monkeypatch.setattr(
+            receipts, "definition_identity", lambda root: DEFINITION if root == trusted else "different"
+        )
+    if defect == "different_pin":
+        monkeypatch.setattr(
+            receipts, "pinned_toolchain", lambda root: {"python": "3.11.13" if root == trusted else "3.11.12"}
+        )
+    if defect == "red":
+        (tmp_path / reuse.MODE_MARKER).write_text("tests-first-red")
+    repo = "fafa33/Project-Hunter"
+    run = _run(
+        run_attempt=1,
+        repository={"full_name": repo},
+        head_repository={"full_name": "other/repo" if defect == "foreign_repo" else repo},
+    )
+    if defect == "stale":
+        run["updated_at"] = (NOW - timedelta(days=30)).isoformat()
+    if defect == "failed":
+        run["conclusion"] = "failure"
+    names = list(reuse._PRODUCER_STEPS)
+    if defect == "missing_install":
+        names.remove("Install project")
+    steps = [
+        {
+            "name": name,
+            "number": index,
+            "status": "completed",
+            "conclusion": "failure" if defect == "failed_install" and name == "Install project" else "success",
+        }
+        for index, name in enumerate(names, 1)
+    ]
+    job = {
+        "id": 101,
+        "run_id": 10,
+        "run_attempt": 2 if defect == "wrong_attempt" else 1,
+        "head_sha": "f" * 40 if defect == "foreign_head" else HEAD,
+        "name": "Hunter Pre-PR Preflight",
+        "status": "completed",
+        "conclusion": "success",
+        "steps": steps,
+    }
+    reads = []
+
+    def fetch(_repo, _token, path):
+        reads.append(path)
+        if defect == "unavailable":
+            raise OSError("fixture transport unavailable")
+        if "/jobs?" in path:
+            return {"total_count": 2 if defect == "incomplete_jobs" else 1, "jobs": [job]}
+        return {"total_count": 2 if defect == "incomplete_runs" else 1, "workflow_runs": [run]}
+
+    result = reuse.resolve(
+        tmp_path,
+        event_name="pull_request",
+        head_sha=HEAD,
+        repository=repo,
+        token="fixture",
+        now=NOW,
+        fetch=fetch,
+        trusted_definition_root=trusted,
+    )
+    assert result.reusable == (defect == ""), result.reason
+    if not defect:
+        assert len(reads) == 2, reads

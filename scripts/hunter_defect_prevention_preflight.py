@@ -21,7 +21,6 @@ from typing import Any, Literal
 import hunter_connector_write_ingress as ingress
 import hunter_pre_ready_review as pre_ready
 import hunter_writer_provenance as provenance
-import yaml
 from hunter_workflow_state import path_matches_scope_entry
 
 ROOT = (
@@ -73,6 +72,12 @@ CANDIDATE_PYTEST_CONFIG_SOURCES: tuple[str, ...] = ("pyproject.toml", "pytest.in
 #: strictness, durations -- is the candidate's business and stays allowed.
 FORBIDDEN_CANDIDATE_ADDOPTS: tuple[str, ...] = (
     "--collect-only",
+    "--help",
+    "--version",
+    "--markers",
+    "--fixtures",
+    "--fixtures-per-test",
+    "-h",
     "--co",
     "--deselect",
     "--dist",
@@ -1618,6 +1623,8 @@ def _gating_workflows() -> tuple[tuple[str, ...], list[str]]:
     unreadable or unparseable workflow is an error rather than an omission: a
     floor derived from a directory that failed to read would be silently short.
     """
+    import yaml
+
     directory = ROOT / WORKFLOWS_DIRECTORY
     if not directory.is_dir():
         return (), [f"{WORKFLOWS_DIRECTORY} is missing, so gating authority cannot be derived"]
@@ -2160,6 +2167,8 @@ def validate_review_after_remediation_boundary() -> list[str]:
     ):
         errors.append("the trusted orchestrator must derive the remediation generation where it decides to dispatch")
 
+    import yaml
+
     workflow = ROOT / REVIEWER_COLLECTOR_WORKFLOW
     try:
         definition = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -2433,13 +2442,218 @@ def validate_candidate_pytest_configuration(candidate_root: Path) -> list[str]:
         except ValueError as exc:
             errors.append(f"candidate {where} addopts is not parseable ({exc})")
             continue
-        for token in tokens:
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
             option = _forbidden_addopt(token)
+            if option is None:
+                if token == "-p" and tokens[index + 1 : index + 2] == ["no:cacheprovider"]:
+                    index += 2
+                    continue
+                safe = (
+                    token
+                    in {
+                        "-q",
+                        "-v",
+                        "-vv",
+                        "-ra",
+                        "-rA",
+                        "--strict-markers",
+                        "--strict-config",
+                        "--no-header",
+                        "--no-summary",
+                    }
+                    or re.fullmatch(r"--durations=[0-9]+", token) is not None
+                    or re.fullmatch(r"--color=(yes|no|auto)", token) is not None
+                    or re.fullmatch(r"--tb=(auto|long|short|line|native|no)", token) is not None
+                )
+                if not safe:
+                    option = token
             if option is not None:
                 errors.append(
                     f"candidate {where} addopts declares {option}, which changes what its own trusted "
                     f"validation runs: {declared.strip()!r}"
                 )
+            index += 1
+    return errors
+
+
+# Only classified knobs may change. A relaxation can be admitted by a prior,
+# independently reviewed validator release that pins the exact target config
+# bytes. The default has no exceptional pin; never accept a candidate pin.
+TRUSTED_CONFIG_RELAXATION_SHA256: frozenset[str] = frozenset()
+# A gate-list transition is admitted only by a pin committed in a previously
+# independently reviewed validator release. No alternate list is admitted now.
+TRUSTED_GATE_TRANSITION_SHA256: frozenset[str] = frozenset()
+
+
+def _gate_definition_digest(gates: tuple[tuple[str, tuple[str, ...]], ...]) -> str:
+    return hashlib.sha256(json.dumps(gates, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+def _trusted_gate_definition_allowed(gates: tuple[tuple[str, tuple[str, ...]], ...]) -> bool:
+    if gates == TRUSTED_CANDIDATE_QUALITY_GATES:
+        return True
+    # A pin cannot remove, reorder or rename an independently required gate.
+    if tuple(name for name, _ in gates) != tuple(name for name, _ in TRUSTED_CANDIDATE_QUALITY_GATES):
+        return False
+    if any(not command or not all(isinstance(arg, str) and arg for arg in command) for _, command in gates):
+        return False
+    return _gate_definition_digest(gates) in TRUSTED_GATE_TRANSITION_SHA256
+
+
+_CONFIG_RULES = {
+    "ruff": {
+        "line-length": "smaller",
+        "target-version": "equal",
+        "extend-exclude": "subset",
+        "lint": {
+            "select": "superset",
+            "ignore": "subset",
+        },
+    },
+    "black": {
+        "line-length": "smaller",
+        "target-version": "equal",
+        "extend-exclude": "same-or-empty",
+    },
+    "mypy": {
+        "python_version": "equal",
+        "files": "superset",
+        "exclude": "same-or-empty",
+        "warn_unused_configs": "true-or-equal",
+        "disable_error_code": "subset",
+    },
+    "pytest": {
+        "ini_options": {
+            "pythonpath": "equal",
+            "testpaths": "equal",
+            "addopts": "validated-addopts",
+        },
+    },
+}
+_OPTIONAL_TIGHTENING_RULES = {"subset", "same-or-empty", "validated-addopts"}
+
+
+def _config_value_is_nonweakening(rule: str, previous: Any, proposed: Any) -> bool:
+    if rule == "equal":
+        return type(previous) is type(proposed) and previous == proposed
+    if rule == "smaller":
+        return type(previous) is int and type(proposed) is int and 0 < proposed <= previous
+    if rule in {"subset", "superset"}:
+        if not isinstance(previous, list) or not isinstance(proposed, list):
+            return False
+        if not all(isinstance(item, str) for item in previous + proposed):
+            return False
+        return set(proposed) <= set(previous) if rule == "subset" else set(proposed) >= set(previous)
+    if rule == "same-or-empty":
+        return isinstance(proposed, str) and (proposed == previous or proposed == "")
+    if rule == "true-or-equal":
+        return type(proposed) is bool and type(previous) is bool and (proposed or proposed == previous)
+    if rule == "validated-addopts":
+        return isinstance(proposed, str) or (
+            isinstance(proposed, list) and all(isinstance(item, str) for item in proposed)
+        )
+    return False
+
+
+def _compare_tool_config(
+    rules: Mapping[str, Any],
+    trusted: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    prefix: str,
+    *,
+    relaxation_pinned: bool,
+) -> list[str]:
+    errors: list[str] = []
+    # Unknown keys cannot be legitimised by a relaxation pin.
+    for name in sorted(set(candidate) - set(rules)):
+        errors.append(f"unclassified candidate configuration: {prefix}.{name}")
+    for name, rule in rules.items():
+        key = f"{prefix}.{name}"
+        prior_present = name in trusted
+        candidate_present = name in candidate
+        if not prior_present and not candidate_present:
+            continue
+        if isinstance(rule, dict):
+            prior, proposed = trusted.get(name, {}), candidate.get(name, {})
+            if not isinstance(prior, dict) or not isinstance(proposed, dict):
+                errors.append(f"invalid candidate configuration mapping: {key}")
+            else:
+                errors.extend(
+                    _compare_tool_config(
+                        rule, prior, proposed, key, relaxation_pinned=relaxation_pinned and name != "pytest"
+                    )
+                )
+            continue
+        if not candidate_present:
+            if prior_present and rule not in _OPTIONAL_TIGHTENING_RULES and not relaxation_pinned:
+                errors.append(f"candidate removed required configuration: {key}")
+            continue
+        if not prior_present:
+            if rule != "validated-addopts":
+                errors.append(f"unclassified candidate configuration baseline: {key}")
+            elif not _config_value_is_nonweakening(rule, "", candidate[name]):
+                errors.append(f"invalid candidate configuration: {key}")
+            continue
+        if not _config_value_is_nonweakening(rule, trusted[name], candidate[name]) and not (
+            relaxation_pinned and rule != "validated-addopts"
+        ):
+            errors.append(f"candidate weakens trusted configuration: {key}")
+    return errors
+
+
+def validate_candidate_tool_configuration(
+    candidate_root: Path,
+    *,
+    trusted_root: Path = ROOT,
+) -> list[str]:
+    """Compare actual tool configuration with the previously trusted tree."""
+    import hunter_validation_receipt as receipt
+
+    try:
+        trusted_path = trusted_root / "pyproject.toml"
+        proposed_path = candidate_root / "pyproject.toml"
+        if proposed_path.is_symlink() or trusted_path.is_symlink():
+            return ["candidate or trusted pyproject.toml is a symbolic link"]
+        trusted_data = tomllib.loads(trusted_path.read_text(encoding="utf-8"))
+        proposed_bytes = proposed_path.read_bytes()
+        proposed_data = tomllib.loads(proposed_bytes.decode("utf-8"))
+        trusted_tools = trusted_data.get("tool", {})
+        proposed_tools = proposed_data.get("tool", {})
+        if not isinstance(trusted_tools, dict) or not isinstance(proposed_tools, dict):
+            return ["candidate or trusted tool configuration is malformed"]
+    except (OSError, UnicodeError, ValueError) as exc:
+        return [f"candidate tool configuration is unreadable: {type(exc).__name__}: {exc}"]
+
+    pinned = hashlib.sha256(proposed_bytes).hexdigest() in TRUSTED_CONFIG_RELAXATION_SHA256
+    errors = _compare_tool_config(
+        _CONFIG_RULES,
+        {key: value for key, value in trusted_tools.items() if key in _CONFIG_RULES},
+        {key: value for key, value in proposed_tools.items() if key in _CONFIG_RULES},
+        "tool",
+        relaxation_pinned=pinned,
+    )
+    # The canonical root pyproject is the only registered active tool config.
+    # An already-tracked fixture config on the trusted tree may remain byte
+    # identical, but a new or altered side config must not win tool discovery.
+    for name in sorted(receipt.TOOL_CONFIG_BASENAMES):
+        for path in candidate_root.rglob(name):
+            relative = path.relative_to(candidate_root)
+            if relative.as_posix() == "pyproject.toml":
+                continue
+            original = trusted_root / relative
+            try:
+                unchanged = (
+                    not path.is_symlink()
+                    and original.is_file()
+                    and not original.is_symlink()
+                    and path.read_bytes() == original.read_bytes()
+                )
+            except OSError:
+                unchanged = False
+            if not unchanged:
+                errors.append(f"unregistered candidate tool configuration: {relative.as_posix()}")
     return errors
 
 
@@ -2473,7 +2687,7 @@ def validate_candidate_preflight_definition(candidate_root: Path) -> list[str]:
                     errors.append("candidate preflight script NORMAL_QUALITY_GATES is not a literal gate sequence")
                 else:
                     normalized = tuple((str(name), tuple(command)) for name, command in candidate_gates)
-                    if normalized != TRUSTED_CANDIDATE_QUALITY_GATES:
+                    if not _trusted_gate_definition_allowed(normalized):
                         errors.append(
                             "candidate preflight script NORMAL_QUALITY_GATES must match the trusted required labels and commands"
                         )
@@ -2483,6 +2697,7 @@ def validate_candidate_preflight_definition(candidate_root: Path) -> list[str]:
             errors.append(f"candidate preflight script structure error: {exc}")
 
     errors.extend(validate_candidate_pytest_configuration(candidate_root))
+    errors.extend(validate_candidate_tool_configuration(candidate_root))
 
     return errors
 
