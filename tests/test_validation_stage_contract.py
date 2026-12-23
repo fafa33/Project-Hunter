@@ -435,3 +435,24 @@ def test_trusted_publisher_classifies_installation_limit_without_leaking_provide
     assert diagnostic["operation"] == "list_validation_jobs"
     assert diagnostic["http_status"] == 403
     assert diagnostic["reason"] == expected
+
+
+def test_532_shadow_wiring_never_changes_full_gate_or_publisher() -> None:
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text())
+    validation = workflow["jobs"]["validate-candidate"]
+    steps = validation["steps"]
+    shadow_steps = [step for step in steps if "shadow" in step["name"].lower()]
+    assert len(shadow_steps) == 4
+    assert all(step["continue-on-error"] is True for step in shadow_steps)
+    gates = [step for step in steps if "--run-candidate-gates" in step.get("run", "")]
+    assert len(gates) == 1 and gates[0]["if"] == "steps.reuse-decision.outputs.reusable != 'true'"
+    assert gates[0]["env"]["PYTEST_ADDOPTS"] == "-n auto --dist loadfile"
+    assert gates[0]["env"]["GITHUB_TOKEN"] == "" and gates[0]["env"]["GH_TOKEN"] == ""
+    assert all(permission == "read" for permission in validation["permissions"].values())
+    publisher = workflow["jobs"]["publish-proof"]
+    assert all(
+        "incremental-shadow" not in str(step).lower() and "HUNTER_INCREMENTAL_SHADOW" not in str(step)
+        for step in publisher["steps"]
+    )

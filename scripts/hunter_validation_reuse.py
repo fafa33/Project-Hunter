@@ -38,10 +38,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -628,6 +629,303 @@ REVIEW_METADATA_PATHS: frozenset[str] = frozenset(
         ".hunter/pre-ready-hostile-review.json",
     }
 )
+
+
+@dataclass(frozen=True)
+class ShadowIdentity:
+    """Identity for hypothetical incremental decisions, never merge authority."""
+
+    repository: str
+    pr_number: int
+    base_sha: str
+    head_sha: str
+    definition_digest: str
+    environment_digest: str
+
+
+@dataclass(frozen=True)
+class ShadowSource:
+    """Observed prior full run. Unit telemetry is not a trusted gate receipt."""
+
+    identity: ShadowIdentity
+    run_id: int
+    run_attempt: int
+    job_id: int
+    proof_digest: str
+    producer: str
+    units: Mapping[str, tuple[str, str]]
+
+
+def _shadow_digest(value: str | None) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def incremental_shadow_decision(
+    identity: ShadowIdentity,
+    source: ShadowSource | None,
+    current_inputs: Mapping[str, str | None],
+    *,
+    affected: Sequence[str],
+    linear: bool,
+    complete_closure: bool,
+) -> dict[str, Any]:
+    """Report a counterfactual only; the existing full execution stays governing.
+
+    No result from this function is acceptable to ValidationReceipt.verify or
+    an admission consumer. An input digest is None when complete deterministic
+    dependency/environment coverage cannot independently be established.
+    Caller-provided unit observations are not proof, even with a named run.
+    The hosted observer must authenticate that run separately before comparing.
+    """
+    previous = source.identity if source is not None else None
+    eligible = bool(
+        source is not None
+        and previous is not None
+        and identity.pr_number > 0
+        and previous.pr_number == identity.pr_number
+        and previous.repository == identity.repository
+        and previous.base_sha == identity.base_sha
+        and previous.head_sha != identity.head_sha
+        and all(receipts.is_object_sha(value) for value in (identity.base_sha, identity.head_sha, previous.head_sha))
+        and _shadow_digest(identity.definition_digest)
+        and previous.definition_digest == identity.definition_digest
+        and _shadow_digest(identity.environment_digest)
+        and previous.environment_digest == identity.environment_digest
+        and source.producer == "trusted-full"
+        and source.run_id > 0
+        and source.run_attempt > 0
+        and source.job_id > 0
+        and _shadow_digest(source.proof_digest)
+        and linear
+        and complete_closure
+    )
+    affected_set = set(affected)
+    preserve = []
+    if eligible and source is not None:
+        for unit, digest in sorted(current_inputs.items()):
+            if unit not in affected_set and _shadow_digest(digest) and source.units.get(unit) == ("passed", digest):
+                preserve.append(unit)
+    return {
+        "schema": receipts.INCREMENTAL_SHADOW_SCHEMA,
+        "lane": "incremental",
+        "mode": "shadow",
+        "authoritative": False,
+        "execution": "full",
+        "repository": identity.repository,
+        "pr": identity.pr_number,
+        "base_sha": identity.base_sha,
+        "head_sha": identity.head_sha,
+        "source": (
+            {
+                "head_sha": source.identity.head_sha,
+                "run_id": source.run_id,
+                "run_attempt": source.run_attempt,
+                "job_id": source.job_id,
+                "proof_digest": source.proof_digest,
+            }
+            if eligible and source is not None
+            else None
+        ),
+        "would_preserve": preserve,
+        "would_rerun": sorted(set(current_inputs) - set(preserve)),
+        "affected": sorted(affected_set),
+        "complete_closure": complete_closure,
+        "reason": (
+            "counterfactual only" if eligible else "missing or changed source, lineage, closure or environment; full"
+        ),
+    }
+
+
+def compare_shadow_observations(
+    plan: Mapping[str, Any],
+    current: Mapping[str, Any],
+    previous: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Measure static-closure counterfactual against the same full execution.
+
+    Per-unit observations are diagnostic data from an unprivileged job, not
+    independently authenticated complete runtime inputs. In particular a
+    plausible unaffected file is not proof of deterministic unit equivalence.
+    Count potential savings and escapes separately from admissible reuse.
+    """
+    units = current.get("units") if current.get("authoritative") is False and current.get("execution") == "full" else {}
+    if not isinstance(units, dict) or len(units) > 25000:
+        units = {}
+    units = {
+        node: {
+            "outcome": row.get("outcome") if row.get("outcome") in ("passed", "failed", "unknown") else "unknown",
+            "seconds": (
+                float(row["seconds"])
+                if type(row.get("seconds")) in (int, float)
+                and math.isfinite(row["seconds"])
+                and 0 <= row["seconds"] <= 1800
+                else 0.0
+            ),
+        }
+        for node, row in units.items()
+        if isinstance(node, str) and len(node) <= 2048 and isinstance(row, dict)
+    }
+    source = plan.get("expected_source") or {}
+    impact = plan.get("impact") or {}
+    previous_units = previous.get("units") if previous else None
+    eligible = bool(
+        previous
+        and isinstance(previous_units, dict)
+        and len(previous_units) <= 25000
+        and previous.get("authoritative") is False
+        and previous.get("execution") == "full"
+        and previous.get("exitstatus") == 0
+        and _shadow_digest(plan.get("definition_digest"))
+        and _shadow_digest(plan.get("environment_digest"))
+        and all(
+            previous.get(key) == plan.get(key)
+            for key in ("repository", "pr", "base_sha", "definition_digest", "environment_digest")
+        )
+        and all(previous.get(key) == source.get(key) for key in ("head_sha", "run_id", "run_attempt"))
+        and source.get("run_id")
+        and source.get("job_id")
+        and impact.get("linear") is True
+        and impact.get("full_required") is False
+    )
+    potential: list[str] = []
+    affected = set(impact.get("affected_paths", []))
+    if eligible and isinstance(previous_units, dict):
+        potential = sorted(
+            node
+            for node in units
+            if node.split("::", 1)[0] not in affected
+            and isinstance(previous_units.get(node), dict)
+            and previous_units[node].get("outcome") == "passed"
+        )
+    escapes = [node for node in potential if units[node].get("outcome") != "passed"]
+    # The static closure is advisory, not a proof of all dynamic runtime
+    # inputs. Null is deliberate: no candidate-controlled report can upgrade
+    # an unverifiable input into a reusable digest.
+    current_inputs: dict[str, str | None] = dict.fromkeys(units)
+    identity = ShadowIdentity(
+        str(plan.get("repository", "")),
+        int(plan.get("pr", 0)),
+        str(plan.get("base_sha", "")),
+        str(plan.get("head_sha", "")),
+        str(plan.get("definition_digest", "")),
+        str(plan.get("environment_digest", "")),
+    )
+    decision = incremental_shadow_decision(
+        identity,
+        None,
+        current_inputs,
+        affected=tuple(affected),
+        linear=impact.get("linear") is True,
+        complete_closure=False,
+    )
+    return {
+        **dict(plan),
+        **decision,
+        "exitstatus": current.get("exitstatus"),
+        "units": units,
+        "potential_preserve": potential,
+        "potential_unit_seconds": sum(units[node]["seconds"] for node in potential),
+        "observed_unit_seconds": sum(row["seconds"] for row in units.values()),
+        "observed_escapes": escapes,
+        "unit_input_digests": current_inputs,
+        "freshly_executed": sorted(units),
+        "input_identity_complete": False,
+        "source_observation_eligible": eligible,
+    }
+
+
+def find_shadow_source(repository: str, token: str, pr: int, base: str, previous: str) -> dict[str, Any] | None:
+    """Bound the source lookup to the exact previous SHA of this PR, no polling."""
+    if not token or pr <= 0 or not receipts.is_object_sha(base) or not receipts.is_object_sha(previous):
+        return None
+    try:
+        path = ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+        payload = _fetch(
+            repository,
+            token,
+            f"actions/workflows/hunter-trusted-preflight-upgrade.yml/runs?head_sha={previous}&event=pull_request_target&per_page=10",
+        )
+        runs = payload.get("workflow_runs")
+        if (
+            not isinstance(runs, list)
+            or type(payload.get("total_count")) is not int
+            or payload["total_count"] != len(runs)
+        ):
+            return None
+        exact = [
+            run
+            for run in runs
+            if isinstance(run, dict)
+            and run.get("head_sha") == previous
+            and run.get("path") == path
+            and run.get("event") == "pull_request_target"
+            and any(
+                isinstance(pull, dict)
+                and pull.get("number") == pr
+                and pull.get("base", {}).get("sha") == base
+                and pull.get("head", {}).get("sha") == previous
+                for pull in run.get("pull_requests", [])
+            )
+        ]
+        if not exact:
+            return None
+        run = max(exact, key=lambda row: int(row["id"]))
+        if run.get("status") != "completed" or run.get("conclusion") != "success":
+            return None
+        run_id, attempt = int(run["id"]), int(run["run_attempt"])
+        if run_id <= 0 or attempt <= 0:
+            return None
+        jobs_payload = _fetch(repository, token, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+        jobs = jobs_payload.get("jobs")
+        if not isinstance(jobs, list) or jobs_payload.get("total_count") != len(jobs):
+            return None
+        matching = [
+            job for job in jobs if isinstance(job, dict) and job.get("name") == "Trusted Candidate Preflight Validation"
+        ]
+        if len(matching) != 1:
+            return None
+        job = matching[0]
+        if (
+            job.get("run_id") != run_id
+            or job.get("run_attempt") != attempt
+            or job.get("conclusion") != "success"
+            or job.get("status") != "completed"
+            or not any(
+                step.get("name") == "Execute immutable trusted gate chain against exact candidate"
+                and step.get("conclusion") == "success"
+                for step in job.get("steps", [])
+            )
+        ):
+            return None
+        if int(job["id"]) <= 0 or not any(
+            step.get("name") == "Retain incremental shadow observation (not proof)"
+            and step.get("conclusion") == "success"
+            for step in job.get("steps", [])
+        ):
+            return None
+        name = f"hunter-incremental-shadow-{run_id}-{attempt}"
+        artifact_payload = _fetch(repository, token, f"actions/runs/{run_id}/artifacts?name={name}&per_page=2")
+        artifacts = artifact_payload.get("artifacts")
+        if not isinstance(artifacts, list) or artifact_payload.get("total_count") != 1 or len(artifacts) != 1:
+            return None
+        artifact = artifacts[0]
+        if (
+            artifact.get("name") != name
+            or artifact.get("expired") is not False
+            or type(artifact.get("size_in_bytes")) is not int
+            or not 0 < artifact["size_in_bytes"] <= 4_000_000
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(artifact.get("digest", "")))
+        ):
+            return None
+        return {
+            "head_sha": previous,
+            "run_id": run_id,
+            "run_attempt": attempt,
+            "job_id": int(job["id"]),
+            "artifact": name,
+        }
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+        return None
 
 
 @dataclass(frozen=True)

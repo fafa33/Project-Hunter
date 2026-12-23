@@ -67,6 +67,7 @@ PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = (
     "PYTEST_ADDOPTS",
     "PYTEST_PLUGINS",
     "HUNTER_EARLY_TEST_PATHS",
+    "HUNTER_INCREMENTAL_SHADOW_REPORT",
     "HUNTER_575_PRODUCT_OVERLAY",
     # A nested selector may create its own signed fixture. Git gives these
     # inherited values precedence over that fixture's explicit user.* config.
@@ -858,6 +859,73 @@ def changed_python_symbols(
             if opaque_old != opaque_new
             else frozenset(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
         )
+    return result
+
+
+def incremental_shadow_impact(workspace: Path, base: str, previous: str, head: str) -> dict[str, Any]:
+    """Use the existing closure for a consecutive-HEAD shadow observation.
+
+    This is deliberately not a completeness certificate for arbitrary Python
+    runtime dependencies. Unmapped/dynamic/removed inputs, definition changes,
+    missing registry evidence and non-linear histories require the full lane.
+    """
+    result: dict[str, Any] = {
+        "linear": False,
+        "full_required": True,
+        "changed_paths": [],
+        "affected_paths": [],
+        "unknown_paths": [],
+    }
+    env = repository_independent_environment()
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(("git", *args), cwd=workspace, env=env, text=True).strip()
+
+    try:
+        if not all(receipts.is_object_sha(value) for value in (base, previous, head)) or previous == head:
+            raise ValueError("exact distinct revisions required")
+        if git("rev-parse", "HEAD") != head or git("status", "--porcelain=v1", "--untracked-files=normal"):
+            raise ValueError("current checkout is not exact and clean")
+        if git("merge-base", base, previous) != base or git("merge-base", previous, head) != previous:
+            raise ValueError("source is not in the same linear ancestry")
+        if git("rev-list", "--merges", f"{previous}..{head}"):
+            raise ValueError("merge in incremental range")
+        result["linear"] = True
+        raw_paths = subprocess.check_output(
+            ("git", "diff", "--name-only", "--no-renames", "-z", previous, head, "--"), cwd=workspace, env=env
+        )
+        changed = tuple(sorted({os.fsdecode(path) for path in raw_paths.split(b"\0") if path}))
+        result["changed_paths"] = list(changed)
+        raw_delta = subprocess.check_output(
+            ("git", "diff", "--raw", "--no-renames", "--abbrev=40", "-z", previous, head, "--"), cwd=workspace, env=env
+        )
+        result["diff_digest"] = hashlib.sha256(raw_delta).hexdigest()
+        result["previous_tree"] = git("rev-parse", f"{previous}^{{tree}}")
+        result["current_tree"] = git("rev-parse", f"{head}^{{tree}}")
+        if not changed:
+            raise ValueError("empty change range")
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        closure = dependency_impact(workspace, changed)
+        affected = set(closure.affected_paths)
+        unknown = set(closure.unknown_paths)
+        obligations, error = load_obligations(workspace)
+        if error:
+            unknown.add("registry unavailable")
+        else:
+            for obligation in applicable_obligations(obligations, changed, affected_paths=closure.affected_paths):
+                affected.update(
+                    _selector_file(item)
+                    for item in (*obligation["selectors"], *obligation.get("consumer_selectors", ()))
+                )
+        if any(receipts.is_definition_path(path) or path == "docs/DEFECT_REGISTRY.json" for path in changed):
+            unknown.add("validation or registry definition changed")
+        result.update(affected_paths=sorted(affected), unknown_paths=sorted(unknown), full_required=bool(unknown))
+        if git("rev-parse", "HEAD") != head or git("status", "--porcelain=v1", "--untracked-files=normal"):
+            raise ValueError("checkout changed during shadow observation")
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
+        result["full_required"] = True
+        result["unknown_paths"] = [str(error)]
     return result
 
 

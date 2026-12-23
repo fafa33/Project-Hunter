@@ -31,7 +31,10 @@ Refusing reuse always runs the full trusted gates. It costs time, never proof.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
+import platform
 import re
 import subprocess
 import time
@@ -402,6 +405,88 @@ def decide(
     return False, decision.reason
 
 
+def _read_shadow_json(path: Path) -> dict:
+    # Report data is untrusted even though the run identity is authenticated.
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 8_000_000:
+        return {}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def prepare_incremental_shadow(
+    root: Path,
+    trusted_root: Path,
+    directory: Path,
+    *,
+    repository: str,
+    pr: int,
+    base: str,
+    head: str,
+    previous: str,
+    run_id: int,
+    attempt: int,
+    token: str,
+) -> None:
+    """Existing trusted job, read-only preparation; no verdict or reuse output."""
+    if receipts.resolve_head_sha(trusted_root) != base or receipts.resolve_head_sha(root) != head:
+        raise ValueError("exact checkout binding unavailable")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    closure = impact.incremental_shadow_impact(root, base, previous, head)
+    # These are observed environment identities, not a certificate that an
+    # arbitrary unit has no time/network/random/order dependency.
+    environment = {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "toolchain": receipts.measured_toolchain(),
+        "lane": os.environ.get("HUNTER_SHADOW_LANE", ""),
+        "runner_image": os.environ.get("ImageVersion", ""),
+        "runner_os": os.environ.get("ImageOS", ""),
+        "hash_seed": os.environ.get("PYTHONHASHSEED", ""),
+    }
+    definition = receipts.definition_identity(trusted_root).removeprefix("sha256:")
+    source = (
+        reuse.find_shadow_source(repository, token, pr, base, previous)
+        if closure["linear"] and not closure["full_required"]
+        else None
+    )
+    plan = {
+        "repository": repository,
+        "pr": pr,
+        "base_sha": base,
+        "head_sha": head,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "definition_digest": definition,
+        "environment_digest": hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest(),
+        "impact": closure,
+        "expected_source": source,
+    }
+    with (directory / "plan.json").open("x", encoding="utf-8") as handle:
+        json.dump(plan, handle, sort_keys=True)
+    if source and os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+            handle.write(f"source_run={source['run_id']}\nsource_artifact={source['artifact']}\n")
+
+
+def finalize_incremental_shadow(directory: Path) -> None:
+    plan = _read_shadow_json(directory / "plan.json")
+    current = _read_shadow_json(directory / "observation.json")
+    previous = _read_shadow_json(directory / "previous" / "shadow.json")
+    if not plan or not current:
+        print("[Hunter Incremental Shadow] observation unavailable; full verdict unchanged")
+        return
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    with (directory / "shadow.json").open("x", encoding="utf-8") as handle:
+        json.dump(report, handle, sort_keys=True)
+    print(
+        f"[Hunter Incremental Shadow] observed={len(report['units'])}; static potential={len(report['potential_preserve'])}; escapes={len(report['observed_escapes'])}; admissible reuse=0; full verdict unchanged",
+        flush=True,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -423,7 +508,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="The exact candidate checkout the hosted exact-head proof validated.",
     )
+    parser.add_argument("--shadow-prepare", type=Path)
+    parser.add_argument("--shadow-finalize", type=Path)
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--previous-head", default="")
     args = parser.parse_args(argv)
+
+    if args.shadow_prepare or args.shadow_finalize:
+        try:
+            if args.shadow_prepare:
+                prepare_incremental_shadow(
+                    args.candidate_root,
+                    Path(__file__).resolve().parents[1],
+                    args.shadow_prepare,
+                    repository=args.repository,
+                    pr=int(args.pr or 0),
+                    base=args.base_sha,
+                    head=args.head_sha,
+                    previous=args.previous_head,
+                    run_id=int(os.environ["GITHUB_RUN_ID"]),
+                    attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                    token=os.environ.get("GITHUB_TOKEN", ""),
+                )
+            else:
+                finalize_incremental_shadow(args.shadow_finalize)
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+            print(f"[Hunter Incremental Shadow] unavailable ({type(error).__name__}); full verdict unchanged")
+        return 0
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
     try:

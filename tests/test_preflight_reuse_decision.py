@@ -1372,3 +1372,66 @@ def test_532_preinstall_decision_requires_exact_head_and_current_base(monkeypatc
     assert decision.decide(
         tmp_path, head_sha=HEAD, repository=REPO, pr_number=PR, token="token", trusted_definition_root=trusted
     )[0] == (not moved)
+
+
+def test_532_shadow_report_flow_leaves_existing_reuse_output_unchanged(tmp_path, monkeypatch):
+    import json
+
+    import hunter_preflight_reuse_decision as decision
+    import hunter_validation_receipt as receipts
+
+    base, head, previous = "1" * 40, "2" * 40, "3" * 40
+    root, trusted, directory = tmp_path / "candidate", tmp_path / "base", tmp_path / "observation"
+    root.mkdir()
+    trusted.mkdir()
+    output = tmp_path / "outputs"
+    output.write_text("reusable=false\n")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(receipts, "resolve_head_sha", lambda path: base if path == trusted else head)
+    monkeypatch.setattr(receipts, "definition_identity", lambda path: "sha256:" + "4" * 64)
+    monkeypatch.setattr(receipts, "measured_toolchain", lambda: {"pytest": "9.0.3"})
+    monkeypatch.setattr(
+        decision.impact,
+        "incremental_shadow_impact",
+        lambda *args: {
+            "linear": True,
+            "full_required": True,
+            "affected_paths": ["tests/test_a.py"],
+            "unknown_paths": ["dynamic"],
+        },
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("unknown impact must not fetch a source")
+
+    monkeypatch.setattr(decision.reuse, "find_shadow_source", forbidden)
+    decision.prepare_incremental_shadow(
+        root,
+        trusted,
+        directory,
+        repository="fafa33/Project-Hunter",
+        pr=854,
+        base=base,
+        head=head,
+        previous=previous,
+        run_id=99,
+        attempt=1,
+        token="fixture",
+    )
+    (directory / "observation.json").write_text(
+        json.dumps(
+            {
+                "authoritative": False,
+                "execution": "full",
+                "exitstatus": 0,
+                "units": {"tests/test_a.py::test_green": {"outcome": "passed", "seconds": 0.1}},
+            }
+        )
+    )
+    decision.finalize_incremental_shadow(directory)
+    report = json.loads((directory / "shadow.json").read_text())
+    assert output.read_text() == "reusable=false\n"
+    assert report["head_sha"] == head and report["base_sha"] == base
+    assert report["would_preserve"] == [] and report["freshly_executed"] == ["tests/test_a.py::test_green"]
+    assert report["unit_input_digests"] == {"tests/test_a.py::test_green": None}
+    assert receipts.ValidationReceipt.from_document(report)[0] is None

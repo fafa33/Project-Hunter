@@ -1203,3 +1203,42 @@ def test_registry_invariant_text_delta_reselects_budget_contract(tmp_path) -> No
     selected = impact.registry_contract_obligations(tmp_path, base, head)
     assert len(selected) == 1
     assert selected[0]["selectors"] == (selector,)
+
+
+def test_532_shadow_impact_uses_exact_lineage_and_shared_dependency_closure(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    def git(*args):
+        return subprocess.check_output(("git", *args), cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Shadow fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 1\n")
+    (tmp_path / "scripts" / "consumer.py").write_text("from helper import answer\n")
+    (tmp_path / "tests" / "test_consumer.py").write_text(
+        "from consumer import answer\ndef test_answer(): assert answer()\n"
+    )
+    (tmp_path / "tests" / "test_other.py").write_text("def test_other(): assert True\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text('{"families": [], "preventive_obligations": []}')
+    git("add", ".")
+    git("commit", "-qm", "base")
+    old = git("rev-parse", "HEAD")
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 2\n")
+    git("add", ".")
+    git("commit", "-qm", "candidate")
+    head = git("rev-parse", "HEAD")
+    result = impact.incremental_shadow_impact(tmp_path, old, old, head)
+    assert result["linear"] is True
+    assert "tests/test_consumer.py" in result["affected_paths"]
+    assert "tests/test_other.py" not in result["affected_paths"]
+    assert result["changed_paths"] == ["scripts/helper.py"]
+    assert impact.incremental_shadow_impact(tmp_path, old, head, old)["full_required"] is True
+    (tmp_path / "scripts" / "helper.py").write_text("def answer(): return 3\n")
+    assert impact.incremental_shadow_impact(tmp_path, old, old, head)["full_required"] is True

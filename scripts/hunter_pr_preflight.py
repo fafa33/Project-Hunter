@@ -49,13 +49,57 @@ QUALITY_GATES = NORMAL_QUALITY_GATES
 
 
 EARLY_TEST_PATHS_ENV = "HUNTER_EARLY_TEST_PATHS"
+SHADOW_REPORT_ENV = "HUNTER_INCREMENTAL_SHADOW_REPORT"
+_shadow_report: Path | None = None
+_shadow_phases: dict[str, dict[str, tuple[str, float]]] = {}
+
+
+def pytest_runtest_logreport(report: Any) -> None:
+    """Observe the native controller's existing reports; never decide a test."""
+    if _shadow_report is None:
+        return
+    phases = _shadow_phases.setdefault(report.nodeid, {})
+    outcome = "unknown" if report.when in phases else str(report.outcome)
+    if getattr(report, "wasxfail", None):
+        outcome = "xfail"
+    phases[report.when] = (outcome, float(report.duration))
+
+
+def pytest_sessionfinish(session: Any, exitstatus: Any) -> None:
+    if _shadow_report is None:
+        return
+    units = {}
+    for node, phases in sorted(_shadow_phases.items()):
+        outcomes = [value[0] for value in phases.values()]
+        if set(phases) == {"setup", "call", "teardown"} and all(value == "passed" for value in outcomes):
+            outcome = "passed"
+        elif "failed" in outcomes:
+            outcome = "failed"
+        else:
+            outcome = "unknown"
+        units[node] = {"outcome": outcome, "seconds": sum(value[1] for value in phases.values())}
+    try:
+        # Diagnostic only, candidate code shares this read-only job. No status
+        # publisher or admission consumer may treat this file as proof.
+        with _shadow_report.open("x", encoding="utf-8") as handle:
+            json.dump(
+                {"authoritative": False, "execution": "full", "exitstatus": int(exitstatus), "units": units},
+                handle,
+                sort_keys=True,
+            )
+    except (OSError, ValueError):
+        print("[Hunter Incremental Shadow] observation unavailable; existing full verdict unchanged", flush=True)
 
 
 def pytest_configure(config: Any) -> None:
+    global _shadow_report
     raw = os.environ.get(EARLY_TEST_PATHS_ENV)
-    if not raw:
+    shadow = os.environ.get(SHADOW_REPORT_ENV)
+    if not raw and not shadow:
         return
-    paths = json.loads(raw)
+    _shadow_phases.clear()
+    _shadow_report = Path(shadow) if shadow and not hasattr(config, "workerinput") else None
+    paths = json.loads(raw or "[]")
     if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         raise ValueError("invalid trusted early-test ordering")
     config._hunter_early_paths = frozenset(paths)
@@ -64,6 +108,7 @@ def pytest_configure(config: Any) -> None:
     # subprocesses. Options have already been parsed for this session.
     if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
         os.environ.pop(EARLY_TEST_PATHS_ENV, None)
+        os.environ.pop(SHADOW_REPORT_ENV, None)
         plugins = [name for name in os.environ.get("PYTEST_PLUGINS", "").split(",") if name and name != __name__]
         if plugins:
             os.environ["PYTEST_PLUGINS"] = ",".join(plugins)
@@ -94,7 +139,7 @@ def prioritized_pytest_environment(environment: Mapping[str, str], paths: Sequen
     workers load the same hook and retain their existing file-level isolation.
     """
     env = dict(environment)
-    if not paths:
+    if not paths and not env.get(SHADOW_REPORT_ENV):
         yield env
         return
     with tempfile.TemporaryDirectory(prefix="hunter-early-order-") as directory:
@@ -106,7 +151,7 @@ def prioritized_pytest_environment(environment: Mapping[str, str], paths: Sequen
         # Pinned xdist 3.8's native loadfile scheduler normally re-sorts by
         # file size. Preserve collection priority without a custom scheduler.
         addopts = env.get("PYTEST_ADDOPTS", "")
-        if "--dist loadfile" in addopts:
+        if paths and "--dist loadfile" in addopts:
             env["PYTEST_ADDOPTS"] = addopts + " --no-loadscope-reorder"
         yield env
 

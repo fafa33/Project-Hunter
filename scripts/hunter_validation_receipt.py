@@ -49,6 +49,8 @@ from pathlib import Path
 from typing import Any
 
 RECEIPT_SCHEMA = "hunter.validation-receipt/1"
+# Shadow reports are telemetry, never a full receipt or admission claim.
+INCREMENTAL_SHADOW_SCHEMA = "hunter.incremental-validation-shadow/1"
 
 #: The only lane a receipt may stand for. The push-safety lane is cheap and is
 #: never reused: its whole purpose is to run again on the exact head being

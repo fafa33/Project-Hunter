@@ -112,6 +112,36 @@ jobs:
           set -euo pipefail
           python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
 
+      # Shadow is observational only. A source is a bounded exact previous-HEAD
+      # full-run observation, not an admission receipt. No new required check.
+      - name: Prepare incremental shadow observation
+        id: shadow-prepare
+        if: steps.reuse-decision.outputs.reusable != 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PREVIOUS_HEAD: ${{ github.event.before }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HUNTER_SHADOW_LANE: -n auto --dist loadfile
+        run: |
+          python scripts/hunter_preflight_reuse_decision.py \
+            --repository "${GH_REPO}" --head-sha "${HEAD_SHA}" --pr "${PR_NUMBER}" \
+            --base-sha "${BASE_SHA}" --previous-head "${PREVIOUS_HEAD}" \
+            --candidate-root candidate --shadow-prepare "$RUNNER_TEMP/hunter-incremental-shadow"
+
+      - name: Download exact prior shadow observation
+        if: steps.shadow-prepare.outputs.source_run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ steps.shadow-prepare.outputs.source_artifact }}
+          run-id: ${{ steps.shadow-prepare.outputs.source_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/hunter-incremental-shadow/previous
+
       - name: Execute immutable trusted gate chain against exact candidate
         if: steps.reuse-decision.outputs.reusable != 'true'
         env:
@@ -125,9 +155,31 @@ jobs:
           # run at all if this declaration is anything but the canonical
           # distribution-only lane, or if this environment cannot honour it.
           PYTEST_ADDOPTS: -n auto --dist loadfile
+          HUNTER_INCREMENTAL_SHADOW_REPORT: ${{ runner.temp }}/hunter-incremental-shadow/observation.json
         run: |
           set -euo pipefail
           python scripts/hunter_defect_prevention_preflight.py --run-candidate-gates candidate
+
+      - name: Compare incremental shadow to observed full execution
+        if: ${{ always() && !cancelled() && steps.reuse-decision.outputs.reusable != 'true' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+        run: |
+          python scripts/hunter_preflight_reuse_decision.py \
+            --repository "${{ github.repository }}" --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --candidate-root candidate --shadow-finalize "$RUNNER_TEMP/hunter-incremental-shadow"
+
+      - name: Retain incremental shadow observation (not proof)
+        if: ${{ always() && !cancelled() && steps.reuse-decision.outputs.reusable != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hunter-incremental-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hunter-incremental-shadow/shadow.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   publish-proof:
     name: Publish Exact-Head Trusted Upgrade Proof

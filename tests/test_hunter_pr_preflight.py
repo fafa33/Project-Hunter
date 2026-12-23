@@ -759,3 +759,34 @@ def test_priority_parallel_native_loadfile_preserves_collection_and_nested_env(t
     assert result.returncode == 0, result.stdout + result.stderr
     assert {p.name for p in tmp_path.glob("*.ran")} == {"test_a.ran", "test_m.ran", "test_z.ran"}
     assert env["PYTEST_ADDOPTS"] == "-n 2 --dist loadfile"
+
+
+def test_532_shadow_observes_existing_full_parallel_execution_without_nested_leak(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    for name in ("test_a", "test_b"):
+        (tests / (name + ".py")).write_text(
+            "import os\nfrom pathlib import Path\n"
+            "def test_once():\n    assert 'HUNTER_INCREMENTAL_SHADOW_REPORT' not in os.environ\n"
+            f"    Path({name!r}+'.ran').open('x').close()\n"
+        )
+    report = tmp_path / "shadow.json"
+    env = os.environ.copy()
+    env["PYTEST_ADDOPTS"] = "-n 2 --dist loadfile"
+    env.pop("PYTEST_PLUGINS", None)
+    env["HUNTER_INCREMENTAL_SHADOW_REPORT"] = str(report)
+    with hunter_pr_preflight.prioritized_pytest_environment(env, ()) as ordered:
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q"], cwd=tmp_path, env=ordered, capture_output=True, text=True
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = json.loads(report.read_text())
+    assert data["authoritative"] is False and data["execution"] == "full"
+    assert set(data["units"]) == {"tests/test_a.py::test_once", "tests/test_b.py::test_once"}
+    assert {item["outcome"] for item in data["units"].values()} == {"passed"}
+    assert {p.name for p in tmp_path.glob("*.ran")} == {"test_a.ran", "test_b.ran"}
