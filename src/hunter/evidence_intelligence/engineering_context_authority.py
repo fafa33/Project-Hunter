@@ -13,7 +13,7 @@ import json
 import os
 import subprocess
 from collections import defaultdict, deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -762,6 +762,8 @@ class EngineeringContextAuthority:
         *,
         scope: TaskScopeContract,
         budget_bytes: int = DEFAULT_PREVENTION_CONTEXT_MAX_BYTES,
+        context_size: Callable[[dict[str, object]], int] | None = None,
+        preferred_array_budget: int | None = None,
     ) -> dict[str, object]:
         if task_key != ENGINEERING_IMPLEMENT_TASK_KEY:
             raise EngineeringContextAuthorityError(f"unsupported engineering context route: {task_key}")
@@ -778,6 +780,12 @@ class EngineeringContextAuthority:
             )
         if isinstance(budget_bytes, bool) or not isinstance(budget_bytes, int) or budget_bytes <= 0:
             raise EngineeringContextAuthorityError("prevention context budget_bytes must be a positive integer")
+        if context_size is not None and not callable(context_size):
+            raise EngineeringContextAuthorityError("governed context measurement must be callable")
+        if preferred_array_budget is not None and (
+            type(preferred_array_budget) is not int or preferred_array_budget <= 0 or context_size is None
+        ):
+            raise EngineeringContextAuthorityError("array budget preference requires a positive whole-context budget")
 
         # Context is compiled from the same structural closure as execution.
         # It expands knowledge, never the owner's allowed write paths.
@@ -952,19 +960,59 @@ class EngineeringContextAuthority:
                 return entry["full"]
             return entry["required_minimum"] if entry["mandatory"] else entry["compact"]
 
-        def blob_bytes(items: list[dict[str, object]]) -> int:
-            ordered = sorted(items, key=lambda item: str(item["id"]))
-            return len(json.dumps(ordered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
-
-        # Preserve the existing public contract: every applicable KF identity
-        # remains discoverable in applicable_defect_families. Aliases carry a
-        # reference to the representative's canonical instruction, not a
-        # second copy of the same prevention prose.
+        # The direct API retains its bounded array measurement. The governed
+        # routing path measures the complete context inside the actual prompt
+        # envelope, including task serialization and the reserved completion.
         alias_representatives = {
             alias: representative for representative, aliases in overlay_aliases.items() for alias in aliases
         }
+
+        def result_for(items: list[dict[str, object]], elided_ids: list[str], full_count: int) -> dict[str, object]:
+            result: dict[str, object] = {
+                "schema_version": ENGINEERING_CONTEXT_SCHEMA_VERSION,
+                "task_key": task_key,
+                "scope_task_id": scope.task_id,
+                "scope_base_sha": scope.base_sha,
+                "scope_allowed_paths": list(scope.allowed_paths),
+                "scope_prohibited_paths": list(scope.prohibited_paths),
+                "applicable_defect_families": sorted(items, key=lambda item: str(item["id"])),
+                "selected_prevention_rules_sha256": selected_rules_digest,
+                "execution_discipline": list(EXECUTION_DISCIPLINE_RULES),
+                "dependency_coverage": {
+                    "registered_families": len(families),
+                    "applicable_families": len(candidates),
+                    "rendered_families": len(items),
+                    "fully_rendered_families": sum("invariant" in item for item in items),
+                    "indexed_files": impact.indexed_files,
+                    "full_execution_required": impact.full_required
+                    or bool(elided_ids)
+                    or full_count < len(rendered_entries),
+                },
+            }
+            if overlay_aliases:
+                result["identical_finding_aliases"] = overlay_aliases
+            if elided_ids:
+                result["elided_family_ids"] = sorted(elided_ids)
+            return result
+
+        def measure(items: list[dict[str, object]], elided_ids: list[str], full_count: int) -> int:
+            if context_size is not None:
+                measured = context_size(result_for(items, elided_ids, full_count))
+                if type(measured) is not int or measured <= 0:
+                    raise EngineeringContextAuthorityError("invalid governed context measurement")
+                return measured
+            return array_bytes(items)
+
+        def array_bytes(items: list[dict[str, object]]) -> int:
+            ordered = sorted(items, key=lambda item: str(item["id"]))
+            return len(json.dumps(ordered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+
         mandatory_floor = [entry["required_minimum"] for entry in rendered_entries if entry["mandatory"]]
-        minimum_bytes = blob_bytes(mandatory_floor)
+        minimum_bytes = measure(
+            mandatory_floor,
+            [str(entry["id"]) for entry in rendered_entries if not entry["mandatory"]],
+            0,
+        )
         if minimum_bytes > budget_bytes:
             raise EngineeringContextAuthorityError(
                 f"mandatory prevention invariants require {minimum_bytes} bytes, exceeding the {budget_bytes}-byte budget; "
@@ -979,6 +1027,19 @@ class EngineeringContextAuthority:
         def rendered_now() -> list[dict[str, object]]:
             return [render(entry, entry["id"] in full_ids) for entry in included]
 
+        # Keep the existing economy of advisory selection. The former route
+        # share is only a preference for optional prose, never a ceiling on
+        # mandatory rules. Expand it exactly to the required array floor, and
+        # still apply the real full-context envelope limit.
+        array_limit = (
+            max(preferred_array_budget, array_bytes(mandatory_floor)) if preferred_array_budget is not None else None
+        )
+
+        def fits(items: list[dict[str, object]]) -> bool:
+            return (array_limit is None or array_bytes(items) <= array_limit) and (
+                measure(items, elided, len(full_ids)) <= budget_bytes
+            )
+
         rendered = rendered_now()
         # Indirect context expands the applicable set, never displaces a
         # previously fully rendered direct contract. An elision is explicit
@@ -987,18 +1048,18 @@ class EngineeringContextAuthority:
             (entry for entry in included if not entry["direct_match"] and not entry["mandatory"]), key=priority
         )
         for entry in indirect:
-            if blob_bytes(rendered) <= budget_bytes:
+            if fits(rendered):
                 break
             full_ids.discard(entry["id"])
             rendered = rendered_now()
         for entry in indirect:
-            if blob_bytes(rendered) <= budget_bytes:
+            if fits(rendered):
                 break
             included.remove(entry)
             full_ids.discard(entry["id"])
             elided.append(str(entry["id"]))
             rendered = rendered_now()
-        if blob_bytes(rendered) > budget_bytes:
+        if not fits(rendered):
             # Tier 2: downgrade directory-matched (non-file-specific) entries
             # to compact, broadest/shortest/lowest-id first, until it fits or
             # none of them remain full.
@@ -1007,11 +1068,11 @@ class EngineeringContextAuthority:
                 key=priority,
             )
             for entry in downgradable:
-                if blob_bytes(rendered) <= budget_bytes:
+                if fits(rendered):
                     break
                 full_ids.discard(entry["id"])
                 rendered = rendered_now()
-        if blob_bytes(rendered) > budget_bytes:
+        if not fits(rendered):
             # Tier 3: drop directory-matched entries entirely, broadest first,
             # until it fits or none remain.
             droppable = sorted(
@@ -1019,13 +1080,13 @@ class EngineeringContextAuthority:
                 key=priority,
             )
             for entry in droppable:
-                if blob_bytes(rendered) <= budget_bytes:
+                if fits(rendered):
                     break
                 included.remove(entry)
                 full_ids.discard(entry["id"])
                 elided.append(str(entry["id"]))
                 rendered = rendered_now()
-        if blob_bytes(rendered) > budget_bytes:
+        if not fits(rendered):
             # Tier 4: only file-specific entries remain full; downgrade them
             # to compact form, least-specific first, before failing closed.
             downgrade_order = sorted(
@@ -1033,16 +1094,16 @@ class EngineeringContextAuthority:
                 key=lambda entry: (entry["mandatory"], priority(entry)),
             )
             for entry in downgrade_order:
-                if blob_bytes(rendered) <= budget_bytes:
+                if fits(rendered):
                     break
                 full_ids.discard(entry["id"])
                 rendered = rendered_now()
         # Last bounded tier: compact titles are descriptive metadata, not the
         # canonical invariant. Preserve every identity and enforcement boundary
         # while retaining the full canonical content in the signed digest.
-        if blob_bytes(rendered) > budget_bytes:
+        if not fits(rendered):
             for entry in included:
-                if blob_bytes(rendered) <= budget_bytes:
+                if fits(rendered):
                     break
                 if not entry["mandatory"] and entry["id"] not in full_ids and "title" in entry["compact"]:
                     entry["compact"] = {
@@ -1050,20 +1111,20 @@ class EngineeringContextAuthority:
                         "prevention_boundary": entry["canonical_rule"]["prevention"]["boundary"],
                     }
                     rendered = rendered_now()
-        if mandatory_ids and blob_bytes(rendered) > budget_bytes:
+        if mandatory_ids and not fits(rendered):
             # Required invariants are not advisory metadata. When even
             # optional identity-only records compete with the mandatory floor,
             # retain the exact rules and explicitly report optional elisions.
             for entry in sorted((entry for entry in included if not entry["mandatory"]), key=priority):
-                if blob_bytes(rendered) <= budget_bytes:
+                if fits(rendered):
                     break
                 included.remove(entry)
                 full_ids.discard(entry["id"])
                 elided.append(str(entry["id"]))
                 rendered = rendered_now()
-        final_bytes = blob_bytes(rendered)
-        if final_bytes > budget_bytes:
-            overflow = final_bytes - budget_bytes
+        final_bytes = measure(rendered, elided, len(full_ids))
+        if not fits(rendered):
+            overflow = max(final_bytes - budget_bytes, array_bytes(rendered) - array_limit if array_limit else 0)
             largest = sorted(included, key=priority, reverse=True)[:3]
             raise EngineeringContextAuthorityError(
                 "governed prevention context for "
@@ -1080,40 +1141,7 @@ class EngineeringContextAuthority:
             raise EngineeringContextAuthorityError(
                 "mandatory prevention invariant not rendered intact", reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED"
             )
-        result: dict[str, object] = {
-            "schema_version": ENGINEERING_CONTEXT_SCHEMA_VERSION,
-            "task_key": task_key,
-            "scope_task_id": scope.task_id,
-            "scope_base_sha": scope.base_sha,
-            "scope_allowed_paths": list(scope.allowed_paths),
-            "scope_prohibited_paths": list(scope.prohibited_paths),
-            "applicable_defect_families": rendered,
-            "selected_prevention_rules_sha256": selected_rules_digest,
-            "execution_discipline": list(EXECUTION_DISCIPLINE_RULES),
-            "dependency_coverage": {
-                "registered_families": len(families),
-                "applicable_families": len(candidates),
-                "rendered_families": len(rendered),
-                "fully_rendered_families": sum("invariant" in item for item in rendered),
-                "indexed_files": impact.indexed_files,
-                "full_execution_required": impact.full_required
-                or bool(elided)
-                or len(full_ids) < len(rendered_entries),
-            },
-        }
-        if overlay_aliases:
-            result["identical_finding_aliases"] = overlay_aliases
-        if elided:
-            # Canonical knowledge is never deleted -- these ids are still
-            # applicable and still fully described in docs/DEFECT_REGISTRY.json
-            # -- only omitted from this bounded prompt because higher-priority
-            # matches (a more specific path, or a more fully-enforced lifecycle)
-            # already claimed the budget. Recorded so the omission is never
-            # silent, matching the fail-closed contract used when even this
-            # is not enough to fit (see the EngineeringContextAuthorityError
-            # raised above).
-            result["elided_family_ids"] = sorted(elided)
-        return result
+        return result_for(rendered, elided, len(full_ids))
 
     def canonical_json(
         self, task_key: str, *, scope: TaskScopeContract, budget_bytes: int = DEFAULT_PREVENTION_CONTEXT_MAX_BYTES

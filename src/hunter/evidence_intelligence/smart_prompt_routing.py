@@ -11,7 +11,12 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from hunter.evidence_intelligence.engineering_context_authority import EngineeringContextAuthority
-from hunter.evidence_intelligence.pre_model import EvidenceCapabilityConstraint, EvidencePromptSpecification
+from hunter.evidence_intelligence.pre_model import (
+    EvidenceCapabilityConstraint,
+    EvidenceExtractionIntent,
+    EvidencePromptSpecification,
+    _render_prompt,
+)
 from hunter.evidence_intelligence.pre_model_persistence import EvidencePreModelReconstruction
 from hunter.evidence_intelligence.repository import EvidenceIntelligenceRepository
 from hunter.evidence_intelligence.smart_prompt_machine import (
@@ -40,13 +45,9 @@ ENGINEERING_IMPLEMENT_ROUTE_ID = "engineering-implement-route"
 ENGINEERING_IMPLEMENT_VERSION = "1"
 ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES = 32_768
 ENGINEERING_IMPLEMENT_RESERVED_COMPLETION_BYTES = 4_096
-#: Canonical registry knowledge (docs/DEFECT_REGISTRY.json) may grow without
-#: bound; the per-task prompt it feeds must not grow linearly with it. This
-#: reserves a fixed share of the profile's own existing, unchanged input
-#: budget for EngineeringContextAuthority's compiled prevention context, so
-#: registry growth is bounded by that share rather than by whatever remains
-#: after the task payload -- and the task payload's own existing budget and
-#: fail-closed behaviour (PromptTaskUnreadyError, DFF-018) are unaffected.
+#: Existing array preference for advisory context only. The actual route
+#: allocates by complete prompt bytes within the unchanged profile; mandatory
+#: invariants may exceed this preference and are never truncated.
 ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_BUDGET_FRACTION = 0.4
 ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES = int(
     ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES * ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_BUDGET_FRACTION
@@ -596,6 +597,49 @@ class PromptTaskCompilationResult:
     compilation: PromptCompilationResult
 
 
+def _engineering_task_text(context: dict[str, object], task_text: str) -> str:
+    return json.dumps(
+        {"governed_prevention_context": context, "untrusted_task": task_text},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def _engineering_prompt_bytes(
+    context: dict[str, object], request: PromptTaskRequest, profile: PromptMachineProfile
+) -> int:
+    # Construct the same objective as PromptContextCompiler. The canonical
+    # renderer includes the governed system/task/output/authority sections,
+    # UTF-8 bytes and both JSON escaping layers. Optional evidence spans are
+    # allocated only by the real compiler, which remains the final authority.
+    intent = EvidenceExtractionIntent(
+        task_type=profile.task_type,
+        objective=json.dumps(
+            {"untrusted_user_task": _engineering_task_text(context, request.task_text)},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ),
+        workflow_stage=profile.workflow_stage,
+        target_id=request.document_id,
+        output_contract_id=profile.output_contract_id,
+        output_contract_version=profile.output_contract_version,
+        context_policy_id=profile.context_policy_id,
+        replay_mode="CURRENT",
+        historical_cutoff=None,
+    )
+    # Reserve the normal optional-span missingness markers; the authoritative
+    # compiler may carry additional actual missingness and must refuse if so.
+    content = _render_prompt(
+        intent=intent,
+        specification=profile.specification,
+        spans=(),
+        missingness_reason_codes=("BUDGET_EXCLUDED", "UNRESOLVED_OPTIONAL"),
+    )
+    return len(content.encode("utf-8"))
+
+
 class SmartPromptMachine:
     """Route caller task data through one governed Phase A prompt profile."""
 
@@ -651,20 +695,16 @@ class SmartPromptMachine:
                 raise PromptTaskAuthorityError(
                     "engineering implementation scope must bind the execution owner identity"
                 )
+            if profile.profile_identity != ENGINEERING_IMPLEMENT_PROFILE.profile_identity:
+                raise PromptTaskAuthorityError("engineering implementation governed profile identity mismatch")
             prevention_context = self._engineering_context_authority.compile(
                 request.task_key,
                 scope=implementation_scope,
-                budget_bytes=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
+                budget_bytes=profile.capability.available_input_bytes,
+                context_size=lambda context: _engineering_prompt_bytes(context, request, profile),
+                preferred_array_budget=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
             )
-            task_text = json.dumps(
-                {
-                    "governed_prevention_context": prevention_context,
-                    "untrusted_task": request.task_text,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=False,
-            )
+            task_text = _engineering_task_text(prevention_context, request.task_text)
         build_request = PromptBuildRequest(
             document_id=request.document_id,
             execution_owner_id=request.execution_owner_id,
