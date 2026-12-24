@@ -6114,7 +6114,10 @@
         "tests/test_engineering_context_authority.py::test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow",
         "tests/test_engineering_context_authority.py::test_spm_capacity_rejects_profile_budget_substitution",
         "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal",
-        "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success"
+        "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success",
+        "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_rejects_replaced_leaf_and_parent",
+        "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_preserves_bounds_and_utf8",
+        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -7456,7 +7459,10 @@
         "tests/test_engineering_context_authority.py::test_spm_capacity_refuses_whole_prompt_overflow_without_truncating_task",
         "tests/test_engineering_context_authority.py::test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow",
         "tests/test_engineering_context_authority.py::test_spm_capacity_rejects_profile_budget_substitution",
-        "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal"
+        "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal",
+        "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_rejects_replaced_leaf_and_parent",
+        "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_preserves_bounds_and_utf8",
+        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
