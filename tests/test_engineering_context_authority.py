@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -10,7 +10,12 @@ from hunter.evidence_intelligence.engineering_context_authority import (
     EngineeringContextAuthority,
     EngineeringContextAuthorityError,
 )
-from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_TASK_KEY
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    ENGINEERING_IMPLEMENT_TASK_KEY,
+    PromptTaskCompilationResult,
+    PromptTaskUnreadyError,
+    SmartPromptMachine,
+)
 from hunter.task_scope import TaskScopeContract
 
 
@@ -167,6 +172,23 @@ def test_execution_discipline_requires_red_to_normal_transition_and_execution_bu
     # Full local suite requires a mandatory contract; never retry unchanged failure or restart a running suite.
     assert "full local suite" in joined and "mandatory contract" in joined
     assert "restart an already-running suite" in joined
+
+
+def test_execution_discipline_requires_independent_governance_recovery(tmp_path: Path) -> None:
+    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-018", "scripts/")]))
+    context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/"))
+    rules = " ".join(cast(list[str], context["execution_discipline"]))
+    assert "independent recovery with the component under repair unavailable" in rules
+    assert "does not authorize live action or candidate self-approval" in rules
+    assert "without blocking unrelated authorized offline product work" in rules
+
+
+def test_governance_recovery_family_is_selected_from_canonical_registry() -> None:
+    context = EngineeringContextAuthority().compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("docs/CODE_WRITE_POLICY.json")
+    )
+    families = cast(list[dict[str, object]], context["applicable_defect_families"])
+    assert any(family["title"] == "governance-recovery-circular-authority" for family in families)
 
 
 def test_execution_discipline_is_fixed_and_does_not_vary_with_scope_or_families(tmp_path: Path) -> None:
@@ -689,3 +711,772 @@ def test_issue_587_current_head_codex_review_families_reach_spm_context() -> Non
     assert "malformed json" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "unexpected batch payload" in str(by_id["DFF-064"].get("invariant", "")).lower()
     assert "every retry attempt" in str(by_id["DFF-073"].get("invariant", "")).lower()
+
+
+def test_actions_budget_reaches_writer(tmp_path: Path) -> None:
+    authority = EngineeringContextAuthority(
+        registry_path=_registry(tmp_path, [_family("DFF-132", ".github/workflows/")])
+    )
+    context = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(".github/workflows/"))
+    rules = " ".join(cast(list[str], context["execution_discipline"]))
+    assert "21000 UTF-16 units" in rules and "expressions via env" in rules
+
+
+def test_532_trusted_preflight_families_render_full() -> None:
+    scope = _scope(
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "docs/DEFECT_REGISTRY.json",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "scripts/hunter_validation_receipt.py",
+        "tests/test_engineering_context_authority.py",
+        "tests/test_preflight_reuse_decision.py",
+        "tests/test_pr376_prevention_regressions.py",
+        "tests/test_hunter_defect_prevention_preflight.py",
+        "tests/test_validation_proof_reuse.py",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_connector_write_ingress.py",
+        "scripts/hunter_validation_reuse.py",
+        "tests/test_hunter_ci_impact.py",
+        "tests/test_hunter_governance_review_v2.py",
+        "tests/test_issue_419_trusted_parallel_lane.py",
+        "tests/test_recent_preflight_defect_registry.py",
+    )
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    obligation = next(item for item in registry["preventive_obligations"] if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    expected = set(obligation["families"])
+    context = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    rendered = {item["id"]: item for item in context["applicable_defect_families"]}
+    assert expected.isdisjoint(context.get("elided_family_ids", []))
+    assert expected <= rendered.keys()
+    assert all(rendered[identifier].get("invariant") for identifier in expected)
+    # Independently derive every directly applicable authored obligation, not
+    # just the nine PO-532 members. Mandatory means exact canonical text.
+    from hunter.task_scope import path_matches_scope_entry
+
+    mandatory = {
+        identifier
+        for item in registry["preventive_obligations"]
+        if any(path_matches_scope_entry(path, entry) for path in scope.allowed_paths for entry in item["changed_paths"])
+        for identifier in item["families"]
+    }
+    canonical = {item["id"]: item for item in registry["families"]}
+    assert mandatory.isdisjoint(context.get("elided_family_ids", []))
+    assert mandatory <= rendered.keys()
+    for identifier in mandatory:
+        assert rendered[identifier]["invariant"] == canonical[identifier]["invariant"]
+        assert rendered[identifier]["prevention_boundary"] == canonical[identifier]["prevention"]["boundary"]
+    assert (
+        len(json.dumps(list(rendered.values()), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+        <= 12_000
+    )
+
+
+def test_852_preflight_security_dependency_closure_is_selected() -> None:
+    """Every affected security consumer is in the existing pre-push regression obligation."""
+    from hunter_ci_impact import applicable_obligations
+    from hunter_workflow_state import load_preventive_obligations_with_derived
+
+    root = Path(__file__).resolve().parents[1]
+    obligations, error = load_preventive_obligations_with_derived(root)
+    assert not error, error
+    critical = {
+        "tests/test_preflight_reuse_decision.py::test_rerun_with_new_run_attempt_uses_latest_attempt",
+        "tests/test_connector_write_ingress.py::test_clone_capable_range_is_unaffected_while_no_grant_is_active",
+        "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch",
+        "tests/test_hma1_trusted_gate.py::test_hma1_candidate_workflow_and_test_tampering_prevents_reuse",
+        "tests/test_hma1_trusted_gate.py::test_protected_changed_path_forces_fresh_decision",
+        "tests/test_hma1_trusted_gate.py::test_852_structural_step_binds_actual_protected_base_and_candidate_head",
+        "tests/test_hma1_trusted_gate.py::test_852_ordinary_tests_reuse_requires_valid_same_head_proof",
+        "tests/test_connector_write_ingress.py::test_852_clone_tests_cannot_skip_trusted_admission_even_when_reuse_is_possible",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_prepared_once_before_compile_and_shared",
+        "tests/test_engineering_context_authority.py::test_dependency_snapshot_rejects_changed_source_not_just_changed_head",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_real_revision_drift",
+        "tests/test_engineering_context_authority.py::test_snapshot_rejects_retargeted_registry_root",
+        "tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "tests/test_engineering_context_authority.py::test_registered_equivalence_does_not_hide_mandatory_identity",
+        "tests/test_engineering_context_authority.py::test_registered_scope_capacity_from_live_registry",
+        "tests/test_hunter_ci_impact.py::test_registry_invariant_text_delta_reselects_budget_contract",
+        "tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full",
+    }
+    for path in (
+        "docs/DEFECT_REGISTRY.json",
+        "scripts/hunter_validation_reuse.py",
+        "scripts/hunter_preflight_reuse_decision.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_validation_receipt.py",
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "tests/test_hma1_trusted_gate.py",
+        "tests/test_connector_write_ingress.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
+    ):
+        relevant = applicable_obligations(obligations, (path,))
+        policy = next(item for item in relevant if item["id"] == "PO-532-TRUSTED-PREFLIGHT")
+        assert critical <= set(policy["selectors"]), path
+        ack = "tests/test_issue_agent_issuer.py::test_authorized_issue_acks_before_provider_completion"
+        assert ack in policy["consumer_selectors"], path
+        assert ack not in policy["selectors"], path
+        resolver_ack = "tests/test_engineering_context_authority.py::test_production_issuer_resolver_ack_does_not_recapture_snapshot"
+        assert resolver_ack in policy["consumer_selectors"], path
+        assert resolver_ack not in policy["selectors"], path
+
+
+def test_spm_compiles_indirect_consumer_invariant_from_same_dependency_closure(tmp_path: Path) -> None:
+    import subprocess
+
+    for directory in ("docs", "scripts"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+    )
+    families = result["applicable_defect_families"]
+    assert isinstance(families, list) and families
+    family = families[0]
+    assert isinstance(family, dict)
+    assert family["id"] == "DFF-001"
+    assert family["invariant"] == "invariant-DFF-001"
+
+
+def test_dependency_snapshot_prepared_once_before_compile_and_shared(tmp_path: Path) -> None:
+    import subprocess
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    before = eca._build_dependency_graph.cache_info().misses
+    first = EngineeringContextAuthority(registry_path=path)
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    second = EngineeringContextAuthority(registry_path=path)
+    scope = _scope("scripts/producer.py")
+    assert first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope) == second.canonical_json(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope
+    )
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+    assert "DFF-001" in first.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+    impact = eca.dependency_impact(tmp_path, ("scripts/producer.py",))
+    assert "scripts/consumer.py" in impact.affected_paths
+    assert eca._build_dependency_graph.cache_info().misses == before + 1
+
+
+def test_dependency_snapshot_rejects_changed_source_not_just_changed_head(tmp_path: Path) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
+    consumer = tmp_path / "scripts/consumer.py"
+    consumer.write_text("from scripts.producer import VALUE\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/consumer.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    authority = EngineeringContextAuthority(registry_path=path)
+    assert "DFF-001" in authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    import os
+
+    original = consumer.stat()
+    consumer.write_text("#" * (original.st_size - 1) + "\n")
+    os.utime(consumer, ns=(original.st_atime_ns, original.st_mtime_ns))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py"))
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        EngineeringContextAuthority(registry_path=path).compile(
+            ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/producer.py")
+        )
+
+
+def _commit_snapshot(root: Path, *, empty: bool = False) -> None:
+    import subprocess
+
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Snapshot fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "snapshot",
+            "--no-verify",
+            *(["--allow-empty"] if empty else []),
+        ],
+        cwd=root,
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("change", ["new-head", "unverifiable-head", "corrupt-head"])
+def test_snapshot_rejects_real_revision_drift(tmp_path: Path, change: str) -> None:
+    import subprocess
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/source.py").write_text("VALUE = 1\n")
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    _commit_snapshot(tmp_path)
+    old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+    authority = EngineeringContextAuthority(registry_path=path)
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change == "new-head":
+        _commit_snapshot(tmp_path, empty=True)
+        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path) != old
+    else:
+        if change == "corrupt-head":
+            (tmp_path / ".git" / "HEAD").write_text("not-a-valid-head\n")
+        else:
+            subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/missing"], cwd=tmp_path, check=True)
+        assert subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=tmp_path, capture_output=True).returncode
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed|dependency HEAD"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    if change != "new-head":
+        from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+        impact = dependency_impact(tmp_path, ("scripts/source.py",))
+        assert impact.full_required
+        assert impact.unknown_paths
+        assert "scripts/source.py" in impact.affected_paths
+        del authority
+        with pytest.raises(EngineeringContextAuthorityError, match="dependency HEAD"):
+            EngineeringContextAuthority(registry_path=path)
+
+
+def test_production_issuer_resolver_ack_does_not_recapture_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from types import SimpleNamespace
+
+    import test_issue_agent_issuer as wire
+
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    # Real resolver closure, HTTP edge, ECA, SPM, dispatch digest guard and ledger.
+    # Only external GitHub/verified ledger reads are replaced with fixture data.
+    wire._automation_keys.__wrapped__(monkeypatch)
+    document = wire._authorization_document()
+    signed = wire.SignedIssueAgentAuthorization.from_json(document)
+    signer_dir = tmp_path / "signer"
+    signer_dir.mkdir()
+    evidence = wire._compiled_lineage_evidence(wire.Deployment(signer_dir), document)
+    blocking = wire.BlockingFallback()
+    deployment = wire.Deployment(tmp_path, fallback=blocking)
+    issuer = wire.issuer
+    trusted = SimpleNamespace(repository_id=1, trust=object())
+    monkeypatch.setattr(issuer.control, "load_configuration", lambda *_: trusted)
+    monkeypatch.setattr(issuer.control, "run_provenance", lambda *_: object())
+    monkeypatch.setattr(issuer.control, "require_anchor", lambda *_: None)
+    ledger_entry = SimpleNamespace(record=object(), index=0)
+    monkeypatch.setattr(
+        issuer.state, "GitLedgerStore", lambda *_a, **_kw: SimpleNamespace(read=lambda *_: ("head", [ledger_entry]))
+    )
+    monkeypatch.setattr(
+        issuer.state,
+        "verify_chain",
+        lambda *_a, **_kw: SimpleNamespace(
+            active=signed.authorization.authorization_id,
+            authorizations={
+                signed.authorization.authorization_id: SimpleNamespace(evidence={issuer.state.AUTHORIZED: evidence})
+            },
+        ),
+    )
+    reads: list[str] = []
+
+    def read_knowledge(*_a: object, **_kw: object) -> tuple[str, object]:
+        reads.append("read")
+        return "head", object()
+
+    monkeypatch.setattr(issuer.knowledge, "read", read_knowledge)
+    monkeypatch.setattr(issuer.knowledge, "overlay_families", lambda *_: ())
+    binding = issuer.production_lineage_binding(deployment.configuration, environ={"GITHUB_TOKEN": "fixture-only"})
+    services = deployment.services(lineage_binding=binding)
+    assert binding.resolve_context is not None
+    captures: list[int] = []
+    checks: list[int] = []
+    match_snapshot = eca._snapshot_matches
+
+    def checked(snapshot: eca._DependencySnapshot) -> bool:
+        checks.append(1)
+        return match_snapshot(snapshot)
+
+    monkeypatch.setattr(eca, "_snapshot_matches", checked)
+    capture = eca._capture_dependency_snapshot
+
+    def counted(root: Path, tracked_paths: tuple[str, ...] | None = None) -> eca._DependencySnapshot:
+        captures.append(1)
+        return capture(root, tracked_paths)
+
+    monkeypatch.setattr(eca, "_capture_dependency_snapshot", counted)
+    hook = wire.Webhook(services)
+    try:
+        start = time.monotonic()
+        status, body = hook.post(document.encode())
+        elapsed = time.monotonic() - start
+        assert status == 200, body
+        assert elapsed < 2.0, elapsed
+        assert reads == ["read"]
+        assert not captures, f"request rebuilt {len(captures)} full snapshots"
+        assert len(checks) == 2, "prompt and independent digest both require exact bytes"
+        print(f"Production resolver ACK: {elapsed:.6f}s, full captures: {len(captures)}, exact checks: {len(checks)}")
+        assert blocking.started.wait(timeout=2)
+        assert services.ledger.entry(signed.authorization.authorization_id).state == "DISPATCHED"
+    finally:
+        blocking.release.set()
+        hook.close()
+
+
+def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
+    import shutil
+    import subprocess
+
+    root = tmp_path / "first"
+    (root / "docs").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "scripts/source.py").write_text("VALUE = 1\n")
+    (root / "docs/DEFECT_REGISTRY.json").write_text(json.dumps({"families": [_family("DFF-001", "scripts/source.py")]}))
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    _commit_snapshot(root)
+    second = tmp_path / "second"
+    shutil.copytree(root, second)
+    link = tmp_path / "active"
+    link.symlink_to(root, target_is_directory=True)
+    authority = EngineeringContextAuthority(registry_path=link / "docs/DEFECT_REGISTRY.json")
+    authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+    link.unlink()
+    link.symlink_to(second, target_is_directory=True)
+    with pytest.raises(EngineeringContextAuthorityError, match="dependency snapshot changed"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("scripts/source.py"))
+
+
+def test_registry_growth_preserves_mandatory_invariants_or_fails_closed(tmp_path: Path) -> None:
+    """Optional detail may yield; registered direct obligations cannot lose their rule."""
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    target = "scripts/critical.py"
+    mandatory_ids = ("DFF-A", "DFF-B")
+    optional = [_family(f"DFF-Z{i:02d}", target, invariant=_LONG_INVARIANT) for i in range(24)]
+    for growth in (0, 1000, 2500, 5000):
+        required = [
+            _family(identifier, target, invariant=f"{identifier}: " + "x" * (2000 + growth))
+            for identifier in mandatory_ids
+        ]
+        payload = {
+            "version": 1,
+            "families": [*required, *optional],
+            "preventive_obligations": [
+                {
+                    "id": "PO-TEST",
+                    "families": list(mandatory_ids),
+                    "changed_paths": [target],
+                    "finding_ids": ["fixture"],
+                    "selectors": ["tests/test_example.py::test_example"],
+                }
+            ],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        authority = EngineeringContextAuthority(registry_path=path)
+        if growth == 5000:
+            with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
+                authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+            continue
+        result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
+        rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+        by_id = {item["id"]: item for item in rendered}
+        for family in required:
+            assert by_id[family["id"]]["invariant"] == family["invariant"]
+            assert by_id[family["id"]]["prevention_boundary"] == "review"
+        assert set(mandatory_ids).isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+        assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+
+
+def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path) -> None:
+    target = "scripts/critical.py"
+    required = [
+        _family("DFF-A", target, invariant="first independently required rule", equivalence_class="shared"),
+        _family("DFF-B", target, invariant="second independently required rule", equivalence_class="shared"),
+    ]
+    path = tmp_path / "DEFECT_REGISTRY.json"
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": required,
+                "preventive_obligations": [
+                    {
+                        "id": "PO-TEST",
+                        "families": ["DFF-A", "DFF-B"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        )
+    )
+    result = EngineeringContextAuthority(registry_path=path).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target)
+    )
+    rendered = {item["id"]: item for item in cast(list[dict[str, object]], result["applicable_defect_families"])}
+    assert all(rendered[family["id"]]["invariant"] == family["invariant"] for family in required)
+
+
+def test_registered_scope_capacity_from_live_registry() -> None:
+    """Every declared single path and the complete trusted scope have capacity.
+
+    One independent static projection per distinct declared path is sufficient
+    for the necessary floor. The actual SPM compile checks the combined
+    trusted contract and exact invariant text; arbitrary unions can fail closed.
+    """
+    from hunter.task_scope import path_matches_scope_entry
+
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    obligations = registry["preventive_obligations"]
+    families = {family["id"]: family for family in registry["families"]}
+
+    def required(paths: tuple[str, ...]) -> set[str]:
+        return {
+            identifier
+            for obligation in obligations
+            if any(path_matches_scope_entry(path, entry) for path in paths for entry in obligation["changed_paths"])
+            for identifier in obligation["families"]
+        }
+
+    def floor(ids: set[str]) -> int:
+        records = [
+            {
+                "id": identifier,
+                "invariant": families[identifier]["invariant"],
+                "prevention_boundary": families[identifier]["prevention"]["boundary"],
+            }
+            for identifier in sorted(ids)
+        ]
+        return len(json.dumps(records, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+
+    paths = {path for obligation in obligations for path in obligation["changed_paths"]}
+    assert paths
+    for path in sorted(paths):
+        assert floor(required((path,))) <= 12_000, path
+
+    trusted = next(obligation for obligation in obligations if obligation["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    trusted_paths = tuple(trusted["changed_paths"])
+    mandatory = required(trusted_paths)
+    assert floor(mandatory) <= 12_000
+    result = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(*trusted_paths))
+    rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
+    by_id = {entry["id"]: entry for entry in rendered}
+    for identifier in mandatory:
+        assert by_id[identifier]["invariant"] == families[identifier]["invariant"]
+        assert by_id[identifier]["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
+    assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
+    assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+
+
+def _capacity_machine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, authority: EngineeringContextAuthority
+) -> SmartPromptMachine:
+    """Use real canonical compiler, source-handling authority and signed envelope."""
+    from datetime import datetime
+
+    from evidence_pre_model_source_handling_fixture import source_handling_authority
+    from test_smart_prompt_machine_phase_a_integration import NOW, _document, _span
+
+    from hunter.evidence_intelligence.repository import EvidenceIntelligenceRepository
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        ENGINEERING_IMPLEMENT_PROFILE,
+        ENGINEERING_IMPLEMENT_ROUTE,
+        PromptMachineProfileRegistry,
+        PromptTaskRouteRegistry,
+    )
+
+    class Clock:
+        def now(self) -> datetime:
+            return NOW
+
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_SIGNING_KEY", "11" * 32)
+    monkeypatch.setenv(
+        "HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+    )
+    repository = EvidenceIntelligenceRepository(tmp_path / "capacity.sqlite")
+    repository.save_document(_document())
+    repository.save_span(_span("span-a", "governed context", 0))
+    profiles = PromptMachineProfileRegistry((ENGINEERING_IMPLEMENT_PROFILE,))
+    routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
+    return SmartPromptMachine(
+        repository=repository,
+        profiles=profiles,
+        routes=routes,
+        source_handling_resolver=lambda document_id, cutoff: source_handling_authority(
+            document_id=document_id, cutoff=cutoff
+        ),
+        engineering_context_authority=authority,
+        clock=Clock(),
+    )
+
+
+def _capacity_prompt(
+    machine: SmartPromptMachine, scope: TaskScopeContract, task: str
+) -> tuple[PromptTaskCompilationResult, dict[str, Any]]:
+    import hashlib
+
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier, PromptTaskRequest
+
+    result = machine.compile_task(
+        PromptTaskRequest(
+            document_id="document-1",
+            execution_owner_id=scope.task_id,
+            task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+            task_text=task,
+        ),
+        implementation_scope=scope,
+    )
+    artifact = result.compilation.orchestration.build_result.prompt_artifact
+    assert artifact is not None
+    content = artifact.content
+    assert len(content.encode("utf-8")) == artifact.measured_size_bytes <= 28_672
+    assert hashlib.sha256(content.encode("utf-8")).hexdigest() == artifact.content_hash
+    result.envelope.verify_issuer_signature(PromptAutomationVerifier.from_environment())
+    assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
+    objective = content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0]
+    recovered = json.loads(json.loads(objective)["untrusted_user_task"])
+    assert recovered["untrusted_task"] == task
+    assert recovered["governed_prevention_context"]["scope_base_sha"] == scope.base_sha
+    return result, cast(dict[str, Any], recovered["governed_prevention_context"])
+
+
+def test_step2a_real_scope_invariants_reach_actual_agent_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    paths = (
+        ".github/workflows/hunter-knowledge-learning.yml",
+        ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "scripts/hunter_collect_learning_observations.py",
+        "scripts/hunter_collect_sonar_observations.py",
+        "scripts/hunter_github_transport.py",
+        "src/hunter/automation/issue_agent_control.py",
+        "docs/DEFECT_REGISTRY.json",
+        ".hunter/pre-ready-hostile-review.json",
+        "tests/test_hunter_knowledge_learning_workflow.py",
+        "tests/test_issue_agent_workflows.py",
+        "tests/test_merge_readiness_refresh_contract.py",
+        "tests/test_issue_agent_lifecycle_cli_contract.py",
+        "tests/test_knowledge_event_ingestion.py",
+        "tests/test_issue_agent_knowledge.py",
+        "tests/test_knowledge_receipt_mutable_check.py",
+        "tests/test_hunter_github_transport.py",
+        "tests/test_issue_agent_control.py",
+        "tests/test_sonar_learning_observations.py",
+        "tests/test_dpm_escape_prevention.py",
+    )
+    scope = TaskScopeContract(
+        task_id="issue-532-knowledge-step-2a",
+        branch_pattern="issue-532-knowledge-step-2a",
+        base_sha="0598211d9d202870addea8b1e0d20a2c2ade197d",
+        allowed_paths=paths,
+        prohibited_paths=("config", "configs"),
+    )
+    mandatory = EngineeringContextAuthority._mandatory_family_ids(registry, paths)
+    assert len(mandatory) >= 17
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority())
+    _, context = _capacity_prompt(
+        machine, scope, 'Preserve publisher "identity", exact HEAD/Base, دانسته‌ها\n and budget.'
+    )
+    rendered = {item["id"]: item for item in context["applicable_defect_families"]}
+    for family in registry["families"]:
+        if family["id"] in mandatory:
+            assert rendered[family["id"]]["invariant"] == family["invariant"]
+            assert rendered[family["id"]]["prevention_boundary"] == family["prevention"]["boundary"]
+    assert mandatory.isdisjoint(context.get("elided_family_ids", []))
+    print(f"Step 2a: {len(mandatory)} mandatory invariants preserved in actual artifact")
+
+
+@pytest.mark.parametrize("size", [15_000, 18_000, 22_000])
+def test_spm_capacity_grows_exact_knowledge_within_unchanged_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, size: int
+) -> None:
+    import hashlib
+
+    target = "scripts/capacity.py"
+    family = _family("DFF-CAPACITY", target, invariant='ثبات "exact"\n\\ ' + "x" * size)
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": [family],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-CAPACITY",
+                        "families": ["DFF-CAPACITY"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    result, context = _capacity_prompt(machine, _scope(target), 'Retain the complete "rule"\n without a reference.')
+    assert context["applicable_defect_families"][0]["invariant"] == family["invariant"]
+    expected = hashlib.sha256(
+        json.dumps(
+            [{"id": "DFF-CAPACITY", "rule": family}], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode()
+    ).hexdigest()
+    assert context["selected_prevention_rules_sha256"] == expected
+    assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
+
+
+def test_spm_capacity_refuses_whole_prompt_overflow_without_truncating_task(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    family = _family("DFF-CAPACITY", target, invariant="x" * 19_000)
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": [family],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-CAPACITY",
+                        "families": ["DFF-CAPACITY"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    with pytest.raises(PromptTaskUnreadyError) as raised:
+        _capacity_prompt(machine, _scope(target), '"\\' * 4_000)
+    _assert_capacity_refusal(raised.value)
+
+
+def _assert_capacity_refusal(error: PromptTaskUnreadyError) -> None:
+    assert error.outcome == "INSUFFICIENT_BUDGET"
+    assert error.prompt_artifact_id is None
+    assert "INSUFFICIENT_BUDGET" in error.reason_codes
+    assert error.preflight_size_bytes is not None
+    assert error.preflight_size_bytes > error.available_input_bytes == 28_672
+    assert error.task_key == ENGINEERING_IMPLEMENT_TASK_KEY
+    assert error.route_id == "engineering-implement-route"
+    assert error.profile_id == "engineering-implement"
+    assert isinstance(error.__cause__, EngineeringContextAuthorityError)
+    assert error.__cause__.reason_code == "PREVENTION_CONTEXT_BUDGET_EXCEEDED"
+
+
+def test_spm_capacity_does_not_mask_non_budget_eca_refusal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = _registry(tmp_path, [_family("DFF-TEST"), _family("DFF-TEST")])
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    with pytest.raises(EngineeringContextAuthorityError, match="duplicate defect family") as raised:
+        _capacity_prompt(machine, _scope("src/hunter/"), "Preserve authority errors.")
+    assert raised.value.reason_code == "DUPLICATE_DEFECT_FAMILY"
+
+
+def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    previous_digest = None
+    for count in (12, 16, 20, 32):
+        required = [
+            _family(f"DFF-C{i:02d}", target, invariant=f"Rule {i}: " + "ر" * 480 + ' "strict"\n\\')
+            for i in range(count)
+        ]
+        registry.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "families": required,
+                    "preventive_obligations": [
+                        {
+                            "id": "PO-CAPACITY",
+                            "families": [f["id"] for f in required],
+                            "changed_paths": [target],
+                            "finding_ids": ["fixture"],
+                            "selectors": ["tests/test_example.py::test_example"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = tmp_path / f"case-{count}"
+        env.mkdir()
+        machine = _capacity_machine(monkeypatch, env, EngineeringContextAuthority(registry_path=registry))
+        if count == 32:
+            with pytest.raises(PromptTaskUnreadyError) as raised:
+                _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+            _assert_capacity_refusal(raised.value)
+            continue
+        result, context = _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+        by_id = {item["id"]: item for item in context["applicable_defect_families"]}
+        assert set(by_id) == {f["id"] for f in required}
+        assert all(by_id[f["id"]]["invariant"] == f["invariant"] for f in required)
+        assert not context.get("elided_family_ids")
+        assert previous_digest != context["selected_prevention_rules_sha256"]
+        previous_digest = context["selected_prevention_rules_sha256"]
+        artifact = result.compilation.orchestration.build_result.prompt_artifact
+        assert artifact is not None
+        print(f"capacity growth: {count} exact invariants, artifact {artifact.measured_size_bytes}/28672 bytes")
+
+
+def test_spm_capacity_rejects_profile_budget_substitution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        ENGINEERING_IMPLEMENT_PROFILE,
+        ENGINEERING_IMPLEMENT_ROUTE,
+        PromptMachineProfileRegistry,
+        PromptTaskAuthorityError,
+        PromptTaskRouteRegistry,
+    )
+
+    machine = _capacity_machine(
+        monkeypatch,
+        tmp_path,
+        EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-TEST")])),
+    )
+    profile = replace(
+        ENGINEERING_IMPLEMENT_PROFILE,
+        capability=replace(ENGINEERING_IMPLEMENT_PROFILE.capability, maximum_input_bytes=65536),
+    )
+    profiles = PromptMachineProfileRegistry((profile,))
+    machine._profiles = profiles
+    machine._routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
+    with pytest.raises(PromptTaskAuthorityError, match="governed profile identity mismatch"):
+        _capacity_prompt(machine, _scope("src/hunter/"), "Attempt to enlarge governed profile.")

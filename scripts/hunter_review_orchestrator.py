@@ -682,7 +682,11 @@ def dispatch_collector(
         f"actions/workflows/{COLLECTOR_WORKFLOW}/dispatches",
         {
             "ref": "main",
-            "inputs": {"pr_number": str(pr_number), "head_sha": head_sha, "generation_id": generation_id},
+            "inputs": {
+                "pr_number": transport.workflow_pr_input(pr_number),
+                "head_sha": head_sha,
+                "generation_id": generation_id,
+            },
         },
     )
 
@@ -1259,6 +1263,63 @@ def _completed_codex_terminal(
     )
 
 
+NATIVE_CODEX_PRIMARY = "native-codex"
+NATIVE_CODEX_RECOVERY = "native-codex-recovery"
+
+
+def trusted_native_ready_event(repository: str, pr_number: int, head_sha: str) -> bool:
+    """Recognize only GitHub's trusted Reconcile Ready event, never a request to change trust."""
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("GITHUB_REPOSITORY") != repository
+        or os.environ.get("GITHUB_EVENT_NAME") != "pull_request_target"
+    ):
+        return False
+    try:
+        event_path = os.environ.get("GITHUB_EVENT_PATH")
+        if not event_path:
+            return False
+        with Path(event_path).open("rb") as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            return False
+        event = json.loads(raw)
+        repo = event["repository"]
+        pr = event["pull_request"]
+        branch = repo["default_branch"]
+        return (
+            event["action"] == "ready_for_review"
+            and repo["full_name"] == repository
+            and type(event["number"]) is int
+            and event["number"] == pr_number
+            and isinstance(branch, str)
+            and bool(branch)
+            and os.environ.get("GITHUB_WORKFLOW_REF")
+            == f"{repository}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/{branch}"
+            and pr["base"]["repo"]["full_name"] == repository
+            and pr["base"]["ref"] == branch
+            and pr["state"] == "open"
+            and pr["draft"] is False
+            and pr["head"]["sha"] == head_sha
+            and bool(re.fullmatch(r"[a-f0-9]{40}", head_sha))
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _codex_only_native_pool() -> bool:
+    pool, error = pre_ready.load_reviewer_pool()
+    if pool is None or error:
+        return False
+    agents = pre_ready.enabled_pool_reviewers(pool)
+    return (
+        len(agents) == 1
+        and agents[0].get("id") == "codex"
+        and agents[0].get("authority_eligible") is not False
+        and str(agents[0].get("trigger_method") or "").startswith("github-review-request:")
+    )
+
+
 def ensure_collector(
     repository: str, token: str, pr_number: int, head_sha: str, generation_id: str = BASE_GENERATION_ID
 ) -> ReviewCycle:
@@ -1306,6 +1367,48 @@ def ensure_collector(
             # resolved-finding set, so nothing here may invoke them a second time.
             if existing.state in {"REVIEW_CLEAR", "FINDINGS_OPEN"} | TERMINAL_NONBLOCKING_STATES:
                 return existing
+            if existing.provider_id == NATIVE_CODEX_PRIMARY:
+                # The native provider has an opportunity without holding a runner.
+                budget = independent_review_opportunity_seconds()
+                if not _older_than(existing.started_at, budget):
+                    return existing
+                try:
+                    liveness, count = collector_liveness(repository, token, pr_number, head_sha, generation_id)
+                except transport.GitHubRequestError:
+                    liveness, count = "unreadable", 0
+                if liveness != "missing" or count:
+                    if not _older_than(existing.started_at, budget * ACTIVE_COLLECTOR_GRACE_MULTIPLIER):
+                        return existing
+                    terminal = ReviewCycle(
+                        pr_number,
+                        head_sha,
+                        "REVIEW_TIMED_OUT",
+                        existing.provider_id,
+                        existing.trigger_id,
+                        existing.started_at,
+                        digest,
+                        generation_id,
+                    )
+                    publish_cycle(repository, token, head_sha, cycle=terminal)
+                    return terminal
+                run_id = current_run_id()
+                if run_id is None:
+                    raise RuntimeError("trusted recovery requires GITHUB_RUN_ID")
+                recovery = ReviewCycle(
+                    pr_number,
+                    head_sha,
+                    "WAITING_FOR_REVIEWER",
+                    NATIVE_CODEX_RECOVERY,
+                    run_id,
+                    datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    digest,
+                    generation_id,
+                )
+                # Persist the one-shot recovery authorization before the mutation.
+                # An ambiguous dispatch cannot authorize a second invocation.
+                publish_cycle(repository, token, head_sha, cycle=recovery)
+                dispatch_collector(repository, token, pr_number, head_sha, generation_id)
+                return recovery
             # A completed successful collector must not leave an optional status
             # pending for the full reviewer-chain budget when its publisher failed.
             # Fail closed on unreadable run evidence, and never claim review clear.
@@ -1390,6 +1493,8 @@ def ensure_collector(
                     publish_cycle(repository, token, head_sha, cycle=terminal)
                     return terminal
                 return existing
+            if existing.provider_id == NATIVE_CODEX_RECOVERY:
+                return existing
             if existing.trigger_id is not None and not collector_needs_dispatch(repository, token, existing):
                 return existing
         elif not remediation_generation_admissible(repository, token, existing, generation_id):
@@ -1409,12 +1514,33 @@ def ensure_collector(
     # `read_cycle` answered, and unreadable evidence fails closed rather than
     # authorising a dispatch it cannot rule out as a duplicate.
     try:
-        liveness, _count = collector_liveness(repository, token, pr_number, head_sha, generation_id)
+        liveness, count = collector_liveness(repository, token, pr_number, head_sha, generation_id)
     except transport.GitHubRequestError as exc:
         raise RuntimeError(
             f"collector correlation evidence unavailable for PR #{pr_number} at {head_sha[:10]}; "
             f"refusing to risk a duplicate dispatch: {exc}"
         ) from exc
+
+    if (
+        state == "absent"
+        and liveness == "missing"
+        and count == 0
+        and generation_id == BASE_GENERATION_ID
+        and trusted_native_ready_event(repository, pr_number, head_sha)
+        and _codex_only_native_pool()
+    ):
+        native = ReviewCycle(
+            pr_number,
+            head_sha,
+            "WAITING_FOR_REVIEWER",
+            NATIVE_CODEX_PRIMARY,
+            run_id,
+            datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            digest,
+            generation_id,
+        )
+        publish_cycle(repository, token, head_sha, cycle=native)
+        return native
 
     # Persist the dispatch identity and liveness timestamp *before* dispatch.
     # This status is the durable idempotency record: if GitHub accepts the

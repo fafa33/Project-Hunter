@@ -193,6 +193,32 @@ signature is not a recovery or execution authorization. The Worker still
 compares the checkpoint against the exact run's anchored AUTHORIZED TaskScope,
 and registry fencing remains in force. Missing, stale, differently scoped, or
 unverified evidence refuses issuance without touching the grant registry.
+In the trusted Mac control checkout, the owner can sign the prepared
+`.UNSIGNED.json` file from an interactive Terminal:
+
+```sh
+PYTHONPATH="$PWD/src:$PWD/scripts" ~/.local/share/hunter/push-venv/bin/python \
+  scripts/hunter_workspace_authority_server.py \
+  --sign-initial-checkpoint /absolute/path/checkpoint.UNSIGNED.json \
+  --checkpoint-reference APPROVED_FULL_SHA256
+```
+
+Stage the unsigned checkpoint in the existing trusted recovery input root
+(the provisioned Authority database directory or the existing host-provisioned
+`HUNTER_WORKSPACE_RECOVERY_ROOT`). The signer does not use a CLI path to establish
+that root, does not traverse symlinks, and requires an owner-controlled staging
+directory. It writes the completed signed file beside the staged input without
+replacing any existing file.
+
+Compare the displayed Issue, repository, Base/HEAD, TaskScope digest, and
+expiry against the approved record, then type the full reference to sign.
+Use the existing local owner SSH agent with the pinned Git signing identity
+already loaded. The command never opens the private key file and verifies the
+returned Ed25519 signature against the pinned public identity. It creates a private, separate
+`.signed.json` without replacing an existing file. It does not open the
+Registry, start the service, issue a Grant, or activate a workspace.
+An expired checkpoint must be prepared and approved again, not edited.
+
 Provisioning both trusted locations and operating the Worker are separate
 protected actions; this code change does not do either.
 

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import tomllib
 from collections.abc import Mapping
@@ -20,7 +21,6 @@ from typing import Any, Literal
 import hunter_connector_write_ingress as ingress
 import hunter_pre_ready_review as pre_ready
 import hunter_writer_provenance as provenance
-import yaml
 from hunter_workflow_state import path_matches_scope_entry
 
 ROOT = (
@@ -72,6 +72,12 @@ CANDIDATE_PYTEST_CONFIG_SOURCES: tuple[str, ...] = ("pyproject.toml", "pytest.in
 #: strictness, durations -- is the candidate's business and stays allowed.
 FORBIDDEN_CANDIDATE_ADDOPTS: tuple[str, ...] = (
     "--collect-only",
+    "--help",
+    "--version",
+    "--markers",
+    "--fixtures",
+    "--fixtures-per-test",
+    "-h",
     "--co",
     "--deselect",
     "--dist",
@@ -964,10 +970,154 @@ def validate_code_write_policy() -> list[str]:
     if "structured evidence" not in finding_resolution or "regression test" not in finding_resolution:
         errors.append("finding resolution must require structured evidence and a committed regression test")
 
+    errors.extend(validate_governance_recovery_contract(policy))
     errors.extend(validate_writer_identity_binding(policy))
     errors.extend(validate_connector_write_ingress(policy))
     errors.extend(validate_issue_agent_code_write_paths(policy))
     return errors
+
+
+def validate_governance_recovery_contract(policy: dict[str, Any]) -> list[str]:
+    """Check the permanent recovery constraints, never grant recovery authority.
+
+    These are policy invariants only. Passing this guard is not evidence that
+    an independent release path exists, that a publisher is authenticated, or
+    that any specific live operation is authorized. Existing checks remain
+    mandatory; a failed/absent component cannot be replaced by candidate code.
+    """
+    expected: dict[str, Any] = {
+        "governing_issue": "532",
+        "scope": "governance-maintenance-only",
+        "authority": "existing-owner-and-protected-review",
+        "authorizes_live_action": False,
+        "candidate_can_authorize_itself": False,
+        "requires_existing_authorization": True,
+        "requires_independent_review": True,
+        "requires_independent_recovery_when_component_unavailable": True,
+        "requires_authorized_independent_release_path": True,
+        "requires_verified_equivalent_protection_before_migration": True,
+        "requires_native_controls_first": True,
+        "hunter_specific_controls": {
+            "requires_documented_uncovered_need": True,
+            "requires_demonstrable_security_value": True,
+            "requires_proportionate_operational_cost": True,
+            "requires_independent_recovery_path": True,
+        },
+        "requires_operational_proof": True,
+        "requires_all_mandatory_gates": True,
+        "requires_owner_merge_approval": True,
+        "requires_exact_head_and_base": True,
+        "requires_publisher_provenance": True,
+        "requires_bounded_api": True,
+        "allows_unrelated_product_block": False,
+    }
+    if not _exactly(policy.get("governance_recovery"), expected):
+        return ["governance_recovery must preserve the closed, non-authorizing independent-recovery contract"]
+    return []
+
+
+# Closed security obligations for a recovery rehearsal. A fixture is never
+# authoritative live evidence, even if it satisfies all these checks.
+RECOVERY_GATES = frozenset(
+    {
+        "owner_approval",
+        "independent_review",
+        "signed_candidate",
+        "exact_head_and_base",
+        "publisher_provenance",
+        "github_mandatory_checks",
+        "github_branch_protection",
+    }
+)
+RECOVERY_COMPONENTS = frozenset({"readiness_publisher", "owner_merge_guard"})
+
+
+def verify_governance_recovery_rehearsal(document: Any) -> list[str]:
+    """Evaluate offline dependency and gate evidence; never authorize a release."""
+    if (
+        not isinstance(document, dict)
+        or set(document) != {"kind", "component", "nodes"}
+        or document["kind"] != "offline-recovery-rehearsal-v1"
+        or not isinstance(document["component"], str)
+        or document["component"] not in RECOVERY_COMPONENTS
+        or not isinstance(document["nodes"], dict)
+        or not 1 <= len(document["nodes"]) <= 32
+    ):
+        return ["unsupported recovery rehearsal input"]
+    component = document["component"]
+    roots = ("verify_independently", f"upgrade_{component}")
+    nodes = document["nodes"]
+    for name, node in nodes.items():
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name)
+            or not isinstance(node, dict)
+            or set(node) != {"requires", "gate_results"}
+            or not isinstance(node["requires"], list)
+            or len(node["requires"]) > 32
+            or any(not isinstance(dep, str) or dep not in nodes for dep in node["requires"])
+            or len(set(node["requires"])) != len(node["requires"])
+            or not isinstance(node["gate_results"], dict)
+            or any(gate not in RECOVERY_GATES or value is not True for gate, value in node["gate_results"].items())
+        ):
+            return ["invalid rehearsal node or failed/malformed gate evidence"]
+    if any(root not in nodes for root in roots):
+        return ["independent verifier or component upgrade entry point is absent"]
+
+    visited: set[str] = set()
+    active: set[str] = set()
+
+    cache: dict[str, set[str]] = {}
+
+    def walk(name: str) -> set[str]:
+        if name in cache:
+            return cache[name]
+        if name in {component, "candidate_as_authority"}:
+            raise ValueError(f"recovery requires unavailable or untrusted authority: {name}")
+        if name in active:
+            raise ValueError(f"recovery dependency cycle at: {name}")
+        active.add(name)
+        visited.add(name)
+        node = nodes[name]
+        gates = set(node["gate_results"])
+        for dep in node["requires"]:
+            gates.update(walk(dep))
+        active.remove(name)
+        cache[name] = gates
+        return gates
+
+    try:
+        if walk(roots[0]) != RECOVERY_GATES:
+            return ["independent verification did not preserve all required gates"]
+        if roots[1] in visited:
+            return ["independent verification requires upgrading first"]
+        walk(roots[1])
+    except ValueError as exc:
+        return [str(exc)]
+    if roots[0] not in nodes[roots[1]]["requires"]:
+        return ["upgrade does not require the independent verified decision"]
+    return []
+
+
+def _read_governance_recovery_rehearsal(path: Path) -> Any:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.json", str(path)):
+        raise ValueError("expected a local JSON fixture name")
+    fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("expected a regular fixture file")
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("recovery rehearsal exceeds its input bound")
+
+    def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key in recovery rehearsal")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_keys)
 
 
 def _validation_stage_ids() -> set[str]:
@@ -1473,6 +1623,8 @@ def _gating_workflows() -> tuple[tuple[str, ...], list[str]]:
     unreadable or unparseable workflow is an error rather than an omission: a
     floor derived from a directory that failed to read would be silently short.
     """
+    import yaml
+
     directory = ROOT / WORKFLOWS_DIRECTORY
     if not directory.is_dir():
         return (), [f"{WORKFLOWS_DIRECTORY} is missing, so gating authority cannot be derived"]
@@ -2015,6 +2167,8 @@ def validate_review_after_remediation_boundary() -> list[str]:
     ):
         errors.append("the trusted orchestrator must derive the remediation generation where it decides to dispatch")
 
+    import yaml
+
     workflow = ROOT / REVIEWER_COLLECTOR_WORKFLOW
     try:
         definition = yaml.safe_load(workflow.read_text(encoding="utf-8"))
@@ -2288,13 +2442,218 @@ def validate_candidate_pytest_configuration(candidate_root: Path) -> list[str]:
         except ValueError as exc:
             errors.append(f"candidate {where} addopts is not parseable ({exc})")
             continue
-        for token in tokens:
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
             option = _forbidden_addopt(token)
+            if option is None:
+                if token == "-p" and tokens[index + 1 : index + 2] == ["no:cacheprovider"]:
+                    index += 2
+                    continue
+                safe = (
+                    token
+                    in {
+                        "-q",
+                        "-v",
+                        "-vv",
+                        "-ra",
+                        "-rA",
+                        "--strict-markers",
+                        "--strict-config",
+                        "--no-header",
+                        "--no-summary",
+                    }
+                    or re.fullmatch(r"--durations=[0-9]+", token) is not None
+                    or re.fullmatch(r"--color=(yes|no|auto)", token) is not None
+                    or re.fullmatch(r"--tb=(auto|long|short|line|native|no)", token) is not None
+                )
+                if not safe:
+                    option = token
             if option is not None:
                 errors.append(
                     f"candidate {where} addopts declares {option}, which changes what its own trusted "
                     f"validation runs: {declared.strip()!r}"
                 )
+            index += 1
+    return errors
+
+
+# Only classified knobs may change. A relaxation can be admitted by a prior,
+# independently reviewed validator release that pins the exact target config
+# bytes. The default has no exceptional pin; never accept a candidate pin.
+TRUSTED_CONFIG_RELAXATION_SHA256: frozenset[str] = frozenset()
+# A gate-list transition is admitted only by a pin committed in a previously
+# independently reviewed validator release. No alternate list is admitted now.
+TRUSTED_GATE_TRANSITION_SHA256: frozenset[str] = frozenset()
+
+
+def _gate_definition_digest(gates: tuple[tuple[str, tuple[str, ...]], ...]) -> str:
+    return hashlib.sha256(json.dumps(gates, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+def _trusted_gate_definition_allowed(gates: tuple[tuple[str, tuple[str, ...]], ...]) -> bool:
+    if gates == TRUSTED_CANDIDATE_QUALITY_GATES:
+        return True
+    # A pin cannot remove, reorder or rename an independently required gate.
+    if tuple(name for name, _ in gates) != tuple(name for name, _ in TRUSTED_CANDIDATE_QUALITY_GATES):
+        return False
+    if any(not command or not all(isinstance(arg, str) and arg for arg in command) for _, command in gates):
+        return False
+    return _gate_definition_digest(gates) in TRUSTED_GATE_TRANSITION_SHA256
+
+
+_CONFIG_RULES = {
+    "ruff": {
+        "line-length": "smaller",
+        "target-version": "equal",
+        "extend-exclude": "subset",
+        "lint": {
+            "select": "superset",
+            "ignore": "subset",
+        },
+    },
+    "black": {
+        "line-length": "smaller",
+        "target-version": "equal",
+        "extend-exclude": "same-or-empty",
+    },
+    "mypy": {
+        "python_version": "equal",
+        "files": "superset",
+        "exclude": "same-or-empty",
+        "warn_unused_configs": "true-or-equal",
+        "disable_error_code": "subset",
+    },
+    "pytest": {
+        "ini_options": {
+            "pythonpath": "equal",
+            "testpaths": "equal",
+            "addopts": "validated-addopts",
+        },
+    },
+}
+_OPTIONAL_TIGHTENING_RULES = {"subset", "same-or-empty", "validated-addopts"}
+
+
+def _config_value_is_nonweakening(rule: str, previous: Any, proposed: Any) -> bool:
+    if rule == "equal":
+        return type(previous) is type(proposed) and previous == proposed
+    if rule == "smaller":
+        return type(previous) is int and type(proposed) is int and 0 < proposed <= previous
+    if rule in {"subset", "superset"}:
+        if not isinstance(previous, list) or not isinstance(proposed, list):
+            return False
+        if not all(isinstance(item, str) for item in previous + proposed):
+            return False
+        return set(proposed) <= set(previous) if rule == "subset" else set(proposed) >= set(previous)
+    if rule == "same-or-empty":
+        return isinstance(proposed, str) and (proposed == previous or proposed == "")
+    if rule == "true-or-equal":
+        return type(proposed) is bool and type(previous) is bool and (proposed or proposed == previous)
+    if rule == "validated-addopts":
+        return isinstance(proposed, str) or (
+            isinstance(proposed, list) and all(isinstance(item, str) for item in proposed)
+        )
+    return False
+
+
+def _compare_tool_config(
+    rules: Mapping[str, Any],
+    trusted: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    prefix: str,
+    *,
+    relaxation_pinned: bool,
+) -> list[str]:
+    errors: list[str] = []
+    # Unknown keys cannot be legitimised by a relaxation pin.
+    for name in sorted(set(candidate) - set(rules)):
+        errors.append(f"unclassified candidate configuration: {prefix}.{name}")
+    for name, rule in rules.items():
+        key = f"{prefix}.{name}"
+        prior_present = name in trusted
+        candidate_present = name in candidate
+        if not prior_present and not candidate_present:
+            continue
+        if isinstance(rule, dict):
+            prior, proposed = trusted.get(name, {}), candidate.get(name, {})
+            if not isinstance(prior, dict) or not isinstance(proposed, dict):
+                errors.append(f"invalid candidate configuration mapping: {key}")
+            else:
+                errors.extend(
+                    _compare_tool_config(
+                        rule, prior, proposed, key, relaxation_pinned=relaxation_pinned and name != "pytest"
+                    )
+                )
+            continue
+        if not candidate_present:
+            if prior_present and rule not in _OPTIONAL_TIGHTENING_RULES and not relaxation_pinned:
+                errors.append(f"candidate removed required configuration: {key}")
+            continue
+        if not prior_present:
+            if rule != "validated-addopts":
+                errors.append(f"unclassified candidate configuration baseline: {key}")
+            elif not _config_value_is_nonweakening(rule, "", candidate[name]):
+                errors.append(f"invalid candidate configuration: {key}")
+            continue
+        if not _config_value_is_nonweakening(rule, trusted[name], candidate[name]) and not (
+            relaxation_pinned and rule != "validated-addopts"
+        ):
+            errors.append(f"candidate weakens trusted configuration: {key}")
+    return errors
+
+
+def validate_candidate_tool_configuration(
+    candidate_root: Path,
+    *,
+    trusted_root: Path = ROOT,
+) -> list[str]:
+    """Compare actual tool configuration with the previously trusted tree."""
+    import hunter_validation_receipt as receipt
+
+    try:
+        trusted_path = trusted_root / "pyproject.toml"
+        proposed_path = candidate_root / "pyproject.toml"
+        if proposed_path.is_symlink() or trusted_path.is_symlink():
+            return ["candidate or trusted pyproject.toml is a symbolic link"]
+        trusted_data = tomllib.loads(trusted_path.read_text(encoding="utf-8"))
+        proposed_bytes = proposed_path.read_bytes()
+        proposed_data = tomllib.loads(proposed_bytes.decode("utf-8"))
+        trusted_tools = trusted_data.get("tool", {})
+        proposed_tools = proposed_data.get("tool", {})
+        if not isinstance(trusted_tools, dict) or not isinstance(proposed_tools, dict):
+            return ["candidate or trusted tool configuration is malformed"]
+    except (OSError, UnicodeError, ValueError) as exc:
+        return [f"candidate tool configuration is unreadable: {type(exc).__name__}: {exc}"]
+
+    pinned = hashlib.sha256(proposed_bytes).hexdigest() in TRUSTED_CONFIG_RELAXATION_SHA256
+    errors = _compare_tool_config(
+        _CONFIG_RULES,
+        {key: value for key, value in trusted_tools.items() if key in _CONFIG_RULES},
+        {key: value for key, value in proposed_tools.items() if key in _CONFIG_RULES},
+        "tool",
+        relaxation_pinned=pinned,
+    )
+    # The canonical root pyproject is the only registered active tool config.
+    # An already-tracked fixture config on the trusted tree may remain byte
+    # identical, but a new or altered side config must not win tool discovery.
+    for name in sorted(receipt.TOOL_CONFIG_BASENAMES):
+        for path in candidate_root.rglob(name):
+            relative = path.relative_to(candidate_root)
+            if relative.as_posix() == "pyproject.toml":
+                continue
+            original = trusted_root / relative
+            try:
+                unchanged = (
+                    not path.is_symlink()
+                    and original.is_file()
+                    and not original.is_symlink()
+                    and path.read_bytes() == original.read_bytes()
+                )
+            except OSError:
+                unchanged = False
+            if not unchanged:
+                errors.append(f"unregistered candidate tool configuration: {relative.as_posix()}")
     return errors
 
 
@@ -2328,7 +2687,7 @@ def validate_candidate_preflight_definition(candidate_root: Path) -> list[str]:
                     errors.append("candidate preflight script NORMAL_QUALITY_GATES is not a literal gate sequence")
                 else:
                     normalized = tuple((str(name), tuple(command)) for name, command in candidate_gates)
-                    if normalized != TRUSTED_CANDIDATE_QUALITY_GATES:
+                    if not _trusted_gate_definition_allowed(normalized):
                         errors.append(
                             "candidate preflight script NORMAL_QUALITY_GATES must match the trusted required labels and commands"
                         )
@@ -2338,6 +2697,7 @@ def validate_candidate_preflight_definition(candidate_root: Path) -> list[str]:
             errors.append(f"candidate preflight script structure error: {exc}")
 
     errors.extend(validate_candidate_pytest_configuration(candidate_root))
+    errors.extend(validate_candidate_tool_configuration(candidate_root))
 
     return errors
 
@@ -2445,7 +2805,15 @@ def run_candidate_quality_gates(candidate_root: Path) -> int:
             command = (command[0], str(trusted_root / command[1]), *command[2:])
         printable = " ".join(command)
         print(f"[Trusted Candidate Gates] {name}: {printable}", flush=True)
-        completed = subprocess.run(command, cwd=candidate_root, env=env, check=False)
+        if name == "Pytest" and (candidate_root / ".git").exists():
+            from hunter_pr_preflight import candidate_priority_paths, prioritized_pytest_environment
+
+            with prioritized_pytest_environment(
+                env, candidate_priority_paths(trusted_root, candidate_root)
+            ) as test_env:
+                completed = subprocess.run(command, cwd=candidate_root, env=test_env, check=False)
+        else:
+            completed = subprocess.run(command, cwd=candidate_root, env=env, check=False)
         if completed.returncode != 0:
             print(
                 f"[Trusted Candidate Gates] FAIL: {name} exited {completed.returncode}",
@@ -2480,7 +2848,33 @@ def main() -> int:
             "failing loudly rather than letting the lane degrade into a different execution."
         ),
     )
+    parser.add_argument(
+        "--rehearse-governance-recovery",
+        type=Path,
+        metavar="FIXTURE",
+        help="Evaluate a synthetic JSON fixture by filename in the current directory without live authority.",
+    )
     args = parser.parse_args()
+
+    if args.rehearse_governance_recovery:
+        if args.verify_parallel_runner or args.validate_candidate or args.run_candidate_gates:
+            parser.error("recovery rehearsal cannot be combined with another operation")
+        try:
+            errors = verify_governance_recovery_rehearsal(
+                _read_governance_recovery_rehearsal(args.rehearse_governance_recovery)
+            )
+        except (OSError, ValueError, RecursionError):
+            errors = ["malformed or unreadable local rehearsal fixture"]
+        print(
+            json.dumps(
+                {
+                    "result": "BLOCKED" if errors else "OFFLINE_REHEARSAL_PASS",
+                    "authorizes_live_action": False,
+                    "errors": errors,
+                }
+            )
+        )
+        return 1 if errors else 0
 
     if args.verify_parallel_runner:
         return verify_trusted_parallel_runner()

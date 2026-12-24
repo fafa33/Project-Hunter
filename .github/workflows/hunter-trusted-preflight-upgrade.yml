@@ -40,7 +40,7 @@ jobs:
       - name: Checkout trusted controller
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -59,32 +59,18 @@ jobs:
           cache: pip
           cache-dependency-path: |
             pyproject.toml
-            requirements/ci-constraints.txt
-
-      - name: Install trusted project dependencies
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
-        run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt -e ".[dev]"
-
-      # Named explicitly rather than left to arrive with the dev extra: the lane
-      # below is only honest if this environment is the one that owns the runner.
-      # Both the install and the pin come from the trusted default-branch tree at
-      # the workspace root, so the candidate cannot reach either. The verification
-      # fails the job loudly when the runner is absent, instead of letting the
-      # gate chain discover it as an argument-parsing error mid-suite.
-      - name: Provision and verify the trusted parallel test runner
-        env:
-          PIP_CONSTRAINT: requirements/ci-constraints.txt
-        run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check -c requirements/ci-constraints.txt pytest-xdist
-          python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
+            requirements/trusted-preflight-lock.txt
 
       - name: Validate candidate gate structure with trusted code
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          test "${BASE_REF}" = main
+          test "$(git rev-parse --verify HEAD)" = "${BASE_SHA}"
+          test "$(git -C candidate rev-parse --verify HEAD)" = "${HEAD_SHA}"
           python scripts/hunter_defect_prevention_preflight.py --validate-candidate candidate
 
       # Issue #580: when the candidate changes no trusted validation definition
@@ -110,6 +96,42 @@ jobs:
             --head-sha "${HEAD_SHA}" \
             --candidate-root "${CANDIDATE_ROOT}"
 
+      - name: Install trusted project dependencies
+        if: steps.reuse-decision.outputs.reusable != 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --ignore-installed --require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
+
+      # The lock declares pytest-xdist explicitly. Do not resolve it again or
+      # accept a parallel-lane declaration without checking the trusted runner.
+      - name: Verify the trusted parallel test runner
+        if: steps.reuse-decision.outputs.reusable != 'true'
+        run: |
+          set -euo pipefail
+          python scripts/hunter_defect_prevention_preflight.py --verify-parallel-runner
+
+      # Shadow is observational only. A source is a bounded exact previous-HEAD
+      # full-run observation, not an admission receipt. No new required check.
+      - name: Prepare incremental shadow observation
+        id: shadow-prepare
+        if: steps.reuse-decision.outputs.reusable != 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PREVIOUS_HEAD: ${{ github.event.before }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HUNTER_SHADOW_LANE: -n auto --dist loadfile
+        run: |
+          python scripts/hunter_preflight_reuse_decision.py \
+            --repository "${GH_REPO}" --head-sha "${HEAD_SHA}" --pr "${PR_NUMBER}" \
+            --base-sha "${BASE_SHA}" --previous-head "${PREVIOUS_HEAD}" \
+            --candidate-root candidate --shadow-prepare
+
       - name: Execute immutable trusted gate chain against exact candidate
         if: steps.reuse-decision.outputs.reusable != 'true'
         env:
@@ -123,9 +145,32 @@ jobs:
           # run at all if this declaration is anything but the canonical
           # distribution-only lane, or if this environment cannot honour it.
           PYTEST_ADDOPTS: -n auto --dist loadfile
+          HUNTER_INCREMENTAL_SHADOW_REPORT: ${{ runner.temp }}/hunter-incremental-shadow/observation.json
         run: |
           set -euo pipefail
           python scripts/hunter_defect_prevention_preflight.py --run-candidate-gates candidate
+
+      - name: Compare incremental shadow to observed full execution
+        if: ${{ always() && !cancelled() && steps.reuse-decision.outputs.reusable != 'true' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
+          HUNTER_SHADOW_PLAN_DIGEST: ${{ steps.shadow-prepare.outputs.shadow_plan_digest }}
+        run: |
+          python scripts/hunter_preflight_reuse_decision.py \
+            --repository "${{ github.repository }}" --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --candidate-root candidate --shadow-finalize
+
+      - name: Retain incremental shadow observation (not proof)
+        if: ${{ always() && !cancelled() && steps.reuse-decision.outputs.reusable != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hunter-incremental-shadow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hunter-incremental-shadow/shadow.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   publish-proof:
     name: Publish Exact-Head Trusted Upgrade Proof
@@ -155,8 +200,47 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           import time
+          import urllib.error
           import urllib.request
+
+          def open_github(request, *, operation, timeout):
+              try:
+                  return urllib.request.urlopen(request, timeout=timeout)
+              except urllib.error.HTTPError as error:
+                  # Never log the body, credential, or arbitrary header values.
+                  meta = {}
+                  for name in ("X-RateLimit-Limit", "X-RateLimit-Used",
+                               "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
+                      value = (error.headers or {}).get(name, "")
+                      if len(value) <= 16 and value.isascii() and value.isdecimal():
+                          meta[name.lower()] = int(value)
+                  resource = (error.headers or {}).get("X-RateLimit-Resource", "")
+                  if resource in {"core", "search", "graphql", "integration_manifest", "code_search", "dependency_snapshots"}:
+                      meta["x-ratelimit-resource"] = resource
+                  try:
+                      payload = json.loads(error.read(4096)) if error.fp is not None else {}
+                      message = payload.get("message", "") if isinstance(payload, dict) else ""
+                      message = message.lower() if isinstance(message, str) else ""
+                  except (ValueError, OSError):
+                      message = ""
+                  finally:
+                      error.close()
+                  reason = "unclassified"
+                  if error.code in {403, 429}:
+                      if "secondary rate limit" in message:
+                          reason = "secondary_rate_limit"
+                      elif meta.get("x-ratelimit-remaining") == 0 or (
+                          "x-ratelimit-remaining" not in meta
+                          and re.match(r"^api rate limit exceeded for installation(?: id [0-9]+)?(?:\.|$)", message)
+                      ):
+                          reason = "primary_rate_limit"
+                      elif "resource not accessible by integration" in message:
+                          reason = "integration_access_denied"
+                  print(json.dumps({"operation": operation, "http_status": error.code,
+                                    "reason": reason, **meta}, sort_keys=True), flush=True)
+                  raise SystemExit(1) from None
 
           result = os.environ["VALIDATION_RESULT"]
           state = "success" if result == "success" else "failure"
@@ -165,37 +249,67 @@ jobs:
           if run_id <= 0 or attempt <= 0:
               raise RuntimeError("invalid trusted workflow run/attempt")
           jobs_url = (f"https://api.github.com/repos/{os.environ['GH_REPO']}"
-                      f"/actions/runs/{run_id}/jobs?per_page=100&filter=all")
+                      f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
           headers = {
               "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
               "Accept": "application/vnd.github+json",
               "X-GitHub-Api-Version": "2022-11-28",
           }
-          # The jobs API can lag behind needs.validate-candidate.result.
-          # Wait only for exact-attempt terminal evidence; never borrow old jobs.
-          for observation in range(5):
-              with urllib.request.urlopen(urllib.request.Request(jobs_url, headers=headers), timeout=5) as response:
-                  jobs_payload = json.load(response)
-              records = jobs_payload.get("jobs")
-              count = jobs_payload.get("total_count")
+          # A failed publication job may be rerun independently of validation.
+          # Authenticate the latest terminal validation in this same run, not
+          # a job from another HEAD/run or a stale result shadowed by a new job.
+          def read_jobs(url):
+              with open_github(urllib.request.Request(url, headers=headers), operation="list_validation_jobs", timeout=5) as response:
+                  payload = json.load(response)
+              records = payload.get("jobs")
+              count = payload.get("total_count")
               if not isinstance(records, list) or type(count) is not int or count != len(records) or count > 100:
                   raise RuntimeError("trusted validation job evidence incomplete")
-              jobs = [job for job in records
-                      if job.get("name") == "Trusted Candidate Preflight Validation"
-                      and job.get("run_attempt") == attempt]
-              if len(jobs) > 1 or any(job.get("run_id") != run_id for job in jobs):
+              if any(not isinstance(item, dict) for item in records):
+                  raise RuntimeError("trusted validation job record malformed")
+              return records
+
+          def validation_jobs(records):
+              matches = [item for item in records if item.get("name") == "Trusted Candidate Preflight Validation"]
+              if any(item.get("run_id") != run_id or type(item.get("run_attempt")) is not int
+                     or not 0 < item["run_attempt"] <= attempt for item in matches):
                   raise RuntimeError("trusted validation job identity is ambiguous")
+              return matches
+
+          for observation in range(5):
+              records = read_jobs(jobs_url)
+              jobs = [job for job in validation_jobs(records) if job.get("run_attempt") == attempt]
+              if len(jobs) > 1:
+                  raise RuntimeError("trusted validation job identity is ambiguous")
+              if not jobs and attempt > 1:
+                  publishers = [item for item in records
+                                if item.get("name") == "Publish Exact-Head Trusted Upgrade Proof"
+                                and item.get("run_id") == run_id and item.get("run_attempt") == attempt]
+                  if len(publishers) > 1:
+                      raise RuntimeError("trusted publication job identity is ambiguous")
+                  if len(publishers) == 1:
+                      history_url = (f"https://api.github.com/repos/{os.environ['GH_REPO']}"
+                                     f"/actions/runs/{run_id}/jobs?per_page=100&filter=all")
+                      history = read_jobs(history_url)
+                      if not any(item == publishers[0] for item in history):
+                          raise RuntimeError("trusted publication attempt history is incomplete")
+                      historical = validation_jobs(history)
+                      if historical:
+                          latest = max(item["run_attempt"] for item in historical)
+                          jobs = [item for item in historical if item["run_attempt"] == latest]
+                          if len(jobs) != 1:
+                              raise RuntimeError("trusted validation job identity is ambiguous")
               if jobs and jobs[0].get("status") == "completed" and jobs[0].get("conclusion"):
                   job = jobs[0]
                   conclusion = job["conclusion"]
                   if (result == "success") != (conclusion == "success"):
                       raise RuntimeError("trusted job evidence contradicts validation result")
-                  validation_attempt = attempt
+                  validation_attempt = job["run_attempt"]
                   break
               if observation < 4:
                   time.sleep(5)
           else:
-              raise RuntimeError("trusted exact-attempt terminal validation evidence unavailable")
+              raise RuntimeError("trusted exact-run terminal validation evidence unavailable")
           outcome = "timeout" if conclusion == "timed_out" else state
           claims = {
               "schema": "hunter.trusted-candidate-outcome/1",
@@ -231,7 +345,7 @@ jobs:
                   "Content-Type": "application/json",
               },
           )
-          with urllib.request.urlopen(request, timeout=30) as response:
+          with open_github(request, operation="publish_exact_head_status", timeout=30) as response:
               if response.status != 201:
                   raise RuntimeError(f"status publication returned HTTP {response.status}")
           PY

@@ -2,8 +2,8 @@
 
 Verifies:
 1. Candidate modifications to candidate scripts/hygiene checks CANNOT grant candidate admission.
-2. Candidate workflow modifications (.github/workflows/*) force full execution under default-branch controller.
-3. Candidate test-definition modifications (tests/*) force full execution under default-branch controller.
+2. Workflow and test changes require PR-bound trusted admission; actual proof-definition changes force fresh execution.
+3. Ordinary tests or unrelated workflows may reuse only a valid exact-HEAD full proof inside the trusted lane.
 4. Stale PR HEAD SHA is rejected during initial check and revalidation.
 5. GitHub API errors and malformed payloads fail closed with 'failure'.
 6. Forged candidate artifacts / status outputs cannot satisfy trusted admission.
@@ -41,7 +41,7 @@ def test_hma1_unprivileged_ci_permissions_and_no_secret_injection():
 
 
 def test_hma1_trusted_validation_originates_from_default_branch():
-    """Verify hunter-trusted-preflight-upgrade.yml checks out default branch for trusted controller."""
+    """Pin the trusted controller to the protected main event Base, not a mutable or candidate ref."""
     upgrade_path = REPO_ROOT / ".github" / "workflows" / "hunter-trusted-preflight-upgrade.yml"
     assert upgrade_path.exists(), "hunter-trusted-preflight-upgrade.yml must exist"
 
@@ -52,8 +52,20 @@ def test_hma1_trusted_validation_originates_from_default_branch():
     steps = validate_job.get("steps", [])
 
     checkout_trusted = steps[0]
-    assert checkout_trusted.get("with", {}).get("ref") == "${{ github.event.repository.default_branch }}"
+    assert upgrade_data[True]["pull_request_target"]["branches"] == ["main"]
+    assert checkout_trusted.get("with", {}).get("ref") == "${{ github.event.pull_request.base.sha }}"
     assert checkout_trusted.get("with", {}).get("persist-credentials") is False
+    assert "path" not in checkout_trusted["with"]
+    checkout_candidate = steps[1]
+    assert checkout_candidate["with"]["ref"] == "${{ github.event.pull_request.head.sha }}"
+    assert checkout_candidate["with"]["path"] == "candidate"
+    assert checkout_candidate["with"]["persist-credentials"] is False
+    structure = next(step for step in steps if "--validate-candidate" in step.get("run", ""))
+    assert structure["env"] == {
+        "BASE_REF": "${{ github.event.pull_request.base.ref }}",
+        "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+        "HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+    }
 
 
 def test_hma1_candidate_script_tampering_cannot_grant_admission(monkeypatch):
@@ -105,16 +117,24 @@ def test_hma1_candidate_script_tampering_cannot_grant_admission(monkeypatch):
 
 
 def test_hma1_candidate_workflow_and_test_tampering_prevents_reuse():
-    """Verify candidate modifications to workflows or tests are classified as trusted definition paths."""
-    # Workflows
-    assert reuse_decision.is_trusted_definition_path(".github/workflows/ci.yml")
-    assert reuse_decision.is_trusted_definition_path(".github/workflows/hunter-pre-pr-preflight.yml")
-
-    assert reuse_decision.is_trusted_definition_path("scripts/hunter_github_contract.py")
-
-    # Tests
-    assert reuse_decision.is_trusted_definition_path("tests/test_hma1_trusted_gate.py")
-    assert reuse_decision.is_trusted_definition_path("tests/conftest.py")
+    """Different contracts: protected admission is never narrowed by reuse eligibility."""
+    for path in (
+        ".github/workflows/ci.yml",
+        ".github/workflows/hunter-pre-pr-preflight.yml",
+        "scripts/hunter_github_contract.py",
+        "tests/conftest.py",
+        "tests/nested/conftest.py",
+    ):
+        assert reuse_decision.is_trusted_definition_path(path)
+        assert governance.requires_trusted_preflight_admission(path)
+    for path in (
+        "tests/test_hma1_trusted_gate.py",
+        ".github/workflows/hunter-governance-reconcile.yml",
+        ".githooks/pre-push",
+        "scripts/hunter_pre_push.py",
+    ):
+        assert not reuse_decision.is_trusted_definition_path(path)
+        assert governance.requires_trusted_preflight_admission(path)
 
 
 def test_hma1_stale_pr_head_sha_rejected(monkeypatch):
@@ -335,7 +355,7 @@ def test_protected_changed_path_forces_fresh_decision(monkeypatch, tmp_path):
     monkeypatch.setattr(
         governance,
         "read_pr_changed_paths",
-        lambda *_args: (True, ("tests/test_hma1_trusted_gate.py",), None),
+        lambda *_args: (True, ("tests/nested/conftest.py",), None),
     )
 
     def no_reuse(*_args, **_kwargs):
@@ -475,3 +495,79 @@ def test_issue_606_same_attempt_duplicate_identical_record_is_safe():
     selected, reason = reuse.trusted_branch_preflight_run([run, dict(run)], sha)
     assert selected == run
     assert reason == ""
+
+
+def test_852_structural_step_binds_actual_protected_base_and_candidate_head(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    root = tmp_path / "trusted"
+    candidate = root / "candidate"
+    root.mkdir()
+    candidate.mkdir()
+
+    def commit(root, message):
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+            cwd=root,
+            check=True,
+        )
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+    base_sha = commit(root, "protected base")
+    head_sha = commit(candidate, "candidate head")
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/hunter-trusted-preflight-upgrade.yml").read_text())
+    step = next(
+        s for s in workflow["jobs"]["validate-candidate"]["steps"] if "--validate-candidate" in s.get("run", "")
+    )
+    # Execute only the binding prelude, before the existing trusted validator.
+    # This never executes a candidate file, and fixture commits cannot publish.
+    prelude = step["run"].split("python scripts/hunter_defect_prevention_preflight.py", 1)[0]
+    for base_ref, base, head, expected in (
+        ("main", base_sha, head_sha, True),
+        ("feature", base_sha, head_sha, False),
+        ("main", "f" * 40, head_sha, False),
+        ("main", base_sha, "f" * 40, False),
+        ("main", head_sha, base_sha, False),
+    ):
+        env = dict(os.environ, BASE_REF=base_ref, BASE_SHA=base, HEAD_SHA=head)
+        result = subprocess.run(["bash", "-c", prelude], cwd=root, env=env, check=False)
+        assert (result.returncode == 0) is expected
+
+
+def test_852_ordinary_tests_reuse_requires_valid_same_head_proof(monkeypatch, tmp_path):
+    import hunter_validation_reuse as reuse
+
+    sha = "a" * 40
+    base = "b" * 40
+    path = "tests/test_hma1_trusted_gate.py"
+    assert governance.requires_trusted_preflight_admission(path)
+    monkeypatch.setattr(governance, "request_json", lambda *_a, **_kw: {"head": {"sha": sha}, "base": {"sha": base}})
+    monkeypatch.setattr(governance, "read_pr_changed_paths", lambda *_a: (True, (path,), None))
+    for evidence in (False, True):
+
+        def resolve(_root, evidence=evidence, **kwargs):
+            assert kwargs["head_sha"] == sha
+            return reuse.ReuseDecision(evidence, "verified exact-head full proof" if evidence else "missing proof")
+
+        monkeypatch.setattr(reuse_decision.reuse, "resolve", resolve)
+        outcome, _ = reuse_decision.decide(
+            tmp_path, head_sha=sha, repository="fafa33/Project-Hunter", pr_number=602, token="fixture"
+        )
+        assert outcome is evidence

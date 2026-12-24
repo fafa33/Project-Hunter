@@ -49,6 +49,17 @@ from pathlib import Path
 from typing import Any
 
 RECEIPT_SCHEMA = "hunter.validation-receipt/1"
+# Shadow reports are telemetry, never a full receipt or admission claim.
+INCREMENTAL_SHADOW_SCHEMA = "hunter.incremental-validation-shadow/1"
+
+
+def incremental_shadow_receipt_digest(document: Mapping[str, Any]) -> str:
+    """Content digest for a non-authoritative shadow observation only."""
+    payload = {key: value for key, value in document.items() if key != "receipt_digest"}
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+
 
 #: The only lane a receipt may stand for. The push-safety lane is cheap and is
 #: never reused: its whole purpose is to run again on the exact head being
@@ -76,17 +87,72 @@ RECEIPT_NAME = "full.json"
 DEFINITION_PATHS: tuple[str, ...] = (
     ".github/workflows/ci.yml",
     ".github/workflows/hunter-pre-pr-preflight.yml",
+    ".github/workflows/hunter-trusted-preflight-upgrade.yml",
     "docs/CODE_WRITE_POLICY.json",
     "docs/VALIDATION_STAGE_CONTRACT.json",
     "pyproject.toml",
     "requirements/ci-constraints.txt",
+    "requirements/trusted-preflight-lock.txt",
     "scripts/hunter_architecture_index_preflight.py",
     "scripts/hunter_artifact_preflight.py",
+    "scripts/hunter_ci_impact.py",
+    "scripts/hunter_codeql_bridge.py",
+    "scripts/hunter_connector_write_ingress.py",
+    "scripts/hunter_controller_admission.py",
     "scripts/hunter_defect_prevention_preflight.py",
+    "scripts/hunter_github_contract.py",
+    "scripts/hunter_github_transport.py",
+    "scripts/hunter_governance_cutover_preflight.py",
+    "scripts/hunter_governance_review_v2.py",
+    "scripts/hunter_governance_revision.py",
+    "scripts/hunter_merge_readiness.py",
+    "scripts/hunter_merge_readiness_v2.py",
     "scripts/hunter_pr_preflight.py",
+    "scripts/hunter_pre_ready_review.py",
+    "scripts/hunter_preflight_reuse_decision.py",
+    "scripts/hunter_readiness_handoff.py",
+    "scripts/hunter_resolution_reconcile_ingress.py",
+    "scripts/hunter_review_orchestrator.py",
+    "scripts/hunter_reviewer_collector.py",
     "scripts/hunter_validation_receipt.py",
+    "scripts/hunter_validation_reuse.py",
+    "scripts/hunter_workflow_state.py",
+    "scripts/hunter_writer_provenance.py",
+    "src/hunter/task_scope.py",
     "tests/conftest.py",
 )
+
+
+# Shared proof boundary: a narrow set of actual workflow and guard inputs.
+# A candidate's pre-push hook is independently protected, not proof-producing.
+DEFINITION_PREFIXES = ("build_backend/", "requirements/", ".github/actions/")
+TOOL_CONFIG_BASENAMES = frozenset(
+    {
+        "pyproject.toml",
+        "pytest.ini",
+        ".pytest.ini",
+        "pytest.toml",
+        ".pytest.toml",
+        "tox.ini",
+        "setup.cfg",
+        "ruff.toml",
+        ".ruff.toml",
+        "mypy.ini",
+        ".mypy.ini",
+        "black.toml",
+        ".black.toml",
+    }
+)
+
+
+def is_definition_path(relative: str) -> bool:
+    return (
+        relative in DEFINITION_PATHS
+        or relative.startswith(DEFINITION_PREFIXES)
+        or Path(relative).name == "conftest.py"
+        or Path(relative).name in TOOL_CONFIG_BASENAMES
+    )
+
 
 #: Distributions that actually execute the gates. Everything else the lane
 #: imports is pinned transitively by requirements/ci-constraints.txt, which is
@@ -173,7 +239,9 @@ def definition_identity(root: Path) -> str:
     parts: list[str] = [RECEIPT_SCHEMA, FULL_LANE]
     for name, command in preflight.NORMAL_QUALITY_GATES:
         parts.append(f"gate:{name}:{' '.join(command)}")
-    for relative in DEFINITION_PATHS:
+    tracked = _run_git(root, "ls-files", "-z").split("\x00")
+    dynamic_paths = {relative for relative in tracked if relative and is_definition_path(relative)}
+    for relative in sorted(set(DEFINITION_PATHS) | dynamic_paths):
         path = root / relative
         try:
             payload = path.read_bytes()

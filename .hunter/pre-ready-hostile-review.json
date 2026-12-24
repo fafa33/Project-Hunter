@@ -3,8 +3,14 @@
     "acceptance_criteria": [
       {
         "criterion": "Strict-known wallet projection excludes late signed blocks while accepting a signed block at the exact cutoff.",
-        "evidence": "Signed fixture red before correction and green after. All forty tests in test_onchain_swap_wallet_evidence.py passed on staged tree 308fb02d93ed83a2724854e4cc67844293ae3601. No live evidence or activation is claimed.",
+        "evidence": "Signed future block within receipt clock tolerance is verified upstream but rejected by analysis before valuation and aggregation. Exact equality admitted; provenance tests and acquisition cutoff regressions passed. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "id": "587-DFF-066",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "Rebase existing four-file #835 on exact current main without unrelated changes or publication.",
+        "evidence": "Rebase conflict only old Finalizer; current Base preserved. Registry comparison only DFF-066 enriched; two-line product patch and 21-line signed regression retained. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review. Local sync preserves published parent 5f3a2e02 and trusted main parent 286dbf86; staged pre-Finalizer implementation tree is byte-identical to the validated staged tree. No remote mutation, no force push, no duplicate test. Canonical Finalizer recomputes exact staged parents and merge-base.",
+        "id": "587-SCOPE",
         "verdict": "satisfied"
       }
     ],
@@ -22,180 +28,185 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "0055bf443865699aecac248256be271defcbfee3",
+    "base_sha": "286dbf86d2698de51ecdf0d30743fa066f8c91c2",
     "defect_families": [
       {
-        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green.",
+        "evidence": "Only compares existing verified block timestamp with the existing historical cutoff; no clock source or trusted-clock semantics modified. Equality is explicitly exercised. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
+        "evidence": "Filter runs after existing signed row verification and before USD lookup or aggregate; avoids multiple views, does not alter persistence/read transaction. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
+        "evidence": "No new identity or caller-supplied key; retained tuple contains the same verified row identities. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "If all verified rows are future, returns None; cannot mint positive evidence from absent rows. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
+        "evidence": "No write/persistence path changed; removed late row never flows to downstream value evidence. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed.",
+        "evidence": "No sequence/clock writes changed; preserves order of retained verified rows. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "No authorization, signature, receipt issuer, or task binding modified; prior signed verification remains first. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "No owner alias or signing configuration change; original signed branch preserved and new signed commit required. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "Single rebased commit on main, no remote mutation; original published HEAD preserved. Publication not authorized here. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "Base Finalizer inherited only temporarily; fresh review bound to exact staged tree using canonical Finalizer, no later implementation changes. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "Actual scope verified and all applicable families reviewed; this is Writer Judgement only, separate independent review and fresh hosted proof required. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_codeql_bridge_resilience.py::test_actual_failure_remains_failure",
+        "evidence": "No hosted or bridge control code changed; registry growth witness preserves mandatory prevention knowledge; hosted proof is still due. Executed committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
+        "evidence": "Only DFF-066 amended; no lifecycle or enforcement-stage promotion; existing regression evidence retained and new actual committed selector verified. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
+        "evidence": "No reviewer policy, Ruleset or suspended controller modified; existing reviewer policy regression passed. No mandatory authority restored. Executed committed witness: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization. Verified selector on exact staged product tree: tests/test_issue_agent_candidate_pr.py::test_the_workflow_runs_the_trusted_module_only_after_a_green_push_preflight",
+        "evidence": "No change to the publication path; exact staged diagnostic does not substitute for canonical pre-push/hosted proof. Executed committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, schema, receipt issuer, Controller, workflow, finalizer, or publication implementation was modified. Missing acquisition evidence remains fail-closed; local 40-pass proof is not hosted authorization.",
+        "evidence": "Only three existing implementation paths changed; new selector resolves to actual test; artifact guard successful. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
+        "evidence": "Tests use signed fixture/local deterministic evidence, no live RPC, provider or owner API dependent assertion. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed.",
+        "evidence": "Only the DFF-066 invariant and mechanism extended; all 127 other family IDs preserved; actual registry growth and SPM context regression pass; no prompt ceiling or routing changes. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_evidence_rejects_post_cutoff_provenance",
+        "evidence": "Signed future block within receipt clock tolerance is verified upstream but rejected by analysis before valuation and aggregation. Exact equality admitted; provenance tests and acquisition cutoff regressions passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_excludes_signed_future_block_within_rpc_clock_skew. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-066",
-        "outcome": "repaired"
+        "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices",
+        "evidence": "Retained rows go through unchanged USD valuation cutoff; post-cutoff pricing regression passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-069",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_adapter_enforces_bounded_swap_rpc_budget",
+        "evidence": "No RPC request construction, budget or pagination change; bounded RPC test passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_adapter_enforces_bounded_swap_rpc_budget. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-070",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration",
+        "evidence": "Existing asset identity and USD integration unchanged for retained rows. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-071",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp",
+        "evidence": "Block hash/time metadata still obtained per log; no acquisition or signing change. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-072",
         "outcome": "clear"
       },
       {
-        "evidence": "No RPC dispatch, retry, timeouts, budget, or provider selection changed. The new check filters a verified local tuple without I/O. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "evidence": "Verified rows remain verified; contradictory receipt sender refusal unchanged. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-073",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_isolates_fifo_by_exact_target_asset",
+        "evidence": "Filter precedes FIFO; no asset isolation or lot-accounting change. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_isolates_fifo_by_exact_target_asset. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-074",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "evidence": "No corroboration, attribution, or receipt-source change; contradictory sender remains refused. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-076",
         "outcome": "clear"
       },
       {
-        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness",
+        "evidence": "Freshness computation uses unchanged verified retained rows; normalized freshness test passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-077",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_overlapping_swap_replay_preserves_original_signed_metadata",
+        "evidence": "No replay persistence or signed metadata mutation; overlapping replay test passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_overlapping_swap_replay_preserves_original_signed_metadata. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-078",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed. Verified selector on exact staged product tree: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
+        "evidence": "No change to selector machinery; existing consumer selector evidence check passed and DFF-066 now directly selected. Executed committed witness: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration",
+        "evidence": "No policy or compiler budget change; actual registry growth is guarded with no mandatory knowledge loss; SPM DFF-066 applicability test passed. Executed committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
+        "family": "DFF-093",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No weakening of identity/price integration or source evidence; future rows excluded before value lookup. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-096",
         "outcome": "clear"
       },
       {
-        "evidence": "Reviewed the verified-row filter before wallet aggregation: it only removes late rows and leaves accepted row identities, receipt/block verification, signed metadata, match and FIFO inputs, fee logic, pricing and persistence for retained rows unchanged. Exact wallet evidence suite: 40 passed. Verified selector on exact staged product tree: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution",
+        "evidence": "No new receipt identity or cross-subject attribution; contradictory sender regression passed. Executed committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-099",
         "outcome": "clear"
       },
       {
-        "evidence": "No RPC dispatch, retry, timeouts, budget, or provider selection changed. The new check filters a verified local tuple without I/O.",
+        "evidence": "The two-line filter has no RPC or live acquisition action; no execution budget, remote access or retry policy changed; bounded swap RPC regression remains green. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-103",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 registry metadata and a single executable focused selector were added; no external service is needed by the new fixture and no deployment or broader regression execution is claimed. Verified selector on exact staged product tree: tests/test_market_validation.py::test_market_validation_boundaries",
+        "evidence": "Market validation boundary unchanged, exception/absence behavior remains closed. Executed committed witness: tests/test_market_validation.py::test_market_validation_boundaries. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-109",
         "outcome": "clear"
       },
       {
-        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known",
+        "evidence": "Strict-known historical query remains distinct from cached availability; status regression passed. Executed committed witness: tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-124",
         "outcome": "clear"
       },
       {
-        "evidence": "The strict projection excludes block_timestamp later than the existing cutoff after signed evidence verification; equality is accepted, historical clock and acquisition clock-skew rules are unchanged. Exact-suite run: 40 passed; the new signed fixture previously demonstrated red to green. Verified selector on exact staged product tree: tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted",
+        "evidence": "No project scope or weight change; excludes future evidence before Whale aggregation. Executed committed witness: tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted. Exact staged implementation tree 5eec788789af94d888e6b5e63f1d2b55cf6dceb3 against Base 286dbf86d2698de51ecdf0d30743fa066f8c91c2; 7 DFF-066 registry selectors and 14 unique focused witness nodes, 46 cases in 9 batches, zero failures, digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320; Ruff, Black, targeted Mypy and artifact preflight PASS. Scoped diagnostic, not full proof or independent review.",
         "family": "DFF-129",
         "outcome": "clear"
       }
@@ -204,7 +215,7 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "828803711b49e5cfcb9e1b6774d78d15673699bf",
+        "blob_sha": "51290cc081978a82fd02d4c1f80558a8e12f1cc1",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -222,11 +233,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "030212ffdf6c9b1c554249f908e97e8bbd92c7960ebceec1ced53837c69379d9"
+    "review_target_digest": "9980e2f65e6582a16617f901dd3054e76c53a8fcc68369b69210d98d13c0c0a5"
   },
-  "review_id": "f8bd8410a3b77616fcb0b3cddca1c165b925d29ce0c00c635c68cfbfdf800a92",
+  "review_id": "00263726d9ed9c8aa691d2246015dd73ea40da31722b000e7adcc4e7501d3176",
   "review_request": {
-    "claims_id": "f8bd8410a3b77616fcb0b3cddca1c165b925d29ce0c00c635c68cfbfdf800a92",
+    "claims_id": "00263726d9ed9c8aa691d2246015dd73ea40da31722b000e7adcc4e7501d3176",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

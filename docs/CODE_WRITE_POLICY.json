@@ -1,6 +1,32 @@
 {
   "version": 1,
   "purpose": "Canonical code-write ingress policy. Code-changing candidates must cross the repository-owned pre-push boundary before review progression.",
+  "governance_recovery": {
+    "governing_issue": "532",
+    "scope": "governance-maintenance-only",
+    "authority": "existing-owner-and-protected-review",
+    "authorizes_live_action": false,
+    "candidate_can_authorize_itself": false,
+    "requires_existing_authorization": true,
+    "requires_independent_review": true,
+    "requires_independent_recovery_when_component_unavailable": true,
+    "requires_authorized_independent_release_path": true,
+    "requires_verified_equivalent_protection_before_migration": true,
+    "requires_native_controls_first": true,
+    "hunter_specific_controls": {
+      "requires_documented_uncovered_need": true,
+      "requires_demonstrable_security_value": true,
+      "requires_proportionate_operational_cost": true,
+      "requires_independent_recovery_path": true
+    },
+    "requires_operational_proof": true,
+    "requires_all_mandatory_gates": true,
+    "requires_owner_merge_approval": true,
+    "requires_exact_head_and_base": true,
+    "requires_publisher_provenance": true,
+    "requires_bounded_api": true,
+    "allows_unrelated_product_block": false
+  },
   "code_write_paths": {
     "local_git_push": {
       "allowed": true,
@@ -471,7 +497,7 @@
       "scripts/hunter_codeql_bridge.py",
       "scripts/hunter_gh_toolchain.py"
     ],
-    "root_of_trust_semantics": "The files that decide whether a candidate may be written and admitted at all: the push boundary, the hosted workflows, the canonical gate chain, the connector authorizer, the governance/admission controllers, the merge-readiness controller, the validation-proof identity and reuse authority that decides when an existing proof may stand in for a run, the shared scope and transport primitives they depend on, the packaging/tooling pins that define the gates, and this policy. No capability on this ingress may write them and no scope may unblock them, so a candidate can never rewrite the authority under which it is itself evaluated. Mutating them stays a clone-capable, pre-push-bound, independently reviewed, owner-merged change; the trusted controller always evaluates a candidate against the default-branch version of this policy, so such a change takes effect only after merge and never for its own pull request.",
+    "root_of_trust_semantics": "The files that decide whether a candidate may be written and admitted at all: the push boundary, the hosted workflows, the canonical gate chain, the connector authorizer, the governance/admission controllers, the merge-readiness controller, the validation-proof identity and reuse authority that decides when an existing proof may stand in for a run, the shared scope and transport primitives they depend on, the packaging/tooling pins that define the gates, and this policy. No capability on this ingress may write them and no scope may unblock them, so a candidate can never rewrite the authority under which it is itself evaluated. Mutating them stays a clone-capable, pre-push-bound, independently reviewed, owner-merged change; the trusted controller always evaluates a candidate against the default-branch version of this policy, so such a change takes effect only after merge and never for its own pull request. Before admitting a new or newly blocking governance control, demonstrate its independent repair, upgrade, rollback and recovery using an already trusted path that remains executable when that control is unavailable or defective. The candidate and the component under repair cannot authorize their own acceptance. This obligation does not replace signed provenance, independent review, exact HEAD/Base, native protections, or owner authorization. The existing candidate admission enforces four independent, non-deferrable exercises for newly registered root_of_trust_paths. Their workflow producers must already be registered in the protected Base acceptance_requirements, run from that Base, and bind the exact PR and candidate HEAD; a proposed policy is not proof authority. Existing protected paths also require independent proof for added authority. Code-only repair and the first exact-HEAD repair-scope registration proceed through signed admission, independent review, findings, and exact-revision proof without requiring the unavailable producer. Direct changes to a workflow cannot be treated as suspended repair without verified GitHub suspension. The registration cannot authorize its own HEAD and has no effect before protected admission. Code admission does not authorize activation; initial entry and reactivation require all four independent exercises.",
     "self_escalation_boundary": "A candidate may not widen the grant it is authorized under and then rely on the widened grant inside the same pull request. The authorization receipt pins grant_fingerprint, a SHA-256 over the authorization-relevant grant, and the trusted controller re-derives that fingerprint from the default branch: a receipt minted under any other version of the grant is stale and fails admission. The controller additionally compares the candidate head's policy against the trusted one and refuses any connector candidate whose head widens the grant -- a new capability, writer, allowed path, unblocked scope path, authorized Issue, removed prohibition, or removed root-of-trust entry.",
     "additional_capabilities": {
       "governance-maintenance": {

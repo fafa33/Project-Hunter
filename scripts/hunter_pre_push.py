@@ -536,7 +536,8 @@ def report_pre_ready_review_state(head_sha: str, updates: Iterable[tuple[str, st
     )
     print(
         f"[Hunter Pre-Push] NOTE: optional external review is {verdict.state} ({verdict.reason}); "
-        f"this does not block push or deterministic merge authority.{actionable}"
+        f"this does not block push or deterministic merge authority.{actionable}",
+        flush=True,
     )
 
 
@@ -621,6 +622,10 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     print("[Hunter Pre-Push] HGCC-1: live GitHub rulesets observed")
     mode = _select_preflight_mode(before_head)
 
+    # Diagnose the immutable request before spending the validation budget.
+    # This is advisory; the hosted review authority still verifies its own evidence.
+    report_pre_ready_review_state(before_head, updates)
+
     if mode == TESTS_FIRST_RED_MODE:
         returncode = subprocess.run(
             _preflight_command(mode), check=False, env=_test_subprocess_environment()
@@ -661,7 +666,6 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
 
     report_full_repository_proof_ownership(repo_root, after_head, mode)
     require_current_review_request_if_present(after_head, updates)
-    report_pre_ready_review_state(after_head, updates)
     print(f"[Hunter Pre-Push] PASS: exact HEAD {after_head} passed the {_lane_label(mode)}")
     return 0
 

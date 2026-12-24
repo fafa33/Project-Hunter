@@ -66,6 +66,7 @@ _TEXT = re.compile(r"[\x20-\x7e]{12,1000}")
 #: Which ledger role may write which kind (ADR 0039 L2).
 WRITER_ROLES: Final[Mapping[str, frozenset[str]]] = {
     "finding_ingested": frozenset({"knowledge-ingest", "reconcile"}),
+    "sonar_material_observed": frozenset({"knowledge-ingest"}),
     "finding_classified": frozenset({"knowledge-ingest", "record-validation", "reconcile"}),
     "family_candidate": frozenset({"record-validation", "reconcile"}),
     "remediation_requested": frozenset({"reconcile"}),
@@ -205,6 +206,7 @@ EVIDENCE_SCHEMAS: Final = {
     # written before thread resolution. ``outcome`` is ``pending-adjudication`` whenever a
     # deterministic family link is not yet available; that is a valid, non-blocking terminal
     # receipt state, never an absence of one.
+    "sonar_material_observed": _object({"finding_id": SHA64, "observed_head_sha": SHA40}),
     "knowledge_receipt": _object(_RECEIPT_FIELDS),
     "knowledge_receipt_superseded": _object({**_RECEIPT_FIELDS, "previous_receipt_sha256": SHA64}),
     "knowledge_receipt_promoted": _object(
@@ -394,6 +396,7 @@ class Finding:
     historical_assessment: dict[str, Any] | None = None
     receipt: dict[str, Any] | None = None
     receipt_digest: str | None = None
+    sonar_material: bool = False
 
     @property
     def path(self) -> str:
@@ -444,6 +447,7 @@ def record_key(kind: str, evidence: Mapping[str, Any]) -> str:
 
     if kind in {
         "finding_ingested",
+        "sonar_material_observed",
         "finding_proven",
         "thread_resolved",
         "historical_evidence_assessed",
@@ -539,6 +543,11 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
     item = view.findings.get(evidence["finding_id"])
     _require(item is not None, f"{kind} for an unknown finding")
     assert item is not None
+    if kind == "sonar_material_observed":
+        source = item.ingested["provenance"]
+        _require(source["provider"] == "sonar" and source["reviewer"] == "sonarqube-cloud", "not a Sonar finding")
+        item.sonar_material = True
+        return
     if kind == "historical_evidence_assessed":
         source = item.ingested["provenance"]
         _require(
@@ -756,6 +765,8 @@ def ingestion_writes(
     repository_id: int,
     trusted_reviewers: frozenset[str],
     applicability: FamilyApplicability,
+    exact_head: str | None = None,
+    pull_request_number: int | None = None,
 ) -> tuple[list[Write], list[str]]:
     """The fast-path records for a batch of observations, plus the refusal reasons (never silently dropped)."""
 
@@ -763,6 +774,7 @@ def ingestion_writes(
     refusals: list[str] = []
     pending: dict[str, str] = {}  # fingerprint -> family, within this batch
     queued: set[str] = set()
+    material: set[str] = set()
     for observation in observations:
         if not str(observation.get("event_id", "")).startswith(("review-comment-", "sonar-issue-")):
             continue  # top-level reviews and clean/unavailable sensors are not findings
@@ -775,6 +787,14 @@ def ingestion_writes(
             refusals.append(f"{observation.get('event_id')}: {error}")
             continue
         identity = evidence["finding_id"]
+        if (
+            exact_head is not None
+            and pull_request_number is not None
+            and _sonar_snapshot_row(observation, pull_request_number, exact_head)
+            and _sonar_material(observation)
+            and (identity not in view.findings or not view.findings[identity].sonar_material)
+        ):
+            material.add(identity)
         if identity in view.findings or identity in queued:
             continue  # first observation wins; later heads re-observe the same thread (idempotent fast path)
         queued.add(identity)
@@ -811,6 +831,10 @@ def ingestion_writes(
                 },
             )
         )
+    writes.extend(
+        Write("sonar_material_observed", {"finding_id": identity, "observed_head_sha": exact_head})
+        for identity in sorted(material)
+    )
     return writes, refusals
 
 
@@ -1122,12 +1146,36 @@ def receipt_obligations(
     return identities, unresolvable
 
 
+SONAR_MATERIAL_BLOCK_PREFIX = "Sonar material findings unresolved:"
+
+
+# Distinct from legacy count-only checks, which cannot identify past findings.
+SIGNED_SONAR_BLOCK_PREFIX = "Signed Sonar material findings unresolved:"
+
+
+def _sonar_snapshot_row(observation: Mapping[str, Any], pr: int | None, head: str | None) -> bool:
+    return (
+        observation.get("source") == observation.get("provider") == "sonar"
+        and observation.get("reviewer") == "sonarqube-cloud"
+        and observation.get("availability") == "available"
+        and (pr is None or observation.get("source_pr") == pr)
+        and (head is None or observation.get("reviewed_head_sha") == head)
+    )
+
+
+def _sonar_material(observation: Mapping[str, Any]) -> bool:
+    categories = observation.get("sonar_material_categories")
+    return isinstance(categories, list) and any(value in ("security", "correctness") for value in categories)
+
+
 def receipt_verdict(
     view: KnowledgeView,
     observations: Sequence[Mapping[str, Any]],
     *,
     repository_id: int,
     trusted_reviewers: frozenset[str],
+    exact_head: str | None = None,
+    pull_request_number: int | None = None,
 ) -> tuple[str, str]:
     """The Knowledge Receipt transport verdict for one PR's observations (ADR 0039 L11, Issue #527).
 
@@ -1155,6 +1203,52 @@ def receipt_verdict(
             "failure",
             f"{unresolvable} confirmed obligation(s) could not be identified from malformed evidence",
         )
+    # Project obligations from the authenticated ledger, not the latest list.
+    known = {
+        identity
+        for identity, item in view.findings.items()
+        if getattr(item, "sonar_material", False)
+        and (pull_request_number is None or item.pull_request_number == pull_request_number)
+    }
+    relevant = set(known)
+    snapshot: dict[str, list[tuple[str, str]]] = {}
+    incomplete_sonar = any(
+        observation.get("source") == "sonar" and observation.get("availability") != "available"
+        for observation in observations
+    )
+    for observation in observations:
+        if not _sonar_snapshot_row(observation, pull_request_number, exact_head):
+            continue
+        if not str(observation.get("event_id", "")).startswith("sonar-issue-"):
+            continue
+        try:
+            observed = finding_from_observation(
+                observation, repository_id=repository_id, trusted_reviewers=trusted_reviewers
+            )
+        except FindingRefused:
+            if _sonar_material(observation):
+                return "failure", f"{SONAR_MATERIAL_BLOCK_PREFIX} identity unavailable"
+            incomplete_sonar = True
+            continue
+        finding = observed["finding_id"]
+        if _sonar_material(observation):
+            relevant.add(finding)
+        snapshot.setdefault(finding, []).append(
+            (str(observation.get("sonar_provider_status")), observed["provenance"]["reviewed_head_sha"])
+        )
+    sonar_pending = set()
+    for finding in relevant:
+        rows = snapshot.get(finding, [])
+        if (
+            incomplete_sonar
+            or len(rows) != 1
+            or rows[0][0] != "FIXED"
+            or not verified_receipt_at_head(view, finding, exact_head=rows[0][1])
+        ):
+            sonar_pending.add(finding)
+    if sonar_pending:
+        prefix = SIGNED_SONAR_BLOCK_PREFIX if sonar_pending <= known else SONAR_MATERIAL_BLOCK_PREFIX
+        return "failure", f"{prefix} {len(sonar_pending)}"
     if not missing:
         detail = (
             "no verified applicable receipt obligation" if not obligated else f"{len(obligated)} receipt(s) verified"

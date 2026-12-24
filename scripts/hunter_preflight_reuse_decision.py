@@ -31,17 +31,23 @@ Refusing reuse always runs the full trusted gates. It costs time, never proof.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
+import platform
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 
 import hunter_ci_impact as impact
 import hunter_governance_review_v2 as governance
+import hunter_validation_receipt as receipts
 import hunter_validation_reuse as reuse
 
 #: Paths a candidate may not touch and still reuse the hosted exact-head proof.
@@ -50,44 +56,13 @@ import hunter_validation_reuse as reuse
 #: full gates against them. Base is the admission routing authority
 #: (``PREFLIGHT_OWNED_PATHS``) plus the pytest/validation definition surfaces
 #: the trusted structure guard already owns.
-TRUSTED_DEFINITION_PATHS = frozenset(governance.PREFLIGHT_OWNED_PATHS) | frozenset(
-    {
-        ".github/workflows/ci.yml",
-        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-        "docs/CODE_WRITE_POLICY.json",
-        "docs/VALIDATION_STAGE_CONTRACT.json",
-        "pyproject.toml",
-        "pytest.ini",
-        "tox.ini",
-        "setup.cfg",
-        "requirements/ci-constraints.txt",
-        "scripts/hunter_github_contract.py",
-        "scripts/hunter_validation_receipt.py",
-        "scripts/hunter_validation_reuse.py",
-        "scripts/hunter_ci_impact.py",
-        "scripts/hunter_preflight_reuse_decision.py",
-        "tests/conftest.py",
-    }
-)
-
-
-TRUSTED_DEFINITION_PREFIXES = (
-    "build_backend/",
-    "requirements/",
-    ".github/actions/",
-    ".github/workflows/",
-    "tests/",
-)
+TRUSTED_DEFINITION_PATHS = frozenset(receipts.DEFINITION_PATHS) | receipts.TOOL_CONFIG_BASENAMES
+TRUSTED_DEFINITION_PREFIXES = receipts.DEFINITION_PREFIXES
 
 
 def is_trusted_definition_path(path: str) -> bool:
-    """Fail closed for candidate-controlled build/bootstrap and validation definitions."""
-    return (
-        path in TRUSTED_DEFINITION_PATHS
-        or any(path.startswith(prefix) for prefix in TRUSTED_DEFINITION_PREFIXES)
-        or path == "conftest.py"
-        or path.endswith("/conftest.py")
-    )
+    """Only proof-producing definition paths require a second, fresh proof."""
+    return receipts.is_definition_path(path)
 
 
 def changed_paths_between(root: Path, source_head: str, current_head: str) -> tuple[list[str] | None, str]:
@@ -298,6 +273,7 @@ def decide(
     fetch: reuse.Fetch | None = None,
     wait_seconds: float = 0,
     poll_seconds: float = 15,
+    trusted_definition_root: Path | None = None,
 ) -> tuple[bool, str]:
     """Whether the trusted candidate lane may stand on the hosted exact-head proof."""
     try:
@@ -322,6 +298,39 @@ def decide(
     if touched:
         return False, f"candidate changes trusted validation definition paths: {', '.join(touched)}"
 
+    if trusted_definition_root is not None:
+        try:
+            if receipts.resolve_head_sha(trusted_definition_root) != base_sha:
+                return False, "trusted definition checkout does not match the exact PR base"
+            verified = reuse.resolve(
+                candidate_root,
+                event_name="pull_request",
+                head_sha=head_sha,
+                repository=repository,
+                token=token,
+                fetch=fetch,
+                trusted_definition_root=trusted_definition_root,
+            )
+        except (OSError, receipts.ValidationEvidenceUnavailable) as exc:
+            return False, f"trusted definition evidence unavailable ({exc})"
+        if not verified.reusable:
+            return False, verified.reason
+        still_matches, reason = _pr_identity_still_matches(repository, token, pr_number, head_sha, base_sha)
+        if not still_matches:
+            return False, reason
+        try:
+            live_base = governance.request_json(repository, token, "GET", "git/ref/heads/main")
+            if (
+                not isinstance(live_base, dict)
+                or live_base.get("ref") != "refs/heads/main"
+                or not isinstance(live_base.get("object"), dict)
+                or live_base["object"].get("sha") != base_sha
+            ):
+                return False, "protected main moved or base evidence is unavailable"
+        except Exception as exc:  # noqa: BLE001 - unavailable identity is never reusable
+            return False, f"protected main recheck unavailable ({type(exc).__name__})"
+        return True, verified.reason
+
     # Issue #606: a metadata-only HEAD change (e.g. a review-request-only
     # commit) leaves the tested inputs unchanged. The metadata classification
     # applies to the source-proof-to-current commit delta, not to the cumulative
@@ -333,7 +342,7 @@ def decide(
     # Ordinary code changes cannot reuse a *previous* HEAD, but may reuse a
     # concurrently completing full proof for this exact HEAD. Only the hosted
     # bounded-wait path (not existing zero-wait callers) takes that route.
-    if changed_paths and not (wait_seconds > 0 and not impact.classify_review_metadata_only(changed_paths)):
+    if changed_paths and impact.classify_review_metadata_only(changed_paths):
         source_head, source_problem = reuse.find_previous_proven_head(repository, token, head_sha)
         if not source_head:
             return False, f"metadata-only candidate has no usable source proof ({source_problem})"
@@ -398,6 +407,189 @@ def decide(
     return False, decision.reason
 
 
+def _read_shadow_bytes(path: Path) -> bytes:
+    # Diagnostic paths are still untrusted. Never follow symlinks or read an
+    # unbounded file after candidate execution.
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+        return b""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return b""
+            data = handle.read(8_000_001)
+        return data if len(data) <= 8_000_000 else b""
+    except OSError:
+        return b""
+
+
+def _shadow_document(data: bytes) -> dict:
+    try:
+        value = json.loads(data)
+        return value if isinstance(value, dict) else {}
+    except (ValueError, UnicodeError):
+        return {}
+
+
+def _shadow_runner_directory() -> Path:
+    """Mint the diagnostic directory only from the trusted runner root."""
+    raw = os.environ.get("RUNNER_TEMP")
+    if not raw:
+        raise ValueError("trusted RUNNER_TEMP is required")
+    root = Path(raw)
+    if not root.is_absolute() or ".." in root.parts or root.resolve(strict=True) != root or not root.is_dir():
+        raise ValueError("RUNNER_TEMP is not a canonical directory")
+    directory = root / "hunter-incremental-shadow"
+    if directory.is_symlink():
+        raise ValueError("shadow directory is indirect")
+    return directory
+
+
+def prepare_incremental_shadow(
+    root: Path,
+    trusted_root: Path,
+    directory: Path,
+    *,
+    repository: str,
+    pr: int,
+    base: str,
+    head: str,
+    previous: str,
+    run_id: int,
+    attempt: int,
+    token: str,
+) -> None:
+    """Existing trusted job, read-only preparation; no verdict or reuse output."""
+    if receipts.resolve_head_sha(trusted_root) != base or receipts.resolve_head_sha(root) != head:
+        raise ValueError("exact checkout binding unavailable")
+    # Preparation may create only a fresh directory, never reuse or follow
+    # an existing candidate-controlled directory.
+    directory.mkdir(mode=0o700, exist_ok=False)
+    closure, inputs = impact.incremental_shadow_bundle(root, base, previous, head)
+    # These are observed environment identities, not a certificate that an
+    # arbitrary unit has no time/network/random/order dependency.
+    environment = {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "toolchain": receipts.measured_toolchain(),
+        "lane": os.environ.get("HUNTER_SHADOW_LANE", ""),
+        "runner_image": os.environ.get("ImageVersion", ""),
+        "runner_os": os.environ.get("ImageOS", ""),
+        "hash_seed": os.environ.get("PYTHONHASHSEED", ""),
+        "worker_capacity": os.cpu_count(),
+        "installed_packages": sorted(
+            (str(dist.metadata.get("Name", "")), dist.version) for dist in metadata.distributions()
+        ),
+        "allowlisted_environment": {
+            key: os.environ.get(key, "")
+            for key in (
+                "PYTHONPATH",
+                "PYTEST_PLUGINS",
+                "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+                "TZ",
+                "LANG",
+                "LC_ALL",
+                "RUNNER_OS",
+                "RUNNER_ARCH",
+            )
+        },
+    }
+    definition = receipts.definition_identity(trusted_root).removeprefix("sha256:")
+    environment_digest = hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest()
+
+    def bind(values: dict[str, str]) -> dict[str, str]:
+        return {
+            unit: hashlib.sha256(
+                json.dumps([digest, definition, environment_digest], separators=(",", ":")).encode()
+            ).hexdigest()
+            for unit, digest in values.items()
+        }
+
+    current_inputs, previous_inputs = bind(inputs["current"]), bind(inputs["previous"])
+    affected = set(closure["affected_paths"])
+    common = any(
+        current_inputs[node] == previous_inputs[node] and node.split("::", 1)[0] not in affected
+        for node in current_inputs.keys() & previous_inputs.keys()
+    )
+    source = (
+        reuse.find_shadow_source(repository, token, pr, base, previous)
+        if closure["linear"] and not closure["full_required"] and common
+        else None
+    )
+    observation = reuse.download_shadow_artifact(repository, token, source) if source else None
+    source_data = (
+        json.dumps(observation, sort_keys=True, separators=(",", ":"), allow_nan=False).encode() if observation else b""
+    )
+    if len(source_data) > 8_000_000:
+        source_data = b""
+    if source_data:
+        with (directory / "previous.json").open("xb") as handle:
+            handle.write(source_data)
+    plan = {
+        "repository": repository,
+        "pr": pr,
+        "base_sha": base,
+        "head_sha": head,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "definition_digest": definition,
+        "environment_digest": environment_digest,
+        "impact": closure,
+        "expected_source": source,
+        "current_inputs": current_inputs,
+        "previous_inputs": previous_inputs,
+        "source_bytes_verified": bool(source_data),
+        "source_observation_digest": hashlib.sha256(source_data).hexdigest() if source_data else "",
+    }
+    data = json.dumps(plan, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(data) > 8_000_000:
+        raise ValueError("shadow plan too large")
+    with (directory / "plan.json").open("xb") as handle:
+        handle.write(data)
+    # GitHub captures the output of this step before candidate execution. The
+    # finalize step receives the digest independently of the files writable
+    # by candidate tests. It is not a trusted full-proof result.
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+            handle.write(f"shadow_plan_digest={hashlib.sha256(data).hexdigest()}\n")
+
+
+def finalize_incremental_shadow(directory: Path, expected_plan_digest: str) -> None:
+    plan_data = _read_shadow_bytes(directory / "plan.json")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", expected_plan_digest or "")
+        or hashlib.sha256(plan_data).hexdigest() != expected_plan_digest
+    ):
+        print("[Hunter Incremental Shadow] pre-execution plan binding unavailable; full verdict unchanged")
+        return
+    plan = _shadow_document(plan_data)
+    current = _shadow_document(_read_shadow_bytes(directory / "observation.json"))
+    prior_data = _read_shadow_bytes(directory / "previous.json")
+    previous = (
+        _shadow_document(prior_data)
+        if plan.get("source_bytes_verified") is True
+        and hashlib.sha256(prior_data).hexdigest() == plan.get("source_observation_digest")
+        else None
+    )
+    if previous is None:
+        plan["source_bytes_verified"] = False
+    if not plan or not current:
+        print("[Hunter Incremental Shadow] observation unavailable; full verdict unchanged")
+        return
+    report = reuse.compare_shadow_observations(plan, current, previous)
+    report["plan_digest"] = expected_plan_digest
+    report["receipt_digest"] = receipts.incremental_shadow_receipt_digest(report)
+    payload = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if len(payload) > 8_000_000:
+        print("[Hunter Incremental Shadow] report exceeds bound; full verdict unchanged")
+        return
+    with (directory / "shadow.json").open("xb") as handle:
+        handle.write(payload)
+    print(
+        f"[Hunter Incremental Shadow] observed={len(report['units'])}; counterfactual={len(report['would_preserve'])}; escapes={len(report['observed_escapes'])}; actual reuse=0; full verdict unchanged",
+        flush=True,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -419,7 +611,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="The exact candidate checkout the hosted exact-head proof validated.",
     )
+    shadow_mode = parser.add_mutually_exclusive_group()
+    shadow_mode.add_argument("--shadow-prepare", action="store_true")
+    shadow_mode.add_argument("--shadow-finalize", action="store_true")
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--previous-head", default="")
     args = parser.parse_args(argv)
+
+    if args.shadow_prepare or args.shadow_finalize:
+        try:
+            directory = _shadow_runner_directory()
+            trusted_root = Path(__file__).resolve().parents[1]
+            candidate_root = trusted_root / "candidate"
+            if (
+                args.candidate_root not in (Path("candidate"), candidate_root)
+                or candidate_root.resolve(strict=True) != candidate_root
+                or not candidate_root.is_dir()
+            ):
+                raise ValueError("shadow candidate checkout is outside the trusted boundary")
+            if args.shadow_prepare:
+                prepare_incremental_shadow(
+                    candidate_root,
+                    trusted_root,
+                    directory,
+                    repository=args.repository,
+                    pr=int(args.pr or 0),
+                    base=args.base_sha,
+                    head=args.head_sha,
+                    previous=args.previous_head,
+                    run_id=int(os.environ["GITHUB_RUN_ID"]),
+                    attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                    token=os.environ.get("GITHUB_TOKEN", ""),
+                )
+            else:
+                finalize_incremental_shadow(directory, os.environ.get("HUNTER_SHADOW_PLAN_DIGEST", ""))
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+            print(f"[Hunter Incremental Shadow] unavailable ({type(error).__name__}); full verdict unchanged")
+        return 0
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
     try:
@@ -446,14 +674,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository=args.repository,
             pr_number=args.pr,
             token=token,
-            wait_seconds=_near_completion_wait_budget(args.repository, token, args.head_sha),
+            wait_seconds=0,
+            trusted_definition_root=Path(__file__).resolve().parents[1],
         )
     except Exception as exc:  # noqa: BLE001 - reuse is optional; full gates are the fail-closed path
         reusable, reason = False, f"reuse decision failed ({type(exc).__name__}: {exc})"
         if args.push:
             emit(False, reason, execution_mode=reuse.PROOF_MODE_FULL)
             return 0
-    emit(reusable, reason)
+    emit(reusable, reason, execution_mode=reuse.PROOF_MODE_REUSE if reusable else reuse.PROOF_MODE_FULL)
     return 0
 
 
