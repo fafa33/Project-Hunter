@@ -1262,7 +1262,8 @@ def test_publish_workflow_pr_head_binding_remains_fail_closed():
     context_step = next(s for s in steps if s.get("id") == "context")
     assert context_step["env"]["RUN_ID"] == "${{ github.event.workflow_run.id }}"
     assert "pull_requests[0].number" in context_step["run"]
-    assert 'if [ "$head_sha" != "$run_sha" ]' in context_step["run"]
+    assert '[ "$run_event" = pull_request ] && [ "$head_sha" != "$run_sha" ]' in context_step["run"]
+    assert ".head.sha == $head and .base.sha == $base" in context_step["run"]
     assert "exit 1" in context_step["run"]
 
 
@@ -1577,18 +1578,20 @@ def test_trusted_replay_workflows_separate_candidate_and_publisher_permissions()
     validate_header = (root / "hunter-trusted-orchestrator-replay-validate.yml").read_text().split("jobs:", 1)[0]
     assert "pull_request:" in validate_header
     assert "pull_request_target:" not in validate_header
-    assert "workflow_dispatch:" not in validate_header
+    assert "workflow_dispatch:" in validate_header
+    assert set(validate[True]["workflow_dispatch"]["inputs"]) == {"pr_number", "candidate_sha", "base_sha"}
     assert "workflow_run:" not in validate_header
     assert validate["jobs"]
     for job in validate["jobs"].values():
         checkouts = [step for step in job["steps"] if "actions/checkout" in step.get("uses", "")]
         assert any(
-            step.get("with", {}).get("ref") == "${{ github.event.repository.default_branch }}" for step in checkouts
+            step.get("with", {}).get("ref") == "${{ github.event.pull_request.base.sha || github.sha }}"
+            for step in checkouts
         )
         assert all(step.get("with", {}).get("ref") != "${{ github.head_ref }}" for step in checkouts)
     assert "workflow_run:" in (root / "hunter-trusted-orchestrator-replay-publish.yml").read_text().split("jobs:", 1)[0]
     for job in validate["jobs"].values():
-        assert job["permissions"] == {"contents": "read"}
+        assert job["permissions"] in ({"contents": "read"}, {"contents": "read", "pull-requests": "read"})
         assert not any("statuses" in str(step) for step in job["steps"])
         for step in job["steps"]:
             if "uses" in step and "actions/checkout" in step["uses"]:
@@ -1597,7 +1600,7 @@ def test_trusted_replay_workflows_separate_candidate_and_publisher_permissions()
     assert publisher["permissions"]["statuses"] == "write"
     assert publisher["permissions"]["pull-requests"] == "read"
     assert all("actions/checkout" not in step.get("uses", "") for step in publisher["steps"])
-    assert 'if [ "$head_sha" != "$run_sha" ]' in publisher["steps"][0]["run"]
+    assert '[ "$run_event" = pull_request ] && [ "$head_sha" != "$run_sha" ]' in publisher["steps"][0]["run"]
 
 
 def test_replay_publisher_uses_only_upstream_unprivileged_evidence():
@@ -1696,7 +1699,7 @@ def test_publisher_accepts_ref_qualified_validation_run_path_only_for_expected_w
     context = next(step for step in doc["jobs"]["publish-proof"]["steps"] if step.get("id") == "context")["run"]
     # Execute the actual publisher guard rather than copying its comparison.
     guard = context[context.index('if [ "${run_path%%@*}"') :]
-    guard = guard[: guard.index('if [ -z "$pr_number" ]')]
+    guard = guard[: guard.index('title="$(jq')]
     expected = ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml"
     for path, accepted in (
         (expected, True),
@@ -1720,7 +1723,8 @@ def test_publisher_latest_run_match_is_bound_to_the_exact_run_head_sha():
     doc = yaml.safe_load(Path(".github/workflows/hunter-trusted-orchestrator-replay-publish.yml").read_text())
     context = next(s for s in doc["jobs"]["publish-proof"]["steps"] if s.get("id") == "context")["run"]
     assert "pull_requests[0].number" in context
-    assert "$4 == sha" in context and '-v sha="$run_sha"' in context
+    assert '-f head_sha="$head_sha"' in context and '-f head_sha="$base_sha"' in context
+    assert ".head_sha == $head" in context and ".head_sha == $base" in context
     assert "$3 == sha && $4 == pr" not in context and '-v pr="$pr_number"' not in context
 
 
@@ -1733,8 +1737,9 @@ def test_publisher_latest_run_lookup_is_paginated_and_bound_to_exact_pr_head():
     assert "-f event=pull_request" in context
     assert ".head_sha" in context
     assert "pull_requests[0].head.sha" not in context
-    assert '-v sha="$run_sha"' in context
-    assert "$4 == sha" in context
+    assert '-f head_sha="$head_sha"' in context
+    assert '-f head_sha="$base_sha"' in context
+    assert ".head_sha == $head" in context and ".head_sha == $base" in context
     assert 'if [ "$latest_run" != "$RUN_ID" ]; then' in context
     assert '-f branch="$head_ref"' not in context
 
@@ -2354,3 +2359,301 @@ def test_main_reports_the_pristine_digest_when_the_candidate_tree_is_unchanged(t
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["outcome"] == "pass"
     assert payload["candidate_module_digest"] == pristine
+
+
+def _option_b_repository(tmp_path: Path) -> tuple[Path, Path, str]:
+    base = tmp_path / "base"
+    base.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(("git", "-C", str(base), *args), text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.com")
+    git("config", "commit.gpgsign", "false")
+    files = {
+        "scripts/hunter_review_orchestrator.py": "from hunter.task_scope import TaskScopeContract\n",
+        "src/hunter/task_scope.py": "class TaskScopeContract: pass\n",
+        "src/hunter/product.py": "VALUE = 1\n",
+        "docs/DEFECT_REGISTRY.json": json.dumps(
+            {
+                "families": [
+                    {"id": "DFF-040", "applicability": {"changed_paths": ["scripts/hunter_review_orchestrator.py"]}}
+                ]
+            }
+        ),
+        "docs/CODE_WRITE_POLICY.json": json.dumps(
+            {"connector_write_ingress": {"root_of_trust_paths": ["scripts/hunter_review_orchestrator.py"]}}
+        ),
+    }
+    for name, body in files.items():
+        p = base / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body)
+    git("add", ".")
+    git("commit", "-qm", "base")
+    sha = git("rev-parse", "HEAD")
+    candidate = tmp_path / "candidate"
+    subprocess.run(("git", "clone", "-q", str(base), str(candidate)), check=True)
+    subprocess.run(("git", "-C", str(candidate), "config", "user.name", "Fixture"), check=True)
+    subprocess.run(("git", "-C", str(candidate), "config", "user.email", "fixture@example.com"), check=True)
+    subprocess.run(("git", "-C", str(candidate), "config", "commit.gpgsign", "false"), check=True)
+    return base, candidate, sha
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ("src/hunter/product.py", False),
+        ("src/hunter/task_scope.py", True),
+        ("scripts/new_helper.py", True),
+        ("src/hunter/unmapped.py", True),
+    ],
+)
+def test_option_b_exact_closure_and_unknown(tmp_path: Path, path: str, expected: bool):
+    base, candidate, sha = _option_b_repository(tmp_path)
+    p = candidate / path
+    p.write_text("VALUE = 2\n")
+    subprocess.run(("git", "-C", str(candidate), "add", "."), check=True)
+    subprocess.run(("git", "-C", str(candidate), "commit", "-qm", "change"), check=True)
+    head = subprocess.check_output(("git", "-C", str(candidate), "rev-parse", "HEAD"), text=True).strip()
+    assert replay.replay_scope_required(base, candidate, sha, head) is expected
+    assert replay.replay_scope_required(base, candidate, sha, head, on_demand=True)
+    assert replay.replay_scope_required(base, candidate, sha, "invalid")
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [
+        ("unrelated", "true"),
+        ("tampered-workflow", "false"),
+        ("relevant", "false"),
+        ("owner-dispatch", "false"),
+        ("foreign-dispatch", None),
+        ("foreign-triggering-actor", None),
+        ("wrong-dispatch-base", None),
+        ("stale-head", None),
+        ("stale-base", None),
+        ("stale-attempt", None),
+        ("newer-run", None),
+        ("failed-list", None),
+    ],
+)
+def test_option_b_publisher_executes_exact_context(tmp_path: Path, case: str, expected: str | None):
+    import base64
+    import os
+
+    context = next(s for s in _publish_workflow_doc()["jobs"]["publish-proof"]["steps"] if s.get("id") == "context")
+    head, base = "a" * 40, "b" * 40
+    repo = "fafa33/Project-Hunter"
+    manual = "dispatch" in case or case == "foreign-triggering-actor"
+    run = {
+        "id": 100,
+        "run_number": 10,
+        "run_attempt": 2 if case == "stale-attempt" else 1,
+        "event": "workflow_dispatch" if manual else "pull_request",
+        "path": ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml",
+        "head_sha": base if manual and case != "wrong-dispatch-base" else head,
+        "display_title": f"Replay PR 42 HEAD {head} BASE {base}",
+        "actor": {"login": "foreign" if case == "foreign-dispatch" else "fafa33"},
+        "triggering_actor": {"login": "foreign" if case == "foreign-triggering-actor" else "fafa33"},
+        "head_branch": "main" if manual else "feature",
+        "head_repository": {"full_name": repo},
+        "pull_requests": [] if manual else [{"number": 42}],
+    }
+    unrelated = case in ("unrelated", "tampered-workflow")
+    steps = [
+        {"name": "Determine exact trusted Replay scope", "conclusion": "success"},
+        {"name": "Run trusted candidate orchestrator replay", "conclusion": "skipped" if unrelated else "success"},
+        {"name": "Upload replay receipt", "conclusion": "skipped" if unrelated else "success"},
+    ]
+    doc = {
+        "run": run,
+        "pr": {
+            "state": "open",
+            "head": {"sha": "c" * 40 if case == "stale-head" else head},
+            "base": {"sha": "c" * 40 if case == "stale-base" else base, "ref": "main", "repo": {"full_name": repo}},
+        },
+        "jobs": [
+            {
+                "jobs": [
+                    {"name": "Trusted Candidate Orchestrator Replay", "conclusion": "success", "steps": steps},
+                    {
+                        "name": "Independently Verify Candidate Module Digests",
+                        "conclusion": "skipped" if unrelated else "success",
+                    },
+                ]
+            }
+        ],
+        "base": base,
+        "workflow": base64.b64encode(b"trusted workflow").decode(),
+        "changed": base64.b64encode(b"different workflow").decode(),
+        "case": case,
+    }
+    payload = tmp_path / "fixture.json"
+    payload.write_text(json.dumps(doc))
+    gh = tmp_path / "gh"
+    gh.write_text("#!" + sys.executable + "\n" + """import os, json, sys
+d = json.load(open(os.environ["REPLAY_TEST_FIXTURE"]))
+a = sys.argv[1:]
+url = a[1]
+if '/attempts/' in url:
+    print(json.dumps(d['jobs']))
+elif '/actions/runs/' in url:
+    print(json.dumps(d['run']))
+elif '/pulls/' in url:
+    print(json.dumps(d['pr']))
+elif '/commits/main' in url:
+    print(d['base'])
+elif '/contents/' in url:
+    print(d['changed'] if d['case'] == 'tampered-workflow' and not url.endswith(d['base']) else d['workflow'])
+elif '/actions/workflows/' in url:
+    event = next(x.split('=',1)[1] for x in a if x.startswith('event='))
+    if d['case'] == 'failed-list' and event == 'pull_request':
+        sys.exit(1)
+    if d['run']['event'] == event:
+        print(json.dumps(d['run']))
+        if d['case'] == 'newer-run':
+            print(json.dumps(dict(d['run'], id=101, run_number=11, display_title='unexpected newer title')))
+else:
+    sys.exit(3)
+""")
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+    env = dict(
+        os.environ,
+        PATH=f"{tmp_path}:{os.environ['PATH']}",
+        GH_REPO=repo,
+        RUN_ID="100",
+        EVENT_ATTEMPT="1",
+        GITHUB_OUTPUT=str(output),
+        REPLAY_TEST_FIXTURE=str(payload),
+    )
+    res = subprocess.run(("bash", "-c", context["run"]), cwd=tmp_path, env=env, text=True, capture_output=True)
+    if expected is None:
+        assert res.returncode != 0, (case, res.stdout, res.stderr)
+        assert not output.exists()
+    else:
+        assert res.returncode == 0, (case, res.stdout, res.stderr)
+        data = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        assert data["skip"] == expected
+        assert data["head_sha"] == head and data["base_sha"] == base
+        assert data["workflow_sha"] == (base if manual else head)
+
+
+def test_option_b_skip_cannot_publish_or_execute_replay():
+    import yaml
+
+    doc = yaml.safe_load((REPO_ROOT / ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml").read_text())
+    jobs = doc["jobs"]
+    steps = jobs["validate-replay"]["steps"]
+    scope = next(i for i, step in enumerate(steps) if step.get("id") == "scope")
+    for name in (
+        "Provision and verify trusted network namespace",
+        "Run trusted candidate orchestrator replay",
+        "Upload replay receipt",
+    ):
+        i = next(i for i, step in enumerate(steps) if step["name"] == name)
+        assert scope < i and steps[i]["if"] == "steps.scope.outputs.required != 'false'"
+    assert "outputs.required != 'false'" in jobs["verify-candidate-digest"]["if"]
+    for step in _publish_workflow_doc()["jobs"]["publish-proof"]["steps"][1:]:
+        assert "steps.context.outputs.skip != 'true'" in step["if"]
+
+
+@pytest.mark.parametrize("change", ["rename", "mode"])
+def test_option_b_scope_fails_closed_on_rename_and_mode_change(tmp_path: Path, change: str):
+    base, candidate, sha = _option_b_repository(tmp_path)
+    old = candidate / "src/hunter/product.py"
+    if change == "rename":
+        old.rename(candidate / "src/hunter/renamed.py")
+        subprocess.run(("git", "-C", str(candidate), "add", "-A"), check=True)
+    else:
+        subprocess.run(("git", "-C", str(candidate), "update-index", "--chmod=+x", str(old)), check=True)
+        old.chmod(0o755)
+    subprocess.run(("git", "-C", str(candidate), "commit", "-qm", change), check=True)
+    head = subprocess.check_output(("git", "-C", str(candidate), "rev-parse", "HEAD"), text=True).strip()
+    assert replay.replay_scope_required(base, candidate, sha, head)
+
+
+def test_option_b_first_upgrade_with_old_base_scope_missing_runs_full(tmp_path: Path):
+    import os
+
+    import yaml
+
+    base, _, sha = _option_b_repository(tmp_path)
+    # Recreate the predecessor's actual CLI command surface by removing only
+    # the new scope subparser. No historical commit or network is required.
+    previous = (REPO_ROOT / "scripts/hunter_trusted_orchestrator_replay.py").read_text()
+    start = previous.index('    scope = sub.add_parser("scope")')
+    end = previous.index('    run = sub.add_parser("run")', start)
+    (base / "scripts/hunter_trusted_orchestrator_replay.py").write_text(previous[:start] + previous[end:])
+    shutil.copyfile(
+        REPO_ROOT / "scripts/hunter_trusted_orchestrator_replay_definition.json",
+        base / "scripts/hunter_trusted_orchestrator_replay_definition.json",
+    )
+    candidate = base / "candidate"
+    subprocess.run(("git", "clone", "-q", str(base), str(candidate)), check=True)
+    doc = yaml.safe_load((REPO_ROOT / ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml").read_text())
+    step = next(s for s in doc["jobs"]["validate-replay"]["steps"] if s.get("id") == "scope")
+    out = tmp_path / "github-output"
+    env = dict(os.environ, EVENT="pull_request", BASE_SHA=sha, CANDIDATE_SHA=sha, GITHUB_OUTPUT=str(out))
+    result = subprocess.run(("bash", "-c", step["run"]), cwd=base, env=env, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert out.read_text() == "required=true\n"
+    assert "invalid choice" in result.stderr
+
+
+def test_option_b_scope_refuses_dirty_base_or_candidate(tmp_path: Path):
+    base, candidate, sha = _option_b_repository(tmp_path)
+    product = candidate / "src/hunter/product.py"
+    product.write_text("VALUE = 2\n")
+    subprocess.run(("git", "-C", str(candidate), "add", "."), check=True)
+    subprocess.run(("git", "-C", str(candidate), "commit", "-qm", "change"), check=True)
+    head = subprocess.check_output(("git", "-C", str(candidate), "rev-parse", "HEAD"), text=True).strip()
+    assert not replay.replay_scope_required(base, candidate, sha, head)
+    product.write_text("VALUE = 3\n")
+    assert replay.replay_scope_required(base, candidate, sha, head)
+    product.write_text("VALUE = 2\n")
+    (base / "src/hunter/product.py").write_text("VALUE = 9\n")
+    assert replay.replay_scope_required(base, candidate, sha, head)
+
+
+@pytest.mark.parametrize("case", ["valid", "nonowner", "foreign-trigger", "branch", "head", "base", "malformed"])
+def test_option_b_dispatch_entry_authenticates_exact_owner_and_pr(tmp_path: Path, case: str):
+    import os
+
+    import yaml
+
+    head, base = "a" * 40, "b" * 40
+    doc = yaml.safe_load((REPO_ROOT / ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml").read_text())
+    step = next(
+        s for s in doc["jobs"]["validate-replay"]["steps"] if s["name"] == "Authenticate owner on-demand authority"
+    )
+    pr = {
+        "state": "open",
+        "head": {"sha": "c" * 40 if case == "head" else head},
+        "base": {
+            "sha": "c" * 40 if case == "base" else base,
+            "ref": "main",
+            "repo": {"full_name": "fafa33/Project-Hunter"},
+        },
+    }
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\nprintf '%s' '" + json.dumps(pr) + "'\n")
+    gh.chmod(0o755)
+    env = dict(
+        os.environ,
+        PATH=f"{tmp_path}:{os.environ['PATH']}",
+        GH_REPO="fafa33/Project-Hunter",
+        OWNER="fafa33",
+        ACTOR="foreign" if case == "nonowner" else "fafa33",
+        TRIGGERING_ACTOR="foreign" if case == "foreign-trigger" else "fafa33",
+        RUN_REF="refs/heads/feature" if case == "branch" else "refs/heads/main",
+        RUN_SHA=base,
+        PR_NUMBER="42",
+        CANDIDATE_SHA="--help" if case == "malformed" else head,
+        BASE_SHA=base,
+    )
+    res = subprocess.run(("bash", "-c", step["run"]), cwd=tmp_path, env=env, text=True, capture_output=True)
+    assert (res.returncode == 0) is (case == "valid"), res.stderr
