@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -10,7 +10,12 @@ from hunter.evidence_intelligence.engineering_context_authority import (
     EngineeringContextAuthority,
     EngineeringContextAuthorityError,
 )
-from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_TASK_KEY
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    ENGINEERING_IMPLEMENT_TASK_KEY,
+    PromptTaskCompilationResult,
+    PromptTaskUnreadyError,
+    SmartPromptMachine,
+)
 from hunter.task_scope import TaskScopeContract
 
 
@@ -1188,3 +1193,290 @@ def test_registered_scope_capacity_from_live_registry() -> None:
         assert by_id[identifier]["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
     assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
     assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+
+
+def _capacity_machine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, authority: EngineeringContextAuthority
+) -> SmartPromptMachine:
+    """Use real canonical compiler, source-handling authority and signed envelope."""
+    from datetime import datetime
+
+    from evidence_pre_model_source_handling_fixture import source_handling_authority
+    from test_smart_prompt_machine_phase_a_integration import NOW, _document, _span
+
+    from hunter.evidence_intelligence.repository import EvidenceIntelligenceRepository
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        ENGINEERING_IMPLEMENT_PROFILE,
+        ENGINEERING_IMPLEMENT_ROUTE,
+        PromptMachineProfileRegistry,
+        PromptTaskRouteRegistry,
+    )
+
+    class Clock:
+        def now(self) -> datetime:
+            return NOW
+
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_SIGNING_KEY", "11" * 32)
+    monkeypatch.setenv(
+        "HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+    )
+    repository = EvidenceIntelligenceRepository(tmp_path / "capacity.sqlite")
+    repository.save_document(_document())
+    repository.save_span(_span("span-a", "governed context", 0))
+    profiles = PromptMachineProfileRegistry((ENGINEERING_IMPLEMENT_PROFILE,))
+    routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
+    return SmartPromptMachine(
+        repository=repository,
+        profiles=profiles,
+        routes=routes,
+        source_handling_resolver=lambda document_id, cutoff: source_handling_authority(
+            document_id=document_id, cutoff=cutoff
+        ),
+        engineering_context_authority=authority,
+        clock=Clock(),
+    )
+
+
+def _capacity_prompt(
+    machine: SmartPromptMachine, scope: TaskScopeContract, task: str
+) -> tuple[PromptTaskCompilationResult, dict[str, Any]]:
+    import hashlib
+
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier, PromptTaskRequest
+
+    result = machine.compile_task(
+        PromptTaskRequest(
+            document_id="document-1",
+            execution_owner_id=scope.task_id,
+            task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+            task_text=task,
+        ),
+        implementation_scope=scope,
+    )
+    artifact = result.compilation.orchestration.build_result.prompt_artifact
+    assert artifact is not None
+    content = artifact.content
+    assert len(content.encode("utf-8")) == artifact.measured_size_bytes <= 28_672
+    assert hashlib.sha256(content.encode("utf-8")).hexdigest() == artifact.content_hash
+    result.envelope.verify_issuer_signature(PromptAutomationVerifier.from_environment())
+    assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
+    objective = content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0]
+    recovered = json.loads(json.loads(objective)["untrusted_user_task"])
+    assert recovered["untrusted_task"] == task
+    assert recovered["governed_prevention_context"]["scope_base_sha"] == scope.base_sha
+    return result, cast(dict[str, Any], recovered["governed_prevention_context"])
+
+
+def test_step2a_real_scope_invariants_reach_actual_agent_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    paths = (
+        ".github/workflows/hunter-knowledge-learning.yml",
+        ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "scripts/hunter_collect_learning_observations.py",
+        "scripts/hunter_collect_sonar_observations.py",
+        "scripts/hunter_github_transport.py",
+        "src/hunter/automation/issue_agent_control.py",
+        "docs/DEFECT_REGISTRY.json",
+        ".hunter/pre-ready-hostile-review.json",
+        "tests/test_hunter_knowledge_learning_workflow.py",
+        "tests/test_issue_agent_workflows.py",
+        "tests/test_merge_readiness_refresh_contract.py",
+        "tests/test_issue_agent_lifecycle_cli_contract.py",
+        "tests/test_knowledge_event_ingestion.py",
+        "tests/test_issue_agent_knowledge.py",
+        "tests/test_knowledge_receipt_mutable_check.py",
+        "tests/test_hunter_github_transport.py",
+        "tests/test_issue_agent_control.py",
+        "tests/test_sonar_learning_observations.py",
+        "tests/test_dpm_escape_prevention.py",
+    )
+    scope = TaskScopeContract(
+        task_id="issue-532-knowledge-step-2a",
+        branch_pattern="issue-532-knowledge-step-2a",
+        base_sha="0598211d9d202870addea8b1e0d20a2c2ade197d",
+        allowed_paths=paths,
+        prohibited_paths=("config", "configs"),
+    )
+    mandatory = EngineeringContextAuthority._mandatory_family_ids(registry, paths)
+    assert len(mandatory) >= 17
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority())
+    _, context = _capacity_prompt(
+        machine, scope, 'Preserve publisher "identity", exact HEAD/Base, دانسته‌ها\n and budget.'
+    )
+    rendered = {item["id"]: item for item in context["applicable_defect_families"]}
+    for family in registry["families"]:
+        if family["id"] in mandatory:
+            assert rendered[family["id"]]["invariant"] == family["invariant"]
+            assert rendered[family["id"]]["prevention_boundary"] == family["prevention"]["boundary"]
+    assert mandatory.isdisjoint(context.get("elided_family_ids", []))
+    print(f"Step 2a: {len(mandatory)} mandatory invariants preserved in actual artifact")
+
+
+@pytest.mark.parametrize("size", [15_000, 18_000, 22_000])
+def test_spm_capacity_grows_exact_knowledge_within_unchanged_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, size: int
+) -> None:
+    import hashlib
+
+    target = "scripts/capacity.py"
+    family = _family("DFF-CAPACITY", target, invariant='ثبات "exact"\n\\ ' + "x" * size)
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": [family],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-CAPACITY",
+                        "families": ["DFF-CAPACITY"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    result, context = _capacity_prompt(machine, _scope(target), 'Retain the complete "rule"\n without a reference.')
+    assert context["applicable_defect_families"][0]["invariant"] == family["invariant"]
+    expected = hashlib.sha256(
+        json.dumps(
+            [{"id": "DFF-CAPACITY", "rule": family}], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode()
+    ).hexdigest()
+    assert context["selected_prevention_rules_sha256"] == expected
+    assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
+
+
+def test_spm_capacity_refuses_whole_prompt_overflow_without_truncating_task(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    family = _family("DFF-CAPACITY", target, invariant="x" * 19_000)
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": [family],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-CAPACITY",
+                        "families": ["DFF-CAPACITY"],
+                        "changed_paths": [target],
+                        "finding_ids": ["fixture"],
+                        "selectors": ["tests/test_example.py::test_example"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    with pytest.raises(PromptTaskUnreadyError) as raised:
+        _capacity_prompt(machine, _scope(target), '"\\' * 4_000)
+    _assert_capacity_refusal(raised.value)
+
+
+def _assert_capacity_refusal(error: PromptTaskUnreadyError) -> None:
+    assert error.outcome == "INSUFFICIENT_BUDGET"
+    assert error.prompt_artifact_id is None
+    assert "INSUFFICIENT_BUDGET" in error.reason_codes
+    assert error.preflight_size_bytes is not None
+    assert error.preflight_size_bytes > error.available_input_bytes == 28_672
+    assert error.task_key == ENGINEERING_IMPLEMENT_TASK_KEY
+    assert error.route_id == "engineering-implement-route"
+    assert error.profile_id == "engineering-implement"
+    assert isinstance(error.__cause__, EngineeringContextAuthorityError)
+    assert error.__cause__.reason_code == "PREVENTION_CONTEXT_BUDGET_EXCEEDED"
+
+
+def test_spm_capacity_does_not_mask_non_budget_eca_refusal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = _registry(tmp_path, [_family("DFF-TEST"), _family("DFF-TEST")])
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    with pytest.raises(EngineeringContextAuthorityError, match="duplicate defect family") as raised:
+        _capacity_prompt(machine, _scope("src/hunter/"), "Preserve authority errors.")
+    assert raised.value.reason_code == "DUPLICATE_DEFECT_FAMILY"
+
+
+def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    previous_digest = None
+    for count in (12, 16, 20, 32):
+        required = [
+            _family(f"DFF-C{i:02d}", target, invariant=f"Rule {i}: " + "ر" * 480 + ' "strict"\n\\')
+            for i in range(count)
+        ]
+        registry.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "families": required,
+                    "preventive_obligations": [
+                        {
+                            "id": "PO-CAPACITY",
+                            "families": [f["id"] for f in required],
+                            "changed_paths": [target],
+                            "finding_ids": ["fixture"],
+                            "selectors": ["tests/test_example.py::test_example"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = tmp_path / f"case-{count}"
+        env.mkdir()
+        machine = _capacity_machine(monkeypatch, env, EngineeringContextAuthority(registry_path=registry))
+        if count == 32:
+            with pytest.raises(PromptTaskUnreadyError) as raised:
+                _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+            _assert_capacity_refusal(raised.value)
+            continue
+        result, context = _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+        by_id = {item["id"]: item for item in context["applicable_defect_families"]}
+        assert set(by_id) == {f["id"] for f in required}
+        assert all(by_id[f["id"]]["invariant"] == f["invariant"] for f in required)
+        assert not context.get("elided_family_ids")
+        assert previous_digest != context["selected_prevention_rules_sha256"]
+        previous_digest = context["selected_prevention_rules_sha256"]
+        artifact = result.compilation.orchestration.build_result.prompt_artifact
+        assert artifact is not None
+        print(f"capacity growth: {count} exact invariants, artifact {artifact.measured_size_bytes}/28672 bytes")
+
+
+def test_spm_capacity_rejects_profile_budget_substitution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        ENGINEERING_IMPLEMENT_PROFILE,
+        ENGINEERING_IMPLEMENT_ROUTE,
+        PromptMachineProfileRegistry,
+        PromptTaskAuthorityError,
+        PromptTaskRouteRegistry,
+    )
+
+    machine = _capacity_machine(
+        monkeypatch,
+        tmp_path,
+        EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-TEST")])),
+    )
+    profile = replace(
+        ENGINEERING_IMPLEMENT_PROFILE,
+        capability=replace(ENGINEERING_IMPLEMENT_PROFILE.capability, maximum_input_bytes=65536),
+    )
+    profiles = PromptMachineProfileRegistry((profile,))
+    machine._profiles = profiles
+    machine._routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
+    with pytest.raises(PromptTaskAuthorityError, match="governed profile identity mismatch"):
+        _capacity_prompt(machine, _scope("src/hunter/"), "Attempt to enlarge governed profile.")
