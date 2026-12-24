@@ -11,7 +11,9 @@ import ast
 import hashlib
 import json
 import os
+import stat
 import subprocess
+from bisect import bisect_left
 from collections import defaultdict, deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -203,18 +205,37 @@ def _dependency_revision(root: Path) -> str:
     return revision if len(revision) == 40 and all(c in "0123456789abcdef" for c in revision) else ""
 
 
-def _read_dependency_source(root: Path, name: str, parents: dict[Path, Path]) -> str | None:
-    path = root / name
+def _open_dependency_source(path: str, flags: int) -> int:
+    # Reject a symlink introduced between parent resolution and opening the
+    # leaf. Nonblocking open also avoids hanging on a replaced special file.
+    return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+
+def _read_dependency_source(root: Path, name: str, parents: dict[str, str | None]) -> str | None:
+    parent, leaf = os.path.split(name)
     try:
-        if path.parent not in parents:
-            parents[path.parent] = path.parent.resolve()
-        path = parents[path.parent] / path.name
-        if path.is_symlink() or not path.is_relative_to(root) or path.stat().st_size > 2_000_000:
-            raise ValueError("unindexable source")
-        with path.open("rb") as source:
-            raw = source.read(2_000_001)
+        # Resolve and check containment once per directory per independent
+        # scan, not once per file. Never cache file bytes or directory identity
+        # across scans.
+        if parent not in parents:
+            resolved = (root / parent).resolve()
+            parents[parent] = os.fspath(resolved) if resolved.is_relative_to(root) else None
+        directory = parents[parent]
+        if directory is None:
+            return None
+        with open(os.path.join(directory, leaf), "rb", opener=_open_dependency_source) as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 2_000_000:
+                return None
+            # Allocate for the ordinary exact file size, not the maximum
+            # bound for each of the thousands of small tracked sources.
+            # If it grew after fstat, still read every byte up to the
+            # original hard limit, never compare a truncated prefix.
+            raw = source.read(info.st_size + 1)
+            if len(raw) > info.st_size:
+                raw += source.read(2_000_001 - len(raw))
         if len(raw) > 2_000_000:
-            raise ValueError("unindexable source")
+            return None
         return raw.decode("utf-8")
     except (OSError, UnicodeError, ValueError):
         return None
@@ -230,7 +251,7 @@ def _capture_dependency_snapshot(root: Path, tracked_paths: Sequence[str] | None
         return _DependencySnapshot(root, "", (), (), "empty dependency inventory")
     revision = _dependency_revision(root) if tracked_paths is None else ""
     sources: list[tuple[str, str | None]] = []
-    parents: dict[Path, Path] = {}
+    parents: dict[str, str | None] = {}
     for name in paths:
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:
@@ -258,7 +279,7 @@ def _snapshot_matches(snapshot: _DependencySnapshot) -> bool:
             return False
     except (OSError, subprocess.SubprocessError):
         return False
-    parents: dict[Path, Path] = {}
+    parents: dict[str, str | None] = {}
     for name, expected in snapshot.sources:
         if _read_dependency_source(snapshot.root, name, parents) != expected:
             return False
@@ -608,6 +629,22 @@ def _path_intersects(left: str, right: str) -> bool:
     return left == right or left.startswith(right + "/") or right.startswith(left + "/")
 
 
+def _intersects_path_index(path: str, ordered: tuple[str, ...], members: frozenset[str]) -> bool:
+    """Exact equivalent of any(_path_intersects(path, other)) over the index."""
+    path = path.rstrip("/")
+    if path in members:
+        return True
+    prefix = path + "/"
+    position = bisect_left(ordered, prefix)
+    if position < len(ordered) and ordered[position].startswith(prefix):
+        return True
+    while "/" in path:
+        path = path.rsplit("/", 1)[0]
+        if path in members:
+            return True
+    return False
+
+
 def _is_file_leaf(path: str) -> bool:
     """Whether a changed_paths entry names an exact file rather than a directory.
 
@@ -820,6 +857,8 @@ class EngineeringContextAuthority:
             for path in impact.affected_paths
             if not any(path_matches_scope_entry(path, denied) for denied in scope.prohibited_paths)
         )
+        indirect_members = frozenset(path.rstrip("/") for path in indirect_paths)
+        indirect_ordered = tuple(sorted(indirect_members))
         candidates: list[dict[str, Any]] = []
         payload = self._registry_payload()
         families = self._families(payload)
@@ -842,9 +881,7 @@ class EngineeringContextAuthority:
             matched = [path for path in paths if permitted(path)]
             direct_match = bool(matched)
             if not matched:
-                matched = [
-                    path for path in paths if any(_path_intersects(path, affected) for affected in indirect_paths)
-                ]
+                matched = [path for path in paths if _intersects_path_index(path, indirect_ordered, indirect_members)]
             mandatory = family["id"] in mandatory_ids
             if not matched and not mandatory:
                 continue
