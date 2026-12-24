@@ -1480,3 +1480,89 @@ def test_spm_capacity_rejects_profile_budget_substitution(monkeypatch: pytest.Mo
     machine._routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
     with pytest.raises(PromptTaskAuthorityError, match="governed profile identity mismatch"):
         _capacity_prompt(machine, _scope("src/hunter/"), "Attempt to enlarge governed profile.")
+
+
+def test_snapshot_byte_reader_rejects_replaced_leaf_and_parent(tmp_path: Path) -> None:
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    root = tmp_path / "repo"
+    sources = root / "scripts"
+    sources.mkdir(parents=True)
+    file = sources / "source.py"
+    file.write_text("VALUE = 1\n")
+    root = root.resolve()
+    # Both scans independently read bytes, even if the leaf has the same size
+    # and the parent-resolution cache was used earlier during that scan.
+    first: dict[str, str | None] = {}
+    second: dict[str, str | None] = {}
+    assert eca._read_dependency_source(root, "scripts/source.py", first) == "VALUE = 1\n"
+    file.write_text("VALUE = 2\n")
+    assert eca._read_dependency_source(root, "scripts/source.py", second) == "VALUE = 2\n"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "source.py"
+    target.write_text("VALUE = 2\n")
+    file.unlink()
+    file.symlink_to(target)
+    assert eca._read_dependency_source(root, "scripts/source.py", {}) is None
+    file.unlink()
+    sources.rmdir()
+    sources.symlink_to(outside, target_is_directory=True)
+    assert eca._read_dependency_source(root, "scripts/source.py", {}) is None
+
+
+def test_snapshot_byte_reader_preserves_bounds_and_utf8(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    root = tmp_path.resolve()
+    source = root / "source.py"
+    source.write_bytes(b"a" * 2_000_000)
+    assert eca._read_dependency_source(root, "source.py", {}) == "a" * 2_000_000
+    source.write_bytes(b"a" * 2_000_001)
+    assert eca._read_dependency_source(root, "source.py", {}) is None
+    source.write_bytes(b"\xff")
+    assert eca._read_dependency_source(root, "source.py", {}) is None
+
+    # A size sampled before reading is never accepted as a content proof.
+    # This models a file that has grown since the descriptor's fstat.
+    import stat
+    from types import SimpleNamespace
+
+    with monkeypatch.context() as patch:
+        patch.setattr(eca.os, "fstat", lambda _fd: SimpleNamespace(st_mode=stat.S_IFREG, st_size=1))
+        source.write_bytes(b"exact changed bytes")
+        assert eca._read_dependency_source(root, "source.py", {}) == "exact changed bytes"
+        source.write_bytes(b"a" * 2_000_001)
+        assert eca._read_dependency_source(root, "source.py", {}) is None
+
+
+def test_indexed_path_intersection_matches_canonical_predicate() -> None:
+    from hunter.evidence_intelligence import engineering_context_authority as eca
+
+    paths = (
+        "",
+        "/",
+        "scripts/",
+        "scripts",
+        "scripts/sub/file.py",
+        "scripts-other.py",
+        "src/a",
+        "src/a/b/",
+        "src/ab",
+        ".github/",
+        ".github/workflows/test.yml",
+        "scripts/sub",
+        "scripts/sub/other.py",
+        "missing",
+        "/root/path",
+        "a//b",
+    )
+    for start in range(len(paths) + 1):
+        for stop in range(start, len(paths) + 1):
+            affected = paths[start:stop]
+            members = frozenset(path.rstrip("/") for path in affected)
+            ordered = tuple(sorted(members))
+            for path in paths:
+                assert eca._intersects_path_index(path, ordered, members) == any(
+                    eca._path_intersects(path, entry) for entry in affected
+                )
