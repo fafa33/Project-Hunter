@@ -724,7 +724,7 @@ def replay_scope_required(
     entry modules. The protected policy and DFF-040 are lower bounds; reuse
     the existing engineering dependency graph for indirect consumers.
     """
-    if on_demand or not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)):
+    if on_demand or not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(r"[0-9a-f]{40}", head):
         return True
     try:
         # Fixed commands and exact object names; neither candidate configuration
@@ -732,19 +732,26 @@ def replay_scope_required(
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env["GIT_NO_REPLACE_OBJECTS"] = "1"
 
-        def exact_clean(root: Path, sha: str) -> bool:
+        def exact_clean(root: Path, sha: str) -> str | None:
             revision = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=root, env=env)
             tracked_delta = subprocess.check_output(
                 ("git", "status", "--porcelain=v1", "--untracked-files=no"), cwd=root, env=env
             )
-            return revision.strip().decode() == sha and not tracked_delta
+            observed = revision.strip().decode("ascii")
+            if tracked_delta or not re.fullmatch(r"[0-9a-f]{40}", observed) or observed != sha:
+                return None
+            return observed
 
-        if not exact_clean(base_root, base) or not exact_clean(candidate_root, head):
+        # CLI revisions are expectations only. Git receives the actual
+        # canonical object IDs read from the two exact, clean checkouts.
+        observed_base = exact_clean(base_root, base)
+        observed_head = exact_clean(candidate_root, head)
+        if observed_base is None or observed_head is None:
             return True
         ancestor = subprocess.check_output(
-            ("git", "merge-base", "--end-of-options", base, head), cwd=candidate_root, env=env
+            ("git", "merge-base", "--end-of-options", observed_base, observed_head), cwd=candidate_root, env=env
         )
-        if ancestor.strip().decode() != base:
+        if ancestor.strip().decode("ascii") != observed_base:
             return True
         raw = subprocess.check_output(
             (
@@ -757,8 +764,8 @@ def replay_scope_required(
                 "--abbrev=40",
                 "-z",
                 "--end-of-options",
-                base,
-                head,
+                observed_base,
+                observed_head,
                 "--",
             ),
             cwd=candidate_root,

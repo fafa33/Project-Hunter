@@ -2657,3 +2657,46 @@ def test_option_b_dispatch_entry_authenticates_exact_owner_and_pr(tmp_path: Path
     )
     res = subprocess.run(("bash", "-c", step["run"]), cwd=tmp_path, env=env, text=True, capture_output=True)
     assert (res.returncode == 0) is (case == "valid"), res.stderr
+
+
+def test_option_b_git_sinks_bind_observed_checkout_revisions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    base, candidate, sha = _option_b_repository(tmp_path)
+    (candidate / "src/hunter/product.py").write_text("VALUE = 2\n")
+    subprocess.run(("git", "-C", str(candidate), "add", "."), check=True)
+    subprocess.run(("git", "-C", str(candidate), "commit", "-qm", "change"), check=True)
+    head = subprocess.check_output(("git", "-C", str(candidate), "rev-parse", "HEAD"), text=True).strip()
+
+    class CallerSHA(str):
+        """Mark the CLI-origin object without changing its string value."""
+
+    supplied_base, supplied_head = CallerSHA(sha), CallerSHA(head)
+    original = subprocess.check_output
+    calls = []
+
+    def observe(argv, *args, **kwargs):
+        if tuple(argv[:2]) in (("git", "merge-base"), ("git", "diff")):
+            calls.append(tuple(argv))
+        return original(argv, *args, **kwargs)
+
+    monkeypatch.setattr(replay.subprocess, "check_output", observe)
+    assert not replay.replay_scope_required(base, candidate, supplied_base, supplied_head)
+    assert [a[1] for a in calls] == ["merge-base", "diff"]
+    for args in calls:
+        end = args.index("--end-of-options")
+        assert args[end + 1 : end + 3] == (sha, head)
+        assert all(type(value) is str for value in args[end + 1 : end + 3])
+
+
+def test_option_b_git_sinks_refuse_malformed_cli_before_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    base, candidate, sha = _option_b_repository(tmp_path)
+    output = tmp_path / "injected"
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("malformed CLI revision reached a Git subprocess")
+
+    monkeypatch.setattr(replay.subprocess, "check_output", unexpected)
+    for malformed in ("--output=" + str(output), "HEAD", sha + "^", sha + "\n", "a" * 39, "A" * 40):
+        assert replay.replay_scope_required(base, candidate, malformed, sha)
+        assert replay.replay_scope_required(base, candidate, sha, malformed)
+    assert replay.replay_scope_required(base, candidate, sha, sha, on_demand=True)
+    assert not output.exists()
