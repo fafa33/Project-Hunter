@@ -112,6 +112,15 @@ class EngineeringContextAuthorityError(RuntimeError):
         self.reason_code = reason_code
 
 
+class EngineeringContextBudgetError(EngineeringContextAuthorityError):
+    """Measured budget overflow, distinct from context integrity failures."""
+
+    def __init__(self, message: str, *, measured_bytes: int, budget_bytes: int) -> None:
+        super().__init__(message, reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED")
+        self.measured_bytes = measured_bytes
+        self.budget_bytes = budget_bytes
+
+
 @dataclass(frozen=True)
 class DependencyImpact:
     """Advisory closure; even a complete selection is never full-suite proof."""
@@ -1014,10 +1023,11 @@ class EngineeringContextAuthority:
             0,
         )
         if minimum_bytes > budget_bytes:
-            raise EngineeringContextAuthorityError(
+            raise EngineeringContextBudgetError(
                 f"mandatory prevention invariants require {minimum_bytes} bytes, exceeding the {budget_bytes}-byte budget; "
                 "must preserve all registered rules: " + ", ".join(sorted(mandatory_ids)),
-                reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED",
+                measured_bytes=minimum_bytes,
+                budget_bytes=budget_bytes,
             )
 
         included = list(rendered_entries)
@@ -1126,12 +1136,14 @@ class EngineeringContextAuthority:
         if not fits(rendered):
             overflow = max(final_bytes - budget_bytes, array_bytes(rendered) - array_limit if array_limit else 0)
             largest = sorted(included, key=priority, reverse=True)[:3]
-            raise EngineeringContextAuthorityError(
+            message = (
                 "governed prevention context for "
                 f"{task_key} exceeds its {budget_bytes}-byte budget by {overflow} bytes even after full "
-                "compaction; largest remaining contributors: " + ", ".join(str(entry["id"]) for entry in largest),
-                reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED",
+                "compaction; largest remaining contributors: " + ", ".join(str(entry["id"]) for entry in largest)
             )
+            if final_bytes > budget_bytes:
+                raise EngineeringContextBudgetError(message, measured_bytes=final_bytes, budget_bytes=budget_bytes)
+            raise EngineeringContextAuthorityError(message, reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED")
         rendered_by_id = {item["id"]: item for item in rendered}
         if any(
             rendered_by_id.get(item["id"], {}).get("invariant") != item["invariant"]

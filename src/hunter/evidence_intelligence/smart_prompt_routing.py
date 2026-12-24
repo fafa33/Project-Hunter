@@ -10,7 +10,10 @@ from datetime import datetime
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from hunter.evidence_intelligence.engineering_context_authority import EngineeringContextAuthority
+from hunter.evidence_intelligence.engineering_context_authority import (
+    EngineeringContextAuthority,
+    EngineeringContextBudgetError,
+)
 from hunter.evidence_intelligence.pre_model import (
     EvidenceCapabilityConstraint,
     EvidenceExtractionIntent,
@@ -697,13 +700,32 @@ class SmartPromptMachine:
                 )
             if profile.profile_identity != ENGINEERING_IMPLEMENT_PROFILE.profile_identity:
                 raise PromptTaskAuthorityError("engineering implementation governed profile identity mismatch")
-            prevention_context = self._engineering_context_authority.compile(
-                request.task_key,
-                scope=implementation_scope,
-                budget_bytes=profile.capability.available_input_bytes,
-                context_size=lambda context: _engineering_prompt_bytes(context, request, profile),
-                preferred_array_budget=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
-            )
+            try:
+                prevention_context = self._engineering_context_authority.compile(
+                    request.task_key,
+                    scope=implementation_scope,
+                    budget_bytes=profile.capability.available_input_bytes,
+                    context_size=lambda context: _engineering_prompt_bytes(context, request, profile),
+                    preferred_array_budget=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
+                )
+            except EngineeringContextBudgetError as error:
+                # The ECA probe measures the same governed prompt budget.
+                # Preserve the route's established non-ready contract only
+                # for a proved physical overflow, not integrity failures.
+                if error.budget_bytes != profile.capability.available_input_bytes or (
+                    error.measured_bytes <= error.budget_bytes
+                ):
+                    raise
+                raise PromptTaskUnreadyError(
+                    task_key=request.task_key,
+                    route_id=route.route_id,
+                    profile_id=profile.profile_id,
+                    outcome="INSUFFICIENT_BUDGET",
+                    prompt_artifact_id=None,
+                    reason_codes=("INSUFFICIENT_BUDGET", error.reason_code),
+                    preflight_size_bytes=error.measured_bytes,
+                    available_input_bytes=error.budget_bytes,
+                ) from error
             task_text = _engineering_task_text(prevention_context, request.task_text)
         build_request = PromptBuildRequest(
             document_id=request.document_id,

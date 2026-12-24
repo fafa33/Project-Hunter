@@ -13,6 +13,7 @@ from hunter.evidence_intelligence.engineering_context_authority import (
 from hunter.evidence_intelligence.smart_prompt_routing import (
     ENGINEERING_IMPLEMENT_TASK_KEY,
     PromptTaskCompilationResult,
+    PromptTaskUnreadyError,
     SmartPromptMachine,
 )
 from hunter.task_scope import TaskScopeContract
@@ -1379,8 +1380,30 @@ def test_spm_capacity_refuses_whole_prompt_overflow_without_truncating_task(
         encoding="utf-8",
     )
     machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
-    with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
+    with pytest.raises(PromptTaskUnreadyError) as raised:
         _capacity_prompt(machine, _scope(target), '"\\' * 4_000)
+    _assert_capacity_refusal(raised.value)
+
+
+def _assert_capacity_refusal(error: PromptTaskUnreadyError) -> None:
+    assert error.outcome == "INSUFFICIENT_BUDGET"
+    assert error.prompt_artifact_id is None
+    assert "INSUFFICIENT_BUDGET" in error.reason_codes
+    assert error.preflight_size_bytes is not None
+    assert error.preflight_size_bytes > error.available_input_bytes == 28_672
+    assert error.task_key == ENGINEERING_IMPLEMENT_TASK_KEY
+    assert error.route_id == "engineering-implement-route"
+    assert error.profile_id == "engineering-implement"
+    assert isinstance(error.__cause__, EngineeringContextAuthorityError)
+    assert error.__cause__.reason_code == "PREVENTION_CONTEXT_BUDGET_EXCEEDED"
+
+
+def test_spm_capacity_does_not_mask_non_budget_eca_refusal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    registry = _registry(tmp_path, [_family("DFF-TEST"), _family("DFF-TEST")])
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    with pytest.raises(EngineeringContextAuthorityError, match="duplicate defect family") as raised:
+        _capacity_prompt(machine, _scope("src/hunter/"), "Preserve authority errors.")
+    assert raised.value.reason_code == "DUPLICATE_DEFECT_FAMILY"
 
 
 def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow(
@@ -1416,8 +1439,9 @@ def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflo
         env.mkdir()
         machine = _capacity_machine(monkeypatch, env, EngineeringContextAuthority(registry_path=registry))
         if count == 32:
-            with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
+            with pytest.raises(PromptTaskUnreadyError) as raised:
                 _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+            _assert_capacity_refusal(raised.value)
             continue
         result, context = _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
         by_id = {item["id"]: item for item in context["applicable_defect_families"]}
