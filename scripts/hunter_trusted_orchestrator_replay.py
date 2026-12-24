@@ -53,6 +53,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -714,9 +715,127 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def replay_scope_required(
+    base_root: Path, candidate_root: Path, base: str, head: str, *, on_demand: bool = False
+) -> bool:
+    """Only a complete, known disjoint diff may omit advisory Replay.
+
+    The worker binds the entire candidate scripts tree, not just its three
+    entry modules. The protected policy and DFF-040 are lower bounds; reuse
+    the existing engineering dependency graph for indirect consumers.
+    """
+    if on_demand or not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(r"[0-9a-f]{40}", head):
+        return True
+    try:
+        # Fixed commands and exact object names; neither candidate configuration
+        # nor replacement refs are allowed to redefine the comparison.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env["GIT_NO_REPLACE_OBJECTS"] = "1"
+
+        def exact_clean(root: Path, sha: str) -> str | None:
+            revision = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=root, env=env)
+            tracked_delta = subprocess.check_output(
+                ("git", "status", "--porcelain=v1", "--untracked-files=no"), cwd=root, env=env
+            )
+            observed = revision.strip().decode("ascii")
+            if tracked_delta or not re.fullmatch(r"[0-9a-f]{40}", observed) or observed != sha:
+                return None
+            return observed
+
+        # CLI revisions are expectations only. Git receives the actual
+        # canonical object IDs read from the two exact, clean checkouts.
+        observed_base = exact_clean(base_root, base)
+        observed_head = exact_clean(candidate_root, head)
+        if observed_base is None or observed_head is None:
+            return True
+        ancestor = subprocess.check_output(
+            ("git", "merge-base", "--end-of-options", observed_base, observed_head), cwd=candidate_root, env=env
+        )
+        if ancestor.strip().decode("ascii") != observed_base:
+            return True
+        raw = subprocess.check_output(
+            (
+                "git",
+                "diff",
+                "--raw",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-renames",
+                "--abbrev=40",
+                "-z",
+                "--end-of-options",
+                observed_base,
+                observed_head,
+                "--",
+            ),
+            cwd=candidate_root,
+            env=env,
+        )
+        fields = raw.split(b"\0")
+        if not raw or fields[-1] != b"" or len(fields) % 2 != 1:
+            return True
+        changed = []
+        for meta, name in zip(fields[0:-1:2], fields[1:-1:2], strict=True):
+            if not re.fullmatch(rb":100644 100644 [0-9a-f]{40} [0-9a-f]{40} M", meta):
+                return True  # additions, deletions, renames, type/mode changes
+            path = name.decode("utf-8")
+            if not path or Path(path).as_posix() != path or Path(path).is_absolute() or ".." in Path(path).parts:
+                return True
+            changed.append(path)
+        # All scripts are part of the existing candidate digest. Workflows,
+        # configuration, and unknown non-Python data can influence execution.
+        if any(not path.startswith(("src/", "tests/")) or not path.endswith(".py") for path in changed):
+            return True
+        from hunter_validation_receipt import is_definition_path
+
+        if any(is_definition_path(path) for path in changed):
+            return True
+        registry = json.loads((base_root / "docs/DEFECT_REGISTRY.json").read_text(encoding="utf-8"))
+        family = next(f for f in registry["families"] if f["id"] == "DFF-040")
+        policy = json.loads((base_root / "docs/CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+        scopes = family["applicability"]["changed_paths"]
+        roots = policy["connector_write_ingress"]["root_of_trust_paths"]
+        if not isinstance(scopes, list) or not scopes or not isinstance(roots, list) or not roots:
+            return True
+        seeds = (*scopes, *roots)
+        if not seeds or not all(isinstance(s, str) and s for s in seeds):
+            return True
+        # The imported package initializer pulls in optional product dependencies.
+        # Load the same stdlib-only authority from the fixed trusted checkout,
+        # without importing the candidate or installing any additional package.
+        authority = runpy.run_path(str(ROOT / "src/hunter/evidence_intelligence/engineering_context_authority.py"))
+        graph = authority["dependency_impact"](base_root, changed)
+        if graph.full_required or not exact_clean(base_root, base) or not exact_clean(candidate_root, head):
+            return True
+        affected = set(graph.affected_paths)
+        from hunter.task_scope import path_matches_scope_entry
+
+        return any(
+            path.startswith(("scripts/", ".github/", ".githooks/"))
+            or is_definition_path(path)
+            or any(path_matches_scope_entry(path, seed) for seed in seeds)
+            for path in affected
+        )
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, ImportError, subprocess.SubprocessError):
+        return True
+
+
+def _cmd_scope(args: argparse.Namespace) -> int:
+    required = replay_scope_required(
+        ROOT, ROOT / "candidate", args.base_sha, args.candidate_sha, on_demand=args.on_demand
+    )
+    print("full" if required else "unrelated")
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description="Trusted candidate orchestrator replay harness")
     sub = result.add_subparsers(dest="command", required=True)
+
+    scope = sub.add_parser("scope")
+    scope.add_argument("--base-sha", required=True)
+    scope.add_argument("--candidate-sha", required=True)
+    scope.add_argument("--on-demand", action="store_true")
 
     run = sub.add_parser("run")
     run.add_argument("--workspace-root")
@@ -743,6 +862,8 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = parser().parse_args()
+    if args.command == "scope":
+        return _cmd_scope(args)
     if args.command == "run":
         return _cmd_run(args)
     if args.command == "verify-digests":

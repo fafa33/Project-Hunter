@@ -3499,7 +3499,8 @@
           ".github/workflows/hunter-trusted-orchestrator-replay-publish.yml",
           ".github/workflows/hunter-governance-review.yml",
           ".github/workflows/hunter-governance-reconcile.yml",
-          ".github/workflows/hunter-reviewer-collector.yml"
+          ".github/workflows/hunter-reviewer-collector.yml",
+          "tests/test_hunter_trusted_orchestrator_replay.py"
         ],
         "rationale": "These are the trusted controller surfaces that execute only from the default branch by design, and the harness surfaces that replay them for a candidate. A change to any of them either re-creates the bootstrap deadlock (controller logic) or governs the harness that resolves it (replay harness surfaces), so both sides of the invariant are in scope."
       },
@@ -3510,7 +3511,7 @@
       "prevention": {
         "boundary": "review",
         "guard_reference": "scripts/hunter_trusted_orchestrator_replay.py::validate_receipt",
-        "mechanism": "The Trusted Candidate Orchestrator Replay Harness (Issue #534 follow-on) replays a candidate's controller-logic modules against fixed, deterministic, offline scenario fixtures inside a validate-replay job that holds only contents:read and a blanked GITHUB_TOKEN/GH_TOKEN, executing candidate code only through a subprocess-isolated trusted worker rather than importing it into the same process. A separate publish-proof job never executes candidate code at all: it independently re-derives every trusted quantity (harness definition digest, scenario-set digest, fixture digest, candidate module digests recomputed from its own independent candidate checkout) and fails closed on any mismatch, rather than trusting the validate-replay job's receipt. No production authority resolver (Merge Readiness, Governance Review, candidate admission) consults the harness's diagnostic status context, so a passing replay can never itself confer merge authority; it is machine-checked evidence that the candidate's controller-logic modules satisfy the harness's fixed invariants, documented as never equivalent to live post-merge canary evidence of real GitHub timing or reviewer provider behavior."
+        "mechanism": "The Trusted Candidate Orchestrator Replay Harness (Issue #534 follow-on) replays a candidate's controller-logic modules against fixed, deterministic, offline scenario fixtures inside a validate-replay job that holds contents:read and pull-requests:read solely for authenticating owner dispatch, and a blanked GITHUB_TOKEN/GH_TOKEN during execution, executing candidate code only through a subprocess-isolated trusted worker rather than importing it into the same process. A separate publish-proof job never executes candidate code at all: it independently re-derives every trusted quantity (harness definition digest, scenario-set digest, fixture digest, candidate module digests recomputed from its own independent candidate checkout) and fails closed on any mismatch, rather than trusting the validate-replay job's receipt. No production authority resolver (Merge Readiness, Governance Review, candidate admission) consults the harness's diagnostic status context, so a passing replay can never itself confer merge authority; it is machine-checked evidence that the candidate's controller-logic modules satisfy the harness's fixed invariants, documented as never equivalent to live post-merge canary evidence of real GitHub timing or reviewer provider behavior. Option B limits full execution to the complete trusted/admission/harness closure, falls back to full for ambiguous inputs, permits owner-only exact PR/HEAD/Base dispatch from main, and never publishes a proof for unrelated skip."
       },
       "regression_evidence": [
         "tests/test_hunter_governance_review_v2.py::test_independent_repairability_admission",
@@ -3531,10 +3532,21 @@
         "tests/test_hunter_trusted_orchestrator_replay.py::test_scenario_b_fails_when_dispatch_is_unbounded",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_12_duplicate_scenario_id_hiding_a_failing_result_is_rejected",
         "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_13_non_object_scenario_entry_is_rejected",
-        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected"
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_adversarial_14_missing_scenario_id_is_rejected",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_exact_closure_and_unknown",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_publisher_executes_exact_context",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_skip_cannot_publish_or_execute_replay",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_scope_fails_closed_on_rename_and_mode_change",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_first_upgrade_with_old_base_scope_missing_runs_full",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_scope_refuses_dirty_base_or_candidate",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_dispatch_entry_authenticates_exact_owner_and_pr",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_bind_observed_checkout_revisions",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_refuse_malformed_cli_before_subprocess"
       ],
       "sources": [
-        "PR #535 live CI on branch issue-534-ready-review-orchestration, 2026-09: fixes to hunter_review_orchestrator.py's exact-head collector dispatch and reviewer-opportunity timing could not be exercised by the PR's own live CI runs, because hunter-governance-review.yml / hunter-governance-reconcile.yml / hunter-reviewer-collector.yml execute only from the trusted default branch, which does not yet contain the candidate's unmerged controller-logic change -- confirmed via git diff main HEAD -- scripts/hunter_merge_readiness_v2.py showing the relevant fix code exists only on the candidate branch. Resolved by the Trusted Candidate Orchestrator Replay Harness in this contribution."
+        "PR #535 live CI on branch issue-534-ready-review-orchestration, 2026-09: fixes to hunter_review_orchestrator.py's exact-head collector dispatch and reviewer-opportunity timing could not be exercised by the PR's own live CI runs, because hunter-governance-review.yml / hunter-governance-reconcile.yml / hunter-reviewer-collector.yml execute only from the trusted default branch, which does not yet contain the candidate's unmerged controller-logic change -- confirmed via git diff main HEAD -- scripts/hunter_merge_readiness_v2.py showing the relevant fix code exists only on the candidate branch. Resolved by the Trusted Candidate Orchestrator Replay Harness in this contribution.",
+        "Issue #532 Step 6 Option B: use protected exact complete Git diff and canonical consumer closure before costly Replay, run full on ambiguity or owner exact-revision on-demand, and never publish success for an unrelated skip. Preserve isolation, exact revision and independent publication; no new authority.",
+        "PR #855 Sonar S8705 AaKlrUddCcuOzWo6xQm4 and AaKlrUddCcuOzWo6xQm3: scope CLI inputs reached merge-base/diff after exact lower-case SHA and end-of-options guards. Malformed-input witness passed before change, so injection was not reproduced. RED demonstrated raw caller-value lineage; derive both operands from independently observed exact clean checkout IDs instead, preserve full fallback and provenance. Related DFF-084/PRH-128; applies the #854 sink-local boundary learning."
       ],
       "title": "trusted-controller-logic-candidate-cannot-self-validate-across-a-load-bearing-trust-boundary"
     },
@@ -5279,7 +5291,9 @@
         "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory",
-        "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher"
+        "tests/test_validation_stage_contract.py::test_532_shadow_wiring_never_changes_full_gate_or_publisher",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_bind_observed_checkout_revisions",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_refuse_malformed_cli_before_subprocess"
       ],
       "sources": [
         "Post-#821 SonarCloud main checks: AaHFcZQrb44njyvMrB4V, AaDfLJLcAduN7hzM26gi, and AaHFcZXFb44njyvMrB5O share caller-controlled file provenance. The executing repository pins the public trust configuration. Rehearsal evidence and history decision inputs use workflow-derived roots and bounded descriptor-relative regular-file reads; authorization signatures and canonical checks remain independent.",
@@ -5288,7 +5302,8 @@
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyc comment 4724595051, 2026-11-28: the ingress rejected paths outside RUNNER_TEMP/GITHUB_WORKSPACE, but the workflow producer still called plain `mktemp`. With TMPDIR unset on the runner the three files landed in `/tmp`, and `|| pr_numbers=\"\"` hid the resulting ingress refusal. The producer now mints inputs explicitly under the validated RUNNER_TEMP and the regression executes the real shell step with distinct trusted roots.",
         "PR #795 Sonar pythonsecurity:S8705 AaI261iDBm7xcBOcq7Rm at exact 7782de6040a235c0397c97d26ca643ff908bc766: an unvalidated revision was interpreted as Git --output before JSON rejection. An isolated RED test reproduced file creation. Closed 40-hex IDs and the fixed HEAD shorthand now guard both history reads and the existing enforcement diff before subprocess invocation; the regression is mandatory in the existing registry obligation.",
         "Issue #794 / Sonar AaI4oj0SSB6Hhts3XHkw pythonsecurity:S8707 on4da12684: CodeQL main accepted an arbitrary output filepath from CLI. Actual RED also confirmed the same callable path-file surface in CLI provisioning. Both switches are now boolean and consume only precreated GITHUB_OUTPUT/GITHUB_PATH from runner environment through unchanged canonical _workflow_input_path containment/symlink guard. Positive real workflow consumers and negative CLI/outside-root/symlink/missing-root cases execute under existing CLI/CodeQL obligations; no vulnerability suppression or arbitrary filesystem write authority remains.",
-        "PR #854 exact 5466e9acf14ed2cb0df636deb071adb957d22d58 Sonar S8705 AaKk3sVL9ugyNcdai-0K and S8707 AaKk3sTV9ugyNcdai-0J: Shadow Git tree arguments lacked a sink-local closed revision and option terminator, and CLI prepare/finalize accepted caller-selected destinations. RED demonstrated the missing delimiter, arbitrary path acceptance and reused/symlinked output directory reaching dependency work. Use fixed Git arguments, exact 40-hex revisions and --end-of-options; boolean Shadow modes derive the fixed directory from canonical existing RUNNER_TEMP, require the exact candidate checkout and create a fresh directory. Full gate, read-only validator, existing proof publisher and nonauthoritative Shadow unchanged."
+        "PR #854 exact 5466e9acf14ed2cb0df636deb071adb957d22d58 Sonar S8705 AaKk3sVL9ugyNcdai-0K and S8707 AaKk3sTV9ugyNcdai-0J: Shadow Git tree arguments lacked a sink-local closed revision and option terminator, and CLI prepare/finalize accepted caller-selected destinations. RED demonstrated the missing delimiter, arbitrary path acceptance and reused/symlinked output directory reaching dependency work. Use fixed Git arguments, exact 40-hex revisions and --end-of-options; boolean Shadow modes derive the fixed directory from canonical existing RUNNER_TEMP, require the exact candidate checkout and create a fresh directory. Full gate, read-only validator, existing proof publisher and nonauthoritative Shadow unchanged.",
+        "PR #855 S8705 recurrence of #854 CLI-to-Git flow; actual malformed CLI refused before subprocess on prior HEAD. Existing DFF-040 Replay obligation binds checkout-observed canonical SHA operands and hostile malformed-input regression; no suppression or unverified exploit claim."
       ],
       "title": "untrusted-cli-and-temp-input-escape-into-trusted-ingress"
     },
@@ -7452,6 +7467,35 @@
         "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory"
       ]
+    },
+    {
+      "id": "PO-532-REPLAY-OPTION-B",
+      "families": [
+        "DFF-040"
+      ],
+      "finding_ids": [
+        "issue-532-replay-option-b",
+        "AaKlrUddCcuOzWo6xQm4",
+        "AaKlrUddCcuOzWo6xQm3"
+      ],
+      "changed_paths": [
+        ".github/workflows/hunter-trusted-orchestrator-replay-validate.yml",
+        ".github/workflows/hunter-trusted-orchestrator-replay-publish.yml",
+        "scripts/hunter_trusted_orchestrator_replay.py",
+        "tests/test_hunter_trusted_orchestrator_replay.py"
+      ],
+      "selectors": [
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_exact_closure_and_unknown",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_publisher_executes_exact_context",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_skip_cannot_publish_or_execute_replay",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_scope_fails_closed_on_rename_and_mode_change",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_first_upgrade_with_old_base_scope_missing_runs_full",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_scope_refuses_dirty_base_or_candidate",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_dispatch_entry_authenticates_exact_owner_and_pr",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_bind_observed_checkout_revisions",
+        "tests/test_hunter_trusted_orchestrator_replay.py::test_option_b_git_sinks_refuse_malformed_cli_before_subprocess"
+      ],
+      "consumer_selectors": []
     }
   ],
   "purpose": "Canonical registry of understood review defect classes and their durable cross-PR guards.",

@@ -1,4 +1,5 @@
 name: Hunter / Trusted Orchestrator Replay Validate
+run-name: Replay PR ${{ github.event.pull_request.number || inputs.pr_number }} HEAD ${{ github.event.pull_request.head.sha || inputs.candidate_sha }} BASE ${{ github.event.pull_request.base.sha || inputs.base_sha }}
 
 # Trusted candidate orchestrator replay harness (Issue #534 follow-on) --
 # candidate-touching half. See hunter-trusted-orchestrator-replay-publish.yml
@@ -53,10 +54,29 @@ on:
       - opened
       - reopened
       - synchronize
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Exact open PR number
+        required: true
+        type: string
+      candidate_sha:
+        description: Exact candidate HEAD
+        required: true
+        type: string
+      base_sha:
+        description: Exact protected main Base
+        required: true
+        type: string
 
+# Do not use a truncated native paths filter. A cheap protected-base
+# scope decision below uses the complete Git comparison; unknown means full.
 concurrency:
-  group: hunter-orchestrator-replay-validate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Automatic PR updates retain their original cancellation lane. A manual
+  # request must not cancel an active automatic validation (or a valid dispatch)
+  # before its actor and exact revision have been authenticated.
+  group: ${{ github.event_name == 'pull_request' && format('hunter-orchestrator-replay-validate-{0}', github.event.pull_request.number) || format('hunter-orchestrator-replay-dispatch-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-replay:
@@ -65,19 +85,44 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
 
     steps:
       - name: Checkout trusted controller
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Authenticate owner on-demand authority
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$ACTOR" == "$OWNER" && "$TRIGGERING_ACTOR" == "$OWNER" ]]; then exit 1; fi
+          if ! [[ "$RUN_REF" == refs/heads/main && "$RUN_SHA" == "$BASE_SHA" ]]; then exit 1; fi
+          if ! [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
+          pr="$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}")"
+          jq -e --arg head "$CANDIDATE_SHA" --arg base "$BASE_SHA" --arg repo "$GH_REPO" \
+            '.state == "open" and .head.sha == $head and .base.sha == $base and .base.ref == "main" and .base.repo.full_name == $repo' <<< "$pr" >/dev/null
 
       - name: Checkout exact candidate as untrusted input
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || inputs.candidate_sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -87,7 +132,32 @@ jobs:
         with:
           python-version: "3.11.18"
 
+      - name: Determine exact trusted Replay scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || inputs.candidate_sha }}
+          PYTHONPATH: ${{ github.workspace }}/src:${{ github.workspace }}/scripts
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            decision=full
+          else
+            decision="$(python scripts/hunter_trusted_orchestrator_replay.py scope --base-sha "$BASE_SHA" --candidate-sha "$CANDIDATE_SHA")" || decision=full
+          fi
+          if [[ "$decision" == unrelated && "$EVENT" == pull_request ]]; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Provision and verify trusted network namespace
+        if: steps.scope.outputs.required != 'false'
         run: |
           set -euo pipefail
           # Prefer whatever the runner image already provides: this is the only network-dependent
@@ -129,11 +199,12 @@ jobs:
             python -c 'import socket; s=socket.socket(); s.settimeout(1); exec("try:\n s.connect((\"1.1.1.1\", 443))\nexcept OSError:\n pass\nelse:\n raise SystemExit(1)")'
 
       - name: Run trusted candidate orchestrator replay
+        if: steps.scope.outputs.required != 'false'
         env:
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || inputs.candidate_sha }}
         run: |
           set -euo pipefail
           # The trusted controller is checked out from main; isolate its entire execution here,
@@ -173,6 +244,7 @@ jobs:
             }
 
       - name: Upload replay receipt
+        if: steps.scope.outputs.required != 'false'
         uses: actions/upload-artifact@v4
         with:
           name: replay-receipt
@@ -182,7 +254,7 @@ jobs:
   verify-candidate-digest:
     name: Independently Verify Candidate Module Digests
     needs: validate-replay
-    if: ${{ always() && !cancelled() && needs.validate-replay.result == 'success' }}
+    if: ${{ always() && !cancelled() && needs.validate-replay.result == 'success' && needs.validate-replay.outputs.required != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # No write permission of any kind -- this job touches candidate content
@@ -195,7 +267,7 @@ jobs:
       - name: Checkout trusted controller
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -204,7 +276,7 @@ jobs:
       - name: Checkout exact candidate as untrusted input
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || inputs.candidate_sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -222,10 +294,14 @@ jobs:
 
       - name: Verify candidate module digests
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || inputs.candidate_sha }}
           GITHUB_TOKEN: ""
           GH_TOKEN: ""
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
           python scripts/hunter_trusted_orchestrator_replay.py verify-digests \
             --workspace-root "$GITHUB_WORKSPACE" \
             --receipt replay-receipt.json \
