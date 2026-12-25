@@ -1354,3 +1354,347 @@ def test_532_shadow_tree_revision_is_closed_and_option_terminated(tmp_path, monk
     assert result["current"] and not result["previous"]
     assert observed == [("git", "ls-tree", "-r", "-z", "--end-of-options", head)]
     assert not (tmp_path / "unexpected").exists()
+
+
+def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
+    import hunter_ci_impact as ci
+
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact, related_test_nodes
+
+    files = {
+        "scripts/producer.py": "def changed(): return 1\n",
+        "scripts/middle.py": "from scripts import producer\n",
+        "tests/test_direct.py": (
+            "from scripts import producer\ndef helper(): return producer.changed()\n"
+            "def test_direct(): assert helper() == 1\n"
+        ),
+        "tests/test_indirect.py": "from scripts import middle\ndef test_indirect(): pass\n",
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    changed = ("scripts/producer.py",)
+    direct = "tests/test_direct.py::test_direct"
+    indirect = "tests/test_indirect.py::test_indirect"
+    obligations = (
+        {
+            "id": "PO-1",
+            "families": ["DFF-1"],
+            "changed_paths": ["scripts/"],
+            "selectors": (direct,),
+            "consumer_selectors": (direct,),
+        },
+        {
+            "id": "PO-2",
+            "families": ["DFF-2"],
+            "changed_paths": ["other.py"],
+            "selectors": (),
+            "consumer_selectors": (indirect,),
+        },
+    )
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    closure = dependency_impact(tmp_path, changed, tracked_paths=tuple(files), observer=trace)
+    expected = dependency_impact(tmp_path, changed, tracked_paths=tuple(files))
+    assert closure == expected
+    selected = ci.applicable_obligations(obligations, changed, affected_paths=closure.affected_paths, trace=trace)
+    assert selected == ci.applicable_obligations(obligations, changed, affected_paths=closure.affected_paths)
+    nodes, unknown = related_test_nodes(tmp_path, changed, closure, observer=trace)
+    assert (nodes, unknown) == related_test_nodes(tmp_path, changed, closure)
+    record = {"content_identity": "tree", "selectors": [direct, indirect], "outcome": "passed"}
+    trace.attach(record, nodes)
+    receipt = record["selection_reasons"]
+    assert receipt["state"] == "complete"
+    assert receipt["base"] == "a" * 40 and receipt["head"] == "b" * 40
+    rows = {row["selector"]: row["causes"] for row in receipt["rows"]}
+    assert len(rows) == 2
+    assert {cause["match"] for cause in rows[direct]} >= {"declared_path", "focused_symbol"}
+    assert {cause["role"] for cause in rows[direct] if cause["match"] == "declared_path"} == {"primary", "consumer"}
+    cause = next(c for c in rows[indirect] if c["match"] == "closure")
+    assert cause["chain"] == ["scripts/producer.py", "scripts/middle.py", "tests/test_indirect.py"]
+    assert cause["families"] == ["DFF-2"] and cause["obligation"] == "PO-2"
+    assert cause["risk"] == "unknown"
+    focus = next(c for c in rows[direct] if c["match"] == "focused_symbol")
+    assert "helper" in focus["symbols"]
+    assert focus["diff_path"] == "scripts/producer.py"
+
+
+def test_532_selector_reason_budget_and_digest_do_not_change_verdict():
+    import hunter_ci_impact as ci
+
+    class Clock:
+        value = 10.0
+
+        def __call__(self):
+            return self.value
+
+    clock = Clock()
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=clock, byte_limit=1500)
+    selector = "tests/test_x.py::test_x"
+    # Large escaped input cannot escape the actual UTF-8/JSON cap.
+    trace.event("seed", "tests/test_x.py", "scripts/" + '"' * 5000)
+    trace.event("focused", selector, "test_x")
+    record = {"content_identity": "tree", "selectors": [selector], "outcome": "blocked", "exit_code": 2}
+    trace.attach(record, ())
+    reasons = record["selection_reasons"]
+    assert reasons["state"] == "incomplete"
+    assert len(ci._canonical(reasons).encode()) <= 1500
+    assert record["outcome"] == "blocked" and record["exit_code"] == 2
+    digest = ci.evidence_digest(record)
+    reasons["overhead_seconds"] = 0.123
+    assert ci.evidence_digest(record) == digest
+    reasons["state"] = "complete"
+    assert ci.evidence_digest(record) != digest
+
+    timed = ci.SelectionTrace("a" * 40, "b" * 40, started=10.0, clock=clock)
+    timed.event("seed", "a", "a")
+    timed.attach(record, ())
+    assert record["selection_reasons"]["state"] == "incomplete"
+
+
+def test_532_selector_reasons_registry_delta_old_and_new(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    def git(*args):
+        return subprocess.check_output(
+            (
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ),
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    (tmp_path / "docs").mkdir()
+    old_selector = "tests/test_contract.py::test_old"
+    new_selector = "tests/test_contract.py::test_new"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-TEST",
+                "applicability": {"changed_paths": ["old.py"]},
+                "regression_evidence": [old_selector, new_selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-TEST",
+                "finding_ids": ["finding"],
+                "families": ["DFF-TEST"],
+                "changed_paths": ["old.py"],
+                "selectors": [old_selector],
+                "consumer_selectors": [],
+            }
+        ],
+    }
+    path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    path.write_text(json.dumps(registry))
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    registry["preventive_obligations"][0]["selectors"] = [new_selector]
+    path.write_text(json.dumps(registry))
+    git("add", ".")
+    git("commit", "-qm", "delta")
+    head = git("rev-parse", "HEAD")
+    trace = ci.SelectionTrace(base, head, started=0, clock=lambda: 10.0)
+    obligations = ci.registry_contract_obligations(tmp_path, base, head, trace=trace)
+    assert set(obligations[0]["selectors"]) == {old_selector, new_selector}
+    record = {
+        "content_identity": ci.receipts.content_identity(tmp_path),
+        "selectors": list(obligations[0]["selectors"]),
+    }
+    trace.attach(record, (), workspace=tmp_path)
+    reasons = record["selection_reasons"]
+    assert reasons["binding"] == "exact_head_tree" and reasons["state"] == "complete"
+    causes = {row["selector"]: row["causes"] for row in reasons["rows"]}
+    assert causes[old_selector][0]["match"] == "registry_previous"
+    assert causes[new_selector][0]["match"] == "registry_current"
+    wrong = ci.SelectionTrace(base, base, started=0, clock=lambda: 10.0)
+    wrong.register(obligations[0], "registry_previous", "docs/DEFECT_REGISTRY.json")
+    wrong.attach(record, (), workspace=tmp_path)
+    assert record["selection_reasons"]["state"] == "incomplete"
+    assert record["selection_reasons"]["binding"] == "mismatch"
+
+
+def test_532_selector_reasons_preserve_one_real_batch_and_failure(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text(
+        "import pytest\ndef test_ok(): pass\ndef test_bad(): assert False\n"
+        "@pytest.mark.skip(reason='fixture')\ndef test_skip(): pass\n"
+    )
+
+    def git(*args):
+        return subprocess.check_output(
+            (
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ),
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    head = git("rev-parse", "HEAD")
+    selectors = tuple(f"tests/test_contract.py::{name}" for name in ("test_ok", "test_bad", "test_skip"))
+    obligations = (
+        {
+            "id": "PO-TEST",
+            "families": ["DFF-TEST"],
+            "changed_paths": ["tests/"],
+            "selectors": selectors,
+            "consumer_selectors": (selectors[0],),
+        },
+    )
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    selected = ci.applicable_obligations(obligations, ("tests/test_contract.py",), trace=trace)
+    record, code = ci.execute_obligations(tmp_path, selected, trace=trace)
+    assert code == 2 and record["outcome"] == "blocked"
+    assert record["execution"]["invocations"] == 1
+    assert record["execution"]["required_selectors"] == 3
+    assert len(record["selection_reasons"]["rows"]) == 3
+    assert record["selection_reasons"]["binding"] == "exact_head_tree"
+    outcomes = {item["selector"]: item["outcome"] for item in record["test_inputs"]}
+    assert outcomes == {selectors[0]: "executed", selectors[1]: "blocked", selectors[2]: "blocked"}
+
+
+def test_532_selector_reasons_do_not_guess_ambiguous_source_or_veto(tmp_path):
+    import hunter_ci_impact as ci
+
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact, related_test_nodes
+
+    files = {
+        "fixtures/a/data.json": "{}",
+        "fixtures/b/data.json": "{}",
+        "tests/test_data.py": "def test_data(): assert 'data.json'\n",
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    changed = ("fixtures/a/data.json", "fixtures/b/data.json", "tests/test_data.py")
+    # Use the graph's real reached file, but omit the changed-test shortcut
+    # when observing the node's literal dependency. Both basenames match.
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    closure = dependency_impact(tmp_path, changed, tracked_paths=tuple(files), observer=trace)
+    nodes, unknown = related_test_nodes(tmp_path, changed[:2], closure, observer=trace)
+    assert nodes == ("tests/test_data.py::test_data",)
+    record = {"selectors": list(nodes), "content_identity": "tree"}
+    trace.attach(record, nodes)
+    reasons = record["selection_reasons"]
+    assert reasons["state"] == "incomplete"
+    assert reasons["rows"][0]["causes"][0]["diff_path"] is None
+
+    class BrokenObserver:
+        def event(self, *_):
+            raise RuntimeError("observation only")
+
+        def capture(self, _):
+            raise RuntimeError("observation only")
+
+    broken = BrokenObserver()
+    assert dependency_impact(tmp_path, changed, tracked_paths=tuple(files), observer=broken) == closure
+    assert related_test_nodes(tmp_path, changed[:2], closure, observer=broken) == (nodes, unknown)
+
+
+def test_532_selector_reason_time_budget_stops_optional_work():
+    import hunter_ci_impact as ci
+
+    class Clock:
+        value = 10.0
+
+        def __call__(self):
+            return self.value
+
+    clock = Clock()
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0.0, clock=clock)
+    calls = []
+
+    def costly():
+        calls.append("once")
+        clock.value += 0.3  # >2% of the ten-second natural interval
+
+    trace.capture(costly)
+    trace.capture(costly)
+    assert calls == ["once"]
+    record = {"selectors": ["test_x.py::test_x"], "outcome": "passed"}
+    trace.attach(record, ())
+    reasons = record["selection_reasons"]
+    assert reasons["state"] == "incomplete" and reasons["reason"] == "time_budget"
+    assert reasons["overhead_seconds"] >= 0.3
+    assert reasons["rows"] == [] and record["outcome"] == "passed"
+
+
+def test_532_selector_reasons_explicit_missing_selector_is_never_proof(tmp_path):
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    def git(*args):
+        return subprocess.check_output(
+            (
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ),
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    (tmp_path / "README").write_text("fixture")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    selector = "tests/test_missing.py::test_missing"
+    record, code = ci.execute_obligations(
+        tmp_path,
+        ({"id": "PO-TEST", "families": ["DFF-TEST"], "selectors": (selector,)},),
+        include_consumers=False,
+    )
+    assert code == 2 and record["execution"]["invocations"] == 0
+    assert record["selection_reasons"]["state"] == "incomplete"
+    assert record["selection_reasons"]["base"] is None
+    assert record["selection_reasons"]["head"] is None
+
+
+def test_532_selector_reasons_actual_json_byte_cap():
+    import hunter_ci_impact as ci
+
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0, byte_limit=1500)
+    selector = "tests/test_x.py::test_x"
+    path = "docs/" + '"' * 700
+    trace.register({"id": "PO-1", "families": ["DFF-1"], "selectors": [selector]}, "declared_path", path, path)
+    assert not trace.stopped  # intermediate raw data fits, escaped receipt does not
+    record = {"selectors": [selector], "content_identity": "tree"}
+    trace.attach(record, ())
+    reasons = record["selection_reasons"]
+    assert reasons["state"] == "incomplete" and reasons["reason"] == "byte_budget"
+    assert reasons["recorded"] == 0
+    assert len(ci._canonical(reasons).encode()) < 1500

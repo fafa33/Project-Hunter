@@ -20,9 +20,9 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import hunter_pre_ready_review as review
 import hunter_validation_receipt as receipts
@@ -165,6 +165,7 @@ def applicable_obligations(
     *,
     root: Path | None = None,
     affected_paths: Sequence[str] = (),
+    trace: SelectionTrace | None = None,
 ) -> tuple[dict[str, Any], ...]:
     """Union declared path obligations with the canonical consumer closure."""
     affected = set(changed_paths) | set(affected_paths)
@@ -172,19 +173,25 @@ def applicable_obligations(
     if root is not None:
         from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
 
-        affected.update(dependency_impact(root, changed_paths).affected_paths)
+        affected.update(dependency_impact(root, changed_paths, observer=trace).affected_paths)
     selected: list[dict[str, Any]] = []
     for obligation in obligations:
         # Preserve every existing explicit obligation. An indirect match to a
         # test file adds only the affected selector(s), not the union of every
         # unrelated test co-registered under a broad family.
-        if any(
-            path_matches_scope_entry(path, str(entry))
-            for path in changed_paths
-            for entry in obligation["changed_paths"]
-            if isinstance(entry, str) and entry.strip()
-        ):
+        matched = next(
+            (
+                (path, entry)
+                for path in changed_paths
+                for entry in obligation["changed_paths"]
+                if isinstance(entry, str) and entry.strip() and path_matches_scope_entry(path, entry)
+            ),
+            None,
+        )
+        if matched is not None:
             selected.append(obligation)
+            if trace is not None:
+                trace.register(obligation, "declared_path", *matched)
             continue
         if not structural:
             # Explicit-path callers retain their declared contract. Only the
@@ -195,7 +202,10 @@ def applicable_obligations(
             selector for selector in obligation.get("consumer_selectors", ()) if _selector_file(selector) in affected
         )
         if primary or consumers:
-            selected.append({**obligation, "selectors": primary, "consumer_selectors": consumers})
+            item = {**obligation, "selectors": primary, "consumer_selectors": consumers}
+            selected.append(item)
+            if trace is not None:
+                trace.register(item, "closure")
     return tuple(selected)
 
 
@@ -208,6 +218,320 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+_Observation = TypeVar("_Observation")
+
+
+class SelectionTrace:
+    """Bounded observational receipt extension, never a selector or verdict.
+
+    Record a deterministic witness at the existing decision, not a second
+    graph traversal or test run. The time allowance grows with natural work;
+    stop on the first budget miss rather than trying again after execution.
+    OS scheduling is not controllable: measured overruns are explicitly
+    reported as incomplete, never disguised as meeting the budget.
+    """
+
+    def __init__(
+        self,
+        base: str | None,
+        head: str | None,
+        *,
+        started: float,
+        clock: Callable[[], float] = time.monotonic,
+        byte_limit: int = 256_000,
+    ) -> None:
+        self.base, self.head, self.started, self.clock = base, head, started, clock
+        self.byte_limit = min(byte_limit, 256_000)
+        self.spent = 0.0
+        self.raw_chars = 0
+        self.stopped = ""
+        self.edges: dict[str, tuple[str, str]] = {}
+        self.symbols: dict[str, tuple[str, str]] = {}
+        self.focus: dict[str, tuple[str, str]] = {}
+        self.origins: dict[str, str] = {}
+        self.causes: dict[str, list[dict[str, Any]]] = {}
+        self.unknown_paths: frozenset[str] = frozenset()
+
+    def _allow(self, now: float, *, active: float = 0.0) -> bool:
+        if self.stopped:
+            return False
+        # Reserve half the budget for receipt construction, digest and
+        # publication serialization. Very short runs get a labelled summary.
+        spent = self.spent + active
+        allowance = min(5.0, max(0.0, now - self.started - spent) * 0.02)
+        if spent >= allowance * 0.5:
+            self.stopped = "time_budget"
+            return False
+        return True
+
+    def _charge(self, start: float) -> None:
+        self.spent += max(0.0, self.clock() - start)
+
+    def _size(self, *values: str) -> bool:
+        # Bound intermediate data including duplicated references. Final size
+        # is measured using the actual JSON encoding, not character count.
+        self.raw_chars += sum(len(value) + 32 for value in values)
+        if self.raw_chars > self.byte_limit * 3:
+            self.stopped = "byte_budget"
+            return False
+        return True
+
+    def capture(self, operation: Callable[[], _Observation]) -> _Observation | None:
+        """Charge optional producer-side witness construction to the same cap."""
+        if self.stopped:
+            return None
+        start = self.clock()
+        try:
+            if self._allow(start):
+                return operation()
+        except Exception:  # noqa: BLE001
+            self.stopped = "observation_error"
+        finally:
+            self._charge(start)
+        return None
+
+    def event(self, kind: str, key: str, value: str) -> None:
+        if self.stopped:
+            return
+        start = self.clock()
+        try:
+            if not self._allow(start) or not self._size(key, value):
+                return
+            if kind in {"seed", "edge"}:
+                self.edges.setdefault(key, (kind, value))
+            elif kind in {"symbol", "symbol_edge"}:
+                self.symbols.setdefault(key, (kind, value))
+            elif kind.startswith("focused"):
+                self.focus.setdefault(key, (kind, value))
+            elif kind == "origin":
+                self.origins.setdefault(key, value)
+            else:
+                self.stopped = "unknown_event"
+        except Exception:  # noqa: BLE001 - diagnostic data cannot veto proof
+            self.stopped = "observation_error"
+        finally:
+            self._charge(start)
+
+    def register(
+        self,
+        obligation: Mapping[str, Any],
+        match: str,
+        path: str = "",
+        pattern: str = "",
+    ) -> None:
+        if self.stopped:
+            return
+        start = self.clock()
+        try:
+            if not self._allow(start):
+                return
+            ident = str(obligation["id"])
+            families = sorted(set(obligation.get("families", ())))
+            # The registry has no severity field. No invented low/high score.
+            for field, role in (("selectors", "primary"), ("consumer_selectors", "consumer")):
+                for selector in obligation.get(field, ()):
+                    if not self._size(selector, ident, path, pattern, *families):
+                        return
+                    cause = {
+                        "match": match,
+                        "role": role,
+                        "obligation": ident,
+                        "families": families,
+                        "diff_path": path or None,
+                        "pattern": pattern or None,
+                        "risk": "unknown",
+                        "risk_basis": "registered_obligation",
+                    }
+                    self.causes.setdefault(selector, []).append(cause)
+                    now = self.clock()
+                    if not self._allow(now, active=now - start):
+                        return
+        except Exception:  # noqa: BLE001
+            self.stopped = "observation_error"
+        finally:
+            self._charge(start)
+
+    def _chain(self, path: str) -> list[str]:
+        chain = [path]
+        seen = {path}
+        while len(chain) <= 128 and path in self.edges:
+            kind, parent = self.edges[path]
+            if kind == "seed":
+                if parent != path:
+                    chain.append(parent)
+                return list(reversed(chain))
+            if parent in seen:
+                break
+            chain.append(parent)
+            seen.add(parent)
+            path = parent
+        return []  # never invent a missing edge
+
+    def _focus_cause(self, selector: str) -> dict[str, Any] | None:
+        event = self.focus.get(selector)
+        if event is None:
+            return None
+        kind, value = event
+        chain = self._chain(_selector_file(selector))
+        if kind == "focused_changed":
+            chain = [value]
+        names: list[str] = []
+        origin = value if kind == "focused_changed" else self.origins.get(selector, "")
+        if kind == "focused_helper":
+            cursor = value
+            seen: set[str] = set()
+            while cursor in self.symbols and cursor not in seen and len(names) < 128:
+                seen.add(cursor)
+                names.append(cursor.split("::")[-1])
+                edge, target = self.symbols[cursor]
+                if edge == "symbol":
+                    origin = self.origins.get(cursor, "")
+                    names.append(target)
+                    break
+                cursor = target
+            else:
+                names = []
+        elif kind == "focused":
+            names = [value]
+        return {
+            "match": "focused_changed" if kind == "focused_changed" else "focused_symbol",
+            "role": "focused",
+            "obligation": None,
+            "families": [],
+            "diff_path": origin or None,
+            "chain": chain,
+            "chain_kind": "file_closure_witness",
+            "symbols": names,
+            "pattern": None,
+            "risk": "unknown",
+            "risk_basis": "observed_dependency",
+        }
+
+    def attach(
+        self,
+        record: dict[str, Any],
+        focused: Sequence[str],
+        *,
+        workspace: Path | None = None,
+    ) -> None:
+        """Attach after normal execution, before the one canonical digest.
+
+        A missing/capped observation is not a failed preventive test. Keep
+        the original receipt unchanged except for this labelled extension.
+        """
+        start = self.clock()
+        rows: list[dict[str, Any]] = []
+        required = 0
+        reason = self.stopped
+        binding = "range_only"
+        try:
+            focused_set = set(focused)
+            requested = sorted(set(record["selectors"]).union(focused_set))
+            required = len(requested)
+            if not reason and self._allow(start):
+                # The ordinary receipt already identifies the actual clean
+                # execution tree. A bounded local revision read distinguishes
+                # that tree from a caller-supplied range SHA (including a
+                # different commit with identical bytes). Never change proof
+                # acceptance on failure of this observational read.
+                if workspace is not None:
+                    if not self.head or not self.base:
+                        binding = "explicit_paths_only"
+                    else:
+                        remaining = min(4.5, (start - self.started - self.spent) * 0.018) - self.spent
+                        if remaining <= 0.0:
+                            raise TimeoutError("no diagnostic revision budget")
+                        actual_head, tree = subprocess.check_output(
+                            ("git", "rev-parse", "HEAD", "HEAD^{tree}"),
+                            cwd=workspace,
+                            env=repository_independent_environment(),
+                            text=True,
+                            timeout=min(0.1, remaining),
+                        ).splitlines()
+                        if actual_head == self.head and record.get("content_identity") == f"tree:{tree}":
+                            binding = "exact_head_tree"
+                        else:
+                            binding = "mismatch"
+                            reason = "revision_unverified"
+                encoded_rows = 2
+                for selector in requested:
+                    # Do not let a large receipt consume the full allowance.
+                    if self.clock() - start + self.spent >= min(4.5, (start - self.started - self.spent) * 0.018):
+                        reason = "time_budget"
+                        break
+                    causes = []
+                    for original in self.causes.get(selector, ()):
+                        cause = dict(original)
+                        if cause["match"] == "closure":
+                            chain = self._chain(_selector_file(selector))
+                            cause.update(diff_path=chain[0] if chain else None, chain=chain)
+                        else:
+                            cause["chain"] = [cause["diff_path"]] if cause["diff_path"] else []
+                        causes.append(cause)
+                    focus = self._focus_cause(selector)
+                    if focus is not None:
+                        causes.append(focus)
+                    if not causes or any(not c["diff_path"] or not c["chain"] for c in causes):
+                        reason = reason or "missing_witness"
+                    if selector in focused_set and focus is None:
+                        reason = reason or "missing_witness"
+                    if focus is not None and focus["match"] == "focused_symbol" and not focus["symbols"]:
+                        reason = reason or "missing_witness"
+                    for cause in causes:
+                        cause["risk_flags"] = (
+                            ["unresolved_dependency"]
+                            if self.unknown_paths.intersection((*cause.get("chain", ()), cause.get("diff_path")))
+                            else []
+                        )
+                    row = {"selector": selector, "causes": causes}
+                    encoded_rows += len(json.dumps(row, sort_keys=True).encode("utf-8")) + 2
+                    if encoded_rows + 1024 > self.byte_limit:
+                        reason = "byte_budget"
+                        break
+                    rows.append(row)
+            else:
+                reason = reason or self.stopped or "time_budget"
+        except (TimeoutError, subprocess.TimeoutExpired):
+            reason = "time_budget"
+        except Exception:  # noqa: BLE001
+            reason = "observation_error"
+        if binding == "explicit_paths_only":
+            reason = reason or "range_unbound"
+        extension: dict[str, Any] = {
+            "schema": "hunter.selector-reasons/1",
+            "base": self.base,
+            "head": self.head,
+            "content_identity": record.get("content_identity", ""),
+            "binding": binding,
+            "state": "incomplete" if reason else "complete",
+            "reason": reason,
+            "required": required,
+            "recorded": len(rows),
+            "unknown_paths": len(self.unknown_paths),
+            "rows": rows,
+            "overhead_seconds": 0.0,
+            "natural_seconds": 0.0,
+        }
+        try:
+            # Account for the extension's encoded size with the same encoder
+            # used for the printed receipt, plus its field name and delimiter.
+            # Reserve room for final measured timing fields.
+            if len(json.dumps(extension, sort_keys=True).encode("utf-8")) + 128 > self.byte_limit:
+                extension.update(state="incomplete", reason="byte_budget", rows=[], recorded=0)
+            # Charge a conservative serialization/hash proxy in addition to
+            # collection. The canonical receipt still gets only one digest.
+            hashlib.sha256(_canonical(extension).encode("utf-8")).digest()
+        except Exception:  # noqa: BLE001
+            extension.update(state="incomplete", reason="observation_error", rows=[], recorded=0)
+        self._charge(start)
+        natural = max(0.0, self.clock() - self.started - self.spent)
+        if self.spent > min(5.0, natural * 0.02):
+            extension.update(state="incomplete", reason="time_budget", rows=[], recorded=0)
+        extension["overhead_seconds"] = round(self.spent, 6)
+        extension["natural_seconds"] = round(natural, 6)
+        record["selection_reasons"] = extension
+
+
 def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
     """The record with observational wall-clock timing removed.
 
@@ -216,6 +540,11 @@ def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
     never enter the hashed payload.
     """
     view = dict(record)
+    reasons = view.get("selection_reasons")
+    if isinstance(reasons, dict):
+        view["selection_reasons"] = {
+            key: value for key, value in reasons.items() if key not in {"overhead_seconds", "natural_seconds"}
+        }
     execution = view.get("execution")
     if isinstance(execution, dict):
         execution = dict(execution)
@@ -632,8 +961,28 @@ def execute_obligations(
     include_consumers: bool = True,
     focused_files: Sequence[str] = (),
     focused_nodes: Sequence[str] = (),
+    trace: SelectionTrace | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Run applicable selectors against exact content and bind the outcome."""
+    started = time.monotonic()
+    explicit_obligations = obligations
+
+    def finish(record: dict[str, Any]) -> dict[str, Any]:
+        observation = trace
+        if observation is None:
+            # The canonicalization producer calls this executor directly.
+            # Its exact tree is established by the ordinary receipt, but it
+            # did not supply the diff range. Label the explicit request, not
+            # an invented diff/closure or a second validation.
+            observation = SelectionTrace(None, None, started=started)
+            for item in explicit_obligations:
+                observation.register(
+                    item if include_consumers else {**item, "consumer_selectors": ()},
+                    "explicit_obligation",
+                )
+        observation.attach(record, (*focused_files, *focused_nodes), workspace=workspace)
+        return _finalize_evidence(record)
+
     workspace = cwd or root
     if include_consumers:
         obligations = tuple(
@@ -646,7 +995,7 @@ def execute_obligations(
     except Exception as exc:  # noqa: BLE001 - absent evidence must fail closed
         selectors = tuple(sorted({selector for item in obligations for selector in item["selectors"]}))
         return (
-            _finalize_evidence(
+            finish(
                 _evidence_record(
                     obligations=obligations,
                     content_identity="",
@@ -675,7 +1024,7 @@ def execute_obligations(
     ]
     if missing:
         return (
-            _finalize_evidence(
+            finish(
                 _evidence_record(
                     obligations=obligations,
                     content_identity=content_identity,
@@ -734,7 +1083,7 @@ def execute_obligations(
         execution=execution,
     )
     record["test_inputs"] = list(test_inputs)
-    return _finalize_evidence(record), code
+    return finish(record), code
 
 
 def _exact_commit_id(workspace: Path, revision: str) -> str:
@@ -750,6 +1099,8 @@ def registry_contract_obligations(
     workspace: Path,
     base: str,
     head: str,
+    *,
+    trace: SelectionTrace | None = None,
 ) -> tuple[dict[str, Any], ...]:
     """Select changed obligation/family contracts, including their prior consumers.
 
@@ -786,6 +1137,11 @@ def registry_contract_obligations(
         )
         if old == new and not family_changed:
             continue
+        if trace is not None:
+            if old is not None:
+                trace.register(old, "registry_previous", "docs/DEFECT_REGISTRY.json")
+            if new is not None:
+                trace.register(new, "registry_current", "docs/DEFECT_REGISTRY.json")
         selected.append(
             {
                 **entries[-1],
@@ -1200,6 +1556,7 @@ def incremental_shadow_bundle(
 
 def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:
     """Existing push-boundary seam: derive and execute exact-content obligations."""
+    started = time.monotonic()
     workspace = cwd or ROOT
     try:
         base, head = (_exact_commit_id(workspace, revision) for revision in (base, head))
@@ -1220,11 +1577,15 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     )
     from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
 
-    closure = dependency_impact(workspace, changed_paths)
+    trace = SelectionTrace(base, head, started=started)
+    closure = dependency_impact(workspace, changed_paths, observer=trace)
+    trace.unknown_paths = frozenset(closure.unknown_paths)
     direct = applicable_obligations(obligations, changed_paths)
     selected = {
         item["id"]: item
-        for item in applicable_obligations(obligations, changed_paths, affected_paths=closure.affected_paths)
+        for item in applicable_obligations(
+            obligations, changed_paths, affected_paths=closure.affected_paths, trace=trace
+        )
     }
     # Selection is advisory, never full-proof substitution; an unresolved
     # dynamic/deleted dependency explicitly leaves the full hosted lane due.
@@ -1236,7 +1597,9 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     )
     if "docs/DEFECT_REGISTRY.json" in changed_paths:
         try:
-            selected.update({item["id"]: item for item in registry_contract_obligations(workspace, base, head)})
+            selected.update(
+                {item["id"]: item for item in registry_contract_obligations(workspace, base, head, trace=trace)}
+            )
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             print(
                 f"[Hunter Preventive Obligations] BLOCKED: registry contract evidence unavailable ({exc})",
@@ -1250,7 +1613,11 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     from hunter.evidence_intelligence.engineering_context_authority import related_test_nodes
 
     focus, unresolved_tests = related_test_nodes(
-        workspace, changed_paths, closure, changed_symbols=changed_python_symbols(workspace, base, head, changed_paths)
+        workspace,
+        changed_paths,
+        closure,
+        changed_symbols=changed_python_symbols(workspace, base, head, changed_paths),
+        observer=trace,
     )
     print(
         f"[Hunter Preventive Obligations] early_nodes={len(focus)} unresolved_test_files={len(unresolved_tests)}",
@@ -1259,7 +1626,7 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     if not applicable and not focus:
         print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
         return 0
-    record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus)
+    record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace)
     print(
         "[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + json.dumps(record, sort_keys=True)
     )
@@ -1267,6 +1634,7 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
 
 
 def obligations_main() -> int:
+    started = time.monotonic()
     parser = argparse.ArgumentParser(description="Execute applicable preventive obligations.")
     parser.add_argument("--base", help="Exact base SHA of the governed range.")
     parser.add_argument("--head", default="HEAD", help="Exact candidate head (default: HEAD).")
@@ -1282,11 +1650,12 @@ def obligations_main() -> int:
         # This is a bounded producer/diagnostic route, not immutable-range
         # prepublication admission. Expanding it recursively activates outer
         # consumer fixtures inside their own preventive execution.
-        applicable = applicable_obligations(obligations, tuple(args.changed_path))
+        trace = SelectionTrace(None, None, started=started)
+        applicable = applicable_obligations(obligations, tuple(args.changed_path), trace=trace)
         if not applicable:
             print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations")
             return 0
-        record, code = execute_obligations(root, applicable, cwd=root)
+        record, code = execute_obligations(root, applicable, cwd=root, trace=trace)
     else:
         if not args.base:
             parser.error("--base is required unless --changed-path is supplied")

@@ -6117,7 +6117,15 @@
         "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success",
         "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_rejects_replaced_leaf_and_parent",
         "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_preserves_bounds_and_utf8",
-        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate"
+        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_record_real_paths_and_keep_selection",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reason_budget_and_digest_do_not_change_verdict",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_registry_delta_old_and_new",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_preserve_one_real_batch_and_failure",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_do_not_guess_ambiguous_source_or_veto",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reason_time_budget_stops_optional_work",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_explicit_missing_selector_is_never_proof",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_actual_json_byte_cap"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -7496,7 +7504,15 @@
         "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory",
-        "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success"
+        "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_record_real_paths_and_keep_selection",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reason_budget_and_digest_do_not_change_verdict",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_registry_delta_old_and_new",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_preserve_one_real_batch_and_failure",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_do_not_guess_ambiguous_source_or_veto",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reason_time_budget_stops_optional_work",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_explicit_missing_selector_is_never_proof",
+        "tests/test_hunter_ci_impact.py::test_532_selector_reasons_actual_json_byte_cap"
       ]
     },
     {

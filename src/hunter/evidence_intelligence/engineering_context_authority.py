@@ -17,11 +17,11 @@ from bisect import bisect_left
 from collections import defaultdict, deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol, TypeVar
 from weakref import WeakValueDictionary
 
 from hunter.task_scope import TaskScopeContract, path_matches_scope_entry
@@ -421,8 +421,43 @@ def _prepare_authority_snapshot(root: Path) -> _PreparedDependencySnapshot:
         return prepared
 
 
+_Observation = TypeVar("_Observation")
+
+
+class SelectionObserver(Protocol):
+    """Diagnostic callbacks, never a dependency of normal selection."""
+
+    def event(self, kind: str, key: str, value: str) -> None: ...
+
+    def capture(self, operation: Callable[[], _Observation]) -> _Observation | None: ...
+
+
+def _capture_selection(
+    observer: SelectionObserver | None, operation: Callable[[], _Observation]
+) -> _Observation | None:
+    if observer is not None:
+        try:
+            return observer.capture(operation)
+        except Exception:  # noqa: BLE001 - optional observation
+            pass
+    return None
+
+
+def _selection_event(observer: SelectionObserver | None, kind: str, key: str, value: str) -> None:
+    """Optional diagnostic sink; it is never an input to the selection."""
+    if observer is not None:
+        try:
+            observer.event(kind, key, value)
+        except Exception:  # noqa: BLE001 - observations have no decision authority
+            pass
+
+
 def _dependency_query(
-    snapshot: _DependencySnapshot, graph: _DependencyGraph, changed_paths: Sequence[str]
+    snapshot: _DependencySnapshot,
+    graph: _DependencyGraph,
+    changed_paths: Sequence[str],
+    *,
+    observer: SelectionObserver | None = None,
 ) -> DependencyImpact:
     initial = tuple(sorted(set(changed_paths)))
     if snapshot.inventory_error:
@@ -442,7 +477,11 @@ def _dependency_query(
         if not matches:
             unresolved.add(change)
         affected.update(matches)
-        frontier.extend(sorted(matches))
+        ordered_matches = sorted(matches)
+        frontier.extend(ordered_matches)
+        if observer is not None:
+            for name in ordered_matches:
+                _selection_event(observer, "seed", name, change)
     # The full transitive closure governs existing contract selection and
     # hosted full-suite ordering. For fast local discovery, start with changed
     # inputs and their immediate executable consumers, not every unrelated
@@ -451,10 +490,13 @@ def _dependency_query(
     for producer in tuple(priority):
         priority.update(reverse.get(producer, ()))
     while frontier:
-        for consumer in sorted(reverse.get(frontier.popleft(), ())):
+        producer = frontier.popleft()
+        for consumer in sorted(reverse.get(producer, ())):
             if consumer not in affected:
                 affected.add(consumer)
                 frontier.append(consumer)
+                if observer is not None:
+                    _selection_event(observer, "edge", consumer, producer)
     # A dynamic call in a reached module is an unresolved dependency, not a
     # reason to pretend the static graph is exhaustive. Full proof stays due.
     unresolved.update(unreadable)
@@ -463,11 +505,15 @@ def _dependency_query(
 
 
 def dependency_impact(
-    root: Path, changed_paths: Sequence[str], *, tracked_paths: Sequence[str] | None = None
+    root: Path,
+    changed_paths: Sequence[str],
+    *,
+    tracked_paths: Sequence[str] | None = None,
+    observer: SelectionObserver | None = None,
 ) -> DependencyImpact:
     """Use the same exact-content graph for DPM and SPM; ambiguity stays full-required."""
     snapshot = _capture_dependency_snapshot(root, tracked_paths)
-    return _dependency_query(snapshot, _prepared_graph(snapshot), changed_paths)
+    return _dependency_query(snapshot, _prepared_graph(snapshot), changed_paths, observer=observer)
 
 
 def related_test_nodes(
@@ -476,6 +522,7 @@ def related_test_nodes(
     impact: DependencyImpact,
     *,
     changed_symbols: Mapping[str, frozenset[str] | None] | None = None,
+    observer: SelectionObserver | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Select direct, symbol-bound tests; retain indirect contracts separately.
 
@@ -486,32 +533,69 @@ def related_test_nodes(
     """
     sources = set(changed_paths) - {"docs/DEFECT_REGISTRY.json"}
     modules: dict[str, frozenset[str] | None] = {}
+    module_sources: dict[str, set[str]] = {}
+    leaf_sources: dict[str, set[str]] = {}
     leaves = {Path(path).name for path in sources}
+
+    def remember_source(index: dict[str, set[str]], key: str, path: str) -> None:
+        index.setdefault(key, set()).add(path)
+
+    def locate_literal(literal: str) -> str:
+        paths = set(leaf_sources.get(literal, ())) | set(module_sources.get(literal, ()))
+        return next(iter(paths)) if len(paths) == 1 else ""
+
+    def merge_origins(dest: dict[str, set[str]], src: Mapping[str, set[str]]) -> None:
+        for alias, paths in src.items():
+            dest.setdefault(alias, set()).update(paths)
+
+    def symbol_parents(
+        refs: Mapping[str, set[str]], expanded: set[str], affected: set[str], direct_hits: set[str]
+    ) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            (symbol, min(refs[symbol].intersection(affected))) for symbol in sorted(expanded - affected - direct_hits)
+        )
+
     for path in sources:
+        if observer is not None:
+            _capture_selection(observer, partial(remember_source, leaf_sources, Path(path).name, path))
         if path.endswith(".py"):
             exports = (changed_symbols or {}).get(path)
             for name in (path, path.removeprefix("src/"), path.removeprefix("scripts/")):
-                modules[name[:-3].replace("/", ".").removesuffix(".__init__")] = exports
+                module = name[:-3].replace("/", ".").removesuffix(".__init__")
+                modules[module] = exports
+                if observer is not None:
+                    _capture_selection(observer, partial(remember_source, module_sources, module, path))
 
-    def bindings(node: ast.AST) -> tuple[dict[str, frozenset[str] | None], set[str]]:
+    def bindings(node: ast.AST) -> tuple[dict[str, frozenset[str] | None], set[str], dict[str, set[str]]]:
         aliases: dict[str, frozenset[str] | None] = {}
         direct: set[str] = set()
+        origins: dict[str, set[str]] = {}
+
+        def origin(name: str, module: str) -> None:
+            if observer is not None:
+                _capture_selection(
+                    observer, lambda: origins.setdefault(name, set()).update(module_sources.get(module, ()))
+                )
+
         for value in ast.walk(node):
             if isinstance(value, ast.Import):
                 for alias in value.names:
                     if alias.name in modules:
                         aliases[alias.asname or alias.name] = modules[alias.name]
+                        origin(alias.asname or alias.name, alias.name)
             elif isinstance(value, ast.ImportFrom):
                 module = value.module or ""
                 for alias in value.names:
                     imported = f"{module}.{alias.name}".strip(".")
                     if imported in modules:
                         aliases[alias.asname or alias.name] = modules[imported]
+                        origin(alias.asname or alias.name, imported)
                     elif module in modules and alias.name != "*":
                         exports = modules[module]
                         if exports is None or alias.name in exports:
                             direct.add(alias.asname or alias.name)
-        return aliases, direct
+                            origin(alias.asname or alias.name, module)
+        return aliases, direct, origins
 
     def dotted(node: ast.AST) -> str:
         if isinstance(node, ast.Name):
@@ -534,14 +618,25 @@ def related_test_nodes(
         return names
 
     def contains_affected(
-        node: ast.AST, global_aliases: Mapping[str, frozenset[str] | None], global_direct: set[str]
-    ) -> bool:
-        local_aliases, local_direct = bindings(node)
+        node: ast.AST,
+        global_aliases: Mapping[str, frozenset[str] | None],
+        global_direct: set[str],
+        global_origins: Mapping[str, set[str]],
+    ) -> tuple[str, str] | None:
+        local_aliases, local_direct, local_origins = bindings(node)
         aliases = {**global_aliases, **local_aliases}
         direct = global_direct | local_direct
+
+        def unique_origin(name: str) -> str:
+            def locate() -> str:
+                paths = set(global_origins.get(name, ())) | set(local_origins.get(name, ()))
+                return next(iter(paths)) if len(paths) == 1 else ""
+
+            return _capture_selection(observer, locate) or ""
+
         for value in ast.walk(node):
             if isinstance(value, ast.Name) and isinstance(value.ctx, ast.Load) and value.id in direct:
-                return True
+                return value.id, unique_origin(value.id)
             if isinstance(value, ast.Attribute):
                 name = dotted(value)
                 for alias, exports in aliases.items():
@@ -549,11 +644,16 @@ def related_test_nodes(
                     if name.startswith(prefix):
                         symbol = name[len(prefix) :].split(".", 1)[0]
                         if exports is None or symbol in exports:
-                            return True
+                            return name, unique_origin(alias)
             if isinstance(value, ast.Constant) and isinstance(value.value, str):
                 if value.value.removeprefix("./") in sources or value.value in leaves or value.value in modules:
-                    return True
-        return False
+                    literal = value.value.removeprefix("./")
+                    if literal in sources:
+                        return value.value, literal
+                    # The exact literal can also be a module or basename. Do
+                    # not guess which changed file supplied an ambiguous alias.
+                    return value.value, _capture_selection(observer, partial(locate_literal, value.value)) or ""
+        return None
 
     selected: set[str] = set()
     unknown: set[str] = set()
@@ -573,13 +673,17 @@ def related_test_nodes(
         # silently make every other test in the file a consumer.
         aliases: dict[str, frozenset[str] | None] = {}
         direct: set[str] = set()
+        origins: dict[str, set[str]] = {}
         symbols: dict[str, ast.AST] = {}
         tests: list[tuple[str, ast.AST]] = []
         for statement in tree.body:
             if isinstance(statement, (ast.Import, ast.ImportFrom)):
-                module_aliases, module_direct = bindings(statement)
+                module_aliases, module_direct, module_origins = bindings(statement)
                 aliases.update(module_aliases)
                 direct.update(module_direct)
+                if observer is not None:
+
+                    _capture_selection(observer, partial(merge_origins, origins, module_origins))
             elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 symbols[statement.name] = statement
                 if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)) and statement.name.startswith(
@@ -599,18 +703,48 @@ def related_test_nodes(
         # One direct test's import must never infect the entire module. Resolve
         # named helpers, fixtures and assignments by their actual use.
         affected: set[str] = set()
-        direct_hits = {symbol for symbol, node in symbols.items() if contains_affected(node, aliases, direct)}
+        direct_hits: set[str] = set()
+        for symbol, node in symbols.items():
+            match = contains_affected(node, aliases, direct, origins)
+            if match is not None:
+                direct_hits.add(symbol)
+                if observer is not None:
+                    _selection_event(observer, "symbol", f"{name}::{symbol}", match[0])
+                    _selection_event(observer, "origin", f"{name}::{symbol}", match[1])
         refs = {symbol: references(node) for symbol, node in symbols.items()}
         while True:
             expanded = direct_hits | {symbol for symbol, names in refs.items() if names.intersection(affected)}
             if expanded <= affected:
                 break
+            if observer is not None:
+                parents = _capture_selection(
+                    observer,
+                    partial(symbol_parents, refs, expanded, affected, direct_hits),
+                )
+                for symbol, parent in parents or ():
+                    _selection_event(observer, "symbol_edge", f"{name}::{symbol}", f"{name}::{parent}")
             affected.update(expanded)
-        local = {
-            f"{name}::{selector}"
-            for selector, node in tests
-            if name in changed or contains_affected(node, aliases, direct) or references(node).intersection(affected)
-        }
+        local: set[str] = set()
+        for selector, node in tests:
+            key = f"{name}::{selector}"
+            if name in changed:
+                local.add(key)
+                _selection_event(observer, "focused_changed", key, name)
+                continue
+            match = contains_affected(node, aliases, direct, origins)
+            if match is not None:
+                local.add(key)
+                if observer is not None:
+                    _selection_event(observer, "focused", key, match[0])
+                    _selection_event(observer, "origin", key, match[1])
+                continue
+            hits = references(node).intersection(affected)
+            if hits:
+                local.add(key)
+                if observer is not None:
+                    parent = _capture_selection(observer, partial(min, hits))
+                    if parent is not None:
+                        _selection_event(observer, "focused_helper", key, f"{name}::{parent}")
         selected.update(local)
         if not local or len(local) < len(tests):
             unknown.add(name)
