@@ -2,33 +2,33 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "exactly the sixteen approved protocol identifier field changes on the exact authorized base; no other functional changes",
-        "evidence": "Exact staged reviewed target is the sole functional config file: 14 unsupported flags and two slugs; structured RED on Base and GREEN on staged config; SHA256 9f2dd3a99055c4193166b90d6c86dc8aafe0bc2f4280d950f38d00ab1278e208. Base 34ab602c7fbab100a7e13ef81c998473ac1ba403, index tree d9879cd85b1f4a4ff76f7e8e85ca2d365d3596a7.",
-        "id": "587-PROTOCOL-C01",
+        "criterion": "implement the approved six-path sky scope a on the exact current base, using the existing reader, private checkpoint and bounded free acquisition paths; no parallel infrastructure or paid dependency",
+        "evidence": "Exact staged reviewed tree 8349ffe61697db53b2622efaf3cf4c97831902fc on f4152731fb4f90a5600dbaec2909cc800a1d9dd1; five implementation paths plus this Finalizer request. Existing EthereumRpcReader, RpcAttemptMeter and private checkpoint helpers reused; only registered keyless endpoints, no source registry, workflows, credentials or scheduler changed.",
+        "id": "587-SKY-A-C01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "real canonical protocol sync with raw source/entity/slug provenance and distinct protocol coverage, non-null tvl, and positive tvl; missing or ambiguous identity remains fail-closed",
-        "evidence": "Real isolated canonical DefiLlama sync, run acquisition-run:analytical-identity-v1:74573d0f1f5949961225dbcba3c9f16276ef7930a04a738f684b6a60da0ceac4; 46 raw/normalized/valid, 31 nonnull TVL, 27 positive; 0 invalid, no retries. All changed project identities linked by raw names/slugs/symbols and source IDs, 14 non-TVL entries remain non-TVL including Chain/Canonical Bridge records, Lido/Pendle positive. No whole-chain TVL inference, no historic strict-known proof. Evidence SHA256 3e3c09ec846d339e58cf0cc4fd46e5227554f98c5ded2671159b1c0930a647ea; raw manifest SHA256 db45acc2941d52dd09ce1a0b6bb0bf4c6bdd3bbd67485d8d3dbcc53ac6f73744.",
-        "id": "587-PROTOCOL-C02",
+        "criterion": "derive the exact 365-day window by timestamp, bind the same finalized anchor, independently corroborate actual log and receipt identities, preserve raw byte evidence and actual acquisition/verification clocks; keep token transfers distinct from economic burn",
+        "evidence": "Local product-path regression test_exact_time_interval_uses_actual_headers, test_dual_receipt_detects_treasury_zero_transfer_without_usd, test_bad_provenance_rejected and test_caller_supplied_unfinalized_anchor_rejected verify the implementation contract. Actual on-chain completeness and economic attribution are NOT established; fake fixtures are not live evidence. Raw bytes/digests, per-event header and both receipt matches required before advancement.",
+        "id": "587-SKY-A-C02",
         "verdict": "satisfied"
       },
       {
-        "criterion": "exact candidate head and content identity, focused regression evidence, preserved dpm/spm and valid writer finalizer",
-        "evidence": "Candidate content staged and input bytes verified before/after real sync. All 16 focused provider/Protocol tests PASS, JUnit SHA256 6956462f9e8ac358088fa5843d60c9a6b56237446ab5618f72e0e8fbd2704cbb. Existing DPM closure and SPM real compiler fixture envelope applied before modification; unknown dependencies retain full proof due, 55 rendered families, no policy/registry changed. This request is Writer-only; actual signed HEAD binding and canonical preventive execution must be verified immediately after signature, not asserted as already run.",
-        "id": "587-PROTOCOL-C03",
+        "criterion": "execute a representative bounded sample and record actual cost, completeness, provenance and burn evidence; if a required free independent source is unavailable, retain completeness fail and do not start a full scan",
+        "evidence": "Live attempted dual-source sample: two requests over 2.122 s, Flashbots chainId 0x1, PublicNode chainId HTTP 403 before first log. Raw successful RPC and attempted request metadata SHA256 08b2c635b6fa134c1d1dc58c1650ddfe0e0529f2769cf0884118d8e664950872. Separate bounded Flashbots witness probe 3 requests/4.434 s: chain and finalized anchor returned, actual known burn receipt result null; SHA256 eb951005872c52d463ae42128468d869039977fdf240051bf0b025912548891e. Zero corroborated windows and zero established burn witnesses; completeness FAIL, full 365-day scan NOT started. This is the explicitly authorized failure branch, not operational acceptance. No repeat of rejected endpoint, no paid dependency or token.",
+        "id": "587-SKY-A-C03",
         "verdict": "satisfied"
       },
       {
-        "criterion": "independent review and signed candidate; separate owner authorization for publication and merge",
-        "evidence": "Independent review, publication and merge are not actions in this writer request; independent reviewer must validate exact signed HEAD, and owner separately authorizes any publication or merge. No self-approval.",
-        "id": "587-PROTOCOL-C04",
-        "verdict": "not-applicable"
+        "criterion": "preserve bounded resumable checkpoint recovery, no cursor advancement on failed or conflicting evidence, independent repair/upgrade/rollback/recovery and focused regression prevention through existing dpm/spm",
+        "evidence": "34 focused tests passed / 3.00 s; four source/test files Mypy clean, Ruff and Black clean. Exact JUnit SHA256 935a8b57e333ef1e412ea0cef104bd8fb0169be752c0f626ff4e8b83d34cd636. Repair: dual-source mismatches rejected; upgrade: version and scope-bound proof rejects old manifest before RPC; rollback: old EthereumRpcReader path tests pass and old checkpoint untouched; recovery: same scope resumes without skipped coverage, tamper or failed window does not advance. These are isolated local rehearsals, not a deployed recovery demonstration. SPM actual fixture compilation 18143 bytes, 22 rendered incl all six mapped families. Canonical impact says FULL REQUIRED; local full proof is neither run nor claimed. Three additionally required existing preventive selectors PASS in 3.21 s (37 total unique final-content focused tests); JUnit SHA256 7f0a29ae1751092b85db8c823fa03c3504d66442e57245f72091156e72131c96.",
+        "id": "587-SKY-A-C04",
+        "verdict": "satisfied"
       },
       {
-        "criterion": "preserve independent repair, upgrade, rollback and recovery, and keep #532 independent and #859 phase 2 not started",
-        "evidence": "Scoped mapping repair, backward-compatible config update, rollback of only the 16 values, conservative unsupported/not found/ambiguous/failure behavior witnessed by focused provider tests; no new authority; no change to #532 or #859 Phase 2.",
-        "id": "587-PROTOCOL-C05",
+        "criterion": "prepare a fresh exact-content writer judgement and finalizer for a signed local candidate for independent review only; operational completeness, independent review, publication and merge remain separate; no push, merge, keys, or phase 2",
+        "evidence": "Fresh request only, bound by canonical Finalizer to staged content. Independent reviewer and any publication/merge require separate authorization. Operational Sky completeness remains FAIL; DPM, Wallet and #859 Phase 2 not changed.",
+        "id": "587-SKY-A-C05",
         "verdict": "satisfied"
       }
     ],
@@ -46,12 +46,143 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "34ab602c7fbab100a7e13ef81c998473ac1ba403",
-    "defect_families": [],
+    "base_sha": "f4152731fb4f90a5600dbaec2909cc800a1d9dd1",
+    "defect_families": [
+      {
+        "evidence": "Only chain history uses block timestamp; runtime UTC acquired/verified sampled after corresponding RPC and ordered; no invented historical known-at.",
+        "family": "DFF-001",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Exact anchor corroboration before and after transfer window; manifest cursor advances only after immutable digest-bound child write under same private lock.",
+        "family": "DFF-002",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Normalized block number/log index and exact tx/hash identity; duplicate/conflict rejected and manifest references content digest.",
+        "family": "DFF-003",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Invalid provider response, wrong chain, unavailable/failed source, wrong checkpoint schema all fail closed.",
+        "family": "DFF-004",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Only existing private checkpoint store; keyless authorized endpoint, no credentials or private unrelated evidence; byte caps and no synthetic proof.",
+        "family": "DFF-005",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Resume and changed-scope/legacy checkpoint tests; failed window and corrupt child cannot advance cursor.",
+        "family": "DFF-006",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Scope bound to exact Base and six paths, fixed free sources, no new authority; no Push or Merge.",
+        "family": "DFF-007",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No writer identity, signer, credential or alias change; existing SSH signature and canonical Finalizer only.",
+        "family": "DFF-010",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Single staged implementation range for one signed local candidate; no intermediate evidence published.",
+        "family": "DFF-011",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Finalizer regenerates fresh staged content request; later changes require fresh judgement; no reuse of prior Protocol request.",
+        "family": "DFF-012",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Writer claims are request only, not reviewer authority; independent review and operational completeness pending.",
+        "family": "DFF-013",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No hosted execution/status publication touched; incomplete RPC evidence explicitly FAIL not success. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "family": "DFF-014",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Existing invariant text/lifecycle unchanged; six applicability/regression mappings added with executable focused evidence, no overclaim of hosted enforcement.",
+        "family": "DFF-015",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Readiness/merge controllers unchanged, no activation or merge authority; native protections untouched. Executed PASS selector tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback.",
+        "family": "DFF-022",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No Push/PR/merge, focused local lane only; canonical DPM reports full proof required if later published. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "family": "DFF-029",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "All newly referenced test paths and functions exist and actually ran in focused suite; no new governance asset path.",
+        "family": "DFF-033",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Tests use isolated deterministic fixtures; live 403 and null receipt measured separately at runtime, never assert external SLA in deterministic tests.",
+        "family": "DFF-035",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical actual SPM artifact 18143 bytes, 22 families, all six relevant invariants present, existing global limit unchanged.",
+        "family": "DFF-045",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "New applicability mapping and dual receipt regression bind actual event block/header/hash/timestamp, not range endpoint. Executed PASS selector tests/test_sky_365day_scan.py::test_bad_provenance_rejected.",
+        "family": "DFF-072",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "New mapping and shared-meter regression prove one RpcAttemptMeter across both providers, pre-dispatch charge and no retry. Executed PASS selector tests/test_sky_365day_scan.py::test_shared_meter_rejects_before_dispatch.",
+        "family": "DFF-073",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "34 tests actually ran, zero failure/skips; no external access in new fixtures; no cross-platform hosted claim. Executed PASS selector tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
+        "family": "DFF-086",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No full suite/redundant DPM selector run; focused verification and exact staged DPM selection, no authority change. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "family": "DFF-093",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Shared time/request/byte budgets and zero retries; wall-deadline stall regression; actual bounded 2+3 failed/partial RPC attempts.",
+        "family": "DFF-103",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Inclusive bound rejects limit+1 before dispatch, old bound 101 unchanged. Executed PASS selector tests/test_sky_365day_scan.py::test_unbounded_window_refused.",
+        "family": "DFF-104",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Actual UTC staged clocks sampled, known-by checked, block time separate, no retroactive evidence; fixture positive and cutoff test. Executed PASS selector tests/test_sky_365day_scan.py::test_dual_receipt_detects_treasury_zero_transfer_without_usd.",
+        "family": "DFF-105",
+        "outcome": "repaired"
+      },
+      {
+        "evidence": "Exact immutable scope/anchor and manifest hash; restart, tamper and incompatible manifest tests; no cursor advancement upon failure. Executed PASS selector tests/test_sky_365day_scan.py::test_caller_supplied_unfinalized_anchor_rejected.",
+        "family": "DFF-108",
+        "outcome": "repaired"
+      }
+    ],
     "findings": [
       {
-        "evidence": "Writer review covers exact config bytes and local staged sync. Final signed HEAD must independently be verified and canonical preventive execution/independent review completed; this is not a publication receipt or authority.",
-        "id": "PROTOCOL-EXACT-HEAD-POST-SIGN",
+        "evidence": "Blocking for live completeness and valuation, not for local code review under owner-directed fail-closed branch. PublicNode registered endpoint 403 and Flashbots historical receipt null; no independent source available and no full scan. No publication or merge authorized.",
+        "id": "SKY-OPERATIONAL-COMPLETENESS",
         "resolution": "unresolved",
         "severity": "non-blocking"
       }
@@ -59,17 +190,41 @@
     "issue": "587",
     "review_target": [
       {
-        "blob_sha": "87cc5188b420fb7dceeae0d136953930cd6ecd25",
-        "path": "configs/project_identifiers.yaml",
+        "blob_sha": "7b2da0ca933644f295caccd62931f2eeb72396d0",
+        "path": "tests/test_sky_365day_scan.py",
+        "previous_path": "",
+        "status": "added"
+      },
+      {
+        "blob_sha": "61a1388f92e6da3b25f8e80448873a3c92fe80cb",
+        "path": "docs/DEFECT_REGISTRY.json",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "3d0ccad30fd03b2e09be9e62ef7aa0ad0acb86a7",
+        "path": "src/hunter/comparative_valuation/ethereum_rpc.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "0a9b176a4925c67bc6c894bf9b74872c44de45f0",
+        "path": "src/hunter/comparative_valuation/sky_treasury_audit.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "033832799e331fc044a3cd3bc20d911146318c4c",
+        "path": "tests/test_ethereum_rpc_sky.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "3755a1638ba1a40ed81e2980a370790390c1a1882ffb0f4df6517527cdde807e"
+    "review_target_digest": "43c895d5ff56bf74b6a9815bd5e56350caa18b49a56a7a0045591dd079072854"
   },
-  "review_id": "988ef81e05e67e0a293648b14b034133f871936ee498203b69a6c3943f710693",
+  "review_id": "facbb214f42b0c575640f1d5c43697048de3d17a884c19543b36fb6e9f7d67ba",
   "review_request": {
-    "claims_id": "988ef81e05e67e0a293648b14b034133f871936ee498203b69a6c3943f710693",
+    "claims_id": "facbb214f42b0c575640f1d5c43697048de3d17a884c19543b36fb6e9f7d67ba",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
