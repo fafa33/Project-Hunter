@@ -248,6 +248,14 @@ class SelectionTrace:
         self.base, self.head, self.started, self.clock = base, head, started, clock
         self.byte_limit = min(byte_limit, 256_000)
         self.spent = 0.0
+        # Receipt timing stops at capture. Actual sealing cost belongs to
+        # this invocation, never to an already sealed receipt.
+        self.finalization_seconds = 0.0
+        self.sealed_record: dict[str, Any] | None = None
+        self.sealed_payload: str | None = None
+        self.sealed_digest: str | None = None
+        self.sealed_receipt_sha256: str | None = None
+        self.sealed_observation: tuple[float, float, str, str] | None = None
         self.raw_chars = 0
         self.stopped = ""
         self.edges: dict[str, tuple[str, str]] = {}
@@ -776,16 +784,32 @@ def _valid_reason_cause(cause: Any) -> bool:
 
 
 def decode_selection_reasons(
-    raw: bytes, *, expected_digest: str, base: str | None, head: str | None, content_identity: str
+    raw: bytes,
+    *,
+    expected_digest: str,
+    base: str | None,
+    head: str | None,
+    content_identity: str,
+    expected_receipt_sha256: str | None = None,
+    expected_budget_met: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Read authenticated /1 or /2 diagnostic rows, never grant test authority.
 
     The expected digest and revision come from the caller's independently
     authenticated receipt, not the untrusted document. Incomplete evidence is
     never a coverage witness. Expansion is bounded before constructing rows.
+    /2 additionally binds exact emitted bytes (including timing, which the
+    semantic digest deliberately excludes) to independently obtained evidence.
+    The caller must also supply the authenticated budget verdict from that
+    exact emission; absence or a late overrun is not complete coverage.
     """
     if len(raw) > 16_000_000:
         raise ValueError("receipt input limit")
+    if expected_receipt_sha256 is not None and (
+        not re.fullmatch(r"[a-f0-9]{64}", expected_receipt_sha256)
+        or hashlib.sha256(raw).hexdigest() != expected_receipt_sha256
+    ):
+        raise ValueError("receipt byte integrity mismatch")
     try:
         record = json.loads(
             raw, object_pairs_hook=_reason_object, parse_int=_reason_integer, parse_constant=_reason_constant
@@ -840,6 +864,10 @@ def decode_selection_reasons(
         return rows
     if schema != "hunter.selector-reasons/2":
         raise ValueError("unknown selection schema")
+    if expected_receipt_sha256 is None:
+        raise ValueError("receipt byte integrity evidence unavailable")
+    if expected_budget_met is not True:
+        raise ValueError("selection evidence budget not independently verified")
     table, focused = ext.get("cause_table"), ext.get("focused_only")
     if (
         not isinstance(table, list)
@@ -941,31 +969,65 @@ def _evidence_record(
     return record
 
 
-def _finalize_evidence(record: dict[str, Any]) -> dict[str, Any]:
-    """Hash the finished record exactly once, never a previous digest."""
+def _incomplete_selection_record(record: dict[str, Any], reason: str) -> dict[str, Any]:
+    """Construct a NEW, unsealed diagnostic; never mutate a sealed receipt."""
+    replacement = {key: value for key, value in record.items() if key != "evidence_digest"}
+    replacement["selection_reasons"] = {
+        **record["selection_reasons"],
+        "state": "incomplete",
+        "reason": reason,
+        "rows": [],
+        "recorded": 0,
+        "cause_table": [],
+        "cause_count": 0,
+        "reference_count": 0,
+        "focused_only": [],
+    }
+    return replacement
+
+
+def _seal_evidence(record: dict[str, Any]) -> dict[str, Any]:
+    """Seal the final payload; timing and state must already be fixed."""
     record.pop("evidence_digest", None)
-    start = time.monotonic()
     record["evidence_digest"] = evidence_digest(record)
-    reasons = record.get("selection_reasons")
-    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
-        # Conservative upper bound: charge the entire actual proof hash,
-        # including the unchanged base receipt, instead of assuming it free.
-        reasons["overhead_seconds"] = round(reasons["overhead_seconds"] + time.monotonic() - start, 6)
-        if reasons["overhead_seconds"] > min(5.0, reasons["natural_seconds"] * 0.02) and reasons["state"] == "complete":
-            reasons.update(
-                state="incomplete",
-                reason="time_budget",
-                rows=[],
-                recorded=0,
-                cause_table=[],
-                cause_count=0,
-                reference_count=0,
-                focused_only=[],
-            )
-            record.pop("evidence_digest")
-            record["evidence_digest"] = evidence_digest(record)
-            reasons["overhead_seconds"] = round(reasons["overhead_seconds"] + time.monotonic() - start, 6)
     return record
+
+
+def _finalize_evidence(record: dict[str, Any], *, trace: SelectionTrace | None = None) -> dict[str, Any]:
+    """Seal once and freeze the actual emission bytes, before handing off.
+
+    Actual hashing/encoding cost belongs to this invocation, not to the
+    sealed receipt. Discard over-budget candidates and seal a NEW incomplete
+    payload, never modify an existing seal. No extra encoding on the ordinary
+    emission path; direct non-emitting callers keep their original contract.
+    """
+    start = time.monotonic()
+    sealed = _seal_evidence(record)
+    reasons = sealed.get("selection_reasons")
+    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
+        payload = json.dumps(sealed, sort_keys=True) if trace is not None else None
+        wire = hashlib.sha256(payload.encode("utf-8")).hexdigest() if payload is not None else None
+        if (
+            reasons["overhead_seconds"] + time.monotonic() - start > min(5.0, reasons["natural_seconds"] * 0.02)
+            and reasons["state"] == "complete"
+        ):
+            sealed = _seal_evidence(_incomplete_selection_record(sealed, "time_budget"))
+            reasons = sealed["selection_reasons"]
+            payload = json.dumps(sealed, sort_keys=True) if trace is not None else None
+            wire = hashlib.sha256(payload.encode("utf-8")).hexdigest() if payload is not None else None
+        if trace is not None:
+            trace.sealed_record = sealed
+            trace.sealed_payload = payload
+            trace.sealed_digest = sealed["evidence_digest"]
+            trace.sealed_receipt_sha256 = wire
+            trace.sealed_observation = (
+                reasons["overhead_seconds"],
+                reasons["natural_seconds"],
+                reasons["state"],
+                reasons["reason"],
+            )
+            trace.finalization_seconds = max(0.0, time.monotonic() - start)
+    return sealed
 
 
 def _junit_failure_line(failure: ET.Element | None, selector_file: str) -> int | None:
@@ -1339,7 +1401,7 @@ def execute_obligations(
                     "explicit_obligation",
                 )
         observation.attach(record, (*focused_files, *focused_nodes), workspace=workspace)
-        return _finalize_evidence(record)
+        return _finalize_evidence(record, trace=trace)
 
     workspace = cwd or root
     if include_consumers:
@@ -1989,49 +2051,78 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
         return 0
     record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace)
-    _emit_preventive_record(record, code)
+    _emit_preventive_record(record, code, trace=trace)
     return code
 
 
-def _emit_preventive_record(record: dict[str, Any], code: int) -> None:
+def _emit_preventive_record(record: dict[str, Any], code: int, *, trace: SelectionTrace | None = None) -> None:
     start = time.monotonic()
-    payload = json.dumps(record, sort_keys=True)
-    reasons = record.get("selection_reasons")
-    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
-        cost = reasons["overhead_seconds"] + time.monotonic() - start
-        if cost > min(5.0, reasons["natural_seconds"] * 0.02) and reasons["state"] == "complete":
-            reasons.update(
-                state="incomplete",
-                reason="time_budget",
-                rows=[],
-                recorded=0,
-                cause_table=[],
-                cause_count=0,
-                reference_count=0,
-                focused_only=[],
+    # Read the immutable bytes and scalar timings from the same invocation,
+    # never serialize a mutable alias of an already sealed receipt.
+    if (
+        trace is not None
+        and trace.sealed_record is record
+        and trace.sealed_payload is not None
+        and trace.sealed_digest is not None
+        and trace.sealed_receipt_sha256 is not None
+        and trace.sealed_observation is not None
+    ):
+        payload = trace.sealed_payload
+        digest = trace.sealed_digest
+        receipt_sha = trace.sealed_receipt_sha256
+        capture, natural, state, reason = trace.sealed_observation
+        measured_seal: float | None = trace.finalization_seconds
+    else:
+        reasons = record.get("selection_reasons")
+        if not isinstance(reasons, dict) or reasons.get("schema") != "hunter.selector-reasons/2":
+            print(
+                "[Hunter Preventive Obligations] "
+                + ("BLOCKED" if code else "PASS")
+                + ": "
+                + json.dumps(record, sort_keys=True),
+                flush=True,
             )
-            _finalize_evidence(record)
-            payload = json.dumps(record, sort_keys=True)
-    print("[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + payload, flush=True)
-    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
-        # Actual write cost is only known after the write. Never describe a
-        # late overrun as meeting the observer budget.
-        measured = reasons["overhead_seconds"] + time.monotonic() - start
-        print(
-            "[Hunter Selection Evidence Cost] "
-            + json.dumps(
-                {
-                    "evidence_digest": record["evidence_digest"],
-                    "overhead_seconds_upper_bound": round(measured, 6),
-                    "natural_seconds": reasons["natural_seconds"],
-                    "budget_met": measured <= min(5.0, reasons["natural_seconds"] * 0.02),
-                    "observation_state": reasons["state"],
-                    "coverage_claim": "selection_witness_only",
-                },
-                sort_keys=True,
-            ),
-            flush=True,
+            return
+        # A caller with no matching seal cannot claim measured coverage.
+        emitted = record
+        if reasons["state"] == "complete":
+            emitted = _seal_evidence(_incomplete_selection_record(record, "measurement_unavailable"))
+            reasons = emitted["selection_reasons"]
+        payload = json.dumps(emitted, sort_keys=True)
+        digest = emitted["evidence_digest"]
+        receipt_sha = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        capture, natural, state, reason = (
+            reasons["overhead_seconds"],
+            reasons["natural_seconds"],
+            reasons["state"],
+            reasons["reason"],
         )
+        measured_seal = None
+    print("[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + payload, flush=True)
+    # Only now is the proof write measured. Budget telemetry binds the exact
+    # emitted bytes; no second authority and no rewriting an emitted receipt.
+    measured = None if measured_seal is None else capture + measured_seal + max(0.0, time.monotonic() - start)
+    budget_met = measured is not None and measured <= min(5.0, natural * 0.02)
+    print(
+        "[Hunter Selection Evidence Cost] "
+        + json.dumps(
+            {
+                "evidence_digest": digest,
+                "receipt_sha256": receipt_sha,
+                "capture_seconds": capture,
+                "finalization_seconds": measured_seal,
+                "overhead_seconds_upper_bound": None if measured is None else round(measured, 6),
+                "natural_seconds": natural,
+                "budget_met": budget_met,
+                "receipt_state": state,
+                "observation_state": state if budget_met else "incomplete",
+                "reason": reason if budget_met else ("measurement_unavailable" if measured is None else "time_budget"),
+                "coverage_claim": "selection_witness_only",
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
 
 
 def obligations_main() -> int:
@@ -2061,7 +2152,7 @@ def obligations_main() -> int:
         if not args.base:
             parser.error("--base is required unless --changed-path is supplied")
         return enforce_preventive_obligations(args.base, args.head, cwd=root)
-    _emit_preventive_record(record, code)
+    _emit_preventive_record(record, code, trace=trace)
     return code
 
 

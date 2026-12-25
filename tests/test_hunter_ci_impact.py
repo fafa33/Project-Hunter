@@ -1710,6 +1710,16 @@ def test_532_selector_reasons_actual_json_byte_cap():
     assert len(ci._canonical(reasons).encode()) < 1500
 
 
+def _decode_fixture_receipt(raw, **kwargs):
+    import hashlib
+
+    import hunter_ci_impact as ci
+
+    return ci.decode_selection_reasons(
+        raw, expected_receipt_sha256=hashlib.sha256(raw).hexdigest(), expected_budget_met=True, **kwargs
+    )
+
+
 def _compact_test_rows(record):
     import json
 
@@ -1717,7 +1727,7 @@ def _compact_test_rows(record):
 
     ext = record["selection_reasons"]
     receipt = ci._finalize_evidence(dict(record))
-    return ci.decode_selection_reasons(
+    return _decode_fixture_receipt(
         json.dumps(receipt).encode(),
         expected_digest=receipt["evidence_digest"],
         base=ext["base"],
@@ -1762,7 +1772,7 @@ def test_532_lossless_codec_roundtrip_and_authenticated_tamper():
     trace.attach(record, ())
     receipt = ci._finalize_evidence(record)
     digest = receipt["evidence_digest"]
-    rows = ci.decode_selection_reasons(
+    rows = _decode_fixture_receipt(
         json.dumps(receipt).encode(), expected_digest=digest, base="a" * 40, head="b" * 40, content_identity="tree"
     )
     assert [row["selector"] for row in rows] == [a, b]
@@ -1772,7 +1782,7 @@ def test_532_lossless_codec_roundtrip_and_authenticated_tamper():
     forged["selection_reasons"]["cause_table"][0]["diff_path"] = "elsewhere"
     ci._finalize_evidence(forged)
     with pytest.raises(ValueError):
-        ci.decode_selection_reasons(
+        _decode_fixture_receipt(
             json.dumps(forged).encode(), expected_digest=digest, base="a" * 40, head="b" * 40, content_identity="tree"
         )
 
@@ -1791,7 +1801,7 @@ def test_532_lossless_decoder_rejects_malformed_authenticated_contract():
 
     def decode(payload):
         ci._finalize_evidence(payload)
-        return ci.decode_selection_reasons(
+        return _decode_fixture_receipt(
             json.dumps(payload).encode(),
             expected_digest=payload["evidence_digest"],
             base="a" * 40,
@@ -1827,7 +1837,7 @@ def test_532_lossless_decoder_rejects_malformed_authenticated_contract():
     ):
         assert malformed != raw
         with pytest.raises(ValueError):
-            ci.decode_selection_reasons(
+            _decode_fixture_receipt(
                 malformed,
                 expected_digest=record["evidence_digest"],
                 base="a" * 40,
@@ -1860,7 +1870,7 @@ def test_532_lossless_legacy_roundtrip_preserves_existing_verdict():
     }
     ci._finalize_evidence(record)
     assert (
-        ci.decode_selection_reasons(
+        _decode_fixture_receipt(
             json.dumps(record).encode(),
             expected_digest=record["evidence_digest"],
             base="a" * 40,
@@ -1894,15 +1904,17 @@ def test_532_lossless_focus_namespace_and_measured_emission(capsys):
     record = {"selectors": [a], "content_identity": "tree", "outcome": "passed"}
     trace.attach(record, (b,))
     assert record["selection_reasons"]["focused_only"] == [b]
-    ci._finalize_evidence(record)
-    ci._emit_preventive_record(record, 0)
+    ci._finalize_evidence(record, trace=trace)
+    ci._emit_preventive_record(record, 0, trace=trace)
     proof, cost = capsys.readouterr().out.splitlines()
     receipt = json.loads(proof.split("PASS: ", 1)[1])
     metric = json.loads(cost.split("] ", 1)[1])
     assert metric["evidence_digest"] == receipt["evidence_digest"]
     assert metric["coverage_claim"] == "selection_witness_only"
     rows = ci.decode_selection_reasons(
-        json.dumps(receipt).encode(),
+        proof.split("PASS: ", 1)[1].encode(),
+        expected_receipt_sha256=metric["receipt_sha256"],
+        expected_budget_met=metric["budget_met"],
         expected_digest=receipt["evidence_digest"],
         base="a" * 40,
         head="b" * 40,
@@ -1910,3 +1922,189 @@ def test_532_lossless_focus_namespace_and_measured_emission(capsys):
     )
     assert [row["selector"] for row in rows] == [a, b]
     assert rows[1]["causes"][0]["role"] == "focused"
+
+
+@pytest.mark.parametrize("hash_delay", [0.02, 0.25], ids=["normal", "time_budget"])
+def test_532_receipt_seal_is_immutable_through_real_emitter(tmp_path, monkeypatch, capsys, hash_delay):
+    """Use a real Git tree, actual pytest, actual hash, emitted JSON and decoder.
+
+    Only monotonic elapsed time is controlled to reproduce both hash branches.
+    """
+    import copy
+    import hashlib
+    import json
+    import subprocess
+    from types import SimpleNamespace
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text("def test_contract(): assert 1 + 1 == 2\n")
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=tmp_path, text=True).strip()
+    selector = "tests/test_contract.py::test_contract"
+
+    clock = SimpleNamespace(value=10.0)
+    monkeypatch.setattr(ci, "time", SimpleNamespace(monotonic=lambda: clock.value))
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: clock.value)
+    obligation = {"id": "PO-532", "families": ["DFF-093"], "changed_paths": ["tests/"], "selectors": (selector,)}
+    selected = ci.applicable_obligations((obligation,), ("tests/test_contract.py",), trace=trace)
+    original_digest = ci.evidence_digest
+    snapshots = []
+
+    def measured_digest(payload):
+        digest = original_digest(payload)
+        snapshots.append((copy.deepcopy(payload), digest))
+        clock.value += hash_delay
+        return digest
+
+    monkeypatch.setattr(ci, "evidence_digest", measured_digest)
+    record, code = ci.execute_obligations(tmp_path, selected, trace=trace)
+    assert code == 0 and record["execution"]["invocations"] == 1
+    assert record["execution"]["executed_selectors"] == 1
+    sealed, digest = snapshots[-1]
+    assert record["evidence_digest"] == digest
+    # Compare ALL fields, not just the timing-excluded semantic digest.
+    assert {k: v for k, v in record.items() if k != "evidence_digest"} == sealed
+    frozen = copy.deepcopy(record)
+    ci._emit_preventive_record(record, code, trace=trace)
+    assert record == frozen
+    lines = capsys.readouterr().out.splitlines()
+    raw = next(
+        line.split("PASS: ", 1)[1].encode()
+        for line in lines
+        if line.startswith("[Hunter Preventive Obligations] PASS: ")
+    )
+    metric = json.loads(
+        next(line.split("] ", 1)[1] for line in lines if line.startswith("[Hunter Selection Evidence Cost] "))
+    )
+    emitted = json.loads(raw)
+    assert emitted["evidence_digest"] == original_digest({k: v for k, v in emitted.items() if k != "evidence_digest"})
+    assert metric["evidence_digest"] == emitted["evidence_digest"]
+    assert metric["receipt_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert metric["overhead_seconds_upper_bound"] == pytest.approx(hash_delay * len(snapshots))
+    assert emitted["outcome"] == "passed"
+    kwargs = {
+        "expected_digest": emitted["evidence_digest"],
+        "expected_receipt_sha256": metric["receipt_sha256"],
+        "expected_budget_met": metric["budget_met"],
+        "base": head,
+        "head": head,
+        "content_identity": emitted["content_identity"],
+    }
+    if hash_delay > 0.2:
+        assert emitted["selection_reasons"]["state"] == "incomplete"
+        assert emitted["selection_reasons"]["reason"] == "time_budget"
+        assert metric["budget_met"] is False
+        with pytest.raises(ValueError, match="incomplete"):
+            ci.decode_selection_reasons(raw, **kwargs)
+    else:
+        assert metric["budget_met"] is True
+        assert ci.decode_selection_reasons(raw, **kwargs)[0]["selector"] == selector
+        with pytest.raises(ValueError, match="byte"):
+            ci.decode_selection_reasons(raw, **{**kwargs, "expected_receipt_sha256": None})
+        with pytest.raises(ValueError, match="budget"):
+            ci.decode_selection_reasons(raw, **{**kwargs, "expected_budget_met": False})
+        tampered = copy.deepcopy(emitted)
+        tampered["selection_reasons"]["overhead_seconds"] = 0.123
+        assert (
+            original_digest({k: v for k, v in tampered.items() if k != "evidence_digest"}) == emitted["evidence_digest"]
+        )
+        with pytest.raises(ValueError, match="byte"):
+            ci.decode_selection_reasons(json.dumps(tampered, sort_keys=True).encode(), **kwargs)
+
+
+@pytest.mark.parametrize("delay_phase", ["encode", "write", "missing_trace"])
+def test_532_receipt_emission_budget_cannot_be_claimed_after_overrun(monkeypatch, capsys, delay_phase):
+    import builtins
+    import copy
+    import hashlib
+    import json
+    from types import SimpleNamespace
+
+    import hunter_ci_impact as ci
+
+    clock = SimpleNamespace(value=10.0)
+    monkeypatch.setattr(ci, "time", SimpleNamespace(monotonic=lambda: clock.value))
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: clock.value)
+    selector = "tests/test_contract.py::test_a"
+    trace.register(
+        {"id": "PO-532", "families": ["DFF-093"], "selectors": (selector,)}, "declared_path", "docs/a", "docs/"
+    )
+    record = {"selectors": [selector], "content_identity": "tree", "outcome": "passed"}
+    trace.attach(record, ())
+    if delay_phase == "encode":
+        original_dumps = json.dumps
+
+        def delayed_dumps(value, *args, **kwargs):
+            result = original_dumps(value, *args, **kwargs)
+            if value is record:
+                clock.value += 0.25
+            return result
+
+        monkeypatch.setattr(ci, "json", SimpleNamespace(dumps=delayed_dumps))
+    record = ci._finalize_evidence(record, trace=trace)
+    original = copy.deepcopy(record)
+    if delay_phase == "write":
+
+        def delayed_print(*args, **kwargs):
+            builtins.print(*args, **kwargs)
+            if args[0].startswith("[Hunter Preventive Obligations]"):
+                clock.value += 0.25
+
+        monkeypatch.setattr(ci, "print", delayed_print, raising=False)
+
+    ci._emit_preventive_record(record, 0, trace=None if delay_phase == "missing_trace" else trace)
+    assert record == original
+    proof, cost = capsys.readouterr().out.splitlines()
+    raw = proof.split("PASS: ", 1)[1].encode()
+    receipt, metric = json.loads(raw), json.loads(cost.split("] ", 1)[1])
+    assert receipt["outcome"] == "passed" and metric["receipt_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert metric["budget_met"] is False
+    assert metric["observation_state"] == "incomplete"
+    assert metric["overhead_seconds_upper_bound"] == (None if delay_phase == "missing_trace" else pytest.approx(0.25))
+    assert receipt["selection_reasons"]["state"] == ("complete" if delay_phase == "write" else "incomplete")
+    # Restore the real parser after the controlled serialization delay.
+    if delay_phase == "encode":
+        monkeypatch.setattr(ci, "json", json)
+    # No independently verified budget means a /2 receipt is not a complete
+    # coverage witness, even if its semantic contents and bytes are valid.
+    with pytest.raises(ValueError):
+        ci.decode_selection_reasons(
+            raw,
+            expected_digest=receipt["evidence_digest"],
+            expected_receipt_sha256=metric["receipt_sha256"],
+            base="a" * 40,
+            head="b" * 40,
+            content_identity="tree",
+        )
+
+
+def test_532_receipt_emitter_uses_sealed_bytes_not_mutable_alias(capsys):
+    import hashlib
+    import json
+
+    import hunter_ci_impact as ci
+
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    selector = "tests/test_contract.py::test_a"
+    trace.register(
+        {"id": "PO-532", "families": ["DFF-093"], "selectors": (selector,)}, "declared_path", "docs/a", "docs/"
+    )
+    record = {"selectors": [selector], "content_identity": "tree", "outcome": "passed"}
+    trace.attach(record, ())
+    record = ci._finalize_evidence(record, trace=trace)
+    original = json.dumps(record, sort_keys=True).encode()
+    original_sha = hashlib.sha256(original).hexdigest()
+    semantic = record["evidence_digest"]
+    # Timing is excluded from semantic digest by design; change an alias of
+    # the sealed dictionary between finalization and emission.
+    record["selection_reasons"]["natural_seconds"] = 100000.0
+    record["selection_reasons"]["overhead_seconds"] = 0.125
+    assert ci.evidence_digest({k: v for k, v in record.items() if k != "evidence_digest"}) == semantic
+    ci._emit_preventive_record(record, 0, trace=trace)
+    proof, cost = capsys.readouterr().out.splitlines()
+    metric = json.loads(cost.split("] ", 1)[1])
+    raw = proof.split("PASS: ", 1)[1].encode()
+    assert raw == original and metric["receipt_sha256"] == original_sha
+    assert metric["natural_seconds"] == 10.0
