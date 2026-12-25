@@ -2,15 +2,87 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "Strict-known wallet projection excludes late signed blocks while accepting a signed block at the exact cutoff.",
-        "evidence": "Re-inspected the two-line filter after verified_swap_rows and before valuation/aggregation. Signed future-block regression freshly passed on the staged combined tree and verifies upstream tolerance remains unchanged; equality accepted. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "id": "587-DFF-066",
+        "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
+        "evidence": "Only existing ECA graph/node selection and the existing preventive receipt extension changed; no new component, authority, workflow or gate.",
+        "id": "532-DPM1-C01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "Rebase existing four-file #835 on exact current main without unrelated changes or publication.",
-        "evidence": "Only Finalizer conflicted; new Base version retained as placeholder, exact scoped registry delta verified, current Base and preserved signed 109041c are pending merge parents. Fresh Finalizer will add the fourth path. Original published 5f3a2e remains ancestor; no force push. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "id": "587-SCOPE",
+        "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
+        "evidence": "No architecture rediscovery. Targeted relevant files and exact existing graph were used; observation records at actual selection seams.",
+        "id": "532-DPM1-C02",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
+        "evidence": "13 final focused tests passed (including 8 new); earlier graph/symbol equivalence witnesses passed on unchanged ECA bytes. No full suite or hosted rerun, no change to reuse; #835 saved receipt 701 selectors/269 deduplicated was read only. Existing Finalizer required missing family witnesses; 13 additional distinct selectors, 20 passing cases, no repeated passing selector in that batch.",
+        "id": "532-DPM1-C03",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
+        "evidence": "No independent reviewer has executed on this local candidate yet; prepare exact package for independent review. Existing reviewer behavior untouched.",
+        "id": "532-DPM1-C04",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
+        "evidence": "Local checkpoint only; no Ready, hosted approval or Merge claim.",
+        "id": "532-DPM1-C05",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
+        "evidence": "Owner confirmed five paths and Base 5f6b54a9; machine TaskScope readback verified. Four implementation paths staged; fifth is Finalizer artifact only. SPM delivered 18 mandatory invariants in 19015 of 28672 bytes; signed envelope verified; none elided.",
+        "id": "532-DPM1-C06",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
+        "evidence": "Neither this local receipt nor author judgement is completion proof; natural publication and independent review remain outstanding.",
+        "id": "532-DPM1-C07",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
+        "evidence": "No completion controller or acceptance authority exercised or changed. Native and Trusted requirements remain unchanged.",
+        "id": "532-DPM1-C08",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
+        "evidence": "No finding ingestion or disposition behavior changes. Trace failure is a labelled observation and cannot mark an actual failure resolved.",
+        "id": "532-DPM1-C09",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
+        "evidence": "Canonicalization producer unchanged; direct executor now labels its explicit unbound scope without fabricating a diff; no extra pytest invocation or changed primary/consumer role.",
+        "id": "532-DPM1-C10",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
+        "evidence": "No new real lifecycle publication is authorized for this local package; mixed actual test batch proves observation does not alter failure, not that whole lifecycle is complete.",
+        "id": "532-DPM1-C11",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
+        "evidence": "No change to write policy, authorization, GitHub rules, credentials, or main; local branch only.",
+        "id": "532-DPM1-C12",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
+        "evidence": "Standard library diagnostic calls only, same toolchain; no new paid service or dependency; no additional API from observer.",
+        "id": "532-DPM1-C13",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
+        "evidence": "No Push, PR, Ready or Merge; owner retains exact-HEAD authority.",
+        "id": "532-DPM1-C14",
         "verdict": "satisfied"
       }
     ],
@@ -28,216 +100,239 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "d8c9817e5af58d17e7832277cd9757cf1f01c3eb",
+    "base_sha": "5f6b54a96e30b321000ad498cda40219522c3d81",
     "defect_families": [
       {
-        "evidence": "Only compares existing verified block timestamp with the existing historical cutoff; no clock source or trusted-clock semantics modified. Equality is explicitly exercised. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Monotonic measurement is diagnostic only; it cannot grant admission or alter cutoff. Fake-clock exceedance is reported, original outcome unchanged.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Filter runs after existing signed row verification and before USD lookup or aggregate; avoids multiple views, does not alter persistence/read transaction. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "The existing captured dependency snapshot and exact-content execution checks remain; witness capture runs at existing edge, no alternate graph. Cycle and paired equivalence tests passed.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "No new identity or caller-supplied key; retained tuple contains the same verified row identities. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Exact base/head labels and content/tree binding; no ID minted by observation. Wrong commit on same/direct range refused as incomplete.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "If all verified rows are future, returns None; cannot mint positive evidence from absent rows. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Missing witness, ambiguous source, capped or broken observer yields labelled incomplete. Original failed/skipped/missing selector remains blocked in focused regressions.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "No write/persistence path changed; removed late row never flows to downstream value evidence. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Only bounded receipt metadata, no new persistence path or permission; serialized bytes and escaping capped. No credential, prompt or hidden payload added.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "No sequence/clock writes changed; preserves order of retained verified rows. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Clock only measures observation. Simulated non-controllable delay cannot become a proof or change original verdict.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "No authorization, signature, receipt issuer, or task binding modified; prior signed verification remains first. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Read-only telemetry; no authorization token or reuse grant. Wrong HEAD binding is incomplete, no protected operation changes.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No owner alias or signing configuration change; original signed branch preserved and new signed commit required. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Substantive reasons included in existing evidence digest, timing excluded. Digest regression and wrong revision test passed; still diagnostic, not trusted evidence.",
+        "family": "DFF-008",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No connector/credential or writer-evidence implementation touched; existing signed Writer/Finalizer path retained.",
+        "family": "DFF-009",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No principal/alias policy or signing path changes; exact task branch and governing issue unchanged.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fast-forward-preserving synchronization commit with previous signed 109041c and exact new main as parents; remote unchanged; no force publish. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Candidate is one local signed commit after finalization; no intermediate push, force push or rewinding. Existing multi-commit contract unchanged.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "New main Finalizer inherited only as temporary merge-conflict resolution; a new request must bind exact staged candidate and current Base. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Existing content_identity recheck before receipt preserved; actual wrong HEAD/tree diagnostic marked incomplete. Finalizer binds staged tree; not publication proof.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Actual scope verified against owner-approved Base readback and all applicable family IDs recomputed; no independent/hosted proof invented. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Review request is author-only and not independent approval; no admission/reviewer authority change. No readiness asserted.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Native and controller protections untouched relative to new main; combined tree registry growth passed and ACK consumer executed. Committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; freshly executed in combined-tree focused run. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "No pending/hosted status writer, no new statuses. Diagnostic incomplete not mapped to check result; original fail-closed verdict preserved. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 amended; no lifecycle or enforcement-stage promotion; existing regression evidence retained and new actual committed selector verified. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Registry lifecycle/invariant/boundary unchanged; eight executable focused witnesses added as consumers in existing DFF-093/PO-532; all eight pass.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "No reviewer policy, Ruleset or suspended controller modified; existing reviewer policy regression passed. No mandatory authority restored. Committed witness: tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Existing full validation identity and reuse untouched; observation never proof reuse. Digest authenticates diagnostic cause content; exact head/tree and mismatch checked. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
+        "family": "DFF-016",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "SPM exact real compiled signed envelope: 18 mandatory, 19015/28672 bytes, no elision. All 127 invariants/boundaries unchanged; no budget or routing change. Committed focused candidate witness passed: tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build.",
+        "family": "DFF-018",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No service provisioning, volume or issuer composition changes; optional observer used only by DPM executor. Committed focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
+        "family": "DFF-019",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No instance ownership or ledger mutations; local diagnostic state per executor; no global trace state. Committed focused candidate witness passed: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
+        "family": "DFF-020",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No issuer worker or shutdown lifecycle writes; no background thread/process introduced; bounded local git read only within diagnostics. Committed focused candidate witness passed: tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider.",
+        "family": "DFF-021",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Merge readiness and reviewer controls untouched; diagnostic result never authorizes or marks ready; no review/merge action. Committed focused candidate witness passed: tests/test_exact_head_review_authority.py::test_an_ancestor_recorded_head_is_stale_not_valid.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "No change to publication path; exact staged test is not a substitute for canonical pre-push or hosted proof. Committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; freshly executed in combined-tree focused run. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "No execution ledger/source ingress/admission order changed; original proof outcome generated before attachment and hashed. Committed focused candidate witness passed: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
+        "family": "DFF-023",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Canonical pre-push execution remains original. Real mixed batch failed with one invocation and failed/skipped selectors blocked. No Push authorized now. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Only three existing implementation paths changed; new selector resolves to actual test; artifact guard successful. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "No additional tracked path or loader schema, optional receipt field within existing print. Registry eight selector symbols resolve and run. Exact five paths.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Tests use signed fixture/local deterministic evidence, no live RPC, provider or owner API dependent assertion. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Tests rely on committed tmp fixtures/no network; new revision observation is bounded local Git only, not a live API precondition for tests.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Only DFF-066 family differs from new main, all other family records and other registry sections identical; fresh registry growth and context tests passed. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "New imports are standard library only (typing/functools); no workflow or requirement change. Ruff/Black/Mypy pass. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
+        "family": "DFF-036",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "All 127 registry invariant/boundary contents exact, 18 mandatory in actual prompt 19015/28672; new mapping only.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh signed future-block regression proves rejection before valuation and acceptance at exact equality; upstream receipt clock tolerance unchanged. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_excludes_signed_future_block_within_rpc_clock_skew; freshly executed in combined-tree focused run. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-066",
+        "evidence": "No event producer/consumer or lifecycle state changes; DPM telemetry does not publish statuses or create workflow fanout. Committed focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
+        "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "Retained rows go through unchanged USD valuation cutoff; post-cutoff pricing regression passed. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_rejects_post_cutoff_prices; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-069",
+        "evidence": "SPM uses same exact trusted registry and existing prepared graph; no alternative registry path or checkout configuration. Existing prompt signed envelope verified.",
+        "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "No RPC request construction, budget or pagination change; bounded RPC test passed. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_adapter_enforces_bounded_swap_rpc_budget; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-070",
+        "evidence": "No runner account/home/SSH path logic changed; observer optional Git read uses existing repo-independent environment. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
+        "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing asset identity and USD integration unchanged for retained rows. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-071",
+        "evidence": "No long-running issuer knowledge resolution change; observer default absent in normal ECA compile and existing prepared snapshot retained. Committed focused candidate witness passed: tests/test_issue_agent_issuer_context_freshness.py::test_a_mismatched_knowledge_context_is_refused_without_restart.",
+        "family": "DFF-082",
         "outcome": "clear"
       },
       {
-        "evidence": "Block hash/time metadata still obtained per log; no acquisition or signing change. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-072",
+        "evidence": "No trusted ingress/temp path producer mutation; no new destination or path option. Reasons describe actual existing path matches, not executable inputs. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
+        "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Verified rows remain verified; contradictory receipt sender refusal unchanged. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-073",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Filter precedes FIFO; no asset isolation or lot-accounting change. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_wallet_performance_isolates_fifo_by_exact_target_asset; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-074",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No corroboration, attribution, or receipt-source change; contradictory sender remains refused. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-076",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Freshness computation uses unchanged verified retained rows; normalized freshness test passed. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_swap_wallet_context_uses_normalized_freshness; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-077",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No replay persistence or signed metadata mutation; overlapping replay test passed. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_overlapping_swap_replay_preserves_original_signed_metadata; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-078",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Recomputed current requirement sets; 20 required family witness mappings still valid; prior DPM evidence is historical and not reused as hosted proof. Committed witness: tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Actual positive/negative fixture execution and mixed failure/skip attribution; missing selector runs zero tests and remains blocked; no skipped test credited. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "New Base includes the merged ACK exact-byte optimization; freshly exercised combined staged registry and ECA: ACK <2s, mandatory registry growth and DFF-066 context pass; DFF-093 itself byte-identical to new Base. No time threshold or prompt budget modification. Committed witness: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; freshly executed in combined-tree focused run. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
+        "evidence": "Only fixture repos modified by tests; no mutation harness/product tree mutation. Canonical preexisting isolated mechanisms unchanged. Committed focused candidate witness passed: tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture.",
+        "family": "DFF-091",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "No tests-first-red marker, normal local candidate; no full or hosted proof claimed. Prior test-first RED log is diagnostic only. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "family": "DFF-092",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Known-defect selection and execution unchanged; one row per unique selector; real closure and helper witness, old/new registry delta, explicit unknown, exact binding, capped JSON/time and failure isolation tests. No duplicate test run, new gate or API. Operational natural cost awaits independent review/authorized publication. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_compatible_selectors_execute_in_one_deterministic_batch.",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "No weakening of identity/price integration or source evidence; future rows excluded before value lookup. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_market_validation_swap_wallet_context_uses_identity_and_usd_integration; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-096",
+        "evidence": "No new governance/repair authority. Diagnostic tracing can be absent, fail or be reverted without blocking existing test verdict; native path and owner approval retain authority. No claim global operational four-condition proof. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery.",
+        "family": "DFF-130",
         "outcome": "clear"
       },
       {
-        "evidence": "No new receipt identity or cross-subject attribution; contradictory sender regression passed. Committed witness: tests/test_onchain_swap_wallet_evidence.py::test_contradictory_corroborating_receipt_senders_fail_attribution; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-099",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The two-line filter has no RPC or live acquisition action; no execution budget, remote access or retry policy changed; bounded swap RPC regression remains green. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-103",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Market validation boundary unchanged, exception/absence behavior remains closed. Committed witness: tests/test_market_validation.py::test_market_validation_boundaries; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-109",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Strict-known historical query remains distinct from cached availability; status regression passed. Committed witness: tests/test_timing_engine.py::test_timing_status_distinguishes_cached_available_from_strict_known; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-124",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No project scope or weight change; excludes future evidence before Whale aggregation. Committed witness: tests/test_whale_acquisition.py::test_capital_context_is_project_scoped_and_never_weighted; previously executed on 109041c product candidate; selector mapping and unchanged test source verified; historical scoped evidence only. Fresh review of exact staged tree c5a66f5421d60c7ab7afb6eda8af798eeb164500 relative to main d8c9817e5af58d17e7832277cd9757cf1f01c3eb: both wallet product/test blobs byte-identical to prior 109041c; registry delta only DFF-066 and all other sections including DFF-093 same as new main; metadata conflict resolved to current Base before Finalizer. 36 families / 20 required witness mappings recomputed. Four newly executed combined-tree tests passed in 12.04s, including unchanged ACK <2s assertion, registry growth, DFF-066 context and signed future-block cutoff. Prior 46-case PASS and witness digest bd4c135ae0b25dea9e3009ec3a4fac3a01e04de32e1aa4285a175fed47655320 reused as historical product evidence, not fresh exact-head hosted proof. Ruff, Black, targeted Mypy, artifact guard and diff check passed. Canonical full pre-push + hosted proof still due; no publication authorization.",
-        "family": "DFF-129",
+        "evidence": "No Actions run block or workflow modified; original budget unchanged. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer.",
+        "family": "DFF-132",
         "outcome": "clear"
       }
     ],
-    "findings": [],
-    "issue": "587",
+    "findings": [
+      {
+        "evidence": "Local deterministic cap/overshoot/encoding tests passed. Exact real publication cost <=min(2%,5s) still needs observation during the next authorized natural run; scheduler delay cannot be prevented, an observed overrun is labelled incomplete. No operational cost savings or full provenance when evidence is truncated claimed; independent review pending.",
+        "id": "DPM1-NATURAL-COST-WITNESS-PENDING",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      }
+    ],
+    "issue": "532",
     "review_target": [
       {
-        "blob_sha": "cad85c07e2d0d6df3ecfef3353140f97b5f13c85",
+        "blob_sha": "116e9191fd9c6cea07358f8120a5eaaf52856d79",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "c2ac53b4c6e118f8c77bbac467d4ea125d21e351",
-        "path": "src/hunter/market_validation/acquisition_sources.py",
+        "blob_sha": "04c8338f9b9b74b84f99de1a5a3daf72b0211073",
+        "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "7e90c69a33a84e8c0a62f45f412e4e298f7a2293",
-        "path": "tests/test_onchain_swap_wallet_evidence.py",
+        "blob_sha": "63347e3bae8ba7924a3022520e782039513c0043",
+        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "58fa5b68ec26c4db1ac0c23d73a8db349049f24e",
+        "path": "tests/test_hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "cc2b88e2c6677361b264efc5bd0a35203b34b38b2496cb69a2d21f17276344fd"
+    "review_target_digest": "0ea0d1e74f7c8954fdd11fe49cea53468caab06111fd887852696dcd6bcd8a11"
   },
-  "review_id": "8b5476123382075a2202c7487ae98e8253119363bfb7b6b6a370808d37609d57",
+  "review_id": "15f88ae837aecb1c636f2d17a586f40b9fe91a6f4bc77b1268d68f67d9a2a78f",
   "review_request": {
-    "claims_id": "8b5476123382075a2202c7487ae98e8253119363bfb7b6b6a370808d37609d57",
+    "claims_id": "15f88ae837aecb1c636f2d17a586f40b9fe91a6f4bc77b1268d68f67d9a2a78f",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
