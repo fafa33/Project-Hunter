@@ -218,6 +218,11 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+def _reason_canonical(value: Any) -> str:
+    """Typed canonical JSON: no normalization, non-finite numbers or coercion."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
 _Observation = TypeVar("_Observation")
 
 
@@ -249,7 +254,10 @@ class SelectionTrace:
         self.symbols: dict[str, tuple[str, str]] = {}
         self.focus: dict[str, tuple[str, str]] = {}
         self.origins: dict[str, str] = {}
-        self.causes: dict[str, list[dict[str, Any]]] = {}
+        self.causes: dict[str, list[int]] = {}
+        self.captured_causes: list[dict[str, Any]] = []
+        self.captured_ids: dict[str, int] = {}
+        self.registry_sha256: dict[str, str] = {}
         self.unknown_paths: frozenset[str] = frozenset()
 
     def _allow(self, now: float, *, active: float = 0.0) -> bool:
@@ -290,12 +298,31 @@ class SelectionTrace:
             self._charge(start)
         return None
 
+    def registry_blob(self, role: str, blob: bytes) -> None:
+        self.capture(lambda: self.registry_sha256.update({role: hashlib.sha256(blob).hexdigest()}))
+
     def event(self, kind: str, key: str, value: str) -> None:
         if self.stopped:
             return
         start = self.clock()
         try:
-            if not self._allow(start) or not self._size(key, value):
+            if not self._allow(start):
+                return
+            target: Mapping[str, Any]
+            if kind in {"seed", "edge"}:
+                target = self.edges
+            elif kind in {"symbol", "symbol_edge"}:
+                target = self.symbols
+            elif kind.startswith("focused"):
+                target = self.focus
+            elif kind == "origin":
+                target = self.origins
+            else:
+                self.stopped = "unknown_event"
+                return
+            if key in target:
+                return
+            if not self._size(key, value):
                 return
             if kind in {"seed", "edge"}:
                 self.edges.setdefault(key, (kind, value))
@@ -330,8 +357,6 @@ class SelectionTrace:
             # The registry has no severity field. No invented low/high score.
             for field, role in (("selectors", "primary"), ("consumer_selectors", "consumer")):
                 for selector in obligation.get(field, ()):
-                    if not self._size(selector, ident, path, pattern, *families):
-                        return
                     cause = {
                         "match": match,
                         "role": role,
@@ -342,7 +367,17 @@ class SelectionTrace:
                         "risk": "unknown",
                         "risk_basis": "registered_obligation",
                     }
-                    self.causes.setdefault(selector, []).append(cause)
+                    encoded = _reason_canonical(cause)
+                    cause_id = self.captured_ids.get(encoded)
+                    if cause_id is None:
+                        if not self._size(encoded):
+                            return
+                        cause_id = len(self.captured_causes)
+                        self.captured_ids[encoded] = cause_id
+                        self.captured_causes.append(cause)
+                    if not self._size(selector if selector not in self.causes else "", str(cause_id)):
+                        return
+                    self.causes.setdefault(selector, []).append(cause_id)
                     now = self.clock()
                     if not self._allow(now, active=now - start):
                         return
@@ -421,13 +456,25 @@ class SelectionTrace:
         """
         start = self.clock()
         rows: list[dict[str, Any]] = []
+        table: list[dict[str, Any]] = []
+        ids: dict[str, int] = {}
+        supplemental: list[str] = []
         required = 0
+        references = 0
         reason = self.stopped
         binding = "range_only"
         try:
             focused_set = set(focused)
-            requested = sorted(set(record["selectors"]).union(focused_set))
+            registered = record["selectors"]
+            registered_ids = {selector: index for index, selector in enumerate(registered)}
+            if len(registered_ids) != len(registered):
+                raise ValueError("duplicate registered selector")
+            supplemental = sorted(focused_set.difference(registered_ids))
+            focused_ids = {selector: index for index, selector in enumerate(supplemental)}
+            requested = sorted(set(registered).union(focused_set))
             required = len(requested)
+            if not required:
+                reason = "empty_denominator"
             if not reason and self._allow(start):
                 # The ordinary receipt already identifies the actual clean
                 # execution tree. A bounded local revision read distinguishes
@@ -450,18 +497,33 @@ class SelectionTrace:
                         ).splitlines()
                         if actual_head == self.head and record.get("content_identity") == f"tree:{tree}":
                             binding = "exact_head_tree"
+                            if (workspace / "docs/DEFECT_REGISTRY.json").is_file() and not self.registry_sha256:
+                                for role, revision in (("base", self.base), ("head", self.head)):
+                                    remaining = min(4.5, (start - self.started - self.spent) * 0.018) - self.spent
+                                    if remaining <= 0.0:
+                                        raise TimeoutError("no diagnostic registry budget")
+                                    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                                        raise ValueError("invalid registry revision")
+                                    blob = subprocess.check_output(
+                                        ("git", "show", f"{revision}:docs/DEFECT_REGISTRY.json"),
+                                        cwd=workspace,
+                                        env=repository_independent_environment(),
+                                        timeout=min(0.1, remaining),
+                                    )
+                                    self.registry_sha256[role] = hashlib.sha256(blob).hexdigest()
                         else:
                             binding = "mismatch"
                             reason = "revision_unverified"
-                encoded_rows = 2
+                encoded_rows = 2 + len(json.dumps(supplemental).encode("utf-8"))
+                expanded = 0
                 for selector in requested:
                     # Do not let a large receipt consume the full allowance.
                     if self.clock() - start + self.spent >= min(4.5, (start - self.started - self.spent) * 0.018):
                         reason = "time_budget"
                         break
                     causes = []
-                    for original in self.causes.get(selector, ()):
-                        cause = dict(original)
+                    for original_id in self.causes.get(selector, ()):
+                        cause = dict(self.captured_causes[original_id])
                         if cause["match"] == "closure":
                             chain = self._chain(_selector_file(selector))
                             cause.update(diff_path=chain[0] if chain else None, chain=chain)
@@ -483,11 +545,44 @@ class SelectionTrace:
                             if self.unknown_paths.intersection((*cause.get("chain", ()), cause.get("diff_path")))
                             else []
                         )
-                    row = {"selector": selector, "causes": causes}
-                    encoded_rows += len(json.dumps(row, sort_keys=True).encode("utf-8")) + 2
-                    if encoded_rows + 1024 > self.byte_limit:
+                    # Intern fully resolved causes BEFORE the emission cap.
+                    # IDs are first occurrence in sorted selector order and
+                    # original cause order; equality is exact canonical bytes.
+                    new_causes: dict[str, dict[str, Any]] = {}
+                    refs: list[int] = []
+                    pending_ids: dict[str, int] = {}
+                    expanded += len(_reason_canonical(selector)) + 32
+                    for cause in causes:
+                        key = _reason_canonical(cause)
+                        expanded += len(key) + 1
+                        index = ids.get(key)
+                        if index is None:
+                            index = pending_ids.get(key)
+                            if index is None:
+                                index = len(table) + len(new_causes)
+                                new_causes[key] = cause
+                                pending_ids[key] = index
+                        refs.append(index)
+                    if (
+                        any(len(key) > 64_000 for key in new_causes)
+                        or expanded > 4_000_000
+                        or references + len(refs) > 100_000
+                        or len(table) + len(new_causes) > 20_000
+                    ):
+                        reason = "expansion_budget"
+                        break
+                    namespace = "registered" if selector in registered_ids else "focused"
+                    selector_id = registered_ids[selector] if namespace == "registered" else focused_ids[selector]
+                    row = {"selector": [namespace, selector_id], "causes": refs}
+                    added = len(json.dumps(row, sort_keys=True).encode("utf-8")) + 2
+                    added += sum(len(json.dumps(c, sort_keys=True).encode("utf-8")) + 2 for c in new_causes.values())
+                    if encoded_rows + added + 1536 > self.byte_limit:
                         reason = "byte_budget"
                         break
+                    encoded_rows += added
+                    ids.update(pending_ids)
+                    table.extend(new_causes.values())
+                    references += len(refs)
                     rows.append(row)
             else:
                 reason = reason or self.stopped or "time_budget"
@@ -498,7 +593,7 @@ class SelectionTrace:
         if binding == "explicit_paths_only":
             reason = reason or "range_unbound"
         extension: dict[str, Any] = {
-            "schema": "hunter.selector-reasons/1",
+            "schema": "hunter.selector-reasons/2",
             "base": self.base,
             "head": self.head,
             "content_identity": record.get("content_identity", ""),
@@ -509,6 +604,13 @@ class SelectionTrace:
             "recorded": len(rows),
             "unknown_paths": len(self.unknown_paths),
             "rows": rows,
+            "cause_table": table,
+            "cause_count": len(table),
+            "reference_count": references,
+            "focused_only": supplemental,
+            "registered_count": len(record.get("selectors", [])),
+            "registry_sha256": self.registry_sha256,
+            "coverage_claim": "selection_witness_only",
             "overhead_seconds": 0.0,
             "natural_seconds": 0.0,
         }
@@ -517,16 +619,43 @@ class SelectionTrace:
             # used for the printed receipt, plus its field name and delimiter.
             # Reserve room for final measured timing fields.
             if len(json.dumps(extension, sort_keys=True).encode("utf-8")) + 128 > self.byte_limit:
-                extension.update(state="incomplete", reason="byte_budget", rows=[], recorded=0)
+                extension.update(
+                    state="incomplete",
+                    reason="byte_budget",
+                    rows=[],
+                    recorded=0,
+                    cause_table=[],
+                    cause_count=0,
+                    reference_count=0,
+                    focused_only=[],
+                )
             # Charge a conservative serialization/hash proxy in addition to
             # collection. The canonical receipt still gets only one digest.
             hashlib.sha256(_canonical(extension).encode("utf-8")).digest()
         except Exception:  # noqa: BLE001
-            extension.update(state="incomplete", reason="observation_error", rows=[], recorded=0)
+            extension.update(
+                state="incomplete",
+                reason="observation_error",
+                rows=[],
+                recorded=0,
+                cause_table=[],
+                cause_count=0,
+                reference_count=0,
+                focused_only=[],
+            )
         self._charge(start)
         natural = max(0.0, self.clock() - self.started - self.spent)
         if self.spent > min(5.0, natural * 0.02):
-            extension.update(state="incomplete", reason="time_budget", rows=[], recorded=0)
+            extension.update(
+                state="incomplete",
+                reason="time_budget",
+                rows=[],
+                recorded=0,
+                cause_table=[],
+                cause_count=0,
+                reference_count=0,
+                focused_only=[],
+            )
         extension["overhead_seconds"] = round(self.spent, 6)
         extension["natural_seconds"] = round(natural, 6)
         record["selection_reasons"] = extension
@@ -565,6 +694,215 @@ def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
 
 def evidence_digest(record: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical(_digest_view(record)).encode("utf-8")).hexdigest()
+
+
+def _reason_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _reason_integer(value: str) -> int:
+    if value == "-0":
+        raise ValueError("noncanonical integer zero")
+    return int(value)
+
+
+def _reason_constant(value: str) -> Any:
+    raise ValueError(f"non-finite JSON value: {value}")
+
+
+def _reason_depth(value: Any, depth: int = 0) -> None:
+    if depth > 32:
+        raise ValueError("receipt nesting limit")
+    if isinstance(value, dict):
+        for child in value.values():
+            _reason_depth(child, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            _reason_depth(child, depth + 1)
+
+
+def _valid_reason_cause(cause: Any) -> bool:
+    required = {
+        "match",
+        "role",
+        "obligation",
+        "families",
+        "diff_path",
+        "pattern",
+        "risk",
+        "risk_basis",
+        "chain",
+        "risk_flags",
+    }
+    if not isinstance(cause, dict):
+        return False
+    focused = cause.get("role") == "focused"
+    if set(cause) != required | ({"chain_kind", "symbols"} if focused else set()):
+        return False
+    if not all(isinstance(cause[key], str) and cause[key] for key in ("match", "diff_path", "risk", "risk_basis")):
+        return False
+    if cause["pattern"] is not None and not isinstance(cause["pattern"], str):
+        return False
+    if (
+        not all(
+            isinstance(cause[key], list) and all(isinstance(item, str) for item in cause[key])
+            for key in ("families", "chain", "risk_flags")
+        )
+        or not cause["chain"]
+    ):
+        return False
+    if focused:
+        return (
+            cause["match"] in {"focused_changed", "focused_symbol"}
+            and cause["obligation"] is None
+            and cause["families"] == []
+            and cause["chain_kind"] == "file_closure_witness"
+            and isinstance(cause["symbols"], list)
+            and all(isinstance(item, str) for item in cause["symbols"])
+            and (cause["match"] != "focused_symbol" or bool(cause["symbols"]))
+        )
+    return (
+        cause["role"] in ("primary", "consumer")
+        and cause["match"]
+        in ("declared_path", "closure", "registry_previous", "registry_current", "explicit_obligation")
+        and isinstance(cause["obligation"], str)
+        and bool(cause["obligation"])
+    )
+
+
+def decode_selection_reasons(
+    raw: bytes, *, expected_digest: str, base: str | None, head: str | None, content_identity: str
+) -> list[dict[str, Any]]:
+    """Read authenticated /1 or /2 diagnostic rows, never grant test authority.
+
+    The expected digest and revision come from the caller's independently
+    authenticated receipt, not the untrusted document. Incomplete evidence is
+    never a coverage witness. Expansion is bounded before constructing rows.
+    """
+    if len(raw) > 16_000_000:
+        raise ValueError("receipt input limit")
+    try:
+        record = json.loads(
+            raw, object_pairs_hook=_reason_object, parse_int=_reason_integer, parse_constant=_reason_constant
+        )
+        _reason_depth(record)
+        _reason_canonical(record)
+    except (ValueError, RecursionError, UnicodeError, TypeError) as exc:
+        raise ValueError("invalid receipt JSON") from exc
+    if not isinstance(record, dict) or record.get("evidence_digest") != expected_digest:
+        raise ValueError("receipt digest mismatch")
+    payload = {key: value for key, value in record.items() if key != "evidence_digest"}
+    if evidence_digest(payload) != expected_digest:
+        raise ValueError("receipt digest mismatch")
+    ext = record.get("selection_reasons")
+    if not isinstance(ext, dict) or ext.get("state") != "complete" or ext.get("reason") != "":
+        raise ValueError("incomplete selection evidence")
+    if (ext.get("base"), ext.get("head"), ext.get("content_identity"), record.get("content_identity")) != (
+        base,
+        head,
+        content_identity,
+        content_identity,
+    ):
+        raise ValueError("receipt revision mismatch")
+    if len(json.dumps(ext, sort_keys=True).encode("utf-8")) > 256_000:
+        raise ValueError("receipt byte limit")
+    rows = ext.get("rows")
+    registered = record.get("selectors")
+    if (
+        not isinstance(rows, list)
+        or not isinstance(registered, list)
+        or not all(isinstance(s, str) and s for s in registered)
+        or len(set(registered)) != len(registered)
+    ):
+        raise ValueError("invalid selector inventory")
+    if len(rows) > 20_000 or type(ext.get("recorded")) is not int or ext["recorded"] != len(rows):
+        raise ValueError("row count mismatch")
+    if type(ext.get("required")) is not int or ext["required"] != len(rows) or not rows:
+        raise ValueError("unproven selector coverage")
+    schema = ext.get("schema")
+    if schema == "hunter.selector-reasons/1":
+        if not all(
+            isinstance(row, dict)
+            and isinstance(row.get("selector"), str)
+            and isinstance(row.get("causes"), list)
+            and row["causes"]
+            for row in rows
+        ):
+            raise ValueError("invalid legacy rows")
+        names = [row["selector"] for row in rows]
+        if len(set(names)) != len(rows) or not set(registered).issubset(names):
+            raise ValueError("legacy inventory mismatch")
+        return rows
+    if schema != "hunter.selector-reasons/2":
+        raise ValueError("unknown selection schema")
+    table, focused = ext.get("cause_table"), ext.get("focused_only")
+    if (
+        not isinstance(table, list)
+        or len(table) > 20_000
+        or not isinstance(focused, list)
+        or not all(isinstance(s, str) and s for s in focused)
+        or len(set(focused)) != len(focused)
+        or set(focused).intersection(registered)
+    ):
+        raise ValueError("invalid cause table or supplemental inventory")
+    if type(ext.get("registered_count")) is not int or ext["registered_count"] != len(registered):
+        raise ValueError("registered count mismatch")
+    if type(ext.get("cause_count")) is not int or ext["cause_count"] != len(table):
+        raise ValueError("cause count mismatch")
+    canonical = [_reason_canonical(cause) for cause in table]
+    if len(set(canonical)) != len(table) or any(
+        not _valid_reason_cause(cause) or len(encoded) > 64_000 for cause, encoded in zip(table, canonical, strict=True)
+    ):
+        raise ValueError("invalid or duplicate cause")
+    registry = ext.get("registry_sha256")
+    if (
+        not isinstance(registry, dict)
+        or (registry and set(registry) != {"base", "head"})
+        or any(not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value) for value in registry.values())
+    ):
+        raise ValueError("invalid registry provenance")
+    if ext.get("coverage_claim") != "selection_witness_only":
+        raise ValueError("invalid coverage claim")
+    names = sorted([*registered, *focused])
+    if len(names) != len(rows):
+        raise ValueError("selector denominator mismatch")
+    expanded = 0
+    count = 0
+    used: set[int] = set()
+    checked: list[tuple[str, list[int]]] = []
+    for expected_name, row in zip(names, rows, strict=True):
+        if not isinstance(row, dict) or set(row) != {"selector", "causes"}:
+            raise ValueError("invalid compact row")
+        ref, refs = row["selector"], row["causes"]
+        if not isinstance(ref, list) or len(ref) != 2 or ref[0] not in ("registered", "focused"):
+            raise ValueError("invalid selector namespace")
+        inventory = registered if ref[0] == "registered" else focused
+        if type(ref[1]) is not int or not 0 <= ref[1] < len(inventory) or inventory[ref[1]] != expected_name:
+            raise ValueError("invalid selector reference")
+        if not isinstance(refs, list) or not refs:
+            raise ValueError("missing cause references")
+        count += len(refs)
+        expanded += len(_reason_canonical(expected_name)) + 32
+        if count > 100_000:
+            raise ValueError("reference limit")
+        for index in refs:
+            if type(index) is not int or not 0 <= index < len(table):
+                raise ValueError("invalid cause reference")
+            if index not in used and index != len(used):
+                raise ValueError("noncanonical cause ordering")
+            used.add(index)
+            expanded += len(canonical[index]) + 1
+            if expanded > 4_000_000:
+                raise ValueError("expansion limit")
+        checked.append((expected_name, refs))
+    if type(ext.get("reference_count")) is not int or ext["reference_count"] != count or len(used) != len(table):
+        raise ValueError("reference count or unused cause mismatch")
+    return [{"selector": name, "causes": [json.loads(canonical[index]) for index in refs]} for name, refs in checked]
 
 
 def _evidence_record(
@@ -606,7 +944,27 @@ def _evidence_record(
 def _finalize_evidence(record: dict[str, Any]) -> dict[str, Any]:
     """Hash the finished record exactly once, never a previous digest."""
     record.pop("evidence_digest", None)
+    start = time.monotonic()
     record["evidence_digest"] = evidence_digest(record)
+    reasons = record.get("selection_reasons")
+    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
+        # Conservative upper bound: charge the entire actual proof hash,
+        # including the unchanged base receipt, instead of assuming it free.
+        reasons["overhead_seconds"] = round(reasons["overhead_seconds"] + time.monotonic() - start, 6)
+        if reasons["overhead_seconds"] > min(5.0, reasons["natural_seconds"] * 0.02) and reasons["state"] == "complete":
+            reasons.update(
+                state="incomplete",
+                reason="time_budget",
+                rows=[],
+                recorded=0,
+                cause_table=[],
+                cause_count=0,
+                reference_count=0,
+                focused_only=[],
+            )
+            record.pop("evidence_digest")
+            record["evidence_digest"] = evidence_digest(record)
+            reasons["overhead_seconds"] = round(reasons["overhead_seconds"] + time.monotonic() - start, 6)
     return record
 
 
@@ -1112,7 +1470,11 @@ def registry_contract_obligations(
     versions = []
     for revision in (base, head):
         commit = _exact_commit_id(workspace, revision)
-        raw = subprocess.check_output(("git", "show", f"{commit}:docs/DEFECT_REGISTRY.json"), cwd=workspace, text=True)
+        blob = subprocess.check_output(("git", "show", f"{commit}:docs/DEFECT_REGISTRY.json"), cwd=workspace)
+        if trace is not None:
+            role = "base" if not versions else "head"
+            trace.registry_blob(role, blob)
+        raw = blob.decode("utf-8")
         document = json.loads(raw)
         with tempfile.TemporaryDirectory(prefix="hunter-registry-contract-") as directory:
             root = Path(directory)
@@ -1627,10 +1989,49 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
         return 0
     record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace)
-    print(
-        "[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + json.dumps(record, sort_keys=True)
-    )
+    _emit_preventive_record(record, code)
     return code
+
+
+def _emit_preventive_record(record: dict[str, Any], code: int) -> None:
+    start = time.monotonic()
+    payload = json.dumps(record, sort_keys=True)
+    reasons = record.get("selection_reasons")
+    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
+        cost = reasons["overhead_seconds"] + time.monotonic() - start
+        if cost > min(5.0, reasons["natural_seconds"] * 0.02) and reasons["state"] == "complete":
+            reasons.update(
+                state="incomplete",
+                reason="time_budget",
+                rows=[],
+                recorded=0,
+                cause_table=[],
+                cause_count=0,
+                reference_count=0,
+                focused_only=[],
+            )
+            _finalize_evidence(record)
+            payload = json.dumps(record, sort_keys=True)
+    print("[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + payload, flush=True)
+    if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
+        # Actual write cost is only known after the write. Never describe a
+        # late overrun as meeting the observer budget.
+        measured = reasons["overhead_seconds"] + time.monotonic() - start
+        print(
+            "[Hunter Selection Evidence Cost] "
+            + json.dumps(
+                {
+                    "evidence_digest": record["evidence_digest"],
+                    "overhead_seconds_upper_bound": round(measured, 6),
+                    "natural_seconds": reasons["natural_seconds"],
+                    "budget_met": measured <= min(5.0, reasons["natural_seconds"] * 0.02),
+                    "observation_state": reasons["state"],
+                    "coverage_claim": "selection_witness_only",
+                },
+                sort_keys=True,
+            ),
+            flush=True,
+        )
 
 
 def obligations_main() -> int:
@@ -1660,9 +2061,7 @@ def obligations_main() -> int:
         if not args.base:
             parser.error("--base is required unless --changed-path is supplied")
         return enforce_preventive_obligations(args.base, args.head, cwd=root)
-    print(
-        "[Hunter Preventive Obligations] " + ("BLOCKED" if code else "PASS") + ": " + json.dumps(record, sort_keys=True)
-    )
+    _emit_preventive_record(record, code)
     return code
 
 

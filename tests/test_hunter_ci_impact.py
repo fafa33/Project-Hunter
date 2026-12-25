@@ -1406,7 +1406,7 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
     receipt = record["selection_reasons"]
     assert receipt["state"] == "complete"
     assert receipt["base"] == "a" * 40 and receipt["head"] == "b" * 40
-    rows = {row["selector"]: row["causes"] for row in receipt["rows"]}
+    rows = {row["selector"]: row["causes"] for row in _compact_test_rows(record)}
     assert len(rows) == 2
     assert {cause["match"] for cause in rows[direct]} >= {"declared_path", "focused_symbol"}
     assert {cause["role"] for cause in rows[direct] if cause["match"] == "declared_path"} == {"primary", "consumer"}
@@ -1517,7 +1517,17 @@ def test_532_selector_reasons_registry_delta_old_and_new(tmp_path):
     trace.attach(record, (), workspace=tmp_path)
     reasons = record["selection_reasons"]
     assert reasons["binding"] == "exact_head_tree" and reasons["state"] == "complete"
-    causes = {row["selector"]: row["causes"] for row in reasons["rows"]}
+    import hashlib
+
+    assert reasons["registry_sha256"] == {
+        "base": hashlib.sha256(
+            subprocess.check_output(("git", "show", f"{base}:docs/DEFECT_REGISTRY.json"), cwd=tmp_path)
+        ).hexdigest(),
+        "head": hashlib.sha256(
+            subprocess.check_output(("git", "show", f"{head}:docs/DEFECT_REGISTRY.json"), cwd=tmp_path)
+        ).hexdigest(),
+    }
+    causes = {row["selector"]: row["causes"] for row in _compact_test_rows(record)}
     assert causes[old_selector][0]["match"] == "registry_previous"
     assert causes[new_selector][0]["match"] == "registry_current"
     wrong = ci.SelectionTrace(base, base, started=0, clock=lambda: 10.0)
@@ -1605,7 +1615,7 @@ def test_532_selector_reasons_do_not_guess_ambiguous_source_or_veto(tmp_path):
     trace.attach(record, nodes)
     reasons = record["selection_reasons"]
     assert reasons["state"] == "incomplete"
-    assert reasons["rows"][0]["causes"][0]["diff_path"] is None
+    assert reasons["cause_table"][reasons["rows"][0]["causes"][0]]["diff_path"] is None
 
     class BrokenObserver:
         def event(self, *_):
@@ -1698,3 +1708,205 @@ def test_532_selector_reasons_actual_json_byte_cap():
     assert reasons["state"] == "incomplete" and reasons["reason"] == "byte_budget"
     assert reasons["recorded"] == 0
     assert len(ci._canonical(reasons).encode()) < 1500
+
+
+def _compact_test_rows(record):
+    import json
+
+    import hunter_ci_impact as ci
+
+    ext = record["selection_reasons"]
+    receipt = ci._finalize_evidence(dict(record))
+    return ci.decode_selection_reasons(
+        json.dumps(receipt).encode(),
+        expected_digest=receipt["evidence_digest"],
+        base=ext["base"],
+        head=ext["head"],
+        content_identity=record["content_identity"],
+    )
+
+
+def test_532_lossless_trace_shared_causes_fit_before_raw_cap():
+    import hunter_ci_impact as ci
+
+    selectors = [f"tests/test_contract.py::test_case_{i:04}" for i in range(720)]
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0, byte_limit=64000)
+    path = "docs/" + "é" * 90
+    obligation = {"id": "PO-532", "families": ["DFF-093"], "selectors": selectors}
+    trace.register(obligation, "declared_path", path, path)
+    record = {"selectors": selectors, "content_identity": "tree"}
+    trace.attach(record, ())
+    reasons = record["selection_reasons"]
+    assert reasons["state"] == "complete", reasons
+    assert reasons["recorded"] == reasons["required"] == 720
+    assert reasons["schema"] == "hunter.selector-reasons/2"
+    assert len(reasons["cause_table"]) == 1
+    assert len(ci._canonical(reasons).encode()) < 64000
+
+
+def test_532_lossless_codec_roundtrip_and_authenticated_tamper():
+    import copy
+    import json
+
+    import hunter_ci_impact as ci
+
+    a, b = "tests/test_contract.py::test_a", "tests/test_contract.py::test_b"
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    trace.register(
+        {"id": "PO-1", "families": ["DFF-093"], "selectors": (a, b), "consumer_selectors": (a,)},
+        "declared_path",
+        "docs/é",
+        "docs/",
+    )
+    record = {"selectors": [a, b], "content_identity": "tree"}
+    trace.attach(record, ())
+    receipt = ci._finalize_evidence(record)
+    digest = receipt["evidence_digest"]
+    rows = ci.decode_selection_reasons(
+        json.dumps(receipt).encode(), expected_digest=digest, base="a" * 40, head="b" * 40, content_identity="tree"
+    )
+    assert [row["selector"] for row in rows] == [a, b]
+    assert [c["role"] for c in rows[0]["causes"]] == ["primary", "consumer"]
+    assert rows[0]["causes"][0] == rows[1]["causes"][0]
+    forged = copy.deepcopy(record)
+    forged["selection_reasons"]["cause_table"][0]["diff_path"] = "elsewhere"
+    ci._finalize_evidence(forged)
+    with pytest.raises(ValueError):
+        ci.decode_selection_reasons(
+            json.dumps(forged).encode(), expected_digest=digest, base="a" * 40, head="b" * 40, content_identity="tree"
+        )
+
+
+def test_532_lossless_decoder_rejects_malformed_authenticated_contract():
+    import copy
+    import json
+
+    import hunter_ci_impact as ci
+
+    a, b = "tests/test_contract.py::test_a", "tests/test_contract.py::test_b"
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    trace.register({"id": "PO-1", "families": ["DFF-093"], "selectors": (a, b)}, "declared_path", "docs/a", "docs/")
+    record = {"selectors": [a, b], "content_identity": "tree"}
+    trace.attach(record, ())
+
+    def decode(payload):
+        ci._finalize_evidence(payload)
+        return ci.decode_selection_reasons(
+            json.dumps(payload).encode(),
+            expected_digest=payload["evidence_digest"],
+            base="a" * 40,
+            head="b" * 40,
+            content_identity="tree",
+        )
+
+    assert len(decode(record)) == 2
+    for mutation in (
+        lambda ext: ext["rows"][0]["causes"].__setitem__(0, True),
+        lambda ext: ext["rows"][0]["causes"].__setitem__(0, -1),
+        lambda ext: ext["rows"][0]["causes"].__setitem__(0, 100),
+        lambda ext: ext["rows"][0]["selector"].__setitem__(0, "foreign"),
+        lambda ext: ext["rows"][0]["selector"].__setitem__(1, True),
+        lambda ext: ext["rows"][0]["selector"].__setitem__(1, 1),
+        lambda ext: ext.update(required=3),
+        lambda ext: ext.update(reference_count=3),
+        lambda ext: ext.update(focused_only=[a]),
+        lambda ext: ext["cause_table"][0].update(role="invented"),
+        lambda ext: ext["cause_table"][0].update(families=[True]),
+        lambda ext: ext["cause_table"][0].update(unknown_field="forged"),
+        lambda ext: ext.update(registry_sha256={"base": "invalid"}),
+    ):
+        broken = copy.deepcopy(record)
+        mutation(broken["selection_reasons"])
+        with pytest.raises(ValueError):
+            decode(broken)
+    raw = json.dumps(record).encode()
+    for malformed in (
+        raw.replace(b'"selectors":', b'"selectors": [], "selectors":', 1),
+        raw.replace(b'"required": 2', b'"required": -0', 1),
+        raw.replace(b'"required": 2', b'"required": NaN', 1),
+    ):
+        assert malformed != raw
+        with pytest.raises(ValueError):
+            ci.decode_selection_reasons(
+                malformed,
+                expected_digest=record["evidence_digest"],
+                base="a" * 40,
+                head="b" * 40,
+                content_identity="tree",
+            )
+
+
+def test_532_lossless_legacy_roundtrip_preserves_existing_verdict():
+    import json
+
+    import hunter_ci_impact as ci
+
+    selector = "tests/test_x.py::test_x"
+    record = {
+        "selectors": [selector],
+        "content_identity": "tree",
+        "outcome": "blocked",
+        "selection_reasons": {
+            "schema": "hunter.selector-reasons/1",
+            "base": "a" * 40,
+            "head": "b" * 40,
+            "content_identity": "tree",
+            "state": "complete",
+            "reason": "",
+            "required": 1,
+            "recorded": 1,
+            "rows": [{"selector": selector, "causes": [{"role": "primary", "chain": ["a"]}]}],
+        },
+    }
+    ci._finalize_evidence(record)
+    assert (
+        ci.decode_selection_reasons(
+            json.dumps(record).encode(),
+            expected_digest=record["evidence_digest"],
+            base="a" * 40,
+            head="b" * 40,
+            content_identity="tree",
+        )
+        == record["selection_reasons"]["rows"]
+    )
+    assert record["outcome"] == "blocked"
+
+
+def test_532_lossless_typed_canonical_identity():
+    import hunter_ci_impact as ci
+
+    values = [1, 1.0, -0.0, 0.0, None, {}, {"missing": None}, "é", "e\u0301"]
+    assert len({ci._reason_canonical(value) for value in values}) == len(values)
+    assert ci._reason_canonical({"b": 1, "a": 2}) == ci._reason_canonical({"a": 2, "b": 1})
+    with pytest.raises(ValueError):
+        ci._reason_canonical(float("inf"))
+
+
+def test_532_lossless_focus_namespace_and_measured_emission(capsys):
+    import json
+
+    import hunter_ci_impact as ci
+
+    a, b = "tests/test_contract.py::test_a", "tests/test_contract.py::test_b"
+    trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
+    trace.register({"id": "PO-1", "families": ["DFF-093"], "selectors": (a,)}, "declared_path", "docs/a", "docs/")
+    trace.event("focused_changed", b, "tests/test_contract.py")
+    record = {"selectors": [a], "content_identity": "tree", "outcome": "passed"}
+    trace.attach(record, (b,))
+    assert record["selection_reasons"]["focused_only"] == [b]
+    ci._finalize_evidence(record)
+    ci._emit_preventive_record(record, 0)
+    proof, cost = capsys.readouterr().out.splitlines()
+    receipt = json.loads(proof.split("PASS: ", 1)[1])
+    metric = json.loads(cost.split("] ", 1)[1])
+    assert metric["evidence_digest"] == receipt["evidence_digest"]
+    assert metric["coverage_claim"] == "selection_witness_only"
+    rows = ci.decode_selection_reasons(
+        json.dumps(receipt).encode(),
+        expected_digest=receipt["evidence_digest"],
+        base="a" * 40,
+        head="b" * 40,
+        content_identity="tree",
+    )
+    assert [row["selector"] for row in rows] == [a, b]
+    assert rows[1]["causes"][0]["role"] == "focused"
