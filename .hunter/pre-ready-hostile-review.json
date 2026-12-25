@@ -2,87 +2,33 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "Only existing ECA graph/node selection and the existing preventive receipt extension changed; no new component, authority, workflow or gate.",
-        "id": "532-DPM1-C01",
+        "criterion": "exactly the sixteen approved protocol identifier field changes on the exact authorized base; no other functional changes",
+        "evidence": "Exact staged reviewed target is the sole functional config file: 14 unsupported flags and two slugs; structured RED on Base and GREEN on staged config; SHA256 9f2dd3a99055c4193166b90d6c86dc8aafe0bc2f4280d950f38d00ab1278e208. Base 34ab602c7fbab100a7e13ef81c998473ac1ba403, index tree d9879cd85b1f4a4ff76f7e8e85ca2d365d3596a7.",
+        "id": "587-PROTOCOL-C01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
-        "evidence": "No architecture rediscovery. Targeted relevant files and exact existing graph were used; observation records at actual selection seams.",
-        "id": "532-DPM1-C02",
+        "criterion": "real canonical protocol sync with raw source/entity/slug provenance and distinct protocol coverage, non-null tvl, and positive tvl; missing or ambiguous identity remains fail-closed",
+        "evidence": "Real isolated canonical DefiLlama sync, run acquisition-run:analytical-identity-v1:74573d0f1f5949961225dbcba3c9f16276ef7930a04a738f684b6a60da0ceac4; 46 raw/normalized/valid, 31 nonnull TVL, 27 positive; 0 invalid, no retries. All changed project identities linked by raw names/slugs/symbols and source IDs, 14 non-TVL entries remain non-TVL including Chain/Canonical Bridge records, Lido/Pendle positive. No whole-chain TVL inference, no historic strict-known proof. Evidence SHA256 3e3c09ec846d339e58cf0cc4fd46e5227554f98c5ded2671159b1c0930a647ea; raw manifest SHA256 db45acc2941d52dd09ce1a0b6bb0bf4c6bdd3bbd67485d8d3dbcc53ac6f73744.",
+        "id": "587-PROTOCOL-C02",
         "verdict": "satisfied"
       },
       {
-        "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "13 final focused tests passed (including 8 new); earlier graph/symbol equivalence witnesses passed on unchanged ECA bytes. No full suite or hosted rerun, no change to reuse; #835 saved receipt 701 selectors/269 deduplicated was read only. Existing Finalizer required missing family witnesses; 13 additional distinct selectors, 20 passing cases, no repeated passing selector in that batch.",
-        "id": "532-DPM1-C03",
+        "criterion": "exact candidate head and content identity, focused regression evidence, preserved dpm/spm and valid writer finalizer",
+        "evidence": "Candidate content staged and input bytes verified before/after real sync. All 16 focused provider/Protocol tests PASS, JUnit SHA256 6956462f9e8ac358088fa5843d60c9a6b56237446ab5618f72e0e8fbd2704cbb. Existing DPM closure and SPM real compiler fixture envelope applied before modification; unknown dependencies retain full proof due, 55 rendered families, no policy/registry changed. This request is Writer-only; actual signed HEAD binding and canonical preventive execution must be verified immediately after signature, not asserted as already run.",
+        "id": "587-PROTOCOL-C03",
         "verdict": "satisfied"
       },
       {
-        "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
-        "evidence": "No independent reviewer has executed on this local candidate yet; prepare exact package for independent review. Existing reviewer behavior untouched.",
-        "id": "532-DPM1-C04",
+        "criterion": "independent review and signed candidate; separate owner authorization for publication and merge",
+        "evidence": "Independent review, publication and merge are not actions in this writer request; independent reviewer must validate exact signed HEAD, and owner separately authorizes any publication or merge. No self-approval.",
+        "id": "587-PROTOCOL-C04",
         "verdict": "not-applicable"
       },
       {
-        "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "Local checkpoint only; no Ready, hosted approval or Merge claim.",
-        "id": "532-DPM1-C05",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Owner confirmed five paths and Base 5f6b54a9; machine TaskScope readback verified. Four implementation paths staged; fifth is Finalizer artifact only. SPM delivered 18 mandatory invariants in 19015 of 28672 bytes; signed envelope verified; none elided.",
-        "id": "532-DPM1-C06",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Neither this local receipt nor author judgement is completion proof; natural publication and independent review remain outstanding.",
-        "id": "532-DPM1-C07",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "No completion controller or acceptance authority exercised or changed. Native and Trusted requirements remain unchanged.",
-        "id": "532-DPM1-C08",
-        "verdict": "not-applicable"
-      },
-      {
-        "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "No finding ingestion or disposition behavior changes. Trace failure is a labelled observation and cannot mark an actual failure resolved.",
-        "id": "532-DPM1-C09",
-        "verdict": "not-applicable"
-      },
-      {
-        "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
-        "evidence": "Canonicalization producer unchanged; direct executor now labels its explicit unbound scope without fabricating a diff; no extra pytest invocation or changed primary/consumer role.",
-        "id": "532-DPM1-C10",
-        "verdict": "not-applicable"
-      },
-      {
-        "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
-        "evidence": "No new real lifecycle publication is authorized for this local package; mixed actual test batch proves observation does not alter failure, not that whole lifecycle is complete.",
-        "id": "532-DPM1-C11",
-        "verdict": "not-applicable"
-      },
-      {
-        "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "No change to write policy, authorization, GitHub rules, credentials, or main; local branch only.",
-        "id": "532-DPM1-C12",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "Standard library diagnostic calls only, same toolchain; no new paid service or dependency; no additional API from observer.",
-        "id": "532-DPM1-C13",
-        "verdict": "satisfied"
-      },
-      {
-        "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "No Push, PR, Ready or Merge; owner retains exact-HEAD authority.",
-        "id": "532-DPM1-C14",
+        "criterion": "preserve independent repair, upgrade, rollback and recovery, and keep #532 independent and #859 phase 2 not started",
+        "evidence": "Scoped mapping repair, backward-compatible config update, rollback of only the 16 values, conservative unsupported/not found/ambiguous/failure behavior witnessed by focused provider tests; no new authority; no change to #532 or #859 Phase 2.",
+        "id": "587-PROTOCOL-C05",
         "verdict": "satisfied"
       }
     ],
@@ -100,239 +46,30 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "5f6b54a96e30b321000ad498cda40219522c3d81",
-    "defect_families": [
-      {
-        "evidence": "Monotonic measurement is diagnostic only; it cannot grant admission or alter cutoff. Fake-clock exceedance is reported, original outcome unchanged.",
-        "family": "DFF-001",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "The existing captured dependency snapshot and exact-content execution checks remain; witness capture runs at existing edge, no alternate graph. Cycle and paired equivalence tests passed.",
-        "family": "DFF-002",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Exact base/head labels and content/tree binding; no ID minted by observation. Wrong commit on same/direct range refused as incomplete.",
-        "family": "DFF-003",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Missing witness, ambiguous source, capped or broken observer yields labelled incomplete. Original failed/skipped/missing selector remains blocked in focused regressions.",
-        "family": "DFF-004",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Only bounded receipt metadata, no new persistence path or permission; serialized bytes and escaping capped. No credential, prompt or hidden payload added.",
-        "family": "DFF-005",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Clock only measures observation. Simulated non-controllable delay cannot become a proof or change original verdict.",
-        "family": "DFF-006",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Read-only telemetry; no authorization token or reuse grant. Wrong HEAD binding is incomplete, no protected operation changes.",
-        "family": "DFF-007",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Substantive reasons included in existing evidence digest, timing excluded. Digest regression and wrong revision test passed; still diagnostic, not trusted evidence.",
-        "family": "DFF-008",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No connector/credential or writer-evidence implementation touched; existing signed Writer/Finalizer path retained.",
-        "family": "DFF-009",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No principal/alias policy or signing path changes; exact task branch and governing issue unchanged.",
-        "family": "DFF-010",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Candidate is one local signed commit after finalization; no intermediate push, force push or rewinding. Existing multi-commit contract unchanged.",
-        "family": "DFF-011",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing content_identity recheck before receipt preserved; actual wrong HEAD/tree diagnostic marked incomplete. Finalizer binds staged tree; not publication proof.",
-        "family": "DFF-012",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Review request is author-only and not independent approval; no admission/reviewer authority change. No readiness asserted.",
-        "family": "DFF-013",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No pending/hosted status writer, no new statuses. Diagnostic incomplete not mapped to check result; original fail-closed verdict preserved. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
-        "family": "DFF-014",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Registry lifecycle/invariant/boundary unchanged; eight executable focused witnesses added as consumers in existing DFF-093/PO-532; all eight pass.",
-        "family": "DFF-015",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Existing full validation identity and reuse untouched; observation never proof reuse. Digest authenticates diagnostic cause content; exact head/tree and mismatch checked. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
-        "family": "DFF-016",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "SPM exact real compiled signed envelope: 18 mandatory, 19015/28672 bytes, no elision. All 127 invariants/boundaries unchanged; no budget or routing change. Committed focused candidate witness passed: tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build.",
-        "family": "DFF-018",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No service provisioning, volume or issuer composition changes; optional observer used only by DPM executor. Committed focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
-        "family": "DFF-019",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No instance ownership or ledger mutations; local diagnostic state per executor; no global trace state. Committed focused candidate witness passed: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
-        "family": "DFF-020",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No issuer worker or shutdown lifecycle writes; no background thread/process introduced; bounded local git read only within diagnostics. Committed focused candidate witness passed: tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider.",
-        "family": "DFF-021",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Merge readiness and reviewer controls untouched; diagnostic result never authorizes or marks ready; no review/merge action. Committed focused candidate witness passed: tests/test_exact_head_review_authority.py::test_an_ancestor_recorded_head_is_stale_not_valid.",
-        "family": "DFF-022",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No execution ledger/source ingress/admission order changed; original proof outcome generated before attachment and hashed. Committed focused candidate witness passed: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
-        "family": "DFF-023",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Canonical pre-push execution remains original. Real mixed batch failed with one invocation and failed/skipped selectors blocked. No Push authorized now. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_dependency_closure_cycle_paths_and_unknown_fail_closed.",
-        "family": "DFF-029",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No additional tracked path or loader schema, optional receipt field within existing print. Registry eight selector symbols resolve and run. Exact five paths.",
-        "family": "DFF-033",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Tests rely on committed tmp fixtures/no network; new revision observation is bounded local Git only, not a live API precondition for tests.",
-        "family": "DFF-035",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "New imports are standard library only (typing/functools); no workflow or requirement change. Ruff/Black/Mypy pass. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
-        "family": "DFF-036",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "All 127 registry invariant/boundary contents exact, 18 mandatory in actual prompt 19015/28672; new mapping only.",
-        "family": "DFF-045",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No event producer/consumer or lifecycle state changes; DPM telemetry does not publish statuses or create workflow fanout. Committed focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
-        "family": "DFF-046",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "SPM uses same exact trusted registry and existing prepared graph; no alternative registry path or checkout configuration. Existing prompt signed envelope verified.",
-        "family": "DFF-054",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No runner account/home/SSH path logic changed; observer optional Git read uses existing repo-independent environment. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
-        "family": "DFF-056",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No long-running issuer knowledge resolution change; observer default absent in normal ECA compile and existing prepared snapshot retained. Committed focused candidate witness passed: tests/test_issue_agent_issuer_context_freshness.py::test_a_mismatched_knowledge_context_is_refused_without_restart.",
-        "family": "DFF-082",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No trusted ingress/temp path producer mutation; no new destination or path option. Reasons describe actual existing path matches, not executable inputs. Committed focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
-        "family": "DFF-084",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Actual positive/negative fixture execution and mixed failure/skip attribution; missing selector runs zero tests and remains blocked; no skipped test credited. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate.",
-        "family": "DFF-086",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Only fixture repos modified by tests; no mutation harness/product tree mutation. Canonical preexisting isolated mechanisms unchanged. Committed focused candidate witness passed: tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture.",
-        "family": "DFF-091",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No tests-first-red marker, normal local candidate; no full or hosted proof claimed. Prior test-first RED log is diagnostic only. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
-        "family": "DFF-092",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "Known-defect selection and execution unchanged; one row per unique selector; real closure and helper witness, old/new registry delta, explicit unknown, exact binding, capped JSON/time and failure isolation tests. No duplicate test run, new gate or API. Operational natural cost awaits independent review/authorized publication. Committed focused candidate witness passed: tests/test_hunter_ci_impact.py::test_compatible_selectors_execute_in_one_deterministic_batch.",
-        "family": "DFF-093",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No new governance/repair authority. Diagnostic tracing can be absent, fail or be reverted without blocking existing test verdict; native path and owner approval retain authority. No claim global operational four-condition proof. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery.",
-        "family": "DFF-130",
-        "outcome": "clear"
-      },
-      {
-        "evidence": "No Actions run block or workflow modified; original budget unchanged. Committed focused candidate witness passed: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer.",
-        "family": "DFF-132",
-        "outcome": "clear"
-      }
-    ],
+    "base_sha": "34ab602c7fbab100a7e13ef81c998473ac1ba403",
+    "defect_families": [],
     "findings": [
       {
-        "evidence": "Local deterministic cap/overshoot/encoding tests passed. Exact real publication cost <=min(2%,5s) still needs observation during the next authorized natural run; scheduler delay cannot be prevented, an observed overrun is labelled incomplete. No operational cost savings or full provenance when evidence is truncated claimed; independent review pending.",
-        "id": "DPM1-NATURAL-COST-WITNESS-PENDING",
+        "evidence": "Writer review covers exact config bytes and local staged sync. Final signed HEAD must independently be verified and canonical preventive execution/independent review completed; this is not a publication receipt or authority.",
+        "id": "PROTOCOL-EXACT-HEAD-POST-SIGN",
         "resolution": "unresolved",
         "severity": "non-blocking"
       }
     ],
-    "issue": "532",
+    "issue": "587",
     "review_target": [
       {
-        "blob_sha": "116e9191fd9c6cea07358f8120a5eaaf52856d79",
-        "path": "docs/DEFECT_REGISTRY.json",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "04c8338f9b9b74b84f99de1a5a3daf72b0211073",
-        "path": "scripts/hunter_ci_impact.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "63347e3bae8ba7924a3022520e782039513c0043",
-        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
-        "previous_path": "",
-        "status": "modified"
-      },
-      {
-        "blob_sha": "58fa5b68ec26c4db1ac0c23d73a8db349049f24e",
-        "path": "tests/test_hunter_ci_impact.py",
+        "blob_sha": "87cc5188b420fb7dceeae0d136953930cd6ecd25",
+        "path": "configs/project_identifiers.yaml",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "0ea0d1e74f7c8954fdd11fe49cea53468caab06111fd887852696dcd6bcd8a11"
+    "review_target_digest": "3755a1638ba1a40ed81e2980a370790390c1a1882ffb0f4df6517527cdde807e"
   },
-  "review_id": "15f88ae837aecb1c636f2d17a586f40b9fe91a6f4bc77b1268d68f67d9a2a78f",
+  "review_id": "988ef81e05e67e0a293648b14b034133f871936ee498203b69a6c3943f710693",
   "review_request": {
-    "claims_id": "15f88ae837aecb1c636f2d17a586f40b9fe91a6f4bc77b1268d68f67d9a2a78f",
+    "claims_id": "988ef81e05e67e0a293648b14b034133f871936ee498203b69a6c3943f710693",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
