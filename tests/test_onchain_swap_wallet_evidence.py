@@ -1587,3 +1587,24 @@ def test_swap_wallet_context_rejects_post_cutoff_prices(tmp_path: Path) -> None:
     assert source.status == "UNAVAILABLE"
     assert source.raw_input_metrics["realized_pnl_usd"] is None
     assert "usd_provenance" not in source.raw_input_metrics
+
+
+def test_swap_wallet_context_excludes_signed_future_block_within_rpc_clock_skew(tmp_path: Path) -> None:
+    cutoff = NOW + timedelta(minutes=2)
+    row, _, config, repository, trust = signed_swap(
+        tmp_path,
+        log_index=1,
+        block_timestamp=cutoff + timedelta(seconds=20),
+        acquisition_timestamp=cutoff - timedelta(seconds=10),
+        receipt_verified_at=cutoff,
+    )
+    verified = verified_swap_rows("uniswap", (row,), config=config, repository=repository, trust=trust, as_of=cutoff)
+    assert len(verified) == 1, "strict analysis must not change upstream receipt clock tolerance"
+    assert (
+        _swap_wallet_context("uniswap", (row,), config=config, repository=repository, trust=trust, as_of=cutoff) is None
+    )
+    source = _swap_wallet_context(
+        "uniswap", (row,), config=config, repository=repository, trust=trust, as_of=row.block_timestamp
+    )
+    assert source is not None
+    assert source.evidence_ids == (row.evidence_id,)
