@@ -1,12 +1,12 @@
 bitcoin:
   coingecko_id: bitcoin
   defillama_slug: bitcoin
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [bitcoin/bitcoin]
 ethereum:
   coingecko_id: ethereum
   defillama_slug: ethereum
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [ethereum/go-ethereum]
 chainlink:
   coingecko_id: chainlink
@@ -19,12 +19,12 @@ api3:
 render:
   coingecko_id: render-token
   defillama_slug: render-network-bme
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [rendernetwork/RNPs]
 bittensor:
   coingecko_id: bittensor
   defillama_slug: bittensor
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [RaoFoundation/bittensor]
 sui:
   coingecko_id: sui
@@ -37,7 +37,7 @@ arbitrum:
 filecoin:
   coingecko_id: filecoin
   defillama_slug: filecoin
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [filecoin-project/lotus]
 aave:
   coingecko_id: aave
@@ -46,7 +46,7 @@ aave:
 solana:
   coingecko_id: solana
   defillama_slug: solana
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [solana-labs/solana]
 avalanche:
   coingecko_id: avalanche-2
@@ -75,7 +75,7 @@ polkadot:
 celestia:
   coingecko_id: celestia
   defillama_slug: celestia
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [celestiaorg/celestia-node]
 eigenlayer:
   coingecko_id: eigenlayer
@@ -83,7 +83,7 @@ eigenlayer:
   github_repositories: [Layr-Labs/eigenlayer-contracts]
 lido:
   coingecko_id: lido-dao
-  defillama_slug: lido
+  defillama_slug: lido-liquid-staking
   github_repositories: [lidofinance/core]
 rocket-pool:
   coingecko_id: rocket-pool
@@ -111,7 +111,7 @@ synthetix:
   github_repositories: [Synthetixio/synthetix-v3]
 pendle:
   coingecko_id: pendle
-  defillama_slug: pendle
+  defillama_slug: pendle-v2
   github_repositories: [pendle-finance/pendle-core-v2-public]
 ethena:
   coingecko_id: ethena
@@ -148,22 +148,22 @@ akash:
 livepeer:
   coingecko_id: livepeer
   defillama_slug: livepeer
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [livepeer/go-livepeer]
 helium:
   coingecko_id: helium
   defillama_slug: helium-network
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [helium/helium-program-library]
 hivemapper:
   coingecko_id: hivemapper
   defillama_slug: hivemapper
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [Hivemapper/odc-api]
 iota:
   coingecko_id: iota
   defillama_slug: iota
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [iotaledger/iota]
 stacks:
   coingecko_id: blockstack
@@ -192,17 +192,17 @@ mantle:
 sei:
   coingecko_id: sei-network
   defillama_slug: sei
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [sei-protocol/sei-chain]
 aptos:
   coingecko_id: aptos
   defillama_slug: aptos
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [aptos-labs/aptos-core]
 worldcoin:
   coingecko_id: worldcoin-wld
   defillama_slug: worldcoin
-  defillama_unsupported: true
+  defillama_unsupported: false
   github_repositories: [worldcoin/world-id-contracts]
 ens:
   coingecko_id: ethereum-name-service
