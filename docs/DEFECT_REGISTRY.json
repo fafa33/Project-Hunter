@@ -4809,7 +4809,10 @@
         "changed_paths": [
           "src/hunter/onchain/adapters.py",
           "src/hunter/onchain/engine.py",
-          "tests/test_onchain_swap_wallet_evidence.py"
+          "tests/test_onchain_swap_wallet_evidence.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py"
         ],
         "rationale": "These paths turn raw EVM logs into signed evidence. Reusing the final block's identity for earlier logs breaks replay, freshness, and causal timestamp verification."
       },
@@ -4823,10 +4826,13 @@
       },
       "regression_evidence": [
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_observations_use_each_logs_own_block_hash_and_timestamp",
-        "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context",
+        "tests/test_sky_365day_scan.py::test_dual_receipt_detects_treasury_zero_transfer_without_usd",
+        "tests/test_sky_365day_scan.py::test_bad_provenance_rejected"
       ],
       "sources": [
-        "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQb comment PRRC_kwDOTRDHr8678AAAABF-oRt: per-log canonical block hash and timestamp are required across multiple blocks."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQb comment PRRC_kwDOTRDHr8678AAAABF-oRt: per-log canonical block hash and timestamp are required across multiple blocks.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "per-log-canonical-block-evidence-must-be-binding"
     },
@@ -4839,7 +4845,10 @@
           "src/hunter/onchain/engine.py",
           "src/hunter/onchain/models.py",
           "tests/test_onchain_capital_flow_acquisition.py",
-          "tests/test_onchain_swap_wallet_evidence.py"
+          "tests/test_onchain_swap_wallet_evidence.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py"
         ],
         "rationale": "These paths configure and perform live network acquisition. Counting only successful swap evidence RPCs lets transfer, corroboration, retry and failure work exceed the configured budget and hide real costs."
       },
@@ -4863,14 +4872,16 @@
         "tests/test_onchain_swap_wallet_evidence.py::test_corroboration_stops_after_sufficient_validated_receipts",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_uses_configured_rpc_allowance_boundaries",
         "tests/test_onchain_swap_wallet_evidence.py::test_swap_verification_does_not_trust_unsigned_count_metadata",
-        "tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance"
+        "tests/test_onchain_swap_wallet_evidence.py::test_retry_inflated_swap_is_consumed_at_the_configured_allowance",
+        "tests/test_sky_365day_scan.py::test_shared_meter_rejects_before_dispatch"
       ],
       "sources": [
         "PR #788 Codex review thread PRRT_kwDOTRDHr8678ILQe comment PRRC_kwDOTRDHr8678AAAABF-oRu: every RPC attempt must consume budget, including failures.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr868jZnb comment PRRC_kwDOTRDHr88AAAABGO06jQ at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: 100 transfers and three endpoints produced 612 unmetered RPC attempts because the request meter was installed only around swap acquisition.",
         "Focused adversarial review at exact head e873df296cbae00f1c73fcdaeffaaecc20bf7ef8: per-endpoint retries were charged once for three dispatches, and a single per-pool baseline signed the second swap with cumulative RPC cost; both reproduced RED before the family-level guard.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr869TLTN comment 4733559561: with four healthy endpoints and swap_rpc_budget=12, uncapped corroboration exhausted the allowance and discarded an otherwise complete signed swap; stopping at the two required corroborators preserves it. The selector is RED on the uncapped pre-fix path and GREEN on the bounded path.",
-        "PR #788 Codex review thread PRRT_kwDOTRDHr869dUHg comment 4737870848: acquisition honoured swap_rpc_budget=30 and signed a retry-inflated swap with rpc_request_count=13, but verification used a hardcoded 12-request ceiling, rejected it and caused every later scan to skip the persisted completed event. Selectors RED against the hardcoded ceiling and GREEN with the trusted configured allowance, including boundary values and unsigned count tampering."
+        "PR #788 Codex review thread PRRT_kwDOTRDHr869dUHg comment 4737870848: acquisition honoured swap_rpc_budget=30 and signed a retry-inflated swap with rpc_request_count=13, but verification used a hardcoded 12-request ceiling, rejected it and caused every later scan to skip the persisted completed event. Selectors RED against the hardcoded ceiling and GREEN with the trusted configured allowance, including boundary values and unsigned count tampering.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "rpc-attempt-budget-must-count-every-dispatch"
     },
@@ -5622,7 +5633,10 @@
         "changed_paths": [
           "src/hunter/onchain/engine.py",
           "src/hunter/onchain/adapters.py",
-          "tests/test_onchain_capital_flow_acquisition.py"
+          "tests/test_onchain_capital_flow_acquisition.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py"
         ],
         "rationale": "These paths select finalized heights and construct per-surface acquisition windows. Mutating the shared requested height leaks one chain's finality to later chains and produces snapshots that do not describe the blocks they claim."
       },
@@ -5636,10 +5650,14 @@
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_sync_keeps_each_chain_on_its_own_finalized_height",
-        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_issue_587_review_remediation_families_reach_spm_context",
+        "tests/test_sky_365day_scan.py::test_caller_supplied_unfinalized_anchor_rejected",
+        "tests/test_sky_365day_scan.py::test_checkpoint_resume_without_skipping_and_detects_tamper",
+        "tests/test_sky_365day_scan.py::test_legacy_or_changed_scope_checkpoint_rejected_before_network"
       ],
       "sources": [
-        "Issue #587 / PR #788 Codex review at head a1a81a106396992e05b275ae77512231ad9e696a: engine.sync mutated end_block to the first chain's finalized height and reused it for a second chain."
+        "Issue #587 / PR #788 Codex review at head a1a81a106396992e05b275ae77512231ad9e696a: engine.sync mutated end_block to the first chain's finalized height and reused it for a second chain.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "finalized-block-selection-is-per-surface"
     },
@@ -5794,17 +5812,19 @@
           "src/hunter/onchain/evidence.py",
           "src/hunter/onchain/repository.py",
           "tests/test_onchain_capital_flow_acquisition.py",
-          "tests/test_onchain_swap_wallet_evidence.py"
+          "tests/test_onchain_swap_wallet_evidence.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "tests/test_sky_365day_scan.py"
         ],
-        "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover."
+        "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover. Sky RPC identity and disagreement fixtures must also preserve exact authorized source identity."
       },
       "id": "DFF-099",
-      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed. Transfers require two independent corroborators before signing; incomplete historical transfers remain retryable without replacing valid immutable evidence. Replacement of incomplete evidence must authenticate both signatures against the configured signer; interrupted persistence must be retryable.",
+      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed. Transfers require two independent corroborators before signing; incomplete historical transfers remain retryable without replacing valid immutable evidence. Replacement of incomplete evidence must authenticate both signatures against the configured signer; interrupted persistence must be retryable. Endpoint identity for corroboration and its test doubles must match the exact authorized identity; similarly named domains cannot impersonate it.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/engine.py::_preserved_signed_row",
-        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition. Require two independent transfer corroborators before signing and reject incomplete persisted rows as completed."
+        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition. Require two independent transfer corroborators before signing and reject incomplete persisted rows as completed. Disagreement fixtures identify the exact registered secondary endpoint, never URL suffix/substring. Regress lookalike domains in the mocked branch and unchanged production rejection."
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
@@ -5816,14 +5836,16 @@
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_transfer_upgrade_security",
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_upgrade_restart_with_advancing_clock",
         "tests/test_onchain_capital_flow_acquisition.py::test_concurrent_acquisition_conflicting_signatures",
-        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering"
+        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering",
+        "tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity"
       ],
       "sources": [
         "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: wallet-code failover changed adapter.endpoint_identity after log and receipt acquisition, mislabelling provenance and admitting the failed primary endpoint as corroboration.",
         "PR #788 review thread PRRT_kwDOTRDHr86_h-8r: insufficient corroboration persisted and prevented retry; transport recovery and legacy recovery tests passed locally.",
         "PR #788 local adversarial replay: foreign key, forged signature and interrupted write all failed before remediation; 77 acquisition tests passed after remediation. Exact-input retry tested; advancing-clock interruption remains to be verified.",
-        "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed."
+        "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed.",
+        "PR #861 exact 09c65fac382a9794b47d93cced53f400e3dfcc27, CodeQL check 160281054997 High incomplete URL substring sanitization at tests/test_sky_365day_scan.py:66. The mock matched lookalike hosts, while the production allowlist already rejected them. Prior applicability did not cover Sky fixture; prior tests covered disagreement only on the two valid identities. New adversarial fixture regression and exact equality preserve production authorization."
       ],
       "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence"
     },
@@ -5868,7 +5890,11 @@
           "src/hunter/market_validation/acquisition_sources.py",
           "src/hunter/intelligence/engines/whale/engine.py",
           "tests/test_onchain_capital_flow_acquisition.py",
-          "tests/test_whale_acquisition.py"
+          "tests/test_whale_acquisition.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py",
+          "tests/test_ethereum_rpc_sky.py"
         ],
         "rationale": "These surfaces own RPC dispatch, acquisition windows, signing/corroboration, and the downstream Whale/Market Validation consumers. Removing or relaxing any budget there can turn an unbounded exploratory run into apparent validation evidence."
       },
@@ -5895,12 +5921,16 @@
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_inputs_outside_the_authority_root",
         "tests/test_workspace_authority_server_575.py::test_recovery_accepts_contained_signed_inputs_and_keeps_controls",
         "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_document_with_a_foreign_signature",
-        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest"
+        "tests/test_workspace_authority_server_575.py::test_recovery_rejects_a_contained_checkpoint_with_the_wrong_digest",
+        "tests/test_sky_365day_scan.py::test_shared_meter_rejects_before_dispatch",
+        "tests/test_sky_365day_scan.py::test_failed_window_does_not_advance_checkpoint",
+        "tests/test_ethereum_rpc_sky.py::test_sky_session_wall_deadline_stops_stalled_transport"
       ],
       "sources": [
         "Issue #587 / PR #788, 2026-11-25: an initial sync lido public-RPC validation ran without a machine-checkable request cap, timeout ceiling, retry ceiling, or wall-clock deadline and was aborted by the owner. The corrected bounded Compound/USDC known-transaction run used 17 of 40 RPC requests, 8-second timeout, 0 retries, a 180-second deadline, nominally 100-block windows, free public sources, and isolated repository/signing material, and produced signed corroborated evidence for tx 0x45c0ca210996e6ec93766efb228971eaa01e74285329524bffdea63a922eb5eb in block 26491366. Independent review later found those windows spanned 101 inclusive blocks; PRH-140/DFF-104 correct the bound to 100 inclusive blocks and the Stage 4 harness must rerun with the corrected window and verified network finality.",
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
-        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract."
+        "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "unbounded-rpc-execution-without-spm-budget"
     },
@@ -5910,7 +5940,10 @@
           "src/hunter/onchain/engine.py",
           "src/hunter/onchain/adapters.py",
           "configs/onchain.yaml",
-          "tests/test_onchain_capital_flow_acquisition.py"
+          "tests/test_onchain_capital_flow_acquisition.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py"
         ],
         "rationale": "These paths construct the acquisition window, enforce the RPC range cap, configure its value, and pin the one-block/exact-limit/limit-plus-one boundary. Treating max_block_range as a subtraction treats a configured limit of 100 as 101 inclusive blocks and lets an oversized eth_getLogs request reach the provider."
       },
@@ -5929,11 +5962,13 @@
         "tests/test_engineering_context_authority.py::test_onchain_range_and_provenance_families_reach_spm_context",
         "tests/test_issue_agent_remediation_mutation.py::test_every_mutation_anchor_is_unique",
         "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
-        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository"
+        "tests/test_issue_agent_remediation_mutation.py::test_mutation_harness_does_not_modify_shared_repository",
+        "tests/test_sky_365day_scan.py::test_unbounded_window_refused"
       ],
       "sources": [
         "Issue #587 / PR #788 independent review at head 4d9e0a1fb351bd28655db3d97c2ff76dca833305: engine start_block = end_block - max_range and adapter range check to_block - from_block > max_range both permitted 101 blocks under max_block_range=100.",
-        "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration."
+        "Issue #575 / PR #791 Trusted Candidate Preflight run 142391699441: test_pr788_product_overlay_executes_all_three_selectors failed because the repository cleanliness guard observed M src/hunter/automation/issue_agent_remediation.py after the nested pytest run. The mutation harness applied a mutant to the shared checkout and another session observed the dirty tree before restoration.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "inclusive-range-boundary-off-by-one"
     },
@@ -5943,7 +5978,10 @@
           "src/hunter/onchain/engine.py",
           "src/hunter/onchain/evidence.py",
           "src/hunter/execution/clock.py",
-          "tests/test_onchain_capital_flow_acquisition.py"
+          "tests/test_onchain_capital_flow_acquisition.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "src/hunter/comparative_valuation/sky_treasury_audit.py",
+          "tests/test_sky_365day_scan.py"
         ],
         "rationale": "These paths create the evidence rows, sign and verify their provenance fields, supply the injectable clock, and pin distinct/tampered timestamp behavior. Assigning the historical block timestamp to acquisition and receipt verification fields makes signed provenance indistinguishable from chain-history metadata and defeats deterministic temporal validation."
       },
@@ -5958,10 +5996,13 @@
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_engine_records_distinct_acquisition_and_verification_timestamps",
         "tests/test_onchain_capital_flow_acquisition.py::test_capital_flow_evidence_hostile_cases",
-        "tests/test_engineering_context_authority.py::test_onchain_range_and_provenance_families_reach_spm_context"
+        "tests/test_engineering_context_authority.py::test_onchain_range_and_provenance_families_reach_spm_context",
+        "tests/test_sky_365day_scan.py::test_dual_receipt_detects_treasury_zero_transfer_without_usd",
+        "tests/test_sky_365day_scan.py::test_exact_time_interval_uses_actual_headers"
       ],
       "sources": [
-        "Issue #587 / PR #788 independent review at head 4d9e0a1fb351bd28655db3d97c2ff76dca833305: CapitalFlowEngine._observations set both acquisition_timestamp and receipt_verified_at to the historical block timestamp."
+        "Issue #587 / PR #788 independent review at head 4d9e0a1fb351bd28655db3d97c2ff76dca833305: CapitalFlowEngine._observations set both acquisition_timestamp and receipt_verified_at to the historical block timestamp.",
+        "Issue #587 Scope A: 365-day SKY transfer scanner; shared raw transport budget, independent receipt/header checks, checkpoint and actual acquisition clock. Source availability failure is not completeness."
       ],
       "title": "historical-timestamp-reused-as-provenance"
     },
@@ -6441,13 +6482,16 @@
         "src/hunter/onchain/evidence.py",
         "src/hunter/onchain/repository.py",
         "tests/test_onchain_capital_flow_acquisition.py",
-        "tests/test_onchain_swap_wallet_evidence.py"
+        "tests/test_onchain_swap_wallet_evidence.py",
+        "src/hunter/comparative_valuation/ethereum_rpc.py",
+        "tests/test_sky_365day_scan.py"
       ],
       "families": [
         "DFF-099"
       ],
       "finding_ids": [
-        "pr788-incomplete-persisted-evidence-blocks-reacquisition"
+        "pr788-incomplete-persisted-evidence-blocks-reacquisition",
+        "pr861-codeql-160281054997"
       ],
       "id": "PO-587-ONCHAIN-EVIDENCE-PARITY",
       "selectors": [
@@ -6460,7 +6504,8 @@
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_transfer_upgrade_security",
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_upgrade_restart_with_advancing_clock",
         "tests/test_onchain_capital_flow_acquisition.py::test_concurrent_acquisition_conflicting_signatures",
-        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering"
+        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering",
+        "tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity"
       ]
     },
     {

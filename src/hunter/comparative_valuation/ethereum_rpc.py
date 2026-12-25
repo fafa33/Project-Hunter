@@ -5,14 +5,21 @@ Raw transfers are observations, never automatically classified as economic burns
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
-from dataclasses import dataclass
+import signal
+import threading
+import time
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+from hunter.onchain.adapters import RpcAttemptMeter
 from hunter.value_capture.registry import ValueCaptureSourceRegistry
 
 SKY_TOKEN = "0x56072c95faa701256059aa122697b133aded9279"
@@ -32,8 +39,123 @@ class EthereumTransferObservation:
     source_endpoint: str
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("RPC redirects are not authorized")
+
+
+@dataclass
+class SkyRpcSession:
+    """One bounded, paced allowance shared by both registered free RPC readers.
+
+    Every attempted dispatch, including a failed transport, is metered. No
+    automatic retries. Raw request/response evidence is local, not signed proof.
+    """
+
+    request_limit: int
+    timeout_seconds: int
+    deadline_seconds: int
+    pace_seconds: float = 2.0
+    meter: RpcAttemptMeter = field(init=False)
+    started: float = field(default_factory=time.monotonic, init=False)
+    last_dispatch: float | None = field(default=None, init=False)
+    trace: list[dict[str, object]] = field(default_factory=list, init=False)
+    raw_bytes: int = field(default=0, init=False)
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.request_limit) is not int
+            or not 1 <= self.request_limit <= 5000
+            or type(self.timeout_seconds) is not int
+            or not 1 <= self.timeout_seconds <= 40
+            or type(self.deadline_seconds) is not int
+            or not 1 <= self.deadline_seconds <= 14400
+            or not 0 <= self.pace_seconds <= 60
+        ):
+            raise ValueError("invalid bounded SKY RPC budget")
+        self.meter = RpcAttemptMeter(self.request_limit)
+
+    def reserve(self, method: str) -> float:
+        if self.last_dispatch is not None:
+            wait = max(0.0, self.pace_seconds - (time.monotonic() - self.last_dispatch))
+        else:
+            wait = 0.0
+        remaining = self.deadline_seconds - (time.monotonic() - self.started)
+        if remaining <= wait:
+            raise TimeoutError("SKY acquisition deadline exhausted")
+        self.meter.charge()
+        if wait:
+            time.sleep(wait)
+        self.last_dispatch = time.monotonic()
+        remaining = self.deadline_seconds - (self.last_dispatch - self.started)
+        if remaining <= 0:
+            raise TimeoutError("SKY acquisition deadline exhausted")
+        return min(float(self.timeout_seconds), remaining)
+
+    def dispatch(self, endpoint: str, method: str, payload: bytes) -> object:
+        if self.raw_bytes >= 32 * 1024 * 1024:
+            raise ValueError("RPC evidence byte budget exhausted")
+        if threading.current_thread() is not threading.main_thread() or signal.getitimer(signal.ITIMER_REAL)[0] > 0:
+            raise ValueError("bounded historical RPC requires exclusive main-thread wall deadline")
+        timeout = self.reserve(method)
+        record: dict[str, object] = {
+            "endpoint": endpoint,
+            "method": method,
+            "request_b64": base64.b64encode(payload).decode("ascii"),
+            "request_sha256": hashlib.sha256(payload).hexdigest(),
+            "started_at": datetime.now(UTC).isoformat(),
+        }
+        previous = signal.getsignal(signal.SIGALRM)
+
+        def expired(signum: int, frame: object) -> None:
+            raise TimeoutError("SKY RPC wall deadline exhausted")
+
+        signal.signal(signal.SIGALRM, expired)
+        signal.setitimer(signal.ITIMER_REAL, timeout)
+        try:
+            request = Request(endpoint, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+            with build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
+                raw = response.read(min(4 * 1024 * 1024, 32 * 1024 * 1024 - self.raw_bytes) + 1)
+            self.raw_bytes += len(raw)
+            if len(raw) > 4 * 1024 * 1024 or self.raw_bytes > 32 * 1024 * 1024:
+                raise ValueError("RPC response exceeds bounded evidence size")
+            record["response_b64"] = base64.b64encode(raw).decode("ascii")
+            record["response_sha256"] = hashlib.sha256(raw).hexdigest()
+            value = json.loads(raw)
+            if not isinstance(value, dict) or value.get("jsonrpc") != "2.0" or value.get("id") != 1:
+                raise ValueError("invalid RPC response identity")
+            if "error" in value or "result" not in value:
+                raise ValueError("RPC returned an error or missing result")
+            if time.monotonic() - self.started > self.deadline_seconds:
+                raise TimeoutError("SKY acquisition deadline exhausted")
+            record["status"] = "ok"
+            return value["result"]
+        except (ValueError, OSError, TimeoutError) as error:
+            record["status"] = "failed"
+            record["error_type"] = type(error).__name__
+            if isinstance(error, HTTPError):
+                record["http_status"] = error.code
+                # Preserve the bounded response body on an HTTP error as evidence,
+                # not as a successful JSON-RPC result.
+                try:
+                    raw = error.read(min(65536, max(0, 32 * 1024 * 1024 - self.raw_bytes)))
+                    self.raw_bytes += len(raw)
+                    record["response_b64"] = base64.b64encode(raw).decode("ascii")
+                    record["response_sha256"] = hashlib.sha256(raw).hexdigest()
+                except OSError:
+                    record["response_unavailable"] = True
+                finally:
+                    error.close()
+            raise
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+            record["finished_at"] = datetime.now(UTC).isoformat()
+            self.trace.append(record)
+
+
 class EthereumRpcReader:
-    def __init__(self, endpoint: str | None = None) -> None:
+    def __init__(self, endpoint: str | None = None, *, session: SkyRpcSession | None = None) -> None:
         endpoint = endpoint or os.environ.get("HUNTER_ETHEREUM_RPC_URL", "https://rpc.flashbots.net")
         registry_path = Path(__file__).resolve().parents[3] / "configs" / "value_capture_sources.yaml"
         registry = ValueCaptureSourceRegistry.from_yaml(registry_path)
@@ -45,11 +167,17 @@ class EthereumRpcReader:
         parsed = urlparse(endpoint)
         if parsed.username or parsed.password or parsed.fragment or parsed.query:
             raise ValueError("RPC endpoint must not contain credentials or query parameters")
+        if session is not None and endpoint not in ("https://rpc.flashbots.net", "https://ethereum.publicnode.com"):
+            raise ValueError("bounded historical scan requires registered keyless free RPC")
+        self.session = session
         self.endpoint = endpoint
         self.source_endpoint = f"{parsed.scheme}://{parsed.hostname}"
         self.max_log_blocks = 10 if parsed.hostname == "eth-mainnet.g.alchemy.com" else 101
 
     def call(self, method: str, params: list[object]) -> object:
+        if self.session is not None:
+            payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+            return self.session.dispatch(self.endpoint, method, payload)
         request = Request(
             self.endpoint,
             data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),

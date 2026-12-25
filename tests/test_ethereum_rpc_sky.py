@@ -109,3 +109,24 @@ def test_alchemy_free_tier_uses_ten_block_batches():
         {"from_block": 910, "to_block": 919},
         {"from_block": 920, "to_block": 920},
     ]
+
+
+def test_sky_session_wall_deadline_stops_stalled_transport(monkeypatch):
+    import signal
+    import time
+
+    from hunter.comparative_valuation import ethereum_rpc as rpc
+
+    class Stalled:
+        def open(self, request, timeout):
+            time.sleep(2)
+            raise AssertionError("wall deadline must interrupt stalled request")
+
+    monkeypatch.setattr(rpc, "build_opener", lambda *args: Stalled())
+    session = rpc.SkyRpcSession(request_limit=1, timeout_seconds=1, deadline_seconds=5, pace_seconds=0)
+    previous = signal.getsignal(signal.SIGALRM)
+    with pytest.raises(TimeoutError, match="wall deadline"):
+        rpc.EthereumRpcReader("https://rpc.flashbots.net", session=session).call("eth_chainId", [])
+    assert session.meter.used == 1 and session.trace[0]["status"] == "failed"
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+    assert signal.getsignal(signal.SIGALRM) == previous
