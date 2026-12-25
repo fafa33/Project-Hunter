@@ -5812,17 +5812,19 @@
           "src/hunter/onchain/evidence.py",
           "src/hunter/onchain/repository.py",
           "tests/test_onchain_capital_flow_acquisition.py",
-          "tests/test_onchain_swap_wallet_evidence.py"
+          "tests/test_onchain_swap_wallet_evidence.py",
+          "src/hunter/comparative_valuation/ethereum_rpc.py",
+          "tests/test_sky_365day_scan.py"
         ],
-        "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover."
+        "rationale": "Replay preservation compares endpoint acquisition context against signed immutable event identity and must remain stable under RPC failover. Sky RPC identity and disagreement fixtures must also preserve exact authorized source identity."
       },
       "id": "DFF-099",
-      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed. Transfers require two independent corroborators before signing; incomplete historical transfers remain retryable without replacing valid immutable evidence. Replacement of incomplete evidence must authenticate both signatures against the configured signer; interrupted persistence must be retryable.",
+      "invariant": "A finalized onchain event reacquired and independently corroborated after transport-endpoint failover must preserve its originally signed evidence and acquisition provenance when immutable chain, transaction, receipt, asset, amount and surface content match. A content or block tamper must not be excused as failover. Swap evidence must bind log, receipt and wallet-code endpoint provenance to the endpoint that actually served each RPC, exclude those primary endpoints from corroboration, and require two independent corroborators before emitting a signed swap row. Independent corroborators must agree on every receipt field used for financial or wallet attribution, including sender and status, before AVAILABLE attribution is signed. Transfers require two independent corroborators before signing; incomplete historical transfers remain retryable without replacing valid immutable evidence. Replacement of incomplete evidence must authenticate both signatures against the configured signer; interrupted persistence must be retryable. Endpoint identity for corroboration and its test doubles must match the exact authorized identity; similarly named domains cannot impersonate it.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/onchain/engine.py::_preserved_signed_row",
-        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition. Require two independent transfer corroborators before signing and reject incomplete persisted rows as completed."
+        "mechanism": "Compare all signed immutable event fields while permitting transport endpoint and corroboration changes only during verified reacquisition, returning the exact first signed row. Exercise real adapter rate-limit failover and signature/row continuity plus amount/hash tampering negatives. Capture endpoint identity immediately after each RPC call, exclude log/receipt/code endpoints from corroboration, preserve corroborator order, and enforce the two-corroborator policy during acquisition. Require two independent transfer corroborators before signing and reject incomplete persisted rows as completed. Disagreement fixtures identify the exact registered secondary endpoint, never URL suffix/substring. Regress lookalike domains in the mocked branch and unchanged production rejection."
       },
       "regression_evidence": [
         "tests/test_onchain_capital_flow_acquisition.py::test_repeated_sync_preserves_immutable_signed_pair_with_advancing_clock",
@@ -5834,14 +5836,16 @@
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_transfer_upgrade_security",
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_upgrade_restart_with_advancing_clock",
         "tests/test_onchain_capital_flow_acquisition.py::test_concurrent_acquisition_conflicting_signatures",
-        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering"
+        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering",
+        "tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity"
       ],
       "sources": [
         "Issue #587, PR #788 Codex inline finding 4729345865 on exact HEAD 722fba7b9b6513fb60ff49d1b482c25ad5c5b37d; transport-backed failover and signed replay regression.",
         "PR #788 Codex review thread PRRT_kwDOTRDHr869NxrV comment 4731252285 at exact head 6805ec10a3a66bad6e2fc59a11d6de54c55d2df8: wallet-code failover changed adapter.endpoint_identity after log and receipt acquisition, mislabelling provenance and admitting the failed primary endpoint as corroboration.",
         "PR #788 review thread PRRT_kwDOTRDHr86_h-8r: insufficient corroboration persisted and prevented retry; transport recovery and legacy recovery tests passed locally.",
         "PR #788 local adversarial replay: foreign key, forged signature and interrupted write all failed before remediation; 77 acquisition tests passed after remediation. Exact-input retry tested; advancing-clock interruption remains to be verified.",
-        "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed."
+        "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed.",
+        "PR #861 exact 09c65fac382a9794b47d93cced53f400e3dfcc27, CodeQL check 160281054997 High incomplete URL substring sanitization at tests/test_sky_365day_scan.py:66. The mock matched lookalike hosts, while the production allowlist already rejected them. Prior applicability did not cover Sky fixture; prior tests covered disagreement only on the two valid identities. New adversarial fixture regression and exact equality preserve production authorization."
       ],
       "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence"
     },
@@ -6478,13 +6482,16 @@
         "src/hunter/onchain/evidence.py",
         "src/hunter/onchain/repository.py",
         "tests/test_onchain_capital_flow_acquisition.py",
-        "tests/test_onchain_swap_wallet_evidence.py"
+        "tests/test_onchain_swap_wallet_evidence.py",
+        "src/hunter/comparative_valuation/ethereum_rpc.py",
+        "tests/test_sky_365day_scan.py"
       ],
       "families": [
         "DFF-099"
       ],
       "finding_ids": [
-        "pr788-incomplete-persisted-evidence-blocks-reacquisition"
+        "pr788-incomplete-persisted-evidence-blocks-reacquisition",
+        "pr861-codeql-160281054997"
       ],
       "id": "PO-587-ONCHAIN-EVIDENCE-PARITY",
       "selectors": [
@@ -6497,7 +6504,8 @@
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_transfer_upgrade_security",
         "tests/test_onchain_capital_flow_acquisition.py::test_legacy_upgrade_restart_with_advancing_clock",
         "tests/test_onchain_capital_flow_acquisition.py::test_concurrent_acquisition_conflicting_signatures",
-        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering"
+        "tests/test_onchain_capital_flow_acquisition.py::test_acquisition_redo_rejects_tampering",
+        "tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity"
       ]
     },
     {

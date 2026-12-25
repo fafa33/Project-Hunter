@@ -63,7 +63,7 @@ def _chain(monkeypatch, *, disagreement=False, bad_receipt=False, duplicate=Fals
         if method == "eth_call":
             return "0xa" if int(params[1], 16) < 5 else "0x9"
         if method == "eth_getLogs":
-            if disagreement and self.source_endpoint.endswith("publicnode.com"):
+            if disagreement and self.source_endpoint == "https://ethereum.publicnode.com":
                 return []
             return [burn, burn] if duplicate else [burn]
         if method == "eth_getTransactionReceipt":
@@ -78,6 +78,29 @@ def _chain(monkeypatch, *, disagreement=False, bad_receipt=False, duplicate=Fals
 
     monkeypatch.setattr(EthereumRpcReader, "call", call)
     return stamp + timedelta(seconds=120)
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "is_secondary"),
+    [
+        ("https://ethereum.publicnode.com", True),
+        ("https://rpc.flashbots.net", False),
+        ("https://notpublicnode.com", False),
+        ("https://foreign.ethereum.publicnode.com", False),
+        ("https://ethereum.publicnode.com.evil.example", False),
+    ],
+)
+def test_disagreement_fixture_requires_exact_endpoint_identity(monkeypatch, endpoint, is_secondary):
+    _chain(monkeypatch, disagreement=True)
+    reader, _ = _readers()
+    # Deliberately substitute only synthetic metadata after construction;
+    # _chain has replaced call, so no network request can be issued.
+    monkeypatch.setattr(reader, "source_endpoint", endpoint)
+    result = reader.call("eth_getLogs", [])
+    assert (result == []) is is_secondary
+    if not is_secondary and endpoint != "https://rpc.flashbots.net":
+        with pytest.raises(ValueError, match="registry-authorized|registered keyless"):
+            EthereumRpcReader(endpoint, session=reader.session)
 
 
 def test_dual_receipt_detects_treasury_zero_transfer_without_usd(monkeypatch):
