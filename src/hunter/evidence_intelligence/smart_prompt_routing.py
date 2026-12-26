@@ -3,15 +3,19 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
+from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from hunter.evidence_intelligence.engineering_context_authority import (
+    EXECUTION_DISCIPLINE_RULES,
     EngineeringContextAuthority,
+    EngineeringContextAuthorityError,
     EngineeringContextBudgetError,
 )
 from hunter.evidence_intelligence.pre_model import (
@@ -643,6 +647,288 @@ def _engineering_prompt_bytes(
     return len(content.encode("utf-8"))
 
 
+def adaptive_digest(value: Any) -> str:
+    """Canonical exact logical identity; never a substitute for delivered text."""
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def adaptive_scope_document(scope: TaskScopeContract) -> dict[str, Any]:
+    return {
+        "task_id": scope.task_id,
+        "branch_pattern": scope.branch_pattern,
+        "base_ref": scope.base_ref,
+        "base_sha": scope.base_sha,
+        "allowed_paths": list(scope.allowed_paths),
+        "prohibited_paths": list(scope.prohibited_paths),
+    }
+
+
+ADAPTIVE_RULE_FIELDS = ("id", "invariant", "prevention_boundary")
+
+
+def decode_adaptive_rules(context: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Lossless row encoding names each field once, never abbreviates a rule."""
+    if context.get("rule_fields") != list(ADAPTIVE_RULE_FIELDS):
+        raise PromptTaskAuthorityError("adaptive rule column schema mismatch")
+    rows = context.get("applicable_defect_families")
+    if not isinstance(rows, list) or any(
+        not isinstance(row, list)
+        or len(row) != len(ADAPTIVE_RULE_FIELDS)
+        or not all(isinstance(value, str) and value for value in row)
+        for row in rows
+    ):
+        raise PromptTaskAuthorityError("adaptive exact rule row malformed")
+    return [dict(zip(ADAPTIVE_RULE_FIELDS, row, strict=True)) for row in rows]
+
+
+def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
+    """Closed signed parent-plan contract; validate before any model launch."""
+
+    def sha(val: object) -> bool:
+        return isinstance(val, str) and re.fullmatch(r"[0-9a-f]{64}", val) is not None
+
+    keys = {
+        "schema_version",
+        "scope_sha256",
+        "base_sha",
+        "snapshot_sha256",
+        "parent_inventory_sha256",
+        "task_sha256",
+        "task_projection",
+        "editable_paths",
+        "required_rules",
+        "advisory_rules",
+        "rules_by_path",
+        "advisory_by_path",
+        "selectors_by_path",
+        "available_input_bytes",
+        "full_execution_required",
+        "units",
+    }
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != keys
+        or manifest["schema_version"] != "hunter-adaptive-prompt-plan-v1"
+    ):
+        raise PromptTaskAuthorityError("adaptive plan schema mismatch")
+    if (
+        manifest["scope_sha256"] != adaptive_digest(adaptive_scope_document(scope))
+        or manifest["base_sha"] != scope.base_sha
+        or manifest["available_input_bytes"]
+        != ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES - ENGINEERING_IMPLEMENT_RESERVED_COMPLETION_BYTES
+        or type(manifest["available_input_bytes"]) is not int
+        or manifest["full_execution_required"] is not True
+        or not all(sha(manifest[key]) for key in ("snapshot_sha256", "parent_inventory_sha256", "task_sha256"))
+    ):
+        raise PromptTaskAuthorityError("adaptive plan scope, snapshot or physical bound mismatch")
+    rules, incidence, selectors = (manifest[key] for key in ("required_rules", "rules_by_path", "selectors_by_path"))
+    advisory, advice_incidence = manifest["advisory_rules"], manifest["advisory_by_path"]
+    paths = list(scope.allowed_paths)
+    if (
+        not isinstance(rules, dict)
+        or not rules
+        or not all(isinstance(k, str) and k and sha(v) for k, v in rules.items())
+        or not isinstance(incidence, dict)
+        or set(incidence) != set(paths)
+        or not isinstance(selectors, dict)
+        or set(selectors) != set(paths)
+        or len(set(paths)) != len(paths)
+    ):
+        raise PromptTaskAuthorityError("adaptive parent denominator mismatch")
+
+    def ordered_strings(items: Any) -> bool:
+        return isinstance(items, list) and all(isinstance(x, str) and x for x in items) and items == sorted(set(items))
+
+    if (
+        not all(ordered_strings(v) and set(v) <= set(rules) for v in incidence.values())
+        or not all(ordered_strings(v) for v in selectors.values())
+        or {r for values in incidence.values() for r in values} != set(rules)
+    ):
+        raise PromptTaskAuthorityError("adaptive required rule or selector closure mismatch")
+    editable = manifest["editable_paths"]
+    if (
+        not isinstance(editable, list)
+        or not editable
+        or not all(isinstance(p, str) and p in paths for p in editable)
+        or len(set(editable)) != len(editable)
+    ):
+        raise PromptTaskAuthorityError("adaptive editable authority exceeds parent scope")
+    projection = manifest["task_projection"]
+    if projection is None and editable != paths:
+        raise PromptTaskAuthorityError("editable restriction requires explicit owner task projection")
+    if projection is not None:
+        if (
+            not isinstance(projection, dict)
+            or set(projection) != {"sections", "static_sha256"}
+            or not sha(projection["static_sha256"])
+            or not isinstance(projection["sections"], list)
+            or not projection["sections"]
+        ):
+            raise PromptTaskAuthorityError("adaptive task projection schema mismatch")
+        for index, row in enumerate(projection["sections"], 1):
+            if (
+                not isinstance(row, dict)
+                or set(row) != {"id", "sha256", "byte_length", "paths"}
+                or type(row["id"]) is not int
+                or row["id"] != index
+                or not sha(row["sha256"])
+                or type(row["byte_length"]) is not int
+                or row["byte_length"] <= 0
+                or not isinstance(row["paths"], list)
+                or not all(isinstance(p, str) and p in paths for p in row["paths"])
+                or len(set(row["paths"])) != len(row["paths"])
+            ):
+                raise PromptTaskAuthorityError("adaptive task source requirement coverage mismatch")
+    if (
+        not isinstance(advisory, dict)
+        or not all(isinstance(k, str) and k and sha(v) for k, v in advisory.items())
+        or not isinstance(advice_incidence, dict)
+        or set(advice_incidence) != set(paths)
+        or not all(ordered_strings(v) and set(v) <= set(advisory) for v in advice_incidence.values())
+        or {r for values in advice_incidence.values() for r in values} != set(advisory)
+        or any(advisory[k] != rules[k] for k in set(advisory) & set(rules))
+    ):
+        raise PromptTaskAuthorityError("adaptive advisory inventory mismatch")
+    parent = adaptive_digest(
+        {
+            "scope_sha256": manifest["scope_sha256"],
+            "snapshot_sha256": manifest["snapshot_sha256"],
+            "rules_by_path": incidence,
+            "selectors_by_path": selectors,
+            "rules": rules,
+            "advisory_rules": advisory,
+            "advisory_by_path": advice_incidence,
+            "task_sha256": manifest["task_sha256"],
+            "task_projection": projection,
+            "editable_paths": editable,
+        }
+    )
+    if parent != manifest["parent_inventory_sha256"]:
+        raise PromptTaskAuthorityError("adaptive parent inventory digest mismatch")
+    units = manifest["units"]
+    if not isinstance(units, list) or not 1 <= len(units) <= len(paths):
+        raise PromptTaskAuthorityError("adaptive unit inventory missing")
+    flattened: list[str] = []
+    coordinate_keys = {
+        "index",
+        "paths",
+        "write_paths",
+        "rule_ids",
+        "advisory_delivered_ids",
+        "advisory_elided_ids",
+        "selector_sha256",
+        "context_sha256",
+        "prompt_sha256",
+        "prompt_bytes",
+        "prompt_artifact_id",
+        "envelope_id",
+        "build_record_id",
+        "task_request_id",
+        "task_sha256",
+        "section_ids",
+    }
+    for index, unit in enumerate(units, 1):
+        if (
+            not isinstance(unit, dict)
+            or set(unit) != coordinate_keys
+            or type(unit["index"]) is not int
+            or unit["index"] != index
+        ):
+            raise PromptTaskAuthorityError("adaptive ordered unit identity mismatch")
+        members = unit["paths"]
+        if (
+            not isinstance(members, list)
+            or not members
+            or not all(isinstance(p, str) and p in incidence for p in members)
+        ):
+            raise PromptTaskAuthorityError("adaptive unit path authority mismatch")
+        if unit["write_paths"] != [p for p in members if p in editable]:
+            raise PromptTaskAuthorityError("adaptive unit widens owner editable authority")
+        if (
+            unit["rule_ids"] != sorted({rule for p in members for rule in incidence[p]})
+            or unit["selector_sha256"]
+            != adaptive_digest(sorted({selector for p in members for selector in selectors[p]}))
+            or not all(sha(unit[k]) for k in ("selector_sha256", "context_sha256", "prompt_sha256"))
+            or type(unit["prompt_bytes"]) is not int
+            or not 0 < unit["prompt_bytes"] <= manifest["available_input_bytes"]
+            or not all(
+                isinstance(unit[k], str) and unit[k]
+                for k in ("prompt_artifact_id", "envelope_id", "build_record_id", "task_request_id")
+            )
+        ):
+            raise PromptTaskAuthorityError("adaptive unit rule, prompt or selector binding mismatch")
+        unit_required = set(unit["rule_ids"])
+        unit_advisory = {r for p in members for r in advice_incidence[p]} - unit_required
+        if (
+            not ordered_strings(unit["advisory_delivered_ids"])
+            or not ordered_strings(unit["advisory_elided_ids"])
+            or set(unit["advisory_delivered_ids"]) & set(unit["advisory_elided_ids"])
+            or set(unit["advisory_delivered_ids"]) | set(unit["advisory_elided_ids"]) != unit_advisory
+        ):
+            raise PromptTaskAuthorityError("adaptive advisory delivery disposition mismatch")
+        expected_sections = (
+            []
+            if projection is None
+            else [
+                row["id"]
+                for row in projection["sections"]
+                if not row["paths"] or set(row["paths"]).intersection(members)
+            ]
+        )
+        if (
+            unit["section_ids"] != expected_sections
+            or not sha(unit["task_sha256"])
+            or (projection is None and unit["task_sha256"] != manifest["task_sha256"])
+        ):
+            raise PromptTaskAuthorityError("adaptive task section binding mismatch")
+        flattened.extend(members)
+    if sorted(flattened) != sorted(paths) or len({u["envelope_id"] for u in units}) != len(units):
+        raise PromptTaskAuthorityError("adaptive ordered units do not close parent scope")
+
+
+@dataclass(frozen=True)
+class AdaptivePromptDelivery:
+    """One parent authorization, a closed ordered set of canonical builds."""
+
+    manifest: dict[str, Any]
+    units: tuple[PromptTaskCompilationResult, ...]
+
+    @property
+    def manifest_sha256(self) -> str:
+        return adaptive_digest(self.manifest)
+
+
+def _adaptive_prompt_bytes(
+    context: dict[str, object], request: PromptTaskRequest, profile: PromptMachineProfile
+) -> int:
+    intent = EvidenceExtractionIntent(
+        task_type=profile.task_type,
+        objective=json.dumps(
+            {"untrusted_user_task": request.task_text, "governed_prevention_context": context},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        workflow_stage=profile.workflow_stage,
+        target_id=request.document_id,
+        output_contract_id=profile.output_contract_id,
+        output_contract_version=profile.output_contract_version,
+        context_policy_id=profile.context_policy_id,
+        replay_mode="CURRENT",
+        historical_cutoff=None,
+    )
+    return len(
+        _render_prompt(
+            intent=intent,
+            specification=profile.specification,
+            spans=(),
+            missingness_reason_codes=("BUDGET_EXCLUDED", "UNRESOLVED_OPTIONAL"),
+        ).encode("utf-8")
+    )
+
+
 class SmartPromptMachine:
     """Route caller task data through one governed Phase A prompt profile."""
 
@@ -734,7 +1020,22 @@ class SmartPromptMachine:
             profile_version=route.profile_version,
             task_text=task_text,
         )
-        compilation = self._compiler.compile(build_request)
+        return self._finish_build(request.request_id, route, profile, build_request)
+
+    def _finish_build(
+        self,
+        request_id: str,
+        route: PromptTaskRoute,
+        profile: PromptMachineProfile,
+        build_request: PromptBuildRequest,
+        *,
+        governed_context: dict[str, object] | None = None,
+    ) -> PromptTaskCompilationResult:
+        compilation = (
+            self._compiler.compile(build_request)
+            if governed_context is None
+            else self._compiler._compile(build_request, governed_context=governed_context)
+        )
         manifest = compilation.manifest
         if manifest.registry_identity != self._profiles.registry_identity:
             raise PromptTaskAuthorityError("compiled manifest profile-registry identity mismatch")
@@ -749,7 +1050,7 @@ class SmartPromptMachine:
         allocation = compilation.orchestration.build_result.allocation
         if allocation.outcome != "READY" or manifest.prompt_artifact_id is None:
             raise PromptTaskUnreadyError(
-                task_key=request.task_key,
+                task_key=route.task_key,
                 route_id=route.route_id,
                 profile_id=profile.profile_id,
                 outcome=str(allocation.outcome),
@@ -759,7 +1060,7 @@ class SmartPromptMachine:
                 available_input_bytes=allocation.available_input_bytes,
             )
         envelope = _issue_prompt_automation_envelope(
-            task_request_id=request.request_id,
+            task_request_id=request_id,
             route_registry_identity=self._routes.registry_identity,
             profile_registry_identity=self._profiles.registry_identity,
             route_identity=route.route_identity,
@@ -768,6 +1069,292 @@ class SmartPromptMachine:
             build_record_id=manifest.build_record_id,
         )
         return PromptTaskCompilationResult(envelope=envelope, compilation=compilation)
+
+    def compile_adaptive(
+        self,
+        request: PromptTaskRequest,
+        *,
+        implementation_scope: TaskScopeContract,
+        execution_contract: dict[str, Any] | None = None,
+    ) -> AdaptivePromptDelivery:
+        """Compile real, exact path work units; never divide a rule or raw task.
+
+        Units are one authorization's disjoint write subareas, not narrower
+        parent TaskScopes, new PRs, or independent completion claims.
+        """
+        if not isinstance(request, PromptTaskRequest) or implementation_scope.task_id != request.execution_owner_id:
+            raise PromptTaskAuthorityError("adaptive implementation scope must bind the execution owner")
+        route = self._routes.resolve(request.task_key)
+        profile = self._profiles.resolve(route.profile_id, route.profile_version)
+        if (
+            route.route_identity != ENGINEERING_IMPLEMENT_ROUTE.route_identity
+            or profile.profile_identity != ENGINEERING_IMPLEMENT_PROFILE.profile_identity
+        ):
+            raise PromptTaskAuthorityError("adaptive delivery requires the canonical engineering route")
+        budget = profile.capability.available_input_bytes
+        inventory = self._engineering_context_authority.adaptive_inventory(implementation_scope)
+        scope_doc = adaptive_scope_document(implementation_scope)
+        scope_digest = adaptive_digest(scope_doc)
+        rules = inventory["rules"]
+        incidence = inventory["rules_by_path"]
+        advisory_incidence = inventory["advisory_by_path"]
+        required_ids = {ident for ids in incidence.values() for ident in ids}
+        advisory_ids = {ident for ids in advisory_incidence.values() for ident in ids}
+        required_digests = {ident: adaptive_digest(rules[ident]) for ident in sorted(required_ids)}
+        advisory_digests = {ident: adaptive_digest(rules[ident]) for ident in sorted(advisory_ids)}
+        selectors = inventory["selectors_by_path"]
+        task_digest = hashlib.sha256(request.task_text.encode()).hexdigest()
+        task_projection: dict[str, Any] | None = None
+        editable_paths = list(implementation_scope.allowed_paths)
+        section_bytes: dict[int, bytes] = {}
+        static_task: dict[str, Any] = {}
+        if execution_contract is not None:
+            # Supplied only by the authorizer from its verified signed Issue.
+            # Do not infer this authority from arbitrary JSON inside task text.
+            try:
+                parent_task = json.loads(request.task_text)
+                if parent_task["issue_body"] != execution_contract["required_text"] or parent_task[
+                    "execution_contract"
+                ] != {k: v for k, v in execution_contract.items() if k != "required_text"}:
+                    raise ValueError("owner projection differs")
+                if "editable_paths" in execution_contract:
+                    editable_paths = list(execution_contract["editable_paths"])
+                    if (
+                        not editable_paths
+                        or len(set(editable_paths)) != len(editable_paths)
+                        or not set(editable_paths) <= set(implementation_scope.allowed_paths)
+                    ):
+                        raise ValueError("owner editable authority exceeds parent")
+                raw_task = parent_task["issue_body"].encode()
+                static_task = dict(parent_task)
+                static_task.pop("issue_body")
+                static_task["execution_contract"] = {
+                    k: v
+                    for k, v in parent_task["execution_contract"].items()
+                    if k not in {"sections", "editable_paths"}
+                }
+                sections = []
+                offset = 0
+                for index, row in enumerate(execution_contract["sections"], 1):
+                    lo, hi = row["start"], row["end"]
+                    content = raw_task[lo:hi]
+                    if (
+                        type(lo) is not int
+                        or type(hi) is not int
+                        or lo != offset
+                        or not lo < hi <= len(raw_task)
+                        or hashlib.sha256(content).hexdigest() != row["sha256"]
+                        or not set(row["paths"]) <= set(implementation_scope.allowed_paths)
+                    ):
+                        raise ValueError("owner projection incomplete")
+                    section_bytes[index] = content
+                    sections.append(
+                        {"id": index, "sha256": row["sha256"], "byte_length": len(content), "paths": row["paths"]}
+                    )
+                    offset = hi
+                if offset != len(raw_task) or not sections:
+                    raise ValueError("owner projection source coverage incomplete")
+                task_projection = {"sections": sections, "static_sha256": adaptive_digest(static_task)}
+            except (KeyError, TypeError, ValueError) as error:
+                raise PromptTaskAuthorityError(
+                    "adaptive owner execution contract does not cover the exact task"
+                ) from error
+
+        def unit_task(members: list[str]) -> tuple[PromptTaskRequest, list[int]]:
+            if task_projection is None:
+                return request, []
+            chosen = [
+                row["id"]
+                for row in task_projection["sections"]
+                if not row["paths"] or set(row["paths"]).intersection(members)
+            ]
+            text = dict(static_task)
+            text["issue_body"] = b"".join(section_bytes[index] for index in chosen).decode()
+            return (
+                replace(request, task_text=json.dumps(text, ensure_ascii=False, sort_keys=True, separators=(",", ":"))),
+                chosen,
+            )
+
+        parent_digest = adaptive_digest(
+            {
+                "scope_sha256": scope_digest,
+                "snapshot_sha256": inventory["snapshot_sha256"],
+                "rules_by_path": incidence,
+                "selectors_by_path": selectors,
+                "rules": required_digests,
+                "advisory_rules": advisory_digests,
+                "advisory_by_path": advisory_incidence,
+                "task_sha256": task_digest,
+                "task_projection": task_projection,
+                "editable_paths": editable_paths,
+            }
+        )
+        paths = list(implementation_scope.allowed_paths)
+
+        def unit_context(
+            members: list[str], index: int, total: int, advisory_delivered: tuple[str, ...] = ()
+        ) -> dict[str, object]:
+            mandatory = {ident for path in members for ident in incidence[path]}
+            advisory = {ident for path in members for ident in advisory_incidence[path]} - mandatory
+            by_id = sorted(mandatory | set(advisory_delivered))
+            return {
+                "schema_version": "engineering-adaptive-context-v1",
+                "task_key": request.task_key,
+                "scope_task_id": implementation_scope.task_id,
+                "scope_base_sha": implementation_scope.base_sha,
+                "scope_allowed_paths": [p for p in members if p in editable_paths],
+                "evaluation_paths": members,
+                "scope_prohibited_paths": list(implementation_scope.prohibited_paths),
+                "parent_scope_sha256": scope_digest,
+                "parent_inventory_sha256": parent_digest,
+                "unit_index": index,
+                "unit_count": total,
+                "adaptive_instruction": "Implement only scope_allowed_paths; evaluation_paths outside them are inherited read-only. Read relevant dependencies and prior evidence; preserve every delivered invariant. No independent publication or completion.",
+                "rule_fields": list(ADAPTIVE_RULE_FIELDS),
+                "applicable_defect_families": [
+                    [rules[ident][field] for field in ADAPTIVE_RULE_FIELDS] for ident in by_id
+                ],
+                "selected_prevention_rules_sha256": adaptive_digest([rules[ident] for ident in by_id]),
+                "advisory_elided_ids": sorted(advisory - set(advisory_delivered)),
+                "execution_discipline": list(EXECUTION_DISCIPLINE_RULES),
+                "dependency_coverage": {
+                    "full_execution_required": True,
+                    "mandatory_rule_count": len(mandatory),
+                    "parent_rule_count": len(required_ids),
+                },
+            }
+
+        def refuse(size: int) -> None:
+            raise PromptTaskUnreadyError(
+                task_key=request.task_key,
+                route_id=route.route_id,
+                profile_id=profile.profile_id,
+                outcome="INSUFFICIENT_BUDGET",
+                prompt_artifact_id=None,
+                reason_codes=("INSUFFICIENT_BUDGET", "INDIVISIBLE_ADAPTIVE_UNIT"),
+                preflight_size_bytes=size,
+                available_input_bytes=budget,
+            )
+
+        # Deterministic best sharing over actual scope paths, not a fixed
+        # unit size or a count of arbitrary chunks. Measure whole prompts with
+        # the conservative maximum index/total. Prefer the least additional
+        # physical bytes, so shared rules and source requirements travel once.
+        def pack_size(members: list[str]) -> int:
+            return _adaptive_prompt_bytes(unit_context(members, len(paths), len(paths)), unit_task(members)[0], profile)
+
+        sizes = {path: pack_size([path]) for path in paths}
+        groups: list[list[str]] = []
+        group_sizes: list[int] = []
+        order = {p: i for i, p in enumerate(paths)}
+        for path in sorted(paths, key=lambda p: (-sizes[p], order[p])):
+            if sizes[path] > budget:
+                refuse(sizes[path])
+            choices = []
+            for index, members in enumerate(groups):
+                trial = sorted(members + [path], key=order.__getitem__)
+                size = pack_size(trial)
+                if size <= budget:
+                    choices.append((size - group_sizes[index], size, index, trial))
+            if choices:
+                _, size, index, trial = min(choices, key=lambda item: item[:3])
+                groups[index] = trial
+                group_sizes[index] = size
+            else:
+                groups.append([path])
+                group_sizes.append(sizes[path])
+        groups.sort(key=lambda group: min(order[p] for p in group))
+        if not groups or sorted(p for group in groups for p in group) != sorted(paths):
+            raise PromptTaskAuthorityError("adaptive delivery failed exact parent scope closure")
+
+        results: list[PromptTaskCompilationResult] = []
+        unit_records: list[dict[str, Any]] = []
+        for index, members in enumerate(groups, 1):
+            actual_task, section_ids = unit_task(members)
+            mandatory = {ident for path in members for ident in incidence[path]}
+            advisory = sorted({ident for path in members for ident in advisory_incidence[path]} - mandatory)
+            chosen_advisory: list[str] = []
+            # Deliver complete advisory texts only if they fit; do not make
+            # advisory prose a new gate. Signed full inventory + existing full
+            # DPM validation remain due for explicitly elided advisory rules.
+            for ident in advisory:
+                trial = tuple(chosen_advisory + [ident])
+                if (
+                    _adaptive_prompt_bytes(unit_context(members, index, len(groups), trial), actual_task, profile)
+                    <= budget
+                ):
+                    chosen_advisory.append(ident)
+            context = unit_context(members, index, len(groups), tuple(chosen_advisory))
+            unit_request_id = _identity("adaptive-prompt-unit", {"request": request.request_id, "context": context})
+            result = self._finish_build(
+                unit_request_id,
+                route,
+                profile,
+                PromptBuildRequest(
+                    document_id=request.document_id,
+                    execution_owner_id=request.execution_owner_id,
+                    profile_id=route.profile_id,
+                    profile_version=route.profile_version,
+                    task_text=actual_task.task_text,
+                ),
+                governed_context=context,
+            )
+            artifact = result.compilation.orchestration.build_result.prompt_artifact
+            if (
+                artifact is None
+                or artifact.measured_size_bytes != len(artifact.content.encode())
+                or artifact.measured_size_bytes > budget
+            ):
+                raise PromptTaskAuthorityError("adaptive concrete prompt exceeds the canonical bound")
+            unit_records.append(
+                {
+                    "index": index,
+                    "paths": members,
+                    "write_paths": [p for p in members if p in editable_paths],
+                    "task_sha256": hashlib.sha256(actual_task.task_text.encode()).hexdigest(),
+                    "section_ids": section_ids,
+                    "rule_ids": sorted(mandatory),
+                    "advisory_delivered_ids": sorted(chosen_advisory),
+                    "advisory_elided_ids": sorted(set(advisory) - set(chosen_advisory)),
+                    "selector_sha256": adaptive_digest(
+                        sorted({selector for path in members for selector in selectors[path]})
+                    ),
+                    "context_sha256": adaptive_digest(context),
+                    "prompt_sha256": hashlib.sha256(artifact.content.encode()).hexdigest(),
+                    "prompt_bytes": artifact.measured_size_bytes,
+                    "prompt_artifact_id": artifact.artifact_id,
+                    "envelope_id": result.envelope.envelope_id,
+                    "build_record_id": result.envelope.build_record_id,
+                    "task_request_id": unit_request_id,
+                }
+            )
+            results.append(result)
+        if {ident for item in unit_records for ident in item["rule_ids"]} != required_ids:
+            raise PromptTaskAuthorityError("adaptive delivery failed complete mandatory rule closure")
+        # Any source/registry/overlay drift before authorization invalidates the plan.
+        if self._engineering_context_authority.adaptive_inventory(implementation_scope) != inventory:
+            raise EngineeringContextAuthorityError("adaptive source snapshot drift")
+        return AdaptivePromptDelivery(
+            {
+                "schema_version": "hunter-adaptive-prompt-plan-v1",
+                "scope_sha256": scope_digest,
+                "base_sha": implementation_scope.base_sha,
+                "snapshot_sha256": inventory["snapshot_sha256"],
+                "parent_inventory_sha256": parent_digest,
+                "task_sha256": task_digest,
+                "task_projection": task_projection,
+                "editable_paths": editable_paths,
+                "required_rules": required_digests,
+                "advisory_rules": advisory_digests,
+                "rules_by_path": incidence,
+                "advisory_by_path": advisory_incidence,
+                "selectors_by_path": selectors,
+                "available_input_bytes": budget,
+                "full_execution_required": True,
+                "units": unit_records,
+            },
+            tuple(results),
+        )
 
     def strict_known_reconstruction(
         self,

@@ -3706,17 +3706,30 @@
         "changed_paths": [
           "src/hunter/evidence_intelligence/engineering_context_authority.py",
           "src/hunter/evidence_intelligence/smart_prompt_routing.py",
-          "docs/DEFECT_REGISTRY.json"
+          "docs/DEFECT_REGISTRY.json",
+          "src/hunter/evidence_intelligence/smart_prompt_machine.py",
+          "src/hunter/evidence_intelligence/engineering_task_ingress.py",
+          "src/hunter/automation/issue_agent_execution.py",
+          "tests/test_engineering_context_authority.py",
+          "tests/test_issue_agent_execution.py"
         ],
         "rationale": "engineering_context_authority.py is the sole compiler of governed_prevention_context from the defect registry, and smart_prompt_routing.py is the sole caller that inlines that compiled context into the engineering.implement prompt text the deeper Smart Prompt Machine pipeline measures for budget. Any future change to how registry families are selected, rendered, deduplicated, or bounded for that prompt -- or a change to docs/DEFECT_REGISTRY.json's own family schema that these two modules consume -- can reintroduce or mask this defect."
       },
-      "changed_paths": [],
+      "changed_paths": [
+        "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "src/hunter/evidence_intelligence/smart_prompt_machine.py",
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
+        "src/hunter/evidence_intelligence/engineering_task_ingress.py",
+        "src/hunter/automation/issue_agent_execution.py",
+        "tests/test_engineering_context_authority.py",
+        "tests/test_issue_agent_execution.py"
+      ],
       "id": "DFF-045",
-      "invariant": "Canonical knowledge growth (docs/DEFECT_REGISTRY.json) must not produce linear per-task prompt growth. Smart Prompt Machine must retrieve, deduplicate, compact, and bound trusted prevention context by task relevance before compilation, rather than inlining the full prose of every registry family whose applicability merely intersects a broad authorized-path root. Applicability (whether a family may ever be selected) stays a pure, unweakened structural path match; only the *rendering* of an applicable family -- full detail, compact summary, or omission -- may be bounded, and only by deterministic, offline, reproducible structural signals already present in canonical registry metadata and the owner-authored TaskScopeContract, never by caller-controlled task prose (preserving the PR #507 trust boundary) and never by an external LLM/API/network call. When even the most compact rendering of every genuinely applicable family cannot fit the governed budget, the compiler fails closed with a precise, structured reason naming the overflow and its largest contributors; it never silently truncates arbitrary JSON or text.",
+      "invariant": "Canonical knowledge growth (docs/DEFECT_REGISTRY.json) must not produce linear per-task prompt growth. Smart Prompt Machine must retrieve, deduplicate, compact, and bound trusted prevention context by task relevance before compilation, rather than inlining the full prose of every registry family whose applicability merely intersects a broad authorized-path root. Applicability (whether a family may ever be selected) stays a pure, unweakened structural path match; only the *rendering* of an applicable family -- full detail, compact summary, or omission -- may be bounded, and only by deterministic, offline, reproducible structural signals already present in canonical registry metadata and the owner-authored TaskScopeContract, never by caller-controlled task prose (preserving the PR #507 trust boundary) and never by an external LLM/API/network call. When even the most compact rendering of every genuinely applicable family cannot fit the governed budget, the compiler fails closed with a precise, structured reason naming the overflow and its largest contributors; it never silently truncates arbitrary JSON or text. Adaptive delivery must retain exact complete applicable mandatory rules and owner-approved source sections across signed disjoint units within unchanged real per-call capacity; missing or indivisible knowledge refuses. Full original Issue history remains source-bound; only an owner-authenticated exact source/range contract may classify history and write scope.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "EngineeringContextAuthority.compile() now takes an explicit budget_bytes parameter (smart_prompt_routing.ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES: a fixed 40% share of the profile's own existing, unchanged ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES -- the overall prompt budget itself is never raised). Applicability filtering is unchanged (a family is selected iff a changed_paths entry structurally intersects scope.allowed_paths, net of scope.prohibited_paths). Selected families are then rendered: a family whose most specific matching changed_paths entry names an exact file gets its full title/invariant/lifecycle/prevention_boundary/guard_reference; one that only matches through a directory root gets a compact {id, title, prevention_boundary} summary -- id remains a durable lookup key into the untouched canonical registry, so nothing is deleted. Families the registry explicitly declares equivalent (same non-empty prevention.equivalence_class, a new optional field) are deduplicated to their single highest-priority representative (most specific match, then most-advanced lifecycle, then id) before rendering. If the rendered set still exceeds the budget, directory-matched entries are omitted (broadest/shortest/lowest-id first, their ids recorded in an elided_family_ids list rather than silently vanishing) and, failing that, file-specific entries are downgraded to compact form, least-specific first; only if even a fully-compact rendering of every applicable family still cannot fit does compile() raise EngineeringContextAuthorityError naming the exact byte overflow and largest contributors, never truncating the JSON itself. Subsequent #532 capacity correction supersedes the fixed 40% route share: existing ECA measures the entire serialized governed prevention context in the real task objective and canonical prompt envelope, including UTF-8/JSON escaping, within the unchanged 32768-byte profile and 4096-byte completion reserve; the former share remains an optional-prose preference only, enlarged just to the necessary mandatory floor, so unrelated advisory families do not expand just because more capacity exists. Mandatory invariant text and identity remain verbatim; explicit direct array budgets remain bounded. The canonical final allocator remains authoritative for actual spans, missingness and refusal before any envelope. The former 12000/13107-byte floor refused the 14450-byte mandatory Step 2a scope; route growth is proved by real prompt artifacts, not references or a raised total limit. Only a measured physical overflow is translated at the SPM route boundary to the existing DFF-018 structured refusal; direct ECA callers retain the original error contract and all integrity errors remain distinct."
+        "mechanism": "EngineeringContextAuthority.compile() now takes an explicit budget_bytes parameter (smart_prompt_routing.ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES: a fixed 40% share of the profile's own existing, unchanged ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES -- the overall prompt budget itself is never raised). Applicability filtering is unchanged (a family is selected iff a changed_paths entry structurally intersects scope.allowed_paths, net of scope.prohibited_paths). Selected families are then rendered: a family whose most specific matching changed_paths entry names an exact file gets its full title/invariant/lifecycle/prevention_boundary/guard_reference; one that only matches through a directory root gets a compact {id, title, prevention_boundary} summary -- id remains a durable lookup key into the untouched canonical registry, so nothing is deleted. Families the registry explicitly declares equivalent (same non-empty prevention.equivalence_class, a new optional field) are deduplicated to their single highest-priority representative (most specific match, then most-advanced lifecycle, then id) before rendering. If the rendered set still exceeds the budget, directory-matched entries are omitted (broadest/shortest/lowest-id first, their ids recorded in an elided_family_ids list rather than silently vanishing) and, failing that, file-specific entries are downgraded to compact form, least-specific first; only if even a fully-compact rendering of every applicable family still cannot fit does compile() raise EngineeringContextAuthorityError naming the exact byte overflow and largest contributors, never truncating the JSON itself. Subsequent #532 capacity correction supersedes the fixed 40% route share: existing ECA measures the entire serialized governed prevention context in the real task objective and canonical prompt envelope, including UTF-8/JSON escaping, within the unchanged 32768-byte profile and 4096-byte completion reserve; the former share remains an optional-prose preference only, enlarged just to the necessary mandatory floor, so unrelated advisory families do not expand just because more capacity exists. Mandatory invariant text and identity remain verbatim; explicit direct array budgets remain bounded. The canonical final allocator remains authoritative for actual spans, missingness and refusal before any envelope. The former 12000/13107-byte floor refused the 14450-byte mandatory Step 2a scope; route growth is proved by real prompt artifacts, not references or a raised total limit. Only a measured physical overflow is translated at the SPM route boundary to the existing DFF-018 structured refusal; direct ECA callers retain the original error contract and all integrity errors remain distinct. C1 regression binds full source and unit-level delivery/receipt to existing canonical compiler and native roles."
       },
       "regression_evidence": [
         "tests/test_engineering_context_authority.py::test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt",
@@ -3732,7 +3745,13 @@
         "tests/test_engineering_context_authority.py::test_spm_capacity_refuses_whole_prompt_overflow_without_truncating_task",
         "tests/test_engineering_context_authority.py::test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflow",
         "tests/test_engineering_context_authority.py::test_spm_capacity_rejects_profile_budget_substitution",
-        "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal"
+        "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal",
+        "tests/test_engineering_context_authority.py::test_c1_inventory_partitions_exact_required_rules_without_elision",
+        "tests/test_engineering_context_authority.py::test_c1_adaptive_growth_real_signed_prompt_units",
+        "tests/test_engineering_context_authority.py::test_c1_indivisible_rule_still_refuses",
+        "tests/test_issue_agent_execution.py::test_c1_owner_contract_preserves_history_and_required_verbatim",
+        "tests/test_issue_agent_execution.py::test_c1_contract_is_bound_to_actual_owner_signed_issue",
+        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment"
       ],
       "sources": [
         "PR #535 exact HEAD 7de343136d7c7bdcd8b0cb6de92698b3aa3032c5, live evidence and read-only causal trace (owner-directed re-diagnosis after an initial, incorrect 'unrelated/pre-existing' characterization was withdrawn): EngineeringContextAuthority.compile() inlined the full title/invariant/lifecycle/prevention_boundary/guard_reference text of every applicable defect family whenever its applicability intersected the broad allowed_paths every Issue Agent test fixture shares (tests/issue_agent_wire.py::issue_body_with_scope: src/, scripts/, tests/, docs/). Measured directly against three real registry revisions with this exact fixture: main/base 156ed2fad (36 applicable families) compiled to ~27,366 bytes against a 28,672-byte budget; PR #535 before this session's own commits, 0553514f (+DFF-040, 37 families) to ~28,244 bytes; this session's own DFF-041/DFF-043 additions (39 families) pushed it to ~30,040 bytes -- over budget, reproducing the hosted INSUFFICIENT_BUDGET failure's own reported preflight size almost exactly. 32 tests across tests/test_issue_agent_execution.py, tests/test_issue_agent_issuer.py, and tests/test_issue_agent_provisioner.py failed identically as a downstream consequence.",
@@ -5643,7 +5662,12 @@
           "tests/test_workspace_authority_server_575.py",
           "tests/test_workspace_authority_http_575.py",
           "scripts/hunter_canonicalization_candidate_pr.py",
-          "tests/test_hunter_canonicalization_candidate_pr.py"
+          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "src/hunter/automation/issue_agent_authorize.py",
+          "src/hunter/automation/issue_agent_roles.py",
+          "src/hunter/automation/issue_agent_state.py",
+          "tests/test_issue_agent_authorize.py",
+          "tests/test_issue_agent_roles.py"
         ],
         "rationale": "The signed dispatch, hosted admission and native recovery boundaries are enforced at these entry points."
       },
@@ -5652,15 +5676,21 @@
         "tests/test_workspace_authority_server_575.py",
         "tests/test_workspace_authority_http_575.py",
         "scripts/hunter_canonicalization_candidate_pr.py",
-        "tests/test_hunter_canonicalization_candidate_pr.py"
+        "tests/test_hunter_canonicalization_candidate_pr.py",
+        "src/hunter/automation/issue_agent_authorize.py",
+        "src/hunter/automation/issue_agent_roles.py",
+        "src/hunter/automation/issue_agent_state.py",
+        "scripts/hunter_issue_agent_issuer.py",
+        "tests/test_issue_agent_authorize.py",
+        "tests/test_issue_agent_roles.py"
       ],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. The initial owner signer confines checkpoint reads and signed output to the existing trusted recovery boundary, including across interactive consent. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry. Wake only via verified OS peer, bounded durable dedup and exact existing live lease; restart must preserve unresolved states without granting authority.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. The initial owner signer confines checkpoint reads and signed output to the existing trusted recovery boundary, including across interactive consent. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry. Wake only via verified OS peer, bounded durable dedup and exact existing live lease; restart must preserve unresolved states without granting authority. Adaptive native execution binds every unit to the signed parent scope, exact Base, prompt bytes and ordered result tree chain; inherited read-only paths grant no write authority. Isolated units share only trusted accepted file state, not model homes. Missing units, cross-unit edits or invalid lineage refuse before promotion; no new execution authority.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
         "guard_reference": "src/hunter/automation/workspace_grant_transport.py::await_verified_grant",
-        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. B4-B local notification accepts only fixed exact run identifiers; the existing owner Authority persists them before ACK, independently checks authentic native ingest and B1 source, and re-derives through signed Knowledge. Unknown, orphaned and unadjudicated outcomes remain explicit; missing exact existing lease blocks preparation. Startup and natural events recover bounded durable pending work, never grant publication."
+        "mechanism": "Wait only on a missing signed receipt, recheck the derived canonical workspace before signing, require an owner-signed recovery and monotonic fencing in the serialized registry transaction, reject an empty or ambiguous configured provider pool, and share the pinned owner key verification across the two existing first-grant routes. B4-B local notification accepts only fixed exact run identifiers; the existing owner Authority persists them before ACK, independently checks authentic native ingest and B1 source, and re-derives through signed Knowledge. Unknown, orphaned and unadjudicated outcomes remain explicit; missing exact existing lease blocks preparation. Startup and natural events recover bounded durable pending work, never grant publication. C1 regression binds full source and unit-level delivery/receipt to existing canonical compiler and native roles."
       },
       "regression_evidence": [
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_requires_initial_checkpoint_provenance",
@@ -5687,7 +5717,10 @@
         "tests/test_workspace_authority_server_575.py::test_b4_wake_bounded_before_network_and_no_type_coercion",
         "tests/test_workspace_authority_server_575.py::test_b4_queue_retains_pending_outcomes_without_false_terminal",
         "tests/test_workspace_authority_http_575.py::test_b4_socket_peer_and_durable_ack",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
+        "tests/test_issue_agent_authorize.py::test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger",
+        "tests/test_issue_agent_roles.py::test_c1_signed_plan_reaches_real_executor_and_validator",
+        "tests/test_issue_agent_roles.py::test_c1_executor_refuses_cross_unit_edit_before_result"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",
@@ -7608,7 +7641,8 @@
     {
       "id": "PO-532-GOVERNANCE-RECOVERY-CONTRACT",
       "families": [
-        "DFF-130"
+        "DFF-130",
+        "DFF-045"
       ],
       "finding_ids": [
         "issue-844-governance-recovery-circular-authority"
@@ -7620,7 +7654,13 @@
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
         ".github/workflows/hunter-merge-readiness.yml",
-        "src/hunter/evidence_intelligence/engineering_context_authority.py"
+        "src/hunter/evidence_intelligence/engineering_context_authority.py",
+        "src/hunter/evidence_intelligence/smart_prompt_machine.py",
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
+        "src/hunter/evidence_intelligence/engineering_task_ingress.py",
+        "src/hunter/automation/issue_agent_execution.py",
+        "tests/test_issue_agent_execution.py",
+        "tests/test_engineering_context_authority.py"
       ],
       "selectors": [
         "tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
@@ -7630,7 +7670,13 @@
         "tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates",
         "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
         "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
-        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
+        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry",
+        "tests/test_engineering_context_authority.py::test_c1_inventory_partitions_exact_required_rules_without_elision",
+        "tests/test_engineering_context_authority.py::test_c1_adaptive_growth_real_signed_prompt_units",
+        "tests/test_engineering_context_authority.py::test_c1_indivisible_rule_still_refuses",
+        "tests/test_issue_agent_execution.py::test_c1_owner_contract_preserves_history_and_required_verbatim",
+        "tests/test_issue_agent_execution.py::test_c1_contract_is_bound_to_actual_owner_signed_issue",
+        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment"
       ]
     },
     {

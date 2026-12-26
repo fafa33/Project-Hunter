@@ -1861,3 +1861,129 @@ def test_giant_raw_input_still_rejects_at_the_ingress_without_compiling(tmp_path
         deployment.service().execute(_authorization_document(body=body))
     error = raised.value
     assert error.actual_bytes > error.maximum_input_bytes
+
+
+def _c1_contract_body(history_size: int = 45000, *, omit_acceptance: bool = False) -> tuple[str, str]:
+    required = "## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve all controls.\n"
+    history = "## Historical record\n" + "ز" * history_size + "\n"
+    scope = (
+        '<!-- hunter-task-scope-v1\n{"base_ref":"main","base_sha":"'
+        + "a" * 40
+        + '","branch_pattern":"issue-*","allowed_paths":["src/hunter/a.py"],"prohibited_paths":[]}\n-->\n'
+    )
+    if omit_acceptance:
+        mission, acceptance = required.split("## Acceptance Criteria", 1)
+        parts = [
+            (mission, "REQUIRED"),
+            ("## Acceptance Criteria" + acceptance, "HISTORY"),
+            (history, "HISTORY"),
+            (scope, "SCOPE"),
+        ]
+    else:
+        parts = [(required, "REQUIRED"), (history, "HISTORY"), (scope, "SCOPE")]
+    source = "".join(text for text, _ in parts)
+    cursor = 0
+    ranges = []
+    for text, kind in parts:
+        data = text.encode("utf-8")
+        ranges.append(
+            {
+                "start": cursor,
+                "end": cursor + len(data),
+                "kind": kind,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "reason": "explicit owner classification of original source",
+            }
+        )
+        cursor += len(data)
+    contract = {
+        "schema_version": "hunter-execution-contract-v1",
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "ranges": ranges,
+        "objective": "Implement exact approved C1 scope.",
+    }
+    return source + "<!-- hunter-execution-contract-v1\n" + json.dumps(contract, ensure_ascii=False) + "\n-->", source
+
+
+@pytest.mark.parametrize("size", [23000, 45000, 80000])
+def test_c1_owner_contract_preserves_history_and_required_verbatim(size):
+    from hunter.automation.issue_agent_execution import resolve_issue_execution_contract
+
+    body, source = _c1_contract_body(size)
+    result = resolve_issue_execution_contract(body)
+    assert result is not None
+    assert result["source_sha256"] == hashlib.sha256(source.encode()).hexdigest()
+    assert (
+        result["required_text"] == "## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve all controls.\n"
+    )
+    assert result["objective"] == "Implement exact approved C1 scope."
+    assert len(json.dumps(result, ensure_ascii=False).encode()) < 1200
+    assert resolve_issue_execution_contract(source) is None
+    with pytest.raises(IssueAgentAuthorizationError, match="source"):
+        resolve_issue_execution_contract(body.replace("Exact current task.", "Changed current task."))
+    bad, _ = _c1_contract_body(size, omit_acceptance=True)
+    with pytest.raises(IssueAgentAuthorizationError, match="governing"):
+        resolve_issue_execution_contract(bad)
+
+
+def test_c1_contract_is_bound_to_actual_owner_signed_issue():
+    from hunter.automation.issue_agent_execution import resolve_issue_execution_contract
+
+    body, source = _c1_contract_body(23000)
+    event = _event()
+    event["issue"]["body"] = body
+    auth = trigger.authorize_event(
+        event, expected_repository=REPOSITORY, owner_login=OWNER, authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL
+    )
+    signed = trigger.sign_authorization(auth, signing_key=ISSUER_SIGNING_KEY)
+    parsed = SignedIssueAgentAuthorization.from_json(signed.to_json())
+    assert parsed.authorization.issue_body == body
+    projected = json.loads(issue_agent_task_text(parsed.authorization))
+    assert projected["issue_body"] == resolve_issue_execution_contract(body)["required_text"]
+    assert projected["execution_contract"]["source_sha256"] == hashlib.sha256(source.encode()).hexdigest()
+    assert len(issue_agent_task_text(parsed.authorization).encode()) < 28672
+    # Source Handling intake retains authentic signed original, not just projected task.
+    assert "Historical record" in issue_agent_intake_reference(parsed.authorization).content
+    assert len(issue_agent_intake_reference(parsed.authorization).content.encode()) > 28672
+
+
+def test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment():
+    from hunter.automation.issue_agent_execution import execution_contract_reference, resolve_issue_execution_contract
+
+    inline, source = _c1_contract_body(23000)
+    contract = inline[
+        inline.index("<!-- hunter-execution-contract-v1\n")
+        + len("<!-- hunter-execution-contract-v1\n") : inline.rindex("\n-->")
+    ]
+    pointer = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(pointer) + "\n-->"
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/{ISSUE_NUMBER}",
+        "user": {"login": OWNER, "id": 123},
+        "body": contract,
+    }
+    assert execution_contract_reference(body)["comment_id"] == 9001
+
+    def resolve(item):
+        return resolve_issue_execution_contract(
+            body, related_comment=item, repository=REPOSITORY, issue_number=ISSUE_NUMBER, owner_login=OWNER
+        )
+
+    assert resolve(comment)["required_text"] == resolve_issue_execution_contract(inline)["required_text"]
+    for bad in (
+        {**comment, "body": contract + " "},
+        {**comment, "issue_url": "https://api.github.com/repos/other/repo/issues/390"},
+        {**comment, "user": {"login": OWNER, "id": 124}},
+        {**comment, "user": {"login": "other", "id": 123}},
+    ):
+        with pytest.raises(IssueAgentAuthorizationError, match="related"):
+            resolve(bad)
+    with pytest.raises(IssueAgentAuthorizationError, match="related"):
+        resolve(None)

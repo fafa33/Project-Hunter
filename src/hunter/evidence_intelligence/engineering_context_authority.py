@@ -935,6 +935,125 @@ class EngineeringContextAuthority:
                 required.update(families)
         return frozenset(required)
 
+    def adaptive_inventory(self, scope: TaskScopeContract) -> dict[str, Any]:
+        """Lossless mandatory/direct rule incidence for exact parent file scopes.
+
+        No task prose selects a rule. Existing authored mandatory obligations
+        remain required, as does applicable signed overlay knowledge. Direct
+        and indirect advisory families are preserved in the full inventory;
+        never silently upgrade optional context into a new mandatory gate.
+        Full canonical DPM validation remains required.
+        Each required cross-path rule is delivered in every affected unit.
+        This inventory grants no write authority.
+        """
+        if not isinstance(scope, TaskScopeContract) or scope.incompleteness():
+            raise EngineeringContextAuthorityError("invalid adaptive exact scope")
+        paths = tuple(scope.allowed_paths)
+        if (
+            len(set(paths)) != len(paths)
+            or len(paths) > 256
+            or len(scope.base_sha) != 40
+            or any(c not in "0123456789abcdef" for c in scope.base_sha)
+            or any(
+                not p
+                or not _is_file_leaf(p)
+                or p.startswith(("/", "-"))
+                or any(c in p for c in "*?[]\\")
+                or Path(p).as_posix() != p
+                or ".." in Path(p).parts
+                or "." in Path(p).parts
+                or any(path_matches_scope_entry(p, denied) for denied in scope.prohibited_paths)
+                for p in paths
+            )
+            or any(a != b and path_matches_scope_entry(a, b) for a in paths for b in paths)
+        ):
+            raise EngineeringContextAuthorityError("adaptive delivery requires disjoint exact allowed file paths")
+        prepared = self._prepared_dependency
+        if self._registry_path.parent.parent.resolve() != prepared.snapshot.root or not _snapshot_matches(
+            prepared.snapshot
+        ):
+            raise EngineeringContextAuthorityError(
+                "dependency snapshot changed; prepare a new authority before compiling",
+                reason_code="DEPENDENCY_SNAPSHOT_CHANGED",
+            )
+        payload = self._registry_payload()
+        families = self._families(payload)
+
+        def digest(value: Any) -> str:
+            return hashlib.sha256(
+                json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+
+        canonical = {f["id"]: f for f in families}
+        obligations = payload.get("preventive_obligations", [])
+        all_mandatory = self._mandatory_family_ids(payload, paths)
+        rules_by_path: dict[str, list[str]] = {}
+        advisory_by_path: dict[str, list[str]] = {}
+        selectors_by_path: dict[str, list[str]] = {}
+        full_required = False
+        for path in paths:
+            impact = _dependency_query(prepared.snapshot, prepared.graph, (path,))
+            full_required = full_required or impact.full_required
+            direct = self._mandatory_family_ids(payload, (path,))
+            required = set(direct)
+            advisory: set[str] = set()
+            for family in families:
+                surface = family["applicability"]["changed_paths"]
+                direct_match = any(_path_intersects(path, match) for match in surface)
+                indirect_match = any(
+                    _path_intersects(affected, match) for affected in impact.affected_paths for match in surface
+                )
+                if (direct_match or indirect_match) and (
+                    str(family["id"]).startswith(("KC-", "KF-")) or not obligations
+                ):
+                    required.add(family["id"])
+                elif direct_match or indirect_match:
+                    advisory.add(family["id"])
+            rules_by_path[path] = sorted(required)
+            advisory_by_path[path] = sorted(advisory - required)
+            selectors: set[str] = set()
+            for obligation in obligations:
+                if any(path_matches_scope_entry(path, entry) for entry in obligation["changed_paths"]):
+                    for key in ("selectors", "consumer_selectors"):
+                        values = obligation.get(key, [])
+                        if not isinstance(values, list) or not all(isinstance(item, str) and item for item in values):
+                            raise EngineeringContextAuthorityError("invalid adaptive selector inventory")
+                        selectors.update(values)
+            selectors_by_path[path] = sorted(selectors)
+        selected = {family for ids in rules_by_path.values() for family in ids}
+        if not all_mandatory <= selected or not selected:
+            raise EngineeringContextAuthorityError("adaptive required rule inventory is incomplete")
+        advisory_selected = {family for ids in advisory_by_path.values() for family in ids}
+        rules = {
+            ident: {
+                "id": ident,
+                "invariant": canonical[ident]["invariant"],
+                "prevention_boundary": canonical[ident]["prevention"]["boundary"],
+            }
+            for ident in sorted(selected | advisory_selected)
+        }
+        snapshot_digest = digest(
+            {
+                "registry": payload,
+                "overlay": list(self._overlay),
+                "revision": prepared.snapshot.revision,
+                "paths": prepared.snapshot.paths,
+                "sources": [
+                    (name, hashlib.sha256(source.encode()).hexdigest() if source is not None else None)
+                    for name, source in prepared.snapshot.sources
+                ],
+                "inventory_error": prepared.snapshot.inventory_error,
+            }
+        )
+        return {
+            "snapshot_sha256": snapshot_digest,
+            "rules": rules,
+            "rules_by_path": rules_by_path,
+            "advisory_by_path": advisory_by_path,
+            "selectors_by_path": selectors_by_path,
+            "full_execution_required": full_required,
+        }
+
     def compile(
         self,
         task_key: str,

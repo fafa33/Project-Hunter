@@ -151,10 +151,44 @@ def handoff_bundle(prompt: str = PROMPT) -> bytes:
 
 
 def authorize(
-    repos: dict[str, Any], allowed: Sequence[str] = ("docs/ISSUE_AGENT_CANARY.md",), *, sealed_prompt: str = PROMPT
+    repos: dict[str, Any],
+    allowed: Sequence[str] = ("docs/ISSUE_AGENT_CANARY.md",),
+    *,
+    sealed_prompt: str = PROMPT,
+    adaptive_delivery=None,
 ) -> tuple[Ledger, bytes]:
     ledger = Ledger(repos)
-    bundle = handoff_bundle(sealed_prompt)
+    adaptive_lineage = {}
+    if adaptive_delivery is None:
+        bundle = handoff_bundle(sealed_prompt)
+    else:
+        units = []
+        for unit in adaptive_delivery.units:
+            artifact = unit.compilation.orchestration.build_result.prompt_artifact
+            assert artifact is not None
+            units.append(
+                {
+                    "handoff_document": serialize_prompt_automation_handoff(unit.envelope),
+                    "prompt_artifact_id": artifact.artifact_id,
+                    "prompt": artifact.content,
+                }
+            )
+        bundle = state.canonical_json(
+            {
+                "schema_version": "hunter-issue-agent-handoff-bundle-v2",
+                "authorization_id": AUTH,
+                "manifest": adaptive_delivery.manifest,
+                "units": units,
+            }
+        )
+        first = adaptive_delivery.manifest["units"][0]
+        adaptive_lineage = {
+            **{k: first[k] for k in ("build_record_id", "envelope_id", "prompt_artifact_id")},
+            "prompt_sha256": adaptive_delivery.manifest_sha256,
+            "adaptive_plan_sha256": adaptive_delivery.manifest_sha256,
+            "adaptive_unit_count": len(adaptive_delivery.units),
+            "adaptive_required_rule_count": len(adaptive_delivery.manifest["required_rules"]),
+        }
     handoff_sha = state.sha256_hex(bundle)
     task_scope = {
         "task_id": AUTH,
@@ -214,6 +248,7 @@ def authorize(
                 "source_handling_record_ids": ["sh-1"],
                 "reconstruction": "EXACT_RECONSTRUCTION_UNAVAILABLE",
                 "reconstruction_reason": "NO_CONFIDENTIAL_DURABLE_STORE",
+                **adaptive_lineage,
             },
             "handoff_artifact": _artifact(envelope, 11),
         },
@@ -1618,3 +1653,92 @@ def test_result_contract_diagnostic_is_closed_category(message: str, expected: s
     assert category == expected
     assert "secret" not in category.lower()
     assert "/" not in category
+
+
+def _c1_actual_delivery(repos, monkeypatch, tmp_path):
+    from test_engineering_context_authority import _capacity_machine, _family, _registry
+
+    from hunter.evidence_intelligence.engineering_context_authority import EngineeringContextAuthority
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptTaskRequest
+    from hunter.task_scope import TaskScopeContract
+
+    paths = ["docs/ISSUE_AGENT_CANARY.md", "docs/c1-second.md"]
+    root = tmp_path / "c1-compiler"
+    root.mkdir()
+    registry = _registry(
+        root,
+        [_family("DFF-C1-A", paths[0], invariant="a" * 16500), _family("DFF-C1-B", paths[1], invariant="ب" * 8000)],
+    )
+    machine = _capacity_machine(monkeypatch, root, EngineeringContextAuthority(registry_path=registry))
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id=AUTH,
+        task_key="engineering.implement",
+        task_text="Execute both exact scoped work units.",
+    )
+    scope = TaskScopeContract(
+        task_id=AUTH, branch_pattern="issue-520-*", base_sha=repos["base"], allowed_paths=tuple(paths)
+    )
+    delivery = machine.compile_adaptive(request, implementation_scope=scope)
+    assert len(delivery.units) == 2
+    return paths, delivery
+
+
+def test_c1_signed_plan_reaches_real_executor_and_validator(repos, monkeypatch, tmp_path):
+    from hunter.automation.issue_agent_transport import header
+
+    paths, delivery = _c1_actual_delivery(repos, monkeypatch, tmp_path)
+    ledger, envelope = authorize(repos, paths, adaptive_delivery=delivery)
+
+    class UnitIsolation(RecordingIsolation):
+        def run(self, argv, *, cwd, public_env, secret_env, stdin, timeout):
+            result = super().run(
+                argv, cwd=cwd, public_env=public_env, secret_env=secret_env, stdin=stdin, timeout=timeout
+            )
+            prompt = Path(argv[-1]).read_text()
+            obj = json.loads(prompt.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+            context = obj["governed_prevention_context"]
+            for path in context["scope_allowed_paths"]:
+                target = cwd / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("verified fixture unit " + str(context["unit_index"]))
+            return result
+
+    isolation = UnitIsolation()
+    outcome = execute(repos, ledger, envelope, isolation)
+    assert outcome.advisory_code is None and outcome.sealed_result
+    assert len(isolation.calls) == isolation.stopped == 2
+    assert isolation.calls[0]["cwd"] != isolation.calls[1]["cwd"]
+    assert isolation.calls[0]["public"]["HOME"] != isolation.calls[1]["public"]["HOME"]
+    ledger.write(
+        state.RESULT_BOUND,
+        {
+            "result_artifact": _artifact(outcome.sealed_result, 22),
+            "result_plaintext_sha256": header(outcome.sealed_result).plaintext_sha256,
+            "executor_job_id": 5,
+            "executor_conclusion": "success",
+            "executor_advisory_code": None,
+        },
+        "bind",
+    )
+    receipt = validate(repos, ledger, outcome.sealed_result)
+    assert receipt["verdict"] == "PASS" and receipt["result_sha256"] == header(outcome.sealed_result).plaintext_sha256
+    from hunter.automation.issue_agent_transport import open_sealed
+
+    view = ledger.view.authorizations[AUTH]
+    # The independent consumer cannot accept a severed receipt chain.
+    document = open_sealed(outcome.sealed_result, recipient=RESULT_KEY, expected=roles.result_binding(view, RESULT_KEY))
+    wrapper = json.loads(document)
+    bound = view.evidence[state.AUTHORIZED]
+    wrapper["final_tree"] = "0" * 40
+    with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
+        roles._adaptive_result(state.canonical_json(wrapper), bound)
+
+
+def test_c1_executor_refuses_cross_unit_edit_before_result(repos, monkeypatch, tmp_path):
+    paths, delivery = _c1_actual_delivery(repos, monkeypatch, tmp_path)
+    ledger, envelope = authorize(repos, paths, adaptive_delivery=delivery)
+    isolation = RecordingIsolation("mkdir -p docs; echo wrong > docs/c1-second.md")
+    with pytest.raises(roles.RoleRefused, match="unit"):
+        execute(repos, ledger, envelope, isolation)
+    assert len(isolation.calls) == 1 and isolation.stopped == 1

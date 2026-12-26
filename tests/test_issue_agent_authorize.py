@@ -531,3 +531,145 @@ def test_prepare_missing_configured_checkout_registry_fails_closed(
     deps = dependencies(world, monkeypatch, repository_checkout=checkout)
     with pytest.raises(authorize.AuthorizeRefused, match="EngineeringContextAuthorityError/DEFECT_REGISTRY_INVALID"):
         run_prepare(world, monkeypatch, "missing-registry", deps=deps)
+
+
+def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, monkeypatch, tmp_path):
+    import hashlib
+
+    from test_engineering_context_authority import _family
+
+    bootstrap_ledger(world)
+    paths = ["docs/c1_first.md", "docs/c1_second.md"]
+    checkout = tmp_path / "trusted-c1"
+    registry = checkout / "docs/DEFECT_REGISTRY.json"
+    registry.parent.mkdir(parents=True)
+    families = [
+        _family("DFF-C1-A", paths[0], invariant="a" * 16500),
+        _family("DFF-C1-B", paths[1], invariant="ب" * 8000),
+    ]
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": families,
+                "preventive_obligations": [
+                    {
+                        "id": "PO-C1-A",
+                        "families": ["DFF-C1-A"],
+                        "changed_paths": [paths[0]],
+                        "selectors": ["tests/test_a.py::test_a"],
+                    },
+                    {
+                        "id": "PO-C1-B",
+                        "families": ["DFF-C1-B"],
+                        "changed_paths": [paths[1]],
+                        "selectors": ["tests/test_b.py::test_b"],
+                    },
+                ],
+            }
+        )
+    )
+    scope = {
+        "branch_pattern": "issue-*",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "allowed_paths": paths,
+        "prohibited_paths": [],
+    }
+    chunks = [
+        ("## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve every rule.\n", "REQUIRED"),
+        ("## Historical source\n" + "x" * 45380 + "\n", "HISTORY"),
+        ("<!-- hunter-task-scope-v1\n" + json.dumps(scope) + "\n-->\n", "SCOPE"),
+    ]
+    source = "".join(text for text, _ in chunks)
+    cursor = 0
+    ranges = []
+    for text, kind in chunks:
+        raw = text.encode()
+        ranges.append(
+            {
+                "start": cursor,
+                "end": cursor + len(raw),
+                "kind": kind,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "reason": "owner fixture classification",
+            }
+        )
+        cursor += len(raw)
+    contract = json.dumps(
+        {
+            "schema_version": "hunter-execution-contract-v1",
+            "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+            "ranges": ranges,
+            "objective": "Execute only the first scoped work path and read-only evaluate the inherited second path.",
+            "editable_paths": [paths[0]],
+        },
+        ensure_ascii=False,
+    )
+    ref = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(ref) + "\n-->"
+    event = {
+        "action": "labeled",
+        "repository": {"full_name": REPOSITORY},
+        "sender": {"login": OWNER},
+        "label": {"name": ISSUE_AGENT_AUTHORIZATION_LABEL},
+        "issue": {
+            "number": 520,
+            "state": "open",
+            "html_url": f"https://github.com/{REPOSITORY}/issues/520",
+            "title": "C1 related owner fixture",
+            "body": body,
+            "updated_at": UPDATED_AT,
+        },
+    }
+    signed = trigger.sign_authorization(
+        trigger.authorize_event(
+            event,
+            expected_repository=REPOSITORY,
+            owner_login=OWNER,
+            authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+        ),
+        signing_key=ISSUER_KEY,
+    )
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/520",
+        "user": {"login": OWNER, "id": 123},
+        "body": contract,
+    }
+    reads = []
+
+    def read_comment(comment_id):
+        reads.append(comment_id)
+        return comment
+
+    deps = dependencies(world, monkeypatch, repository_checkout=checkout, execution_contract_comment=read_comment)
+    (prepared, sealed), _ = run_prepare(world, monkeypatch, "c1-related", doc=signed.to_json().encode(), deps=deps)
+    assert reads == [9001]
+    bundle = json.loads(
+        transport.open_sealed(
+            sealed, recipient=RECIPIENT, expected=transport.TransportBinding(**prepared.handoff_binding)
+        )
+    )
+    assert bundle["schema_version"] == "hunter-issue-agent-handoff-bundle-v2"
+    assert bundle["manifest"]["editable_paths"] == [paths[0]]
+    assert len(bundle["units"]) == 2 and all(u["prompt"] for u in bundle["units"])
+    assert sorted(p for u in bundle["manifest"]["units"] for p in u["paths"]) == paths
+    assert [p for u in bundle["manifest"]["units"] for p in u["write_paths"]] == [paths[0]]
+    lineage = prepared.unsigned_authorized["lineage"]
+    assert lineage["adaptive_unit_count"] == 2 and "adaptive_plan" not in lineage
+    head = authorize.commit(
+        prepared,
+        uploaded=uploaded(prepared),
+        dependencies=deps,
+        context=context(),
+        state_store=store(world, "c1-related-commit"),
+        source_handling_store=store(world, "c1-related-sh"),
+    )
+    assert head and heads(world)[0] == head

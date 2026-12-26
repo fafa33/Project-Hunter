@@ -560,6 +560,8 @@ _SIGNATURE = _object(
         "value": _pattern(_SIG),
     }
 )
+
+
 EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
     AUTHORIZED: _object(
         {
@@ -605,7 +607,12 @@ EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
                     "source_handling_record_ids": _list(_pattern(_IDENT), maximum=64),
                     "reconstruction": _exact("EXACT_RECONSTRUCTION_UNAVAILABLE"),
                     "reconstruction_reason": _exact("NO_CONFIDENTIAL_DURABLE_STORE"),
-                }
+                },
+                optional={
+                    "adaptive_plan_sha256": SHA64,
+                    "adaptive_unit_count": POSITIVE,
+                    "adaptive_required_rule_count": POSITIVE,
+                },
             ),
             "handoff_artifact": _ARTIFACT,
         },
@@ -1374,6 +1381,18 @@ def _check_authorized_bindings(record: Mapping[str, Any], view: LedgerView | Non
         raise LedgerCorruptError("execution branch is not derived from the Issue and authorization identity")
     if evidence["base_sha"] != evidence["task_scope"]["base_sha"]:
         raise LedgerCorruptError("bound base differs from the signed TaskScope base")
+    lineage = evidence["lineage"]
+    adaptive_keys = {"adaptive_plan_sha256", "adaptive_unit_count", "adaptive_required_rule_count"}
+    actual_adaptive = adaptive_keys.intersection(lineage)
+    if actual_adaptive and (
+        actual_adaptive != adaptive_keys
+        or lineage["adaptive_plan_sha256"] != lineage["prompt_sha256"]
+        or not 1 <= lineage["adaptive_unit_count"] <= len(evidence["task_scope"]["allowed_paths"])
+    ):
+        raise LedgerCorruptError("incomplete or inconsistent adaptive authorization lineage")
+    # Full manifest is sealed with its prompts, not copied into the public
+    # ledger or allowed to exceed the existing record depth/size bounds. The
+    # executor and validator each verify it against this signed digest.
     if record["recorded_by"]["run_id"] != evidence["authorize_run_id"] or record["recorded_by"]["run_attempt"] != 1:
         raise LedgerCorruptError("AUTHORIZED is not bound to attempt 1 of its own authorize run")
     if record["recorded_by"]["head_sha"] != evidence["control_sha"]:

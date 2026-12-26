@@ -50,11 +50,13 @@ from hunter.automation.issue_agent_execution import (
     build_production_source_handling_resolver,
     compose_governed_compilation,
     derive_execution_target,
+    execution_contract_reference,
     is_preflight_recovery,
     is_timeout_recovery,
     is_validator_recovery,
     issue_agent_intake_reference,
     issue_agent_task_request,
+    resolve_issue_execution_contract,
     verify_signed_authorization,
 )
 from hunter.automation.issue_agent_transport import TransportBinding, recipient_key_id, seal
@@ -66,7 +68,7 @@ from hunter.evidence_intelligence.engineering_context_authority import (
 )
 from hunter.evidence_intelligence.intake import evidence_document_id
 from hunter.evidence_intelligence.repository import EvidenceIntelligenceRepository
-from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier
+from hunter.evidence_intelligence.smart_prompt_routing import AdaptivePromptDelivery, PromptAutomationVerifier
 from hunter.evidence_intelligence.source_handling_persistence import (
     ProvenanceResolver,
     SourceHandlingOperatorRoot,
@@ -146,6 +148,8 @@ class AuthorizeDependencies:
     #: ADR 0041 F8: the Issue's label events (definitive; raises on an indefinite read). ``None``: never armed.
     issue_label_events: Callable[[int], Sequence[Mapping[str, Any]]] | None = None
     clock: Clock = field(default_factory=SystemClock)
+    # Native authenticated comment reader; never supplied by the model or a new credential.
+    execution_contract_comment: Callable[[int], Mapping[str, Any]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -433,7 +437,24 @@ def prepare(
         )
         reference = issue_agent_intake_reference(authorization)
         document_id = evidence_document_id(reference)
-        request = issue_agent_task_request(authorization)
+        pointer = execution_contract_reference(authorization.issue_body)
+        related = None
+        if pointer is not None:
+            reader = dependencies.execution_contract_comment
+            if reader is None:
+                raise AuthorizeRefused(
+                    "MISSING_CONFIGURATION",
+                    "related execution contract requires the existing authenticated Issue comment reader",
+                )
+            related = _definitive(lambda: reader(pointer["comment_id"]), "COMPILATION_REFUSED")
+        resolved_contract = resolve_issue_execution_contract(
+            authorization.issue_body,
+            related_comment=related,
+            repository=authorization.repository,
+            issue_number=authorization.issue_number,
+            owner_login=dependencies.owner_login,
+        )
+        request = issue_agent_task_request(authorization, execution_contract=resolved_contract)
         if request.document_id != document_id:
             raise AuthorizeRefused("SOURCE_HANDLING_BLOCKED", "task request does not bind the ingested document")
         composed.boundary.preflight(
@@ -442,7 +463,11 @@ def prepare(
         composed.boundary.ingest(
             reference, processing_run_id=authorization.authorization_id, processed_at=dependencies.clock.now()
         )
-        compiled = composed.ingress.compile(request, implementation_scope=scope)
+        compiled = composed.ingress.compile_delivery(
+            request,
+            implementation_scope=scope,
+            execution_contract=resolved_contract,
+        )
     except AuthorizeRefused:
         raise
     except EngineeringContextAuthorityError as error:
@@ -454,26 +479,60 @@ def prepare(
     except Exception as error:
         code = "SOURCE_HANDLING_BLOCKED" if "SourceHandling" in type(error).__name__ else "COMPILATION_REFUSED"
         raise AuthorizeRefused(code, type(error).__name__) from None
-    envelope = compiled.envelope
-    envelope.verify_issuer_signature(dependencies.prompt_verifier)
-    if envelope.build_record_id != compiled.compilation.manifest.build_record_id:
-        raise AuthorizeRefused("COMPILATION_REFUSED", "signed envelope and persisted build refer to different lineage")
-    artifact = compiled.compilation.orchestration.build_result.prompt_artifact
-    if artifact is None:
-        raise AuthorizeRefused("COMPILATION_REFUSED", "no concrete prompt artifact")
-
-    handoff_document = serialize_prompt_automation_handoff(envelope)
-    bundle = state.canonical_json(
-        {
-            "schema_version": HANDOFF_BUNDLE_SCHEMA_VERSION,
-            "authorization_id": authorization.authorization_id,
-            "handoff_document": handoff_document,
-            "prompt_artifact_id": artifact.artifact_id,
-            "prompt": artifact.content,
+    adaptive_lineage: dict[str, Any] = {}
+    if isinstance(compiled, AdaptivePromptDelivery):
+        unit_payloads = []
+        for unit in compiled.units:
+            unit.envelope.verify_issuer_signature(dependencies.prompt_verifier)
+            artifact = unit.compilation.orchestration.build_result.prompt_artifact
+            if artifact is None or unit.envelope.build_record_id != unit.compilation.manifest.build_record_id:
+                raise AuthorizeRefused("COMPILATION_REFUSED", "adaptive unit lineage differs")
+            unit_payloads.append(
+                {
+                    "handoff_document": serialize_prompt_automation_handoff(unit.envelope),
+                    "prompt_artifact_id": artifact.artifact_id,
+                    "prompt": artifact.content,
+                }
+            )
+        bundle = state.canonical_json(
+            {
+                "schema_version": "hunter-issue-agent-handoff-bundle-v2",
+                "authorization_id": authorization.authorization_id,
+                "manifest": compiled.manifest,
+                "units": unit_payloads,
+            }
+        )
+        prompt_sha256 = compiled.manifest_sha256
+        adaptive_lineage = {
+            "adaptive_plan_sha256": prompt_sha256,
+            "adaptive_unit_count": len(compiled.units),
+            "adaptive_required_rule_count": len(compiled.manifest["required_rules"]),
         }
-    )
+        envelope = compiled.units[0].envelope
+        prompt_artifact_id = unit_payloads[0]["prompt_artifact_id"]
+    else:
+        envelope = compiled.envelope
+        envelope.verify_issuer_signature(dependencies.prompt_verifier)
+        if envelope.build_record_id != compiled.compilation.manifest.build_record_id:
+            raise AuthorizeRefused(
+                "COMPILATION_REFUSED", "signed envelope and persisted build refer to different lineage"
+            )
+        artifact = compiled.compilation.orchestration.build_result.prompt_artifact
+        if artifact is None:
+            raise AuthorizeRefused("COMPILATION_REFUSED", "no concrete prompt artifact")
+        prompt_artifact_id = artifact.artifact_id
+        handoff_document = serialize_prompt_automation_handoff(envelope)
+        bundle = state.canonical_json(
+            {
+                "schema_version": HANDOFF_BUNDLE_SCHEMA_VERSION,
+                "authorization_id": authorization.authorization_id,
+                "handoff_document": handoff_document,
+                "prompt_artifact_id": artifact.artifact_id,
+                "prompt": artifact.content,
+            }
+        )
+        prompt_sha256 = state.sha256_hex(artifact.content.encode("utf-8"))
     handoff_sha256 = state.sha256_hex(bundle)
-    prompt_sha256 = state.sha256_hex(artifact.content.encode("utf-8"))
     dpm_context_sha256 = state.sha256_hex(
         dpm.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope).encode("utf-8")
     )
@@ -586,8 +645,9 @@ def prepare(
             "document_id": document_id,
             "build_record_id": envelope.build_record_id,
             "envelope_id": envelope.envelope_id,
-            "prompt_artifact_id": artifact.artifact_id,
+            "prompt_artifact_id": prompt_artifact_id,
             "prompt_sha256": prompt_sha256,
+            **adaptive_lineage,
             "handoff_sha256": handoff_sha256,
             "dpm_context_sha256": dpm_context_sha256,
             "source_handling_record_ids": source_handling_record_ids,

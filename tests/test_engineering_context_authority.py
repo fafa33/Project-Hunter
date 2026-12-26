@@ -1742,3 +1742,94 @@ def test_adaptive_combined_trusted_scope_issuer_preserves_signed_lineage(
     entry = services.ledger.entry(prepared.authorization.authorization_id)
     assert entry is not None and entry.state == "DISPATCHED"
     assert deployment.fallback.documents == []  # no provider dispatched
+
+
+def test_c1_inventory_partitions_exact_required_rules_without_elision(tmp_path):
+    a, b = "src/hunter/a.py", "src/hunter/b.py"
+    rules = [
+        _family("DFF-A", a, invariant="الزام A"),
+        _family("DFF-B", b, invariant="exact B"),
+        _family("DFF-X", "src/hunter/", invariant="global cross-boundary"),
+    ]
+    registry = _registry(tmp_path, rules)
+    doc = json.loads(registry.read_text())
+    doc["preventive_obligations"] = [
+        {"id": "PO-A", "families": ["DFF-A"], "changed_paths": [a], "selectors": ["tests/test_a.py::test_a"]},
+        {"id": "PO-B", "families": ["DFF-B"], "changed_paths": [b], "selectors": ["tests/test_b.py::test_b"]},
+        {"id": "PO-X", "families": ["DFF-X"], "changed_paths": [a, b], "selectors": ["tests/test_x.py::test_cross"]},
+    ]
+    registry.write_text(json.dumps(doc))
+    authority = EngineeringContextAuthority(registry_path=registry)
+    inventory = authority.adaptive_inventory(_scope(a, b))
+    assert set(inventory["rules_by_path"][a]) == {"DFF-A", "DFF-X"}
+    assert set(inventory["rules_by_path"][b]) == {"DFF-B", "DFF-X"}
+    assert inventory["rules"]["DFF-A"]["invariant"] == "الزام A"
+    assert inventory["selectors_by_path"][a] == ["tests/test_a.py::test_a", "tests/test_x.py::test_cross"]
+    with pytest.raises(EngineeringContextAuthorityError, match="exact"):
+        authority.adaptive_inventory(_scope("src/hunter/", a))
+
+
+@pytest.mark.parametrize("count", [2, 8, 16])
+def test_c1_adaptive_growth_real_signed_prompt_units(monkeypatch, tmp_path, count):
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier, PromptTaskRequest
+
+    paths = [f"src/hunter/c1_{i:02}.py" for i in range(count)]
+    families = [
+        _family(f"DFF-C1-{i:02}", p, invariant='ثبات "exact" \\n ' + chr(97 + i % 26) * 3800)
+        for i, p in enumerate(paths)
+    ]
+    registry = _registry(tmp_path, families)
+    doc = json.loads(registry.read_text())
+    doc["preventive_obligations"] = [
+        {
+            "id": f"PO-C1-{i}",
+            "families": [f["id"]],
+            "changed_paths": [p],
+            "selectors": [f"tests/test_{i}.py::test_case"],
+        }
+        for i, (p, f) in enumerate(zip(paths, families, strict=True))
+    ]
+    registry.write_text(json.dumps(doc))
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id="test-task",
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text='Task "quoted" must not be modified.',
+    )
+    delivery = machine.compile_adaptive(request, implementation_scope=_scope(*paths))
+    seen = set()
+    for unit in delivery.units:
+        unit.envelope.verify_issuer_signature(PromptAutomationVerifier.from_environment())
+        artifact = unit.compilation.orchestration.build_result.prompt_artifact
+        assert artifact is not None and 0 < artifact.measured_size_bytes <= 28672
+        objective = json.loads(artifact.content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+        assert objective["untrusted_user_task"] == request.task_text
+        context = objective["governed_prevention_context"]
+        from hunter.evidence_intelligence.smart_prompt_routing import decode_adaptive_rules
+
+        for rule in decode_adaptive_rules(context):
+            assert rule["invariant"] == next(f["invariant"] for f in families if f["id"] == rule["id"])
+            seen.add(rule["id"])
+    assert seen == {f["id"] for f in families}
+    assert sorted(p for u in delivery.manifest["units"] for p in u["paths"]) == sorted(paths)
+    if count >= 8:
+        assert len(delivery.units) > 1
+
+
+def test_c1_indivisible_rule_still_refuses(monkeypatch, tmp_path):
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptTaskRequest
+
+    target = "src/hunter/one.py"
+    registry = _registry(tmp_path, [_family("DFF-C1", target, invariant="ز" * 18000)])
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id="test-task",
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text="Do not split a single rule.",
+    )
+    with pytest.raises(PromptTaskUnreadyError) as error:
+        machine.compile_adaptive(request, implementation_scope=_scope(target))
+    assert error.value.outcome == "INSUFFICIENT_BUDGET"
+    assert error.value.prompt_artifact_id is None

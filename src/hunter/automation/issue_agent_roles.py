@@ -33,9 +33,10 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, Protocol
 
@@ -53,7 +54,14 @@ from hunter.automation.issue_agent_transport import (
 from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceRegistry
 from hunter.automation.workspace_authority_client import WorkspaceAuthorityClient
-from hunter.evidence_intelligence.smart_prompt_routing import WORKSPACE_EDIT_OUTPUT_CONTRACT, PromptAutomationVerifier
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    WORKSPACE_EDIT_OUTPUT_CONTRACT,
+    PromptAutomationVerifier,
+    PromptTaskAuthorityError,
+    adaptive_digest,
+    decode_adaptive_rules,
+    validate_adaptive_manifest,
+)
 from hunter.task_scope import TaskScopeContract
 
 RECEIPT_SCHEMA_VERSION: Final = "hunter-issue-agent-validation-receipt-v2"
@@ -303,6 +311,8 @@ _GIT_OPTIONS: Final = frozenset(
         "--cached",
         "--no-renames",
         "--name-status",
+        "--no-commit-id",
+        "-r",
         "-z",
         "--detach",
         "--stage",
@@ -553,7 +563,12 @@ def _delivered_scope(text: str) -> Mapping[str, Any]:
     if match is None:
         return {}
     try:
-        context = json.loads(json.loads(match.group(1))["untrusted_user_task"])["governed_prevention_context"]
+        objective = json.loads(match.group(1))
+        context = (
+            objective["governed_prevention_context"]
+            if "governed_prevention_context" in objective
+            else json.loads(objective["untrusted_user_task"])["governed_prevention_context"]
+        )
     except (ValueError, KeyError, TypeError):
         return {}
     return context if isinstance(context, dict) else {}
@@ -1071,6 +1086,318 @@ def require_attempt_executor(model_argv: Sequence[str], isolation: Isolation, *,
         raise RoleRefused("EXECUTION_NOT_STARTED", "Codex fallback isolation has not been attested")
 
 
+def _verified_adaptive_manifest(manifest: Any, bound: Mapping[str, Any]) -> dict[str, Any]:
+    lineage = bound["lineage"]
+    try:
+        validate_adaptive_manifest(manifest, _scope(bound["task_scope"]))
+        digest = adaptive_digest(manifest)
+        first = manifest["units"][0]
+        if (
+            digest != lineage["adaptive_plan_sha256"]
+            or digest != lineage["prompt_sha256"]
+            or len(manifest["units"]) != lineage["adaptive_unit_count"]
+            or len(manifest["required_rules"]) != lineage["adaptive_required_rule_count"]
+            or any(lineage[field] != first[field] for field in ("build_record_id", "envelope_id", "prompt_artifact_id"))
+        ):
+            raise PromptTaskAuthorityError("adaptive plan differs from signed lineage")
+    except (PromptTaskAuthorityError, KeyError, TypeError, ValueError) as error:
+        raise RoleRefused(
+            "TRANSPORT_INTEGRITY_FAILED", "adaptive parent authorization is incomplete or changed"
+        ) from error
+    return manifest
+
+
+def _open_adaptive_units(
+    bundle: Any, bound: Mapping[str, Any], config: ExecutorConfig, authorization_id: str
+) -> tuple[dict[str, Any], list[bytes]]:
+    if (
+        not isinstance(bundle, dict)
+        or set(bundle) != {"schema_version", "authorization_id", "manifest", "units"}
+        or bundle["schema_version"] != "hunter-issue-agent-handoff-bundle-v2"
+        or bundle["authorization_id"] != authorization_id
+    ):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive handoff schema mismatch")
+    manifest = _verified_adaptive_manifest(bundle["manifest"], bound)
+    units = bundle["units"]
+    if not isinstance(units, list) or len(units) != len(manifest["units"]):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive handoff unit inventory is incomplete")
+    prompts = []
+    for record, unit in zip(manifest["units"], units, strict=True):
+        try:
+            if (
+                not isinstance(unit, dict)
+                or set(unit) != {"handoff_document", "prompt_artifact_id", "prompt"}
+                or not isinstance(unit["prompt"], str)
+            ):
+                raise ValueError("unit schema")
+            handoff = PromptAutomationEnvelopeHandoff.from_json(unit["handoff_document"]).to_envelope()
+            handoff.verify_issuer_signature(config.prompt_verifier)
+            raw = unit["prompt"].encode("utf-8")
+            if (
+                len(raw) != record["prompt_bytes"]
+                or len(raw) > manifest["available_input_bytes"]
+                or state.sha256_hex(raw) != record["prompt_sha256"]
+                or unit["prompt_artifact_id"] != record["prompt_artifact_id"]
+                or handoff.envelope_id != record["envelope_id"]
+                or handoff.build_record_id != record["build_record_id"]
+                or handoff.task_request_id != record["task_request_id"]
+            ):
+                raise ValueError("unit prompt identity")
+            # Verify actual rendered objective and exact text of every required
+            # rule, not a filepath reference or a model-asserted receipt.
+            objective_text = unit["prompt"].split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0]
+            objective = json.loads(objective_text)
+            if set(objective) != {"untrusted_user_task", "governed_prevention_context"} or not isinstance(
+                objective["untrusted_user_task"], str
+            ):
+                raise ValueError("unit objective shape")
+            ctxt = objective["governed_prevention_context"]
+            rows = decode_adaptive_rules(ctxt)
+            actual_rules = {rule["id"]: adaptive_digest(rule) for rule in rows}
+            if (
+                not isinstance(ctxt, dict)
+                or adaptive_digest(ctxt) != record["context_sha256"]
+                or ctxt["parent_scope_sha256"] != manifest["scope_sha256"]
+                or ctxt["parent_inventory_sha256"] != manifest["parent_inventory_sha256"]
+                or ctxt["scope_base_sha"] != bound["base_sha"]
+                or ctxt["scope_task_id"] != bound["task_scope"]["task_id"]
+                or ctxt["scope_allowed_paths"] != record["write_paths"]
+                or ctxt["evaluation_paths"] != record["paths"]
+                or ctxt["scope_prohibited_paths"] != bound["task_scope"]["prohibited_paths"]
+                or ctxt["unit_index"] != record["index"]
+                or ctxt["unit_count"] != len(units)
+                or len(actual_rules) != len(rows)
+                or sorted(actual_rules) != sorted(set(record["rule_ids"]) | set(record["advisory_delivered_ids"]))
+                or ctxt["advisory_elided_ids"] != record["advisory_elided_ids"]
+                or any(
+                    (manifest["required_rules"].get(ident) or manifest["advisory_rules"].get(ident)) != sha
+                    for ident, sha in actual_rules.items()
+                )
+                or state.sha256_hex(objective["untrusted_user_task"].encode()) != record["task_sha256"]
+            ):
+                raise ValueError("unit coverage or exact task mismatch")
+            projection = manifest["task_projection"]
+            if projection is not None:
+                projected = json.loads(objective["untrusted_user_task"])
+                source_text = projected.pop("issue_body").encode()
+                if adaptive_digest(projected) != projection["static_sha256"]:
+                    raise ValueError("owner task static contract changed")
+                cursor = 0
+                for section in projection["sections"]:
+                    if section["id"] not in record["section_ids"]:
+                        continue
+                    size = section["byte_length"]
+                    if hashlib.sha256(source_text[cursor : cursor + size]).hexdigest() != section["sha256"]:
+                        raise ValueError("owner governing requirement lost or modified")
+                    cursor += size
+                if cursor != len(source_text):
+                    raise ValueError("owner task has extra or missing required bytes")
+        except (ValueError, KeyError, TypeError, IndexError, PromptTaskAuthorityError) as error:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive prompt or rule delivery is not exact") from error
+        prompts.append(raw)
+    return manifest, prompts
+
+
+def _adaptive_tree_paths(git_dir: Path, workspace: Path, before: str, after: str) -> list[str]:
+    listing = _git(
+        git_dir,
+        workspace,
+        "diff-tree",
+        "-r",
+        "--no-commit-id",
+        "--no-renames",
+        "--name-status",
+        "-z",
+        before,
+        after,
+        "--",
+    ).split(b"\0")
+    entries = [item for item in listing if item]
+    paths = []
+    for status, raw in zip(entries[::2], entries[1::2], strict=True):
+        if status not in (b"A", b"M"):
+            raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive unit uses unsupported change kind")
+        path = trusted_result_path(raw.decode("utf-8", errors="strict"))
+        if _git(git_dir, workspace, "ls-files", "--stage", "--", path).decode().split(" ", 1)[0] not in (
+            "100644",
+            "100755",
+        ):
+            raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive unit uses unsupported file mode")
+        paths.append(path)
+    return sorted(paths)
+
+
+def _run_adaptive_executor(
+    *,
+    view: state.AuthorizationView,
+    bound: Mapping[str, Any],
+    bundle: Any,
+    config: ExecutorConfig,
+    isolation: Isolation,
+    workroot: Path,
+    issue: int,
+    authorization_id: str,
+    fallback: bool,
+) -> ExecutorOutcome:
+    manifest, prompts = _open_adaptive_units(bundle, bound, config, authorization_id)
+    require_governed_kilo_isolation(config.model_argv, isolation)
+    require_attempt_executor(config.model_argv, isolation, fallback=fallback)
+    # The existing Mac Codex attestation pins one exact per-run workroot and
+    # one owner-approved device session. Never silently reroute or multiply it.
+    if len(prompts) > 1 and (fallback or _is_codex_exec(config.model_argv)):
+        raise RoleRefused(
+            "EXECUTION_NOT_STARTED",
+            "adaptive multi-unit execution needs an independently qualified existing isolation port",
+        )
+    if bound.get("fallback_canary") is True:
+        raise RoleRefused("EXECUTION_NOT_STARTED", "the single-run canary is not an adaptive delivery")
+    base_workspace, git_dir = workroot / "workspace", workroot / "trusted.git"
+    materialize_base(
+        base_workspace,
+        git_dir,
+        remote=config.remote,
+        base_sha=bound["base_sha"],
+        remediation_branch=bound["execution_branch"] if _runs_on_lineage_branch(bound) else None,
+    )
+    base_tree = _git(git_dir, base_workspace, "write-tree").decode().strip()
+    predecessor = base_tree
+    receipts = []
+    all_paths: set[str] = set()
+    secret_values = list(config.model_secret_env.values())
+    start = time.monotonic()
+    workspace = base_workspace
+    for record, prompt in zip(manifest["units"], prompts, strict=True):
+        if len(prompts) == 1:
+            home = workroot / "home"
+        else:
+            # Fresh isolated task attachment and worktree for each unit. Only
+            # the previous accepted trusted index is carried to the next unit;
+            # model HOME, ignored files and arbitrary intermediate state are not.
+            unit_root = workroot / f"unit-{record['index']:03}"
+            unit_root.mkdir(mode=0o700)
+            workspace, home = unit_root / "workspace", unit_root / "home"
+            workspace.mkdir(mode=0o700)
+            _git(git_dir, workspace, "checkout-index", "--all")
+        home.mkdir(mode=0o700, exist_ok=True)
+        if _is_opencode_run(config.model_argv):
+            invocation = opencode_invocation(
+                config.model_argv,
+                prompt=prompt,
+                home=home,
+                workspace=workspace,
+                model_environment=config.model_public_env,
+            )
+        elif _is_kilo_run(config.model_argv):
+            invocation = kilo_invocation(
+                config.model_argv,
+                prompt=prompt,
+                home=home,
+                workspace=workspace,
+                model_environment=config.model_public_env,
+            )
+        elif _is_codex_exec(config.model_argv):
+            invocation = codex_invocation(
+                config.model_argv,
+                prompt=prompt,
+                home=home,
+                workspace=workspace,
+                model_environment=config.model_public_env,
+            )
+        else:
+            raise RoleRefused("EXECUTION_NOT_STARTED", "adaptive delivery has no governed attachment port")
+        remaining = config.model_timeout_seconds - (time.monotonic() - start)
+        if remaining <= 0:
+            return ExecutorOutcome(None, "MODEL_TIMEOUT")
+        try:
+            isolation.prepare(workspace, home)
+            status = isolation.run(
+                invocation.argv,
+                cwd=workspace,
+                public_env=invocation.public_env,
+                secret_env=config.model_secret_env,
+                stdin=invocation.stdin,
+                timeout=remaining,
+            )
+        except subprocess.TimeoutExpired:
+            return ExecutorOutcome(None, "MODEL_TIMEOUT")
+        finally:
+            isolation.stop()
+        secret_values.extend(getattr(isolation, "session_secrets", ()))
+        if status != 0:
+            return ExecutorOutcome(None, "PROVIDER_UNAVAILABLE")
+        _git(git_dir, workspace, "add", "--all")
+        after = _git(git_dir, workspace, "write-tree").decode().strip()
+        paths = _adaptive_tree_paths(git_dir, workspace, predecessor, after)
+        if not set(paths) <= set(record["write_paths"]):
+            raise RoleRefused(
+                "EXECUTOR_RESULT_REJECTED", "adaptive unit changed paths outside its exact assigned write area"
+            )
+        all_paths.update(paths)
+        receipts.append(
+            {
+                "index": record["index"],
+                "prompt_sha256": record["prompt_sha256"],
+                "before_tree": predecessor,
+                "after_tree": after,
+                "changed_paths": paths,
+            }
+        )
+        predecessor = after
+
+    # Preserve the existing trusted formatter and final collector, but never
+    # allow it to widen the union of actually accepted unit changes.
+    formatter = getattr(isolation, "format_python", None)
+    if callable(formatter) and all_paths:
+        python_paths = sorted(p for p in all_paths if p.endswith(".py"))
+        if python_paths:
+            formatter(python_paths)
+    _git(git_dir, workspace, "add", "--all")
+    final_tree = _git(git_dir, workspace, "write-tree").decode().strip()
+    if not set(_adaptive_tree_paths(git_dir, workspace, predecessor, final_tree)) <= all_paths:
+        raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive final formatter widened unit changes")
+    try:
+        document = collect_result(
+            workspace,
+            git_dir,
+            authorization_id=authorization_id,
+            branch=bound["execution_branch"],
+            base_sha=bound["base_sha"],
+        )
+    except RoleRefused as refusal:
+        return ExecutorOutcome(
+            None, refusal.code if refusal.code in state.ADVISORY_CODES else "EXECUTOR_RESULT_REJECTED"
+        )
+    if result_carries_secret(document, secret_values):
+        return ExecutorOutcome(None, "SECRET_IN_RESULT")
+    if set(item["path"] for item in json.loads(document)["files"]) != all_paths:
+        raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive final result differs from the accepted unit path union")
+    # Exact parent manifest and trusted unit receipts are part of the one sealed
+    # result, never public prompt content or a second signed authority.
+    wrapped = state.canonical_json(
+        {
+            "schema_version": "hunter-adaptive-executor-result-v1",
+            "manifest": manifest,
+            "unit_receipts": receipts,
+            "base_tree": base_tree,
+            "final_tree": final_tree,
+            "result_document": json.loads(document),
+        }
+    )
+    binding = TransportBinding(
+        payload_kind="result",
+        repository_id=view.records[0]["repository_id"],
+        issue_number=issue,
+        authorization_id=authorization_id,
+        base_sha=bound["base_sha"],
+        task_scope_sha256=bound["task_scope_sha256"],
+        execution_id=view.execution_id,
+        handoff_sha256=bound["lineage"]["handoff_sha256"],
+        plaintext_sha256=state.sha256_hex(wrapped),
+        recipient_key_id=recipient_key_id(config.result_recipient),
+    )
+    return ExecutorOutcome(seal(wrapped, recipient=config.result_recipient, binding=binding), None)
+
+
 def run_executor(
     *,
     issue: int,
@@ -1118,9 +1445,24 @@ def run_executor(
     if state.sha256_hex(handoff_envelope) != handoff_artifact["ciphertext_sha256"]:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "handoff ciphertext is not the bound artifact")
     try:
-        bundle = json.loads(open_sealed(handoff_envelope, recipient=config.handoff_key, expected=expected))
+        handoff_plaintext = open_sealed(handoff_envelope, recipient=config.handoff_key, expected=expected)
+        bundle = json.loads(handoff_plaintext)
     except TransportIntegrityError:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "handoff envelope does not open under its binding") from None
+    if "adaptive_plan_sha256" in bound["lineage"]:
+        if state.canonical_json(bundle) != handoff_plaintext:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive handoff is not canonical")
+        return _run_adaptive_executor(
+            view=view,
+            bound=bound,
+            bundle=bundle,
+            config=config,
+            isolation=isolation,
+            workroot=workroot,
+            issue=issue,
+            authorization_id=authorization_id,
+            fallback=fallback,
+        )
     handoff = PromptAutomationEnvelopeHandoff.from_json(bundle["handoff_document"])
     handoff.to_envelope().verify_issuer_signature(config.prompt_verifier)
     if handoff.build_record_id != bound["lineage"]["build_record_id"]:
@@ -1386,9 +1728,62 @@ def result_contract_refusal_category(message: str) -> str:
     return "OTHER_CONTRACT_VIOLATION"
 
 
+def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, dict[str, Any]]:
+    try:
+        wrapped = json.loads(document)
+        if (
+            not isinstance(wrapped, dict)
+            or set(wrapped)
+            != {"schema_version", "manifest", "unit_receipts", "base_tree", "final_tree", "result_document"}
+            or wrapped["schema_version"] != "hunter-adaptive-executor-result-v1"
+            or state.canonical_json(wrapped) != document
+            or not all(
+                isinstance(wrapped[k], str) and _SHA40.fullmatch(wrapped[k]) for k in ("base_tree", "final_tree")
+            )
+        ):
+            raise ValueError("adaptive result wrapper schema")
+        manifest = _verified_adaptive_manifest(wrapped["manifest"], bound)
+        receipts = wrapped["unit_receipts"]
+        if not isinstance(receipts, list) or len(receipts) != len(manifest["units"]):
+            raise ValueError("adaptive unit receipt inventory")
+        prior = wrapped["base_tree"]
+        paths = set()
+        for record, receipt in zip(manifest["units"], receipts, strict=True):
+            if (
+                not isinstance(receipt, dict)
+                or set(receipt) != {"index", "prompt_sha256", "before_tree", "after_tree", "changed_paths"}
+                or type(receipt["index"]) is not int
+                or receipt["index"] != record["index"]
+                or receipt["prompt_sha256"] != record["prompt_sha256"]
+                or receipt["before_tree"] != prior
+                or not isinstance(receipt["after_tree"], str)
+                or not _SHA40.fullmatch(receipt["after_tree"])
+                or not isinstance(receipt["changed_paths"], list)
+                or not all(isinstance(p, str) for p in receipt["changed_paths"])
+                or receipt["changed_paths"] != sorted(set(receipt["changed_paths"]))
+                or not set(receipt["changed_paths"]) <= set(record["write_paths"])
+                or (not receipt["changed_paths"] and receipt["after_tree"] != prior)
+            ):
+                raise ValueError("adaptive unit proof is inconsistent")
+            prior = receipt["after_tree"]
+            paths.update(receipt["changed_paths"])
+        inner = wrapped["result_document"]
+        if (
+            prior != wrapped["final_tree"]
+            or not isinstance(inner, dict)
+            or set(item["path"] for item in inner["files"]) != paths
+        ):
+            raise ValueError("adaptive result path union")
+        return state.canonical_json(inner), wrapped
+    except (ValueError, KeyError, TypeError) as error:
+        raise RoleRefused(
+            "TRANSPORT_INTEGRITY_FAILED", "adaptive result does not prove complete exact unit delivery"
+        ) from error
+
+
 def _open_validated(
     view: state.AuthorizationView, envelope: bytes, recipient: X25519PrivateKey, repository: str
-) -> tuple[bytes, core.ValidatedReplacementResult]:
+) -> tuple[bytes, core.ValidatedReplacementResult, dict[str, Any] | None]:
     result = view.evidence[state.RESULT_BOUND]
     if state.sha256_hex(envelope) != result["result_artifact"]["ciphertext_sha256"]:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "result ciphertext is not the bound artifact")
@@ -1398,6 +1793,11 @@ def _open_validated(
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "result envelope does not open under its binding") from None
     bound = view.evidence[state.AUTHORIZED]
     group = _remediation_group(view)
+    aggregate_digest = None
+    delivery_receipt = None
+    if "adaptive_plan_sha256" in bound["lineage"]:
+        aggregate_digest = state.sha256_hex(document)
+        document, delivery_receipt = _adaptive_result(document, bound)
     try:
         validated = core.validate_bound_result(
             document,
@@ -1418,7 +1818,12 @@ def _open_validated(
             f"validator result contract diagnostic: category={result_contract_refusal_category(str(error))}", flush=True
         )
         raise RoleRefused("EXECUTOR_RESULT_REJECTED", "the result violates the closed contract or TaskScope") from None
-    return document, validated
+    if aggregate_digest is not None:
+        # The existing state/result identity covers the sealed aggregate
+        # including every delivery receipt; core validation still consumes
+        # only the original closed candidate file document.
+        validated = replace(validated, result_sha256=aggregate_digest)
+    return document, validated, delivery_receipt
 
 
 def proven_finding_evidence(
@@ -1472,12 +1877,23 @@ def run_validator(
     view = _authorization(ledger, issue, authorization_id)
     if view.state != state.RESULT_BOUND:
         raise RoleRefused("VALIDATION_UNAVAILABLE", "the authorization is not awaiting validation")
-    document, validated = _open_validated(view, result_envelope, result_key, repository)
+    document, validated, delivery_receipt = _open_validated(view, result_envelope, result_key, repository)
+    if (
+        delivery_receipt is not None
+        and core.candidate_tree(trusted_repo, validated.base_sha) != delivery_receipt["base_tree"]
+    ):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive result base tree differs from authenticated Base")
     if result_carries_credential_shape(document):
         raise RoleRefused("SECRET_IN_RESULT", "the result carries a credential-shaped secret")
     group = _remediation_group(view)
     proof: dict[str, Any] | None = None
     if group is not None:
+        if delivery_receipt is not None:
+            unpromoted = core.build_unsigned_candidate_commit(
+                trusted_repo, validated=validated, identity=commit_identity(view, writer, validated.result_sha256)
+            )
+            if core.candidate_tree(trusted_repo, unpromoted) != delivery_receipt["final_tree"]:
+                raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive result tree before promotion differs")
         if remediation is None:
             raise RoleRefused("VALIDATION_UNAVAILABLE", "a remediation validation requires its trusted ports")
         proof = _prove_remediation(
@@ -1495,6 +1911,10 @@ def run_validator(
         raise _ruff_refusal(view, validated, failure) from None
     except core.ReplacementExecutorError:
         raise RoleRefused("PRE_PUSH_SAFETY_FAILED", "the trusted pre-push safety refused the candidate") from None
+    if delivery_receipt is not None and group is None and proof_safety.tree_sha != delivery_receipt["final_tree"]:
+        raise RoleRefused(
+            "TRANSPORT_INTEGRITY_FAILED", "adaptive final tree differs from independently validated result"
+        )
     bound = view.evidence[state.AUTHORIZED]
     receipt: dict[str, Any] = {
         "schema_version": RECEIPT_SCHEMA_VERSION,
@@ -1665,7 +2085,12 @@ def run_publisher(
     recovery = _preflight_recovery_group(view)
     if group is None and open_issue_agent_pull_request:
         raise RoleRefused("PUBLICATION_UNAVAILABLE", "another Issue-Agent pull request is open for this Issue")
-    _, validated = _open_validated(view, result_envelope, result_key, repository)
+    _, validated, delivery_receipt = _open_validated(view, result_envelope, result_key, repository)
+    if (
+        delivery_receipt is not None
+        and core.candidate_tree(trusted_repo, validated.base_sha) != delivery_receipt["base_tree"]
+    ):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive publisher base tree differs")
     # Issue #575: when the trusted publisher is configured for canonical
     # Workspace Authority, refuse stale/forged lineage BEFORE any git push.
     # Existing signed-ledger publication remains the authority when rollout
@@ -1699,6 +2124,10 @@ def run_publisher(
     validation = view.evidence[state.VALIDATED]
     if validated.result_sha256 != validation["result_sha256"]:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "the result is not the validated result")
+    if delivery_receipt is not None and group is None and delivery_receipt["final_tree"] != validation["tree_sha"]:
+        raise RoleRefused(
+            "TRANSPORT_INTEGRITY_FAILED", "adaptive publisher result differs from independently validated tree"
+        )
     if recovery is not None:
         # ADR 0039 L9: the same exact-lease fast-forward from the failed head; a recovery promotes nothing, so the
         # validated tree is exactly the result's tree and the receipt carries no proof group.
