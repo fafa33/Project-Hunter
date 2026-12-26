@@ -1849,6 +1849,20 @@ def _authorize_dependencies(
                 return events
         raise control.FactsUnavailable("issue event listing exceeds its bound")
 
+    def execution_contract_comment(comment_id: int) -> Mapping[str, Any]:
+        """Read only the exact authorized comment with the existing authenticated role client.
+
+        The signed Issue reference and the canonical resolver own the source,
+        owner, Issue and body-digest checks. No discovery, alternate source or
+        fallback is permitted here; absent/indefinite/unshaped reads refuse.
+        """
+        if type(comment_id) is not int or comment_id <= 0 or github.repository != configuration.repository:
+            raise control.FactsUnavailable("related execution contract comment identity is invalid")
+        value = control.definitive(github.get(f"/repos/{configuration.repository}/issues/comments/{comment_id}"))
+        if not isinstance(value, Mapping) or type(value.get("id")) is not int or value["id"] != comment_id:
+            raise control.FactsUnavailable("related execution contract comment unavailable or identity differs")
+        return value
+
     run_id, _, control_sha = _run_context()
     operator = configuration.source_handling
     return authorize.AuthorizeDependencies(
@@ -1877,6 +1891,7 @@ def _authorize_dependencies(
         ),
         repository_checkout=repository_checkout or Path.cwd(),
         knowledge_overlay=_knowledge_overlay(configuration, github),
+        execution_contract_comment=execution_contract_comment,
     )
 
 

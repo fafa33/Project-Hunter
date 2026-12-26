@@ -780,3 +780,257 @@ def test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt():
         policy_registry=Path("docs/DEFECT_REGISTRY.json"),
     )
     assert refused and not any(w.kind == "knowledge_receipt" for w in writes)
+
+
+def _c1_native_comment_fixture(monkeypatch, response, status=200, client_repository=None):
+    """Use the production REST client and composition, with no external network."""
+    import io
+    from types import SimpleNamespace
+
+    from hunter.automation import issue_agent_control as control
+
+    configuration = control.load_configuration(ROOT)
+    monkeypatch.setenv("HUNTER_ISSUE_AGENT_AUTHORIZATION_VERIFYING_KEY", configuration.authorization_verifying_key)
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", configuration.prompt_verifying_key)
+    monkeypatch.setenv(lifecycle.STATE_SIGNING_KEY_ENV, "ff" * 32)  # test-only, never a deployed key
+    monkeypatch.setenv("GITHUB_RUN_ID", "100")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_SHA", "c" * 40)
+    monkeypatch.setattr(lifecycle, "_knowledge_overlay", lambda _configuration, _github: [])
+    calls = []
+
+    class Response(io.BytesIO):
+        pass
+
+    def opener(request, timeout):
+        calls.append((request.get_method(), request.full_url, request.get_header("Authorization"), request.data))
+        result = Response(json.dumps(response, ensure_ascii=False).encode())
+        result.status = status
+        return result
+
+    github = control.GitHubRest(
+        client_repository or configuration.repository, "fixture-reader", opener=opener, sleep=lambda _delay: None
+    )
+    dependencies = lifecycle._authorize_dependencies(configuration, github, repository_checkout=ROOT)
+    assert calls == []  # prepare/commit dependency construction itself never reads the comment.
+    return SimpleNamespace(configuration=configuration, reader=dependencies.execution_contract_comment, calls=calls)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "missing",
+        "unknown",
+        "malformed",
+        "wrong_comment",
+        "wrong_issue",
+        "foreign_repo",
+        "wrong_owner",
+        "wrong_owner_id",
+        "edited",
+        "stale_source",
+        "no_pointer",
+        "invalid_id",
+        "foreign_client",
+    ],
+)
+def test_c1_lifecycle_related_owner_contract_reader(monkeypatch, case):
+    import hashlib
+
+    from test_issue_agent_execution import _c1_contract_body
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation.issue_agent_execution import (
+        IssueAgentAuthorizationError,
+        execution_contract_reference,
+        resolve_issue_execution_contract,
+    )
+
+    inline, source = _c1_contract_body(45000)
+    prefix = "<!-- hunter-execution-contract-v1\n"
+    contract = inline[inline.index(prefix) + len(prefix) : inline.rindex("\n-->")]
+    repository = "fafa33/Project-Hunter"
+    owner = "fafa33"
+    issue = 532
+    pointer = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(pointer) + "\n-->"
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{repository}/issues/{issue}",
+        "user": {"login": owner, "id": 123},
+        "body": contract,
+    }
+    response, status = comment, 200
+    if case == "missing":
+        response, status = {}, 404
+    elif case == "unknown":
+        response, status = {}, 401
+    elif case == "malformed":
+        response = []
+    elif case == "wrong_comment":
+        response = {**comment, "id": 9002}
+    elif case == "wrong_issue":
+        response = {**comment, "issue_url": f"https://api.github.com/repos/{repository}/issues/533"}
+    elif case == "foreign_repo":
+        response = {**comment, "issue_url": "https://api.github.com/repos/other/repo/issues/532"}
+    elif case == "wrong_owner":
+        response = {**comment, "user": {"login": "other", "id": 123}}
+    elif case == "wrong_owner_id":
+        response = {**comment, "user": {"login": owner, "id": 124}}
+    elif case == "edited":
+        response = {**comment, "body": contract + " "}
+    elif case == "stale_source":
+        body = body.replace("Exact current task.", "Changed current task.")
+    elif case == "no_pointer":
+        body = source
+    fixture = _c1_native_comment_fixture(
+        monkeypatch, response, status, client_repository="foreign/repo" if case == "foreign_client" else None
+    )
+    assert fixture.reader is not None
+
+    def resolve():
+        related = execution_contract_reference(body)
+        return resolve_issue_execution_contract(
+            body,
+            related_comment=None if related is None else fixture.reader(related["comment_id"]),
+            repository=repository,
+            issue_number=issue,
+            owner_login=owner,
+        )
+
+    if case == "valid":
+        actual = resolve()
+        assert actual is not None
+        assert actual["required_text"] == resolve_issue_execution_contract(inline)["required_text"]
+        assert actual["source_sha256"] == pointer["source_sha256"]
+    elif case == "no_pointer":
+        assert resolve() is None
+    elif case in {"invalid_id", "foreign_client"}:
+        with pytest.raises(control.FactsUnavailable):
+            fixture.reader(True if case == "invalid_id" else 9001)
+    elif case in {"missing", "unknown", "malformed", "wrong_comment"}:
+        with pytest.raises(control.FactsUnavailable):
+            resolve()
+    else:
+        with pytest.raises(IssueAgentAuthorizationError):
+            resolve()
+
+    if case in {"stale_source", "no_pointer", "invalid_id", "foreign_client"}:
+        assert fixture.calls == []
+    else:
+        assert fixture.calls == [
+            ("GET", f"https://api.github.com/repos/{repository}/issues/comments/9001", "Bearer fixture-reader", None)
+        ]
+
+
+def test_c1_lifecycle_reader_reaches_signed_authorize_prepare(tmp_path, monkeypatch):
+    """The actual native reader supplies the signed preparation, not a second fake resolver."""
+    import hashlib
+
+    import hunter_issue_agent_trigger as trigger
+    from test_engineering_context_authority import _family
+    from test_issue_agent_authorize import ISSUER_KEY, RECIPIENT, dependencies, heads, run_prepare
+    from test_issue_agent_execution import _c1_contract_body
+    from test_issue_agent_source_handling_store import OWNER, REPOSITORY, UPDATED_AT, bootstrap_ledger, build_world
+
+    from hunter.automation import issue_agent_transport as transport
+    from hunter.automation.issue_agent_execution import ISSUE_AGENT_AUTHORIZATION_LABEL
+
+    inline, source = _c1_contract_body(45000)
+    prefix = "<!-- hunter-execution-contract-v1\n"
+    contract = json.loads(inline[inline.index(prefix) + len(prefix) : inline.rindex("\n-->")])
+    path = "src/hunter/a.py"
+    contract["editable_paths"] = [path]
+    contract_text = json.dumps(contract, ensure_ascii=False)
+    source_sha = hashlib.sha256(source.encode()).hexdigest()
+    pointer = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": source_sha,
+        "contract_sha256": hashlib.sha256(contract_text.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(pointer) + "\n-->"
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/520",
+        "user": {"login": OWNER, "id": 123},
+        "body": contract_text,
+    }
+    reader_fixture = _c1_native_comment_fixture(monkeypatch, comment)
+    world = build_world(tmp_path, monkeypatch)
+    bootstrap_ledger(world)
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_SIGNING_KEY", "11" * 32)
+    monkeypatch.setenv(
+        "HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737"
+    )
+    checkout = tmp_path / "c1-reader-compiler"
+    registry = checkout / "docs/DEFECT_REGISTRY.json"
+    registry.parent.mkdir(parents=True)
+    family = _family("DFF-C1-READER", path, invariant="Exact applicable reader contract")
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": [family],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-C1-READER",
+                        "families": ["DFF-C1-READER"],
+                        "changed_paths": [path],
+                        "selectors": ["tests/test_a.py::test_a"],
+                    }
+                ],
+            }
+        )
+    )
+    signed = trigger.sign_authorization(
+        trigger.authorize_event(
+            {
+                "action": "labeled",
+                "repository": {"full_name": REPOSITORY},
+                "sender": {"login": OWNER},
+                "label": {"name": ISSUE_AGENT_AUTHORIZATION_LABEL},
+                "issue": {
+                    "number": 520,
+                    "state": "open",
+                    "html_url": f"https://github.com/{REPOSITORY}/issues/520",
+                    "title": "C1 reader integration fixture",
+                    "body": body,
+                    "updated_at": UPDATED_AT,
+                },
+            },
+            expected_repository=REPOSITORY,
+            owner_login=OWNER,
+            authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+        ),
+        signing_key=ISSUER_KEY,
+    )
+    deps = dependencies(
+        world, monkeypatch, repository_checkout=checkout, execution_contract_comment=reader_fixture.reader
+    )
+    before = heads(world)
+    (prepared, sealed), _ = run_prepare(
+        world, monkeypatch, "c1-native-reader-prepare", doc=signed.to_json().encode(), deps=deps
+    )
+    assert reader_fixture.calls == [
+        ("GET", f"https://api.github.com/repos/{REPOSITORY}/issues/comments/9001", "Bearer fixture-reader", None)
+    ]
+    assert heads(world) == before  # prepare did not publish or commit an authority state
+    bundle = json.loads(
+        transport.open_sealed(
+            sealed, recipient=RECIPIENT, expected=transport.TransportBinding(**prepared.handoff_binding)
+        )
+    )
+    assert bundle["schema_version"] == "hunter-issue-agent-handoff-bundle-v2"
+    assert bundle["manifest"]["editable_paths"] == [path]
+    assert len(bundle["units"]) == 1
+    assert "Exact applicable reader contract" in bundle["units"][0]["prompt"]
+    assert source_sha in bundle["units"][0]["prompt"]
