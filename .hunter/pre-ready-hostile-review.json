@@ -2,33 +2,87 @@
   "claims": {
     "acceptance_criteria": [
       {
-        "criterion": "implement the approved six-path sky scope a on the exact current base, using the existing reader, private checkpoint and bounded free acquisition paths; no parallel infrastructure or paid dependency",
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Prior six-path code and exact Base retained; staged delta only tests/test_sky_365day_scan.py and docs/DEFECT_REGISTRY.json. Production sources byte-identical to parent. Finalizer regenerates only existing evidence path.",
-        "id": "587-SKY-A-C01",
+        "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
+        "evidence": "Use existing ECA semantic projection, existing SPM physical budget and existing DPM registry; no new component or gate. Original 2A receipt intact.",
+        "id": "532-DPM2A-ECA-C01",
         "verdict": "satisfied"
       },
       {
-        "criterion": "derive the exact 365-day window by timestamp, bind the same finalized anchor, independently corroborate actual log and receipt identities, preserve raw byte evidence and actual acquisition/verification clocks; keep token transfers distinct from economic burn",
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Source-to-sink: mock _chain.call at 66 used suffix match, incorrectly selected disagreement for lookalike hosts; no actual transport sink in the fixture. Exact full canonical source_endpoint equality now distinguishes primary/secondary and rejects lookalikes in unchanged production constructor. 9 affected tests pass; no economic burn or completeness claim.",
-        "id": "587-SKY-A-C02",
+        "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
+        "evidence": "Exact signed prior checkpoint, two capacity paths and direct production consumers read; no rediscovery.",
+        "id": "532-DPM2A-ECA-C02",
         "verdict": "satisfied"
       },
       {
-        "criterion": "execute a representative bounded sample and record actual cost, completeness, provenance and burn evidence; if a required free independent source is unavailable, retain completeness fail and do not start a full scan",
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Prior live evidence retained: 2+3 bounded requests and zero verified windows, PublicNode 403 and historical receipt null; no additional RPC, completeness/Operational Readiness FAIL. Prior review evidence #587 comment 8075466534 and final Hosted comment 8076231872.",
-        "id": "587-SKY-A-C03",
+        "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
+        "evidence": "New 6, 8, 1 legacy growth and 1 enlarged issuer focus witnesses passed in separate batches; 37 lineage/required Finalizer cases and 3 formerly failing nested Canonicalization cases passed. No full Pre-push/Full Suite. Prior valid 2A evidence reused only on unchanged receipt code.",
+        "id": "532-DPM2A-ECA-C03",
         "verdict": "satisfied"
       },
       {
-        "criterion": "preserve bounded resumable checkpoint recovery, no cursor advancement on failed or conflicting evidence, independent repair/upgrade/rollback/recovery and focused regression prevention through existing dpm/spm",
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. RED: two intended semantic lookalike failures and one diagnostic-message regex mismatch. GREEN: 9 affected cases/0.87s; registry growth regression 1/1 in 1.07s. Targeted mypy with repository MYPYPATH, Ruff, Black clean. DFF-099 strengthened in existing family and obligation, SPM exact signed fixture 18540 bytes and 23 families; direct and immutable registry-delta selection proven. Prior local checkpoint recovery evidence preserved; no deployed recovery claim. DPM FULL REQUIRED; previous full proof is historical, new hosted proof is not yet available.",
-        "id": "587-SKY-A-C04",
+        "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
+        "evidence": "Independent reviewer pending on new exact candidate. Existing review behavior untouched.",
+        "id": "532-DPM2A-ECA-C04",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
+        "evidence": "No publication, no Ready/Owner-Ready or merge claim; independent review and fresh owner exact-HEAD authorization required.",
+        "id": "532-DPM2A-ECA-C05",
         "verdict": "satisfied"
       },
       {
-        "criterion": "prepare a fresh exact-content writer judgement and finalizer for a signed local candidate for independent review only; operational completeness, independent review, publication and merge remain separate; no push, merge, keys, or phase 2",
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Fresh Writer Judgement only. CodeQL alert remains open on published parent; local fix not yet published or independently reviewed. No additional Push, Merge, Rerun, RPC, new credential, paid dependency, Phase 2, production allowlist or Wallet changes. Independent review/new publication authorization still required.",
-        "id": "587-SKY-A-C05",
+        "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
+        "evidence": "Owner confirmed exact six-file scope on Base 8b35e436; scope exact live readback matched. 18 mandatory actual six-path SPM invariants exact, 19048/28672 bytes, signature fixture verified; 127 existing invariant texts preserved.",
+        "id": "532-DPM2A-ECA-C06",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
+        "evidence": "Semantic direct growth beyond 12000 is not prompt acceptance. Real profile limit, explicit hard bounds, exact lineage comparisons, actual new-HEAD publication proof all remain.",
+        "id": "532-DPM2A-ECA-C07",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
+        "evidence": "No change to independent completion gates; new candidate hosted unrun.",
+        "id": "532-DPM2A-ECA-C08",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
+        "evidence": "No finding ingestion or disposition change. #861 schema fix remains separate.",
+        "id": "532-DPM2A-ECA-C09",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
+        "evidence": "Canonicalization existing producer preserved; three formerly blocked consumer fixtures passed, no actual PR created.",
+        "id": "532-DPM2A-ECA-C10",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
+        "evidence": "Real live canonicalization lifecycle and #861 contract remain separate; this is isolated existing fixture validation only.",
+        "id": "532-DPM2A-ECA-C11",
+        "verdict": "not-applicable"
+      },
+      {
+        "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
+        "evidence": "No code policy, permission, workflow, credential, PR, Push or scope expansion beyond six approved paths.",
+        "id": "532-DPM2A-ECA-C12",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
+        "evidence": "Standard existing Python/fixture/git tooling only. Zero paid dependencies.",
+        "id": "532-DPM2A-ECA-C13",
+        "verdict": "satisfied"
+      },
+      {
+        "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
+        "evidence": "Owner retains every publication and merge decision; no unauthorized Push or merge.",
+        "id": "532-DPM2A-ECA-C14",
         "verdict": "satisfied"
       }
     ],
@@ -46,200 +100,261 @@
       "transaction-snapshot-consistency"
     ],
     "base_ref": "main",
-    "base_sha": "f4152731fb4f90a5600dbaec2909cc800a1d9dd1",
+    "base_sha": "8b35e436890e8092aeebc7fa6ab56c335afdb4e6",
     "defect_families": [
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Only chain history uses block timestamp; runtime UTC acquired/verified sampled after corresponding RPC and ordered; no invented historical known-at.",
+        "evidence": "No time source or cutoff changes; adaptive floor is exact canonical bytes, never time input.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Exact anchor corroboration before and after transfer window; manifest cursor advances only after immutable digest-bound child write under same private lock.",
+        "evidence": "Exact prepared snapshot authenticity check retained; no second graph or transaction view introduced.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Adversarial synthetic source identity distinguishes approved secondary, primary and three lookalike domains; production registry still rejects invalid hosts. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Normalized block number/log index and exact tx/hash identity; duplicate/conflict rejected and manifest references content digest.",
+        "evidence": "No identity minting; canonical lineage remains bound to scope/task/base and selected rules digest.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. New negative fixture and production constructor guard remain fail closed. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Invalid provider response, wrong chain, unavailable/failed source, wrong checkpoint schema all fail closed.",
+        "evidence": "Measured prompt path requires explicit valid hard budget; invalid measurement and corrupt snapshot still refuse.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Only existing private checkpoint store; keyless authorized endpoint, no credentials or private unrelated evidence; byte caps and no synthetic proof.",
+        "evidence": "No changes to persistence or source handling; direct semantic result does not authorize an envelope.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Resume and changed-scope/legacy checkpoint tests; failed window and corrupt child cannot advance cursor.",
+        "evidence": "No ordering/restart path changed; deterministic same-input JSON and legacy byte equality verified.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Scope bound to exact Base and six paths, fixed free sources, no new authority; no Push or Merge.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Observation accepts no operational authorization, and requires independently supplied digest plus revision for reconstruction. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "Canonical Finalizer rebinds request to new staged content and tests/test_issue_412_prevention_gate.py::test_a_hand_edited_review_is_detected_by_its_own_digest passed on this candidate. Requests are not independent review authority; no manual review artifact signed or edited.",
+        "evidence": "Prior 705/705 receipt wire/semantic digest evidence preserved on previous exact HEAD; no receipt code change. New ECA complete selected-rule digest and independently measured prompt/dpm hashes remain.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing channel and provenance contracts unchanged; fresh canonical Writer Finalizer and signed commit path only. tests/test_connector_admission_channel.py::test_committer_metadata_alone_cannot_impersonate_the_granted_writer passed on this candidate.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Receipt schema retains exact diff, role, chain and registry provenance; original connector evidence, lifecycle and storage untouched. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: No writer identity, signer, credential or alias change; existing SSH signature and canonical Finalizer only.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No writer identity, owner authority or credential changes; decoder has no publication operation. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Single staged implementation range for one signed local candidate; no intermediate evidence published.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No intermediate push or commit authority; canonical finalizer remains exact staged tree contract. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Finalizer regenerates fresh staged content request; later changes require fresh judgement; no reuse of prior Protocol request.",
+        "evidence": "No stale receipt or prior authorization lifted to new content. Legacy under-cap canonical bytes preserved for same registry/scope; mismatch refused.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Prior independent review is invalidated by this delta; this is only the new Writer request, not independent review authority. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Writer claims are request only, not reviewer authority; independent review and operational completeness pending.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No Ready or review authority minted by this diagnostic; finalizer only records request. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Prior CodeQL failure remains a real remote failure; local repair not represented as a successful hosted status. Executed tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed on the new registry. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: No hosted execution/status publication touched; incomplete RPC evidence explicitly FAIL not success. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "evidence": "Explicit budget and real prompt refusal unchanged, implicit direct lineage can outgrow advisory preference; no failure relabelled. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Existing DFF-099 strengthened, never weakened; precise applicability and explicit existing PO-587-ONCHAIN-EVIDENCE-PARITY selector verified by direct and immutable registry-delta selection. No duplicate family. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Existing invariant text/lifecycle unchanged; six applicability/regression mappings added with executable focused evidence, no overclaim of hosted enforcement.",
+        "evidence": "Prior natural observation complete only for cf386384; new candidate requires fresh exact hosted proof. Semantic growth is not prompt or publication success.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Readiness/merge controllers unchanged, no activation or merge authority; native protections untouched. Executed PASS selector tests/test_code_write_policy.py::test_code_write_policy_declares_codex_primary_with_a_recorded_reason_fallback.",
+        "evidence": "No reuse activated. Exact old/new same-input direct canonical bytes matched SHA b781ad58; actual SPM and direct selected-rule digest agree. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full.",
+        "family": "DFF-016",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Real canonical prompt outcome unchanged; whole-prompt growth and physical overflow tested, no envelope on unready build. Focused candidate witness passed: tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build.",
+        "family": "DFF-018",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No runtime bootstrap or workflow change; added no external service. Focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
+        "family": "DFF-019",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No cross-process state; cause IDs receipt-local and no cross-HEAD sharing. Focused candidate witness passed: tests/test_issue_agent_execution.py::test_a_live_foreign_lease_is_never_failed_or_reclaimed.",
+        "family": "DFF-020",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No worker/shutdown code change; bounded diagnostic and no new work process. Focused candidate witness passed: tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider.",
+        "family": "DFF-021",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No merge authority; stale receipt cannot establish current head evidence. Focused candidate witness passed: tests/test_exact_head_review_authority.py::test_an_ancestor_recorded_head_is_stale_not_valid.",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. No new push; FULL REQUIRED retained by actual staged selection; prior successful full validation cannot prove new revision. Executed tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: No Push/PR/merge, focused local lane only; canonical DPM reports full proof required if later published. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Original preflight and ledger entry contracts untouched; observational data never substitutes preflight. Focused candidate witness passed: tests/test_issue_agent_execution.py::test_preflight_failure_creates_no_ledger_row_and_allows_retry.",
+        "family": "DFF-023",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No publication path change; original exact selection/run verdict retained. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Only two staged delta paths plus canonical Finalizer; all referenced test nodes exist and new selector actually passed. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: All newly referenced test paths and functions exist and actually ran in focused suite; no new governance asset path.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Four exact tracked paths only; registry load and real mapping authenticated from staged workspace. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Mock call is replaced before any call; lookalike constructor fails before transport. No new RPC. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Tests use isolated deterministic fixtures; live 403 and null receipt measured separately at runtime, never assert external SLA in deterministic tests.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Tests construct local Git fixture or synthetic selector evidence and do not call production network. Delta changes receipt sealing only; prior family boundary unchanged, fresh required witness batch passed.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Canonical signed fixture SPM recovered exact DFF-099 invariant, 18540 bytes/23 families, within unchanged 28672 input limit. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Canonical actual SPM artifact 18143 bytes, 22 families, all six relevant invariants present, existing global limit unchanged.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No runner/package dependency changed; standard library only and existing test toolchain. Focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
+        "family": "DFF-036",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Implicit direct exact mandatory representation grows by applicable real knowledge, no larger fixed cap. Growth tested at 8,16,24,40 distinct rules; physical SPM 12/16/20 fit, 32 refused. All 18 mandatory six-path rules rendered at 19048 bytes, profile unchanged.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: New applicability mapping and dual receipt regression bind actual event block/header/hash/timestamp, not range endpoint. Executed PASS selector tests/test_sky_365day_scan.py::test_bad_provenance_rejected.",
-        "family": "DFF-072",
-        "outcome": "repaired"
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No lifecycle event or scheduling change; original proof output contract retained with optional additional diagnostic line. Focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
+        "family": "DFF-046",
+        "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: New mapping and shared-meter regression prove one RpcAttemptMeter across both providers, pre-dispatch charge and no retry. Executed PASS selector tests/test_sky_365day_scan.py::test_shared_meter_rejects_before_dispatch.",
-        "family": "DFF-073",
-        "outcome": "repaired"
+        "evidence": "ECA configured checkout snapshot and registry path unchanged; exact prior under-cap registry/scope output verified.",
+        "family": "DFF-054",
+        "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Initial DPM ran the fixture, but prior valid identities did not falsify a suffix predicate. New 5-case regression covers that semantic gap; 9 affected tests passed and registry capacity 1 passed. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: 34 tests actually ran, zero failure/skips; no external access in new fixtures; no cross-platform hosted claim. Executed PASS selector tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. No SSH, home resolution, secret or canonicalization runner change; exact SHA checked before existing Git read. Focused candidate witness passed: tests/test_hunter_gh_toolchain.py::test_missing_cli_fails_before_dependent_work.",
+        "family": "DFF-056",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Domain evidence logic untouched; exact family reaches actual engineering context with committed witness. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context.",
+        "family": "DFF-075",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Freshness computation untouched; exact family reaches actual context and remains read-only. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_issue_587_current_head_codex_review_families_reach_spm_context.",
+        "family": "DFF-077",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Production per-authorization resolver and signed digest comparison unchanged; actual ACK regression and enlarged Trusted issuer lineage fixture PASS. Focused candidate witness passed: tests/test_issue_agent_issuer_context_freshness.py::test_an_unavailable_knowledge_context_is_refused.",
+        "family": "DFF-082",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Decoder bounded raw size/depth and refs; revision validated before git show; no arbitrary output path or command. Focused candidate witness passed: tests/test_merge_readiness_refresh_contract.py::test_codeql_wakeup_is_bounded.",
+        "family": "DFF-084",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Actual producer and decoder tested, real Git registry comparison and real batch mixed pass/fail/skip; no stale fixture treated as coverage. Focused candidate witness passed: tests/test_hunter_ci_impact.py::test_read_only_preventive_selector_does_not_dirty_candidate.",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. No repeated full suite, only changed-fixture affected tests and registry capacity; exact selection remains FULL REQUIRED. Executed tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: No full suite/redundant DPM selector run; focused verification and exact staged DPM selection, no authority change. Executed PASS selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed.",
+        "evidence": "Prior receipt correction evidence preserved; adaptive ECA delta does not alter this boundary. Tests use isolated fixture directories; no modification of shared candidate repository by mutation harness. Focused candidate witness passed: tests/test_issue_agent_remediation_mutation.py::test_mutant_refuses_the_shared_candidate_even_without_a_fixture.",
+        "family": "DFF-091",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Normal canonical lane retained; no tests-first-red commit marker or full suite claimed. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_execution_discipline_requires_red_to_normal_transition_and_execution_budget.",
+        "family": "DFF-092",
+        "outcome": "clear"
+      },
+      {
+        "evidence": "Root 12000 semantic vs physical budget divergence corrected. Prior 12689 direct floor failure; final combined direct/signed issuer plus actual SPM route and three actual Canonicalization consumers pass. Legacy hard explicit 12000 growth refusal retained, implicit mandatory floor adaptive and optional elisions explicit. A second obsolete nested test expectation discovered and corrected without weakening hard cap; 3/3 outer cases passed. New four witnesses are outer consumers only; existing primary capacity check still runs. No new gate, extra API, lost invariant or repeat full suite. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full.",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. CodeQL High check 160281054997 on exact parent, fixture suffix matched two false domains; RED reproduced two semantic failures (third was initial diagnostic regex mismatch). Corrected exact source_endpoint equality and precise constructor refusal assertion. GREEN 9 passing including 5 new parameter cases and existing disagreement/failed checkpoint; no production allowlist modification. tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity actual PASS. Direct changed path and registry-contract delta both select existing PO-587-ONCHAIN-EVIDENCE-PARITY; SPM exact invariant in signed test envelope.",
-        "family": "DFF-099",
-        "outcome": "repaired"
+        "evidence": "Existing independent Governance recovery control unchanged; no new authority or release path. Focused candidate witness passed: tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates.",
+        "family": "DFF-130",
+        "outcome": "clear"
       },
       {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Shared time/request/byte budgets and zero retries; wall-deadline stall regression; actual bounded 2+3 failed/partial RPC attempts.",
-        "family": "DFF-103",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Inclusive bound rejects limit+1 before dispatch, old bound 101 unchanged. Executed PASS selector tests/test_sky_365day_scan.py::test_unbounded_window_refused.",
-        "family": "DFF-104",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Actual UTC staged clocks sampled, known-by checked, block time separate, no retroactive evidence; fixture positive and cutoff test. Executed PASS selector tests/test_sky_365day_scan.py::test_dual_receipt_detects_treasury_zero_transfer_without_usd.",
-        "family": "DFF-105",
-        "outcome": "repaired"
-      },
-      {
-        "evidence": "Fresh staged delta review on e363f57610fefd8f0d2ecbb081279b5b3b50f307, parent 09c65fac382a9794b47d93cced53f400e3dfcc27, governing Base f4152731fb4f90a5600dbaec2909cc800a1d9dd1. Reviewed delta cannot change this production boundary: no source/config/workflow modifications. Prior exact parent Hosted full 10291 passed/17 skipped; that is historical evidence only, not a proof for the new HEAD. Prior unchanged invariant evidence: Exact immutable scope/anchor and manifest hash; restart, tamper and incompatible manifest tests; no cursor advancement upon failure. Executed PASS selector tests/test_sky_365day_scan.py::test_caller_supplied_unfinalized_anchor_rejected.",
-        "family": "DFF-108",
-        "outcome": "repaired"
+        "evidence": "Workflow files and Actions scalar budgets untouched; actual existing writer budget regression passed. Focused candidate witness passed: tests/test_engineering_context_authority.py::test_actions_budget_reaches_writer.",
+        "family": "DFF-132",
+        "outcome": "clear"
       }
     ],
     "findings": [
       {
-        "evidence": "Owner-authorized software-only candidate; operational readiness and completeness remain FAIL, no verified windows or economic burn. No live scan resumed.",
-        "id": "SKY-OPERATIONAL-COMPLETENESS",
+        "evidence": "Locally remediated root direct capacity failure: all three formerly failing outer Canonicalization cases passed, plus growth and real signed issuer witness. Fresh independent review required on new exact candidate before publication.",
+        "id": "DPM2A-ADAPTIVE-ECA-REVIEW-PENDING",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Prior natural cf386384 705/705 observation was complete, but blocked ordinary Pre-push due combined direct capacity. Receipt code unchanged, historical witness preserved, no exact new-HEAD natural passage or semantic coverage/savings claim. 2B and #861 separate.",
+        "id": "DPM2A-NATURAL-COVERAGE-PENDING",
         "resolution": "unresolved",
         "severity": "non-blocking"
       }
     ],
-    "issue": "587",
+    "issue": "532",
     "review_target": [
       {
-        "blob_sha": "552284899fb975ec62f62021078cf7722086ede1",
-        "path": "tests/test_sky_365day_scan.py",
-        "previous_path": "",
-        "status": "added"
-      },
-      {
-        "blob_sha": "53da0336effc32d10948540c3d1efe212091530c",
+        "blob_sha": "04444aabe95a68a318c88591d6b6699debb8cfb5",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "3d0ccad30fd03b2e09be9e62ef7aa0ad0acb86a7",
-        "path": "src/hunter/comparative_valuation/ethereum_rpc.py",
+        "blob_sha": "884854b2dd21663d463831d88b2f9e7cba6c0222",
+        "path": "scripts/hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "0a9b176a4925c67bc6c894bf9b74872c44de45f0",
-        "path": "src/hunter/comparative_valuation/sky_treasury_audit.py",
+        "blob_sha": "9a1197dc9efc987e64fbe1a310a726227f0c9b91",
+        "path": "src/hunter/evidence_intelligence/engineering_context_authority.py",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "033832799e331fc044a3cd3bc20d911146318c4c",
-        "path": "tests/test_ethereum_rpc_sky.py",
+        "blob_sha": "b2963f1a2e094a72443a29baec9da10edfc993c2",
+        "path": "tests/test_engineering_context_authority.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "3545e2b7f5a82105cdea76805af7394133613f79",
+        "path": "tests/test_hunter_ci_impact.py",
         "previous_path": "",
         "status": "modified"
       }
     ],
-    "review_target_digest": "0a45768641f718e08a7f35d583958fc90577f47b03b1c11a742db1c5a30d7f7c"
+    "review_target_digest": "eb278d47e53324f3fb098d3a7039143d3b3290f1886c63ab8b5178920b1126b9"
   },
-  "review_id": "e376865631bc35fe649aa972878b12faf10561a970d91c4e17096064096681ca",
+  "review_id": "acf7e23295ef8146afbe8daaa297e6379e40cd6e1c8fa9a479d31caa7c7aeb97",
   "review_request": {
-    "claims_id": "e376865631bc35fe649aa972878b12faf10561a970d91c4e17096064096681ca",
+    "claims_id": "acf7e23295ef8146afbe8daaa297e6379e40cd6e1c8fa9a479d31caa7c7aeb97",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

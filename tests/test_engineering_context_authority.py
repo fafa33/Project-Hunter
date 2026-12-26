@@ -383,7 +383,9 @@ def test_selection_is_deterministic_and_offline_across_repeated_compiles(tmp_pat
     assert first == second
 
 
-def test_representative_engineering_implement_scope_fits_the_real_prevention_budget() -> None:
+def test_representative_engineering_implement_scope_fits_the_real_prevention_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """TEST 6 -- the real, current docs/DEFECT_REGISTRY.json must compile, for
 
     the exact scope every Issue Agent test shares
@@ -393,9 +395,7 @@ def test_representative_engineering_implement_scope_fits_the_real_prevention_bud
     which families are present is registry content, not mechanism behavior.
     """
 
-    from hunter.evidence_intelligence.smart_prompt_routing import (
-        ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
-    )
+    from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_PROFILE
 
     authority = EngineeringContextAuthority()
     scope = TaskScopeContract(
@@ -407,14 +407,23 @@ def test_representative_engineering_implement_scope_fits_the_real_prevention_bud
         prohibited_paths=(),
     )
 
-    result = authority.compile(
-        ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope, budget_bytes=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES
-    )
-
-    families = cast(list[dict[str, object]], result["applicable_defect_families"])
+    machine = _capacity_machine(monkeypatch, tmp_path, authority)
+    result, context = _capacity_prompt(machine, scope, "Preserve every mandatory engineering invariant.")
+    families = cast(list[dict[str, object]], context["applicable_defect_families"])
     assert families, "the representative scope must select at least one applicable family"
-    blob = json.dumps(families, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    assert len(blob.encode("utf-8")) <= ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES
+    artifact = result.compilation.orchestration.build_result.prompt_artifact
+    assert artifact is not None
+    assert artifact.measured_size_bytes <= ENGINEERING_IMPLEMENT_PROFILE.capability.available_input_bytes
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    mandatory = EngineeringContextAuthority._mandatory_family_ids(registry, scope.allowed_paths)
+    canonical = {f["id"]: f for f in registry["families"]}
+    rendered = {f["id"]: f for f in families}
+    assert all(
+        rendered[i]["invariant"] == canonical[i]["invariant"]
+        and rendered[i]["prevention_boundary"] == canonical[i]["prevention"]["boundary"]
+        for i in mandatory
+    )
+    assert not mandatory.intersection(context.get("elided_family_ids", []))
 
 
 def test_hosted_noneditable_install_uses_explicit_checkout_registry(
@@ -767,10 +776,16 @@ def test_532_trusted_preflight_families_render_full() -> None:
     for identifier in mandatory:
         assert rendered[identifier]["invariant"] == canonical[identifier]["invariant"]
         assert rendered[identifier]["prevention_boundary"] == canonical[identifier]["prevention"]["boundary"]
-    assert (
-        len(json.dumps(list(rendered.values()), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
-        <= 12_000
-    )
+    # Direct lineage is not a prompt. Maintain the old advisory preference
+    # or grow exactly to the complete mandatory semantic floor.
+    floor = [
+        {"id": i, "invariant": canonical[i]["invariant"], "prevention_boundary": canonical[i]["prevention"]["boundary"]}
+        for i in sorted(mandatory)
+    ]
+    floor_bytes = len(json.dumps(floor, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+    assert len(
+        json.dumps(list(rendered.values()), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ) <= max(12_000, floor_bytes)
 
 
 def test_852_preflight_security_dependency_closure_is_selected() -> None:
@@ -1100,8 +1115,7 @@ def test_registry_growth_preserves_mandatory_invariants_or_fails_closed(tmp_path
         authority = EngineeringContextAuthority(registry_path=path)
         if growth == 5000:
             with pytest.raises(EngineeringContextAuthorityError, match="mandatory.*budget"):
-                authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
-            continue
+                authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target), budget_bytes=12_000)
         result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(target))
         rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
         by_id = {item["id"]: item for item in rendered}
@@ -1109,7 +1123,15 @@ def test_registry_growth_preserves_mandatory_invariants_or_fails_closed(tmp_path
             assert by_id[family["id"]]["invariant"] == family["invariant"]
             assert by_id[family["id"]]["prevention_boundary"] == "review"
         assert set(mandatory_ids).isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
-        assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+        floor = [{"id": f["id"], "invariant": f["invariant"], "prevention_boundary": "review"} for f in required]
+        floor_bytes = len(json.dumps(floor, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode())
+        assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= max(
+            12_000, floor_bytes
+        )
+        if growth == 5000:
+            assert set(by_id) == set(mandatory_ids)
+            assert set(cast(list[str], result["elided_family_ids"])) == {f["id"] for f in optional}
+            assert cast(dict[str, object], result["dependency_coverage"])["full_execution_required"] is True
 
 
 def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path) -> None:
@@ -1146,11 +1168,15 @@ def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path)
 def test_registered_scope_capacity_from_live_registry() -> None:
     """Every declared single path and the complete trusted scope have capacity.
 
-    One independent static projection per distinct declared path is sufficient
-    for the necessary floor. The actual SPM compile checks the combined
-    trusted contract and exact invariant text; arbitrary unions can fail closed.
+    One independent static projection per declared path checks the necessary
+    physical floor. Direct combined lineage keeps every mandatory rule with
+    adaptive semantic capacity; the actual SPM consumer witness separately
+    verifies the complete prompt. Arbitrary physical overflows fail closed.
     """
+    from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_PROFILE
     from hunter.task_scope import path_matches_scope_entry
+
+    physical_input = ENGINEERING_IMPLEMENT_PROFILE.capability.available_input_bytes
 
     root = Path(__file__).resolve().parents[1]
     registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
@@ -1179,12 +1205,12 @@ def test_registered_scope_capacity_from_live_registry() -> None:
     paths = {path for obligation in obligations for path in obligation["changed_paths"]}
     assert paths
     for path in sorted(paths):
-        assert floor(required((path,))) <= 12_000, path
+        assert floor(required((path,))) <= physical_input, path
 
     trusted = next(obligation for obligation in obligations if obligation["id"] == "PO-532-TRUSTED-PREFLIGHT")
     trusted_paths = tuple(trusted["changed_paths"])
     mandatory = required(trusted_paths)
-    assert floor(mandatory) <= 12_000
+    assert floor(mandatory) <= physical_input
     result = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(*trusted_paths))
     rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
     by_id = {entry["id"]: entry for entry in rendered}
@@ -1192,7 +1218,9 @@ def test_registered_scope_capacity_from_live_registry() -> None:
         assert by_id[identifier]["invariant"] == families[identifier]["invariant"]
         assert by_id[identifier]["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
     assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
-    assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= 12_000
+    assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= max(
+        12_000, floor(mandatory)
+    )
 
 
 def _capacity_machine(
@@ -1437,7 +1465,18 @@ def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflo
         )
         env = tmp_path / f"case-{count}"
         env.mkdir()
-        machine = _capacity_machine(monkeypatch, env, EngineeringContextAuthority(registry_path=registry))
+        authority = EngineeringContextAuthority(registry_path=registry)
+        scope = _scope(target)
+        semantic = json.loads(authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope))
+        direct_by_id = {i["id"]: i for i in semantic["applicable_defect_families"]}
+        assert set(direct_by_id) == {f["id"] for f in required}
+        assert all(
+            direct_by_id[f["id"]]["invariant"] == f["invariant"]
+            and direct_by_id[f["id"]]["prevention_boundary"] == "review"
+            for f in required
+        )
+        assert not semantic.get("elided_family_ids")
+        machine = _capacity_machine(monkeypatch, env, authority)
         if count == 32:
             with pytest.raises(PromptTaskUnreadyError) as raised:
                 _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
@@ -1448,6 +1487,7 @@ def test_spm_capacity_growth_retains_each_distinct_rule_and_rejects_real_overflo
         assert set(by_id) == {f["id"] for f in required}
         assert all(by_id[f["id"]]["invariant"] == f["invariant"] for f in required)
         assert not context.get("elided_family_ids")
+        assert semantic["selected_prevention_rules_sha256"] == context["selected_prevention_rules_sha256"]
         assert previous_digest != context["selected_prevention_rules_sha256"]
         previous_digest = context["selected_prevention_rules_sha256"]
         artifact = result.compilation.orchestration.build_result.prompt_artifact
@@ -1566,3 +1606,139 @@ def test_indexed_path_intersection_matches_canonical_predicate() -> None:
                 assert eca._intersects_path_index(path, ordered, members) == any(
                     eca._path_intersects(path, entry) for entry in affected
                 )
+
+
+def test_adaptive_direct_semantic_growth_preserves_explicit_budget(tmp_path: Path) -> None:
+    """One semantic lineage projection grows without an invented transport limit."""
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        DEFAULT_PREVENTION_CONTEXT_MAX_BYTES,
+        EngineeringContextBudgetError,
+    )
+
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    previous_digest = None
+    for count in (8, 16, 24, 40):
+        required = [
+            _family(f"DFF-G{i:02d}", target, invariant=f"Rule {i}: " + "ر" * 480 + ' "strict"\n\\')
+            for i in range(count)
+        ]
+        optional = _family("DFF-OPTIONAL", target, invariant="optional distinct knowledge")
+        document = {
+            "version": 1,
+            "families": [*required, optional],
+            "preventive_obligations": [
+                {
+                    "id": "PO-GROWTH",
+                    "families": [f["id"] for f in required],
+                    "changed_paths": [target],
+                    "finding_ids": ["fixture"],
+                    "selectors": ["tests/test_example.py::test_example"],
+                }
+            ],
+        }
+        registry.write_text(json.dumps(document), encoding="utf-8")
+        scope = _scope(target)
+        authority = EngineeringContextAuthority(registry_path=registry)
+        direct = authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+        actual = json.loads(direct)
+        by_id = {i["id"]: i for i in actual["applicable_defect_families"]}
+        required_ids = {f["id"] for f in required}
+        assert required_ids <= by_id.keys()
+        assert all(
+            by_id[f["id"]]["invariant"] == f["invariant"] and by_id[f["id"]]["prevention_boundary"] == "review"
+            for f in required
+        )
+        assert required_ids.isdisjoint(actual.get("elided_family_ids", []))
+        assert previous_digest != actual["selected_prevention_rules_sha256"]
+        previous_digest = actual["selected_prevention_rules_sha256"]
+        floor = len(
+            json.dumps(
+                [{"id": f["id"], "invariant": f["invariant"], "prevention_boundary": "review"} for f in required],
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode()
+        )
+        if floor <= DEFAULT_PREVENTION_CONTEXT_MAX_BYTES:
+            # Existing previously authorized lineage remains byte identical.
+            assert direct == authority.canonical_json(
+                ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope, budget_bytes=DEFAULT_PREVENTION_CONTEXT_MAX_BYTES
+            )
+        else:
+            assert set(by_id) == required_ids
+            assert actual["elided_family_ids"] == ["DFF-OPTIONAL"]
+            assert actual["dependency_coverage"]["full_execution_required"] is True
+            with pytest.raises(EngineeringContextBudgetError, match="mandatory.*budget"):
+                authority.canonical_json(
+                    ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope, budget_bytes=DEFAULT_PREVENTION_CONTEXT_MAX_BYTES
+                )
+        assert direct == authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
+
+
+def test_adaptive_direct_cannot_substitute_for_explicit_prompt_measurement(tmp_path: Path) -> None:
+    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [_family("DFF-001")]))
+    with pytest.raises(EngineeringContextAuthorityError, match="explicit.*budget"):
+        authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("src/hunter/"), context_size=lambda _context: 1)
+
+
+def test_adaptive_combined_trusted_scope_reaches_real_prompt(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    trusted = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    scope = _scope(*trusted["changed_paths"])
+    authority = EngineeringContextAuthority()
+    mandatory = authority._mandatory_family_ids(registry, scope.allowed_paths)
+    canonical = {f["id"]: f for f in registry["families"]}
+    actual, context = _capacity_prompt(
+        _capacity_machine(monkeypatch, tmp_path, authority),
+        scope,
+        "Retain exact Trusted prevention knowledge and scope.",
+    )
+    by_id = {i["id"]: i for i in context["applicable_defect_families"]}
+    assert all(
+        by_id[i]["invariant"] == canonical[i]["invariant"]
+        and by_id[i]["prevention_boundary"] == canonical[i]["prevention"]["boundary"]
+        for i in mandatory
+    )
+    assert not mandatory.intersection(context.get("elided_family_ids", []))
+    direct = json.loads(authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope))
+    assert direct["selected_prevention_rules_sha256"] == context["selected_prevention_rules_sha256"]
+    assert {i["id"] for i in direct["applicable_defect_families"]} >= mandatory
+    assert actual.envelope.build_record_id == actual.compilation.manifest.build_record_id
+
+
+def test_adaptive_combined_trusted_scope_issuer_preserves_signed_lineage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Actual existing issuer path must not reintroduce the direct array cap."""
+    import test_issue_agent_issuer as wire
+
+    root = Path(__file__).resolve().parents[1]
+    registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
+    trusted = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-532-TRUSTED-PREFLIGHT")
+    fixture_scope = {
+        "branch_pattern": "issue-*",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "allowed_paths": trusted["changed_paths"],
+        "prohibited_paths": [],
+    }
+
+    def scoped_issue(body: str) -> str:
+        return body + "\n<!-- hunter-task-scope-v1\n" + json.dumps(fixture_scope, separators=(",", ":")) + "\n-->"
+
+    # Existing signed fixture authorization/source handling only, not a new
+    # authority, key or provider call. Real combined scope changes lineage.
+    monkeypatch.setattr(wire, "issue_body_with_scope", scoped_issue)
+    wire._automation_keys.__wrapped__(monkeypatch)
+    body = "Preserve exact Trusted/Admission invariants and all governed scope boundaries."
+    document = wire._authorization_document(body=body)
+    deployment = wire.Deployment(tmp_path, body=body)
+    signed = wire.SignedIssueAgentAuthorization.from_json(document)
+    evidence = wire._compiled_lineage_evidence(deployment, document)
+    services = deployment.services(lineage_binding=wire._binding_for_evidence(evidence))
+    prepared = wire.issuer.prepare_authorization(services, signed)
+    entry = services.ledger.entry(prepared.authorization.authorization_id)
+    assert entry is not None and entry.state == "DISPATCHED"
+    assert deployment.fallback.documents == []  # no provider dispatched
