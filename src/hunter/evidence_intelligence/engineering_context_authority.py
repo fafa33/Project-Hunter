@@ -96,13 +96,12 @@ _LIFECYCLE_RANK = {
     )
 }
 
-#: Bound on the serialized ``applicable_defect_families`` payload when no
-#: caller-supplied budget is given (direct/test use of this module). A Smart
-#: Prompt Machine caller should instead pass its own derived share of the
-#: governed profile's ``maximum_input_bytes`` -- see
-#: ``smart_prompt_routing.ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES``
-#: -- so this default is never the number that actually governs a real
-#: engineering.implement compilation.
+#: Legacy array/detail preference for implicit direct semantic lineage and
+#: inspection. Preserve prior canonical bytes whenever the mandatory floor
+#: fits; only advisory detail is subject to this preference when knowledge
+#: outgrows it. An explicit budget is always a hard limit. A real Smart
+#: Prompt Machine compilation must supply its authenticated whole-prompt
+#: budget and measurement; the direct representation cannot authorize it.
 DEFAULT_PREVENTION_CONTEXT_MAX_BYTES = 12_000
 
 
@@ -941,7 +940,7 @@ class EngineeringContextAuthority:
         task_key: str,
         *,
         scope: TaskScopeContract,
-        budget_bytes: int = DEFAULT_PREVENTION_CONTEXT_MAX_BYTES,
+        budget_bytes: int | None = None,
         context_size: Callable[[dict[str, object]], int] | None = None,
         preferred_array_budget: int | None = None,
     ) -> dict[str, object]:
@@ -958,6 +957,11 @@ class EngineeringContextAuthority:
             raise EngineeringContextAuthorityError(
                 "scope contract base_sha must be an exact lowercase commit SHA", reason_code="INVALID_SCOPE_CONTRACT"
             )
+        implicit_direct = budget_bytes is None
+        if implicit_direct:
+            if context_size is not None:
+                raise EngineeringContextAuthorityError("governed context measurement requires an explicit budget")
+            budget_bytes = DEFAULT_PREVENTION_CONTEXT_MAX_BYTES
         if isinstance(budget_bytes, bool) or not isinstance(budget_bytes, int) or budget_bytes <= 0:
             raise EngineeringContextAuthorityError("prevention context budget_bytes must be a positive integer")
         if context_size is not None and not callable(context_size):
@@ -1188,11 +1192,34 @@ class EngineeringContextAuthority:
             return len(json.dumps(ordered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
         mandatory_floor = [entry["required_minimum"] for entry in rendered_entries if entry["mandatory"]]
-        minimum_bytes = measure(
-            mandatory_floor,
-            [str(entry["id"]) for entry in rendered_entries if not entry["mandatory"]],
-            0,
-        )
+        if {item["id"] for item in mandatory_floor} != mandatory_ids or len(mandatory_floor) != len(mandatory_ids):
+            raise EngineeringContextAuthorityError("mandatory prevention inventory differs from authored obligations")
+        optional_ids = [str(entry["id"]) for entry in rendered_entries if not entry["mandatory"]]
+
+        def verified_result(
+            items: list[dict[str, object]], elided_ids: list[str], full_count: int
+        ) -> dict[str, object]:
+            by_id = {item["id"]: item for item in items}
+            if mandatory_ids.intersection(elided_ids) or any(
+                by_id.get(item["id"], {}).get("invariant") != item["invariant"]
+                or by_id.get(item["id"], {}).get("prevention_boundary") != item["prevention_boundary"]
+                for item in mandatory_floor
+            ):
+                raise EngineeringContextAuthorityError(
+                    "mandatory prevention invariant not rendered intact",
+                    reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED",
+                )
+            return result_for(items, elided_ids, full_count)
+
+        minimum_bytes = measure(mandatory_floor, optional_ids, 0)
+        if implicit_direct and minimum_bytes > budget_bytes:
+            # This is canonical context for lineage/inspection, not a physical
+            # prompt. Its necessary output grows with the exact applicable
+            # mandatory floor. Do not iterate over optional detail or invent a
+            # larger fixed ceiling. Unchanged selected-rules digest still
+            # covers every selected rule, even the explicitly elided advisory
+            # entries. The actual SPM route retains its independent real budget.
+            return verified_result(mandatory_floor, optional_ids, 0)
         if minimum_bytes > budget_bytes:
             raise EngineeringContextBudgetError(
                 f"mandatory prevention invariants require {minimum_bytes} bytes, exceeding the {budget_bytes}-byte budget; "
@@ -1315,20 +1342,9 @@ class EngineeringContextAuthority:
             if final_bytes > budget_bytes:
                 raise EngineeringContextBudgetError(message, measured_bytes=final_bytes, budget_bytes=budget_bytes)
             raise EngineeringContextAuthorityError(message, reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED")
-        rendered_by_id = {item["id"]: item for item in rendered}
-        if any(
-            rendered_by_id.get(item["id"], {}).get("invariant") != item["invariant"]
-            or rendered_by_id.get(item["id"], {}).get("prevention_boundary") != item["prevention_boundary"]
-            for item in mandatory_floor
-        ):
-            raise EngineeringContextAuthorityError(
-                "mandatory prevention invariant not rendered intact", reason_code="PREVENTION_CONTEXT_BUDGET_EXCEEDED"
-            )
-        return result_for(rendered, elided, len(full_ids))
+        return verified_result(rendered, elided, len(full_ids))
 
-    def canonical_json(
-        self, task_key: str, *, scope: TaskScopeContract, budget_bytes: int = DEFAULT_PREVENTION_CONTEXT_MAX_BYTES
-    ) -> str:
+    def canonical_json(self, task_key: str, *, scope: TaskScopeContract, budget_bytes: int | None = None) -> str:
         return json.dumps(
             self.compile(task_key, scope=scope, budget_bytes=budget_bytes),
             sort_keys=True,
