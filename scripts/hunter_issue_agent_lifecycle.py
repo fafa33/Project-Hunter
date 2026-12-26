@@ -467,6 +467,61 @@ def _pr737_replay_scope(
     return selected
 
 
+def _plan_knowledge_ingestion(
+    *,
+    configuration: control.Configuration,
+    view: knowledge.KnowledgeView,
+    observations: Sequence[Mapping[str, Any]],
+    trusted: frozenset[str],
+    applicability: knowledge.FamilyApplicability,
+    head: str,
+    number: int,
+    scoped_registry: Path | None = None,
+    policy_registry: Path | None = None,
+) -> tuple[list[knowledge.Write], list[str]]:
+    """One existing lifecycle plan. Scoped emission is explicitly unavailable to the default caller.
+
+    A future approved role supplies protected registry context, never a new Writer. The
+    existing signed append additionally verifies native Git inclusion at its authenticated HEAD.
+    """
+    writes, refusals = knowledge.ingestion_writes(
+        view,
+        observations,
+        repository_id=configuration.repository_id,
+        trusted_reviewers=trusted,
+        applicability=applicability,
+        exact_head=head,
+        pull_request_number=number,
+    )
+    if scoped_registry is None:
+        receipts, receipt_refusals = knowledge.receipt_writes(
+            view,
+            observations,
+            repository_id=configuration.repository_id,
+            trusted_reviewers=trusted,
+            applicability=applicability,
+            exact_head=head,
+            policy_registry=policy_registry,
+        )
+    else:
+        receipts, receipt_refusals = knowledge.receipt_writes(
+            view,
+            observations,
+            repository_id=configuration.repository_id,
+            trusted_reviewers=trusted,
+            applicability=applicability,
+            exact_head=head,
+            policy_registry=policy_registry,
+            scoped_registry=scoped_registry,
+            repository=configuration.repository,
+            owner_login=configuration.owner_login,
+        )
+    writes.extend(receipts)
+    refusals.extend(receipt_refusals)
+    writes.extend(knowledge.proven_receipts_for_head(view, head, planned=writes))
+    return writes, refusals
+
+
 def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argparse.Namespace) -> int:
     """ADR 0039 L1/L3.1: ingest authenticated inline findings independently of reviewer authority."""
 
@@ -540,29 +595,16 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             observations.extend(sonar_collector.collect("fafa33_Project-Hunter", number, head, base))
         try:
             _, view = knowledge.read(store, trust=configuration.trust, provenance=provenance)
-            writes, refusals = knowledge.ingestion_writes(
-                view,
-                observations,
-                repository_id=configuration.repository_id,
-                trusted_reviewers=trusted,
+            writes, refusals = _plan_knowledge_ingestion(
+                configuration=configuration,
+                view=view,
+                observations=observations,
+                trusted=trusted,
                 applicability=applicability,
-                exact_head=head,
-                pull_request_number=number,
+                head=head,
+                number=number,
+                policy_registry=Path(arguments.checkout) / "docs" / "DEFECT_REGISTRY.json",
             )
-            # ADR 0039 L11 (Issue #527): the fast-path Knowledge Receipt, written in the same
-            # signed batch as ingestion. Deterministic, bounded, repository-local -- every field
-            # comes from the authenticated owner disposition the collector already carries.
-            new_receipt_writes, receipt_refusals = knowledge.receipt_writes(
-                view,
-                observations,
-                repository_id=configuration.repository_id,
-                trusted_reviewers=trusted,
-                applicability=applicability,
-                exact_head=head,
-            )
-            writes = writes + new_receipt_writes
-            refusals = refusals + receipt_refusals
-            writes.extend(knowledge.proven_receipts_for_head(view, head, planned=writes))
             _, view, written = knowledge.append(
                 store,
                 writes,

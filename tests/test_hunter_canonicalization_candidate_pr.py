@@ -816,125 +816,41 @@ def test_canonicalization_provisions_pre_push_toolchain_from_setup_python():
     assert '>> "$GITHUB_PATH"' in command
 
 
-def test_canonicalization_provisions_github_ssh_host_key_before_push() -> None:
-    """The push step authenticates over SSH; a fresh runner account must not fail closed forever.
-
-    Hosted evidence (12 consecutive canonicalization runs, PRs #691-#729) showed
-    `[Hunter Canonicalization Candidate PR] FAIL: fetch base branch failed: Host key
-    verification failed.` -- the self-hosted fleet schedules this job across more than
-    one macOS runner account, and a dedicated non-interactive service account had never
-    made an interactive SSH connection, so `github.com` was absent from its own
-    `known_hosts`. This asserts the dedicated provisioning step's real text: it skips
-    work when `github.com` is already known, otherwise fetches GitHub's own published
-    host keys over HTTPS (never a blind `ssh-keyscan`/TOFU accept) and fails closed,
-    classifiable, on any step of that provisioning -- and never relaxes host-key
-    verification itself.
-    """
+def _reader_step():
     import yaml
 
-    root = Path(__file__).resolve().parents[1]
-    path = root / ".github" / "workflows" / "hunter-canonicalization-auto.yml"
-    workflow = yaml.safe_load(path.read_text())
-    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
-    (provision,) = (s for s in steps if s.get("name") == "Provision GitHub SSH host key for canonicalization push")
-    script = provision["run"]
-
-    # Runs before the step that actually pushes over SSH.
-    names = [s.get("name") for s in steps]
-    assert names.index("Provision GitHub SSH host key for canonicalization push") < names.index(
-        "Propose canonical knowledge when replayable evidence exists"
-    )
-
-    assert "ssh-keygen -F github.com" in script
-    assert "already present in known_hosts" in script
-    assert "https://api.github.com/meta" in script
-    assert "ssh_keys" in script
-
-    # SonarCloud (PR #731): `curl -L` without pinning the protocol lets a compromised or
-    # misconfigured endpoint redirect the fetch to a cleartext http:// URL. Restrict both
-    # the initial connection and any redirect target to https explicitly.
-    assert "--proto '=https'" in script
-    assert "--proto-redir '=https'" in script
-
-    assert script.count("INFRA_PROVISIONING_FAILURE") >= 1
-    lines = script.splitlines()
-    for index, line in enumerate(lines):
-        if "INFRA_PROVISIONING_FAILURE" in line:
-            following = "\n".join(lines[index : index + 3])
-            assert "exit 86" in following, following
-
-    # Never a blind TOFU accept, and never a weakened/disabled host-key check.
-    assert "ssh-keyscan" not in script
-    assert "StrictHostKeyChecking=no" not in script
-    assert "StrictHostKeyChecking=accept-new" not in script
-    assert "UserKnownHostsFile=/dev/null" not in script
+    workflow = yaml.safe_load(Path(".github/workflows/hunter-canonicalization-auto.yml").read_text())
+    job = workflow["jobs"]["canonicalize"]
+    step = next(s for s in job["steps"] if s["name"] == "Plan canonical knowledge with read-only authority")
+    return workflow, job, step
 
 
-def test_canonicalization_binds_the_push_to_the_exact_known_hosts_file_it_just_verified() -> None:
-    """Regression: `ssh`'s own tilde expansion ignored this job's `$HOME` on the fallback runner.
-
-    Hosted evidence (12 real runs across PRs #592-#723) showed the provisioning step reporting
-    `github.com` present, immediately followed by the push step's `git fetch` still failing
-    `Host key verification failed`. Reproduced the exact mechanism directly (not assumed): macOS's
-    OpenSSH resolves the default `UserKnownHostsFile ~/.ssh/known_hosts` directive's `~` from the
-    invoking account's password-database home, not from the `$HOME` environment variable --
-    confirmed live with `dscl . -read ... NFSHomeDirectory` and `ssh -G github.com` disagreeing with
-    an overridden `$HOME`. The self-hosted fleet's fallback runner account has its `$HOME`
-    overridden by its own launchd service definition, so this divergence is exactly its situation.
-    The fix: pass the exact file this step just verified as an explicit `-o UserKnownHostsFile=`
-    value (never subject to `~` resolution) rather than letting the next step's `ssh` invocation
-    fall back to its own default, ambient lookup.
-    """
-    import yaml
-
-    root = Path(__file__).resolve().parents[1]
-    path = root / ".github" / "workflows" / "hunter-canonicalization-auto.yml"
-    workflow = yaml.safe_load(path.read_text())
-    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
-    (provision,) = (s for s in steps if s.get("name") == "Provision GitHub SSH host key for canonicalization push")
-    script = provision["run"]
-
-    assert 'core.sshCommand "ssh -o UserKnownHostsFile=$HOME/.ssh/known_hosts' in script
-    assert "StrictHostKeyChecking=yes" in script
-
-    # Applies to both the already-provisioned and the freshly-provisioned path: the fetch in the
-    # next step runs unconditionally either way, so this binding must not live inside the `if`/`else`.
-    lines = script.splitlines()
-    binding_index = next(i for i, line in enumerate(lines) if line.lstrip().startswith("git config core.sshCommand"))
-    assert not lines[binding_index].startswith(" "), "the binding must run unconditionally, not inside if/else"
+def test_canonicalization_provisions_github_ssh_host_key_before_push():
+    # Historical selector retained: hosted reader must not use a writer SSH key.
+    workflow, job, step = _reader_step()
+    assert job["runs-on"] == ["self-hosted", "macOS", "hunter-reviewer"]
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert "git@github.com" not in step["run"]
+    assert "--read-only" in step["run"]
+    assert "git remote get-url origin" in step["run"]
 
 
-def test_canonicalization_binds_identity_files_under_home_without_removing_defaults() -> None:
-    """Regression: the same `~`-expansion defect also governs ssh's default `IdentityFile` lookup.
+def test_canonicalization_binds_the_push_to_the_exact_known_hosts_file_it_just_verified():
+    _, _, step = _reader_step()
+    assert step["env"]["GIT_CONFIG_KEY_2"] == "http.followRedirects"
+    assert step["env"]["GIT_CONFIG_VALUE_2"] == "false"
+    assert step["env"]["GIT_CONFIG_KEY_3"] == "protocol.allow"
+    assert step["env"]["GIT_CONFIG_VALUE_3"] == "never"
+    assert "protocol.https.allow" in step["run"]
 
-    Real evidence (PRs #592, #553, #622, #693, #719, #722) showed that once the known_hosts binding
-    let the fallback-runner fetch past host-key verification, it failed closed one layer deeper with
-    `Permission denied (publickey)`. Confirmed directly: ssh's default `IdentityFile ~/.ssh/id_*`
-    entries are `~`-expanded through the same password-database home as `UserKnownHostsFile`, not
-    `$HOME` -- so a key provisioned at this job's `$HOME`-relative path (matching every other path
-    this job already uses) would be invisible to ssh's own default identity search for the identical
-    reason. This asserts the explicit, additive (never `IdentitiesOnly=yes`) binding is present, and
-    that the diagnostic listing of `$HOME/.ssh` never reads or prints file contents.
-    """
-    import yaml
 
-    root = Path(__file__).resolve().parents[1]
-    path = root / ".github" / "workflows" / "hunter-canonicalization-auto.yml"
-    workflow = yaml.safe_load(path.read_text())
-    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
-    (provision,) = (s for s in steps if s.get("name") == "Provision GitHub SSH host key for canonicalization push")
-    script = provision["run"]
-
-    for name in ("id_ed25519", "id_rsa", "id_ecdsa"):
-        assert f"-o IdentityFile=$HOME/.ssh/{name}" in script
-
-    # Additive, not exclusive: never remove ssh's own other default identities (an agent, say).
-    assert "-o IdentitiesOnly" not in script
-
-    # The diagnostic lists the directory (filenames/permissions) -- it must never cat/read a file.
-    assert 'ls -la "$HOME/.ssh"' in script
-    for forbidden in ("cat ", "BEGIN", "PRIVATE KEY"):
-        assert forbidden not in script
+def test_canonicalization_binds_identity_files_under_home_without_removing_defaults():
+    _, _, step = _reader_step()
+    assert step["env"]["GIT_CONFIG_KEY_0"] == "credential.helper"
+    assert step["env"]["GIT_CONFIG_VALUE_0"] == ""
+    assert step["env"]["GIT_CONFIG_KEY_1"] == "credential.https://github.com.helper"
+    assert step["env"]["GIT_CONFIG_VALUE_1"] == "!gh auth git-credential"
+    assert step["env"]["GIT_TERMINAL_PROMPT"] == "0"
 
 
 def test_governed_review_request_rejects_missing_issue_criteria(tmp_path: Path) -> None:
@@ -1060,11 +976,12 @@ def test_automatic_canonicalization_proposal_has_read_only_graphql_auth() -> Non
     assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
     assert "permissions" not in job
     steps = {step["name"]: step for step in job["steps"]}
-    proposal = steps["Propose canonical knowledge when replayable evidence exists"]
+    proposal = steps["Plan canonical knowledge with read-only authority"]
     assert proposal["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert "GITHUB_TOKEN" not in proposal["env"]
     assert "hunter_canonicalization_candidate_pr.py" in proposal["run"]
-    assert "git@github.com:${REPOSITORY}.git" in proposal["run"]
+    assert "--read-only" in proposal["run"]
+    assert "git@github.com" not in proposal["run"]
 
 
 def test_pr_creation_does_not_inherit_read_only_workflow_token(monkeypatch) -> None:
@@ -1248,3 +1165,638 @@ def test_propose_accepts_registry_extension_sharing_preventive_family(origin_rep
     )
     assert "OPENED" in result
     assert recorder.pr_create_calls == 1
+
+
+class ReadOnlyRun(RecordingRun):
+    def _fake_gh(self, command):
+        if command[1:3] == ["pr", "view"] and "state,mergedAt,headRefOid,baseRefOid" in command:
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=json.dumps(
+                    {
+                        "state": "MERGED" if self.source_merged else "OPEN",
+                        "mergedAt": "2026-10-07T00:00:00Z",
+                        "headRefOid": HEAD,
+                        "baseRefOid": BASE,
+                    }
+                ),
+                stderr="",
+            )
+        if (
+            command[1:3] == ["pr", "view"]
+            and "state,headRefOid,headRefName,baseRefName,isCrossRepository,headRepositoryOwner" in command
+        ):
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=json.dumps(
+                    {
+                        "state": "OPEN",
+                        "headRefOid": self.candidate_head,
+                        "headRefName": self.candidate_branch,
+                        "baseRefName": "main",
+                        "isCrossRepository": False,
+                        "headRepositoryOwner": {"login": "fafa33"},
+                    }
+                ),
+                stderr="",
+            )
+        return super()._fake_gh(command)
+
+
+@pytest.mark.parametrize("classification,expected", [("false-positive", "NO-OP"), ("confirmed", "PENDING_DELTA")])
+def test_read_only_plan_without_writer_credentials(origin_repo, tmp_path, monkeypatch, classification, expected):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    recorder = ReadOnlyRun()
+    result = candidate_pr.propose(
+        pr=201,
+        head=HEAD,
+        base=BASE,
+        observations=[_observation(201, classification=classification)],
+        repo=str(origin_repo),
+        repo_root=tmp_path / "seed",
+        run=recorder,
+        read_only=True,
+    )
+    plan = json.loads(result)
+    assert plan["state"] == expected
+    assert (plan["source_pr"], plan["head"], plan["base"]) == (201, HEAD, BASE)
+    assert len(plan["observations_sha256"]) == len(plan["registry_sha256"]) == 64
+    assert not any(
+        "push" in c or "commit" in c and "git" in c or c[:3] == ["gh", "pr", "create"] for c in recorder.calls
+    )
+
+
+def test_read_only_plan_refuses_wrong_revision(origin_repo, tmp_path):
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="exact"):
+        candidate_pr.propose(
+            pr=201,
+            head="c" * 40,
+            base=BASE,
+            observations=[],
+            repo=str(origin_repo),
+            repo_root=tmp_path / "seed",
+            run=ReadOnlyRun(),
+            read_only=True,
+        )
+
+
+def test_reader_orphan_and_fetch_failure_without_writer(tmp_path, monkeypatch):
+    # Minimal actual Git history, no credentials and no full test-fixture clone.
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    origin.mkdir()
+    _git(["init", "-q", "--bare", "-b", "main"], cwd=origin)
+    _git(["init", "-q", "-b", "main"], cwd=seed)
+    _git(["config", "user.email", "fixture@example.invalid"], cwd=seed)
+    _git(["config", "user.name", "Fixture"], cwd=seed)
+    for rel in (candidate_pr.REGISTRY_RELATIVE_PATH, candidate_pr.DISPOSITIONS_RELATIVE_PATH):
+        path = seed / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rel, path)
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-q", "-m", "seed"], cwd=seed)
+    _git(["remote", "add", "origin", str(origin)], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    base_tip = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    branch = candidate_pr.ACTIVE_BRANCH_PREFIX + base_tip[:16]
+    _git(["checkout", "-b", branch], cwd=seed)
+    path = seed / candidate_pr.REGISTRY_RELATIVE_PATH
+    path.write_text(path.read_text() + "\n")
+    _git(["add", str(path)], cwd=seed)
+    _git(["commit", "-q", "-m", "knowledge delta"], cwd=seed)
+    _git(["push", "-q", "origin", branch], cwd=seed)
+    recorder = ReadOnlyRun()
+    kwargs = dict(pr=201, head=HEAD, base=BASE, observations=[], repo=str(origin), repo_root=seed, read_only=True)
+    plan = json.loads(candidate_pr.propose(**kwargs, run=recorder))
+    assert plan["state"] == "PENDING_ORPHAN" and plan["branch"] == branch
+    assert not any("push" in c or c[:3] == ["gh", "pr", "create"] for c in recorder.calls)
+    assert json.loads(candidate_pr.propose(**kwargs, run=ReadOnlyRun(source_merged=False)))["state"] == "DEFERRED"
+
+    class FailedFetch(ReadOnlyRun):
+        def __call__(self, command):
+            if "fetch" in command and branch == command[-1]:
+                raise subprocess.CalledProcessError(1, command, output="", stderr="Permission denied")
+            return super().__call__(command)
+
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="fetch dedicated branch"):
+        candidate_pr.propose(**kwargs, run=FailedFetch())
+    # No legacy writer entry through the hosted CLI or by omitting the flag.
+    obs = tmp_path / "observations.json"
+    obs.write_text("[]")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert candidate_pr.main(["--pr", "201", "--head", HEAD, "--base", BASE, "--observations", str(obs)]) == 1
+
+
+def _handoff_fixture(plan, raw, reader_sha):
+    import hashlib
+    import io
+    import zipfile
+
+    manifest = candidate_pr.make_handoff(
+        plan,
+        raw,
+        repository="fafa33/Project-Hunter",
+        run_id=7001,
+        attempt=1,
+        reader_sha=reader_sha,
+        workflow_sha=reader_sha,
+    )
+    buf = io.BytesIO()
+    name = f"hunter-finding-lifecycle-{plan['source_pr']}-{plan['head']}"
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("hunter-finding-lifecycle.json", raw)
+        archive.writestr("hunter-canonicalization-handoff.json", json.dumps(manifest))
+    payload = buf.getvalue()
+    meta = {
+        "id": 8001,
+        "name": name,
+        "expired": False,
+        "size_in_bytes": len(payload),
+        "digest": "sha256:" + hashlib.sha256(payload).hexdigest(),
+        "workflow_run": {
+            "id": 7001,
+            "repository_id": 1292945327,
+            "head_repository_id": 1292945327,
+            "head_sha": plan["head"],
+        },
+    }
+    run = {
+        "id": 7001,
+        "workflow_id": 368226325,
+        "path": ".github/workflows/hunter-canonicalization-auto.yml",
+        "status": "completed",
+        "conclusion": "success",
+        "event": "pull_request",
+        "head_sha": plan["head"],
+        "run_attempt": 1,
+        "repository": {"id": 1292945327, "full_name": "fafa33/Project-Hunter"},
+        "head_repository": {"id": 1292945327},
+    }
+
+    def api(endpoint):
+        if endpoint == "user":
+            return b'{"login":"fafa33"}'
+        if endpoint.endswith("/artifacts/8001/zip"):
+            return payload
+        if endpoint.endswith("/artifacts/8001"):
+            return json.dumps(meta).encode()
+        if endpoint.endswith("/runs/7001"):
+            return json.dumps(run).encode()
+        raise AssertionError(endpoint)
+
+    return manifest, payload, meta, run, api
+
+
+def test_handoff_receives_verified_archive_and_rejects_tamper(tmp_path):
+    raw = json.dumps([_observation(201)]).encode()
+    plan = {
+        "state": "PENDING_DELTA",
+        "source_pr": 201,
+        "head": HEAD,
+        "base": BASE,
+        "main": "c" * 40,
+        "branch": "fix/hunter-canonicalization-" + "c" * 16,
+        "previous_sha": None,
+        "existing_pr": None,
+        "planning_base": "c" * 40,
+        "observations_sha256": candidate_pr._canonical_digest(json.loads(raw)),
+        "registry_sha256": "a" * 64,
+        "dispositions_sha256": "b" * 64,
+        "planned_registry_sha256": "c" * 64,
+        "planned_dispositions_sha256": "b" * 64,
+        "raw_disposition_delta": False,
+        "integrated_proposal_ids": ["proposal"],
+    }
+    manifest, payload, meta, run, api = _handoff_fixture(plan, raw, "c" * 40)
+    received, observations, archive = candidate_pr.receive_handoff(8001, api=api)
+    assert received == manifest and observations == json.loads(raw) and archive == payload
+    meta["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="digest"):
+        candidate_pr.receive_handoff(8001, api=api)
+    import hashlib
+
+    meta["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+    run["conclusion"] = "failure"
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="run"):
+        candidate_pr.receive_handoff(8001, api=api)
+    run["conclusion"] = "success"
+    run["event"] = "workflow_dispatch"
+    run["head_branch"] = "untrusted-candidate"
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="run"):
+        candidate_pr.receive_handoff(8001, api=api)
+
+
+def test_handoff_prepare_restart_and_duplicate_bytes(tmp_path, monkeypatch):
+    # Real stable content snapshots: independent prepare is re-derived; interruption
+    # after one file is recovered only if remaining bytes are exactly old/new.
+    old = {
+        "docs/DEFECT_REGISTRY.json": b"old registry\n",
+        "docs/REVIEWER_FINDING_DISPOSITIONS.json": b"old dispositions\n",
+    }
+    new = {
+        "docs/DEFECT_REGISTRY.json": b"new registry bytes\n",
+        "docs/REVIEWER_FINDING_DISPOSITIONS.json": b"new dispositions bytes\n",
+    }
+    for rel, data in old.items():
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    original = candidate_pr._atomic_evidence_write
+    calls = []
+
+    def interrupt(path, data):
+        calls.append(path)
+        if len(calls) == 2:
+            raise OSError("simulated termination")
+        original(path, data)
+
+    monkeypatch.setattr(candidate_pr, "_atomic_evidence_write", interrupt)
+    with pytest.raises(OSError, match="termination"):
+        candidate_pr.prepare_knowledge_bytes(tmp_path, old, new)
+    monkeypatch.setattr(candidate_pr, "_atomic_evidence_write", original)
+    assert candidate_pr.prepare_knowledge_bytes(tmp_path, old, new) == "PREPARED"
+    assert candidate_pr.prepare_knowledge_bytes(tmp_path, old, new) == "ALREADY_PREPARED"
+    assert all((tmp_path / rel).read_bytes() == data for rel, data in new.items())
+    (tmp_path / next(iter(old))).write_bytes(b"foreign modification")
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="different"):
+        candidate_pr.prepare_knowledge_bytes(tmp_path, old, new)
+
+
+def test_handoff_receipt_to_writer_resume_and_reconcile(tmp_path, monkeypatch):
+    # Real Git branch/ref and file operations; only authenticated GitHub API
+    # responses, PR existence, and fixture persistent-path classification are mocked.
+    import hunter_pre_push
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda path: None)
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    origin.mkdir()
+    _git(["init", "-q", "--bare", "-b", "main"], cwd=origin)
+    _git(["init", "-q", "-b", "main"], cwd=seed)
+    _git(["config", "user.email", "fixture@example.invalid"], cwd=seed)
+    _git(["config", "user.name", "Fixture"], cwd=seed)
+    for rel in (
+        candidate_pr.REGISTRY_RELATIVE_PATH,
+        candidate_pr.DISPOSITIONS_RELATIVE_PATH,
+        candidate_pr._HANDOFF_WORKFLOW_PATH,
+    ):
+        path = seed / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rel, path)
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-q", "-m", "trusted seed"], cwd=seed)
+    _git(["remote", "add", "origin", str(origin)], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    main = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    branch = candidate_pr.ACTIVE_BRANCH_PREFIX + main[:16]
+    obs = [_observation(201)]
+    kwargs = dict(pr=201, head=HEAD, base=BASE, repo=str(origin), repo_root=seed, read_only=True)
+    plan = json.loads(candidate_pr.propose(observations=obs, run=ReadOnlyRun(), **kwargs))
+    assert plan["state"] == "PENDING_DELTA"
+    _, _, metadata, official_run, api = _handoff_fixture(plan, json.dumps(obs).encode(), main)
+    _git(["checkout", "-b", branch], cwd=seed)
+    scope = {
+        "base_ref": "main",
+        "base_sha": main,
+        "branch_pattern": branch,
+        "allowed_paths": [
+            candidate_pr.REGISTRY_RELATIVE_PATH,
+            candidate_pr.DISPOSITIONS_RELATIVE_PATH,
+            candidate_pr.pre_ready.REVIEW_RELATIVE_PATH,
+        ],
+        "prohibited_paths": ["config", "configs"],
+    }
+    downloads = []
+    source_deleted = False
+    unauthorized = False
+
+    def authenticated_api(endpoint):
+        if endpoint == "user" and unauthorized:
+            return b'{"login":"untrusted"}'
+        if source_deleted and "/actions/" in endpoint:
+            raise candidate_pr.HandoffSourceUnavailable("explicit missing source")
+        if endpoint.endswith("/issues/532"):
+            return json.dumps(
+                {"number": 532, "body": "<!-- hunter-task-scope-v1\n" + json.dumps(scope) + "\n-->"}
+            ).encode()
+        if endpoint.endswith("/zip"):
+            downloads.append(endpoint)
+        return api(endpoint)
+
+    # Missing approved scope fails closed before touching either knowledge path.
+    previous_scope_base = scope["base_sha"]
+    scope["base_sha"] = "0" * 40
+    baseline = (seed / candidate_pr.REGISTRY_RELATIVE_PATH).read_bytes()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="scope/admission"):
+        candidate_pr.consume_handoff(
+            8001, root=seed, repo=str(origin), prepare=True, api=authenticated_api, run=ReadOnlyRun()
+        )
+    assert (seed / candidate_pr.REGISTRY_RELATIVE_PATH).read_bytes() == baseline
+    scope["base_sha"] = previous_scope_base
+    recorder = ReadOnlyRun()
+    first = candidate_pr.consume_handoff(
+        8001, root=seed, repo=str(origin), prepare=True, api=authenticated_api, run=recorder
+    )
+    assert first["action"] == "PREPARE_DELTA" and first["preparation"] == "PREPARED"
+    assert first["publication_authorized"] is False
+    # A fresh process after official expiration must recover authenticated
+    # intake without downloading again; an actual contradictory run must fail.
+    metadata["expired"] = True
+    official_run["conclusion"] = "failure"
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="run"):
+        candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=authenticated_api, run=ReadOnlyRun())
+    official_run["conclusion"] = "success"
+    second = candidate_pr.consume_handoff(
+        8001, root=seed, repo=str(origin), prepare=True, api=authenticated_api, run=ReadOnlyRun()
+    )
+    assert second["preparation"] == "ALREADY_PREPARED" and len(downloads) == 1
+    # A missing source is not equivalent to a revoked Writer or a contradiction.
+    unauthorized = True
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="owner Writer"):
+        candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=authenticated_api, run=ReadOnlyRun())
+    unauthorized = False
+    source_deleted = True
+    with candidate_pr._handoff_lock(seed, ReadOnlyRun()) as evidence:
+        assert candidate_pr.handoff_artifact_for_run(7001, api=authenticated_api, evidence=evidence) == 8001
+        archive_path = evidence / "8001.zip"
+        original_archive = archive_path.read_bytes()
+        archive_path.write_bytes(original_archive + b"tampered")
+        with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="digest"):
+            candidate_pr._consume_locked(
+                8001,
+                evidence=evidence,
+                root=seed,
+                repo=str(origin),
+                prepare=False,
+                api=authenticated_api,
+                run=ReadOnlyRun(),
+            )
+        archive_path.write_bytes(original_archive)
+
+    assert not any("push" in c or c[:3] == ["gh", "pr", "create"] for c in recorder.calls)
+    # Simulate the separately authorized existing Writer sink with a local-only
+    # fixture commit/push. A crash after push must not repeat the push.
+    _git(["add", candidate_pr.REGISTRY_RELATIVE_PATH, candidate_pr.DISPOSITIONS_RELATIVE_PATH], cwd=seed)
+    _git(["commit", "-qm", "fixture writer candidate"], cwd=seed)
+    _git(["push", "-q", "origin", branch], cwd=seed)
+    orphan = candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=authenticated_api, run=ReadOnlyRun())
+    assert orphan["action"] == "RECOVER_EXISTING_PR" and orphan["plan"]["previous_sha"]
+    existing = ReadOnlyRun(existing_pr=900)
+    existing.candidate_head = orphan["plan"]["previous_sha"]
+    existing.candidate_branch = branch
+    represented = candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=authenticated_api, run=existing)
+    assert represented["action"] == "ALREADY_REPRESENTED"
+    assert represented["plan"]["existing_pr"] == 900
+    assert len(downloads) == 1
+    # Integration of the exact bytes into local fixture main proves terminal
+    # content; a no-op alone is insufficient to say canonicalized.
+    _git(["checkout", "main"], cwd=seed)
+    _git(["merge", "--ff-only", branch], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    completed = candidate_pr.consume_handoff(
+        8001, root=seed, repo=str(origin), api=authenticated_api, run=ReadOnlyRun()
+    )
+    assert completed["action"] == "CANONICALIZED"
+    assert completed["plan"]["registry_sha256"] == plan["planned_registry_sha256"]
+    assert len(downloads) == 1
+
+
+def test_handoff_adjudication_retains_raw_without_receipt(tmp_path, monkeypatch):
+    import hashlib
+
+    import hunter_pre_push
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda path: None)
+
+    # Use real captured #861 row shape, with the local source fixture identity.
+    from test_incremental_knowledge_learning import ACTUAL_861
+
+    row = {**ACTUAL_861, "source_pr": 201, "reviewed_head_sha": HEAD, "reviewed_base_sha": BASE}
+    raw = json.dumps([row]).encode()
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    origin.mkdir()
+    _git(["init", "-q", "--bare", "-b", "main"], cwd=origin)
+    _git(["init", "-q", "-b", "main"], cwd=seed)
+    _git(["config", "user.email", "fixture@example.invalid"], cwd=seed)
+    _git(["config", "user.name", "Fixture"], cwd=seed)
+    for rel in (
+        candidate_pr.REGISTRY_RELATIVE_PATH,
+        candidate_pr.DISPOSITIONS_RELATIVE_PATH,
+        candidate_pr._HANDOFF_WORKFLOW_PATH,
+    ):
+        target = seed / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rel, target)
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-qm", "trusted seed"], cwd=seed)
+    _git(["remote", "add", "origin", str(origin)], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    main = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    plan = json.loads(
+        candidate_pr.propose(
+            pr=201,
+            head=HEAD,
+            base=BASE,
+            observations=[row],
+            repo=str(origin),
+            repo_root=seed,
+            read_only=True,
+            run=ReadOnlyRun(),
+        )
+    )
+    assert plan["state"] == "PENDING_ADJUDICATION"
+    _, archive, metadata, _, api = _handoff_fixture(plan, raw, main)
+    metadata["expired"] = True
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError):
+        candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=api, run=ReadOnlyRun())
+    metadata["expired"] = False
+    result = candidate_pr.consume_handoff(8001, root=seed, repo=str(origin), api=api, run=ReadOnlyRun())
+    metadata["expired"] = True
+    assert result["action"] == "AWAITING_ADJUDICATION" and result["publication_authorized"] is False
+    assert result["archive_sha256"] == hashlib.sha256(archive).hexdigest()
+    assert (seed / ".git/hunter-canonicalization-handoffs/8001.zip").read_bytes() == archive
+    assert result["plan"]["integrated_proposal_ids"] == []
+    # Existing Writer's authorized registry scope can durably prepare the
+    # raw unvalidated disposition, never a new family or signed receipt.
+    import hunter_pre_push
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda path: None)
+    _git(["checkout", "-b", plan["branch"]], cwd=seed)
+    scope = {
+        "base_ref": "main",
+        "base_sha": main,
+        "branch_pattern": plan["branch"],
+        "allowed_paths": [
+            candidate_pr.REGISTRY_RELATIVE_PATH,
+            candidate_pr.DISPOSITIONS_RELATIVE_PATH,
+            candidate_pr.pre_ready.REVIEW_RELATIVE_PATH,
+        ],
+        "prohibited_paths": ["config", "configs"],
+    }
+
+    def writer_api(endpoint):
+        if endpoint.endswith("/issues/532"):
+            return json.dumps(
+                {"number": 532, "body": "<!-- hunter-task-scope-v1\n" + json.dumps(scope) + "\n-->"}
+            ).encode()
+        return api(endpoint)
+
+    registry_before = (seed / candidate_pr.REGISTRY_RELATIVE_PATH).read_bytes()
+    prepared = candidate_pr.consume_handoff(
+        8001, root=seed, repo=str(origin), prepare=True, api=writer_api, run=ReadOnlyRun()
+    )
+    assert prepared["action"] == "AWAITING_ADJUDICATION" and prepared["preparation"] == "PREPARED"
+    dispositions = json.loads((seed / candidate_pr.DISPOSITIONS_RELATIVE_PATH).read_text())
+    row_matches = [r for r in dispositions["findings"] if r["id"] == "RFD-AUTO-201-review-comment-5057007273"]
+    assert len(row_matches) == 1 and row_matches[0]["validation_state"] == "unvalidated"
+    assert (seed / candidate_pr.REGISTRY_RELATIVE_PATH).read_bytes() == registry_before
+    duplicate = candidate_pr.consume_handoff(
+        8001, root=seed, repo=str(origin), prepare=True, api=writer_api, run=ReadOnlyRun()
+    )
+    assert duplicate["preparation"] == "ALREADY_PREPARED"
+
+
+def test_approved_writer_completion_never_repeats_push_or_draft(monkeypatch, tmp_path):
+    """External publication boundary mocked; crash after push recovers exact orphan."""
+    from contextlib import nullcontext
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    signed = "c" * 40
+    plan = {
+        "source_pr": 201,
+        "head": HEAD,
+        "base": BASE,
+        "main": "d" * 40,
+        "branch": "fix/hunter-canonicalization-" + "d" * 16,
+        "previous_sha": None,
+        "planning_base": "d" * 40,
+        "planned_registry_sha256": "a" * 64,
+        "planned_dispositions_sha256": "b" * 64,
+        "existing_pr": None,
+    }
+    actions = iter(
+        [
+            {"action": "PREPARE_DELTA", "plan": dict(plan)},
+            {"action": "RECOVER_EXISTING_PR", "plan": {**plan, "previous_sha": signed}},
+            {"action": "ALREADY_REPRESENTED", "plan": {**plan, "previous_sha": signed, "existing_pr": 901}},
+        ]
+    )
+    monkeypatch.setattr(candidate_pr, "_consume_locked", lambda *a, **k: next(actions))
+    monkeypatch.setattr(candidate_pr, "_handoff_lock", lambda *a, **k: nullcontext(tmp_path))
+    calls = []
+
+    def verify(root, current, expected, **kwargs):
+        assert expected == signed
+        calls.append("exact-authorized-head")
+
+    monkeypatch.setattr(candidate_pr, "_verify_signed_writer", verify)
+    remote = {"sha": None, "pr": None}
+    monkeypatch.setattr(candidate_pr, "_verify_live_writer_refs", lambda *a, **k: None)
+
+    def run(command):
+        if "hunter_push.py" in " ".join(command):
+            calls.append("canonical-push")
+            remote["sha"] = signed
+        if command[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(command, 0, stdout='{"login":"fafa33"}', stderr="")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(candidate_pr, "_existing_open_pr_number", lambda *a: remote["pr"])
+
+    def create(*a, **k):
+        calls.append("create-draft")
+        if calls.count("create-draft") == 1:
+            raise candidate_pr.CanonicalizationCandidatePrError("simulated interruption after push")
+        remote["pr"] = 901
+        return "https://example.invalid/pull/901"
+
+    monkeypatch.setattr(candidate_pr, "_open_candidate_pr", create)
+    monkeypatch.setattr(candidate_pr, "_remote_generation_sha", lambda *a: remote["sha"])
+    monkeypatch.setattr(candidate_pr, "_verify_exact_candidate_pr", lambda *a, **k: None)
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="interruption"):
+        candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=signed, run=run)
+    result = candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=signed, run=run)
+    assert result["pr_number"] == 901 and result["publication"] == "RECOVERED_DRAFT"
+    result = candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=signed, run=run)
+    assert result["publication"] == "ALREADY_REPRESENTED"
+    assert calls.count("canonical-push") == 1 and calls.count("create-draft") == 2
+
+
+def test_handoff_run_ingress_selects_one_exact_existing_artifact():
+    record = {"id": 8001, "expired": False, "name": "hunter-finding-lifecycle-201-" + HEAD}
+    response = {"total_count": 1, "artifacts": [record]}
+    calls = []
+
+    def api(endpoint):
+        calls.append(endpoint)
+        return json.dumps(response).encode()
+
+    assert candidate_pr.handoff_artifact_for_run(7001, api=api) == 8001
+    assert calls == ["repos/fafa33/Project-Hunter/actions/runs/7001/artifacts"]
+    response["total_count"] = 2
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="incomplete"):
+        candidate_pr.handoff_artifact_for_run(7001, api=api)
+    response["artifacts"].append({**record, "id": 8002})
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="unique"):
+        candidate_pr.handoff_artifact_for_run(7001, api=api)
+
+
+def test_handoff_unaccepted_run_index_does_not_authorize_recovery(tmp_path):
+    evidence = tmp_path / "intake"
+    evidence.mkdir(mode=0o700)
+    candidate_pr._atomic_evidence_write(evidence / "run-7001.json", b'{"artifact_id":8001,"run_id":7001}')
+
+    def missing(endpoint):
+        raise candidate_pr.HandoffSourceUnavailable("source disappeared before acceptance")
+
+    with pytest.raises(candidate_pr.HandoffSourceUnavailable, match="before durable intake"):
+        candidate_pr.handoff_artifact_for_run(7001, api=missing, evidence=evidence)
+
+
+def test_handoff_private_file_and_hosted_intake_rejected(tmp_path, monkeypatch):
+    path = tmp_path / "proof"
+    path.write_bytes(b"not trusted")
+    path.chmod(0o644)
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="private Writer"):
+        candidate_pr._private_read(path)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="isolated Actions"):
+        with candidate_pr._handoff_lock(tmp_path, ReadOnlyRun()):
+            pytest.fail("Reader entered the Writer cache")
+
+
+def test_preserved_handoff_rejects_changed_live_event():
+    plan = {"state": "DEFERRED", "source_pr": 201, "head": HEAD, "base": BASE}
+    _, archive, metadata, live_run, api = _handoff_fixture(plan, b"[]", HEAD)
+    saved_run = json.loads(json.dumps(live_run))
+    live_run["event"] = "workflow_dispatch"
+    live_run["head_branch"] = "main"
+    # Both events independently satisfy the closed schema, but they are not
+    # interchangeable source authority for the already accepted artifact.
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="provenance changed"):
+        candidate_pr._check_preserved_source(8001, metadata, saved_run, archive, api=api)
+
+
+def test_scoped_canonicalization_plan_is_pending_without_signed_receipt():
+    import hunter_canonicalization_candidate_pr as candidate
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    result = candidate.compute_plan(
+        pr=861,
+        head=raw["reviewed_head_sha"],
+        base=raw["reviewed_base_sha"],
+        observations=[raw],
+        origin_registry_bytes=Path("docs/DEFECT_REGISTRY.json").read_bytes(),
+    )
+    assert not result.changed and result.pending_adjudication == 1

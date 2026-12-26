@@ -213,3 +213,74 @@ def test_materialization_cli_has_no_caller_selected_registry_write_target():
     assert 'add_argument("--registry"' not in script
     assert 'add_argument("ledger"' not in script
     assert 'registry = Path("docs/DEFECT_REGISTRY.json")' not in script
+
+
+def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
+    import json
+    import subprocess
+
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+    from test_issue_agent_knowledge import BY, KEY, REVIEWERS, TRUST, _fixture_registry_commit, trusted
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+    from hunter.automation import issue_agent_state as state
+    from hunter.evidence_intelligence.controlled_learning_integration import integrate_learning_ledger
+    from hunter.evidence_intelligence.incremental_knowledge_learning import build_learning_ledger
+
+    raw = scoped_dff099_observation()
+    registry, writer_head = _fixture_registry_commit(tmp_path)
+    registry_bytes = registry.read_bytes()
+    ledger = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], [raw], registry)
+    pending = integrate_learning_ledger(ledger, registry_bytes)
+    assert not pending.changed and pending.pending_adjudication == 1
+    remote = tmp_path / "scoped-remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    store = state.GitLedgerStore(str(remote), workdir=tmp_path / "scoped-reader")
+    empty = knowledge.KnowledgeView(repository_id=1)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingestion, refused = knowledge.ingestion_writes(
+        empty, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    assert not refused
+    receipts, refused = knowledge.receipt_writes(
+        empty,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    knowledge.append(
+        store,
+        [*ingestion, *receipts],
+        trust=TRUST,
+        provenance=trusted,
+        signing_key=KEY,
+        recorded_by={**BY, "head_sha": writer_head, "role": "knowledge-ingest"},
+        recorded_at="2026-10-04T12:00:00Z",
+        v2_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+    result = integrate_learning_ledger(ledger, registry_bytes, verified_knowledge=view)
+    assert result.changed and result.pending_adjudication == 0
+    before, after = json.loads(registry_bytes), json.loads(result.registry_bytes)
+    old_family = next(f for f in before["families"] if f["id"] == "DFF-099")
+    new_family = next(f for f in after["families"] if f["id"] == "DFF-099")
+    assert old_family["invariant"] == new_family["invariant"]
+    assert old_family["learning_clauses"] == new_family["learning_clauses"]
+    assert len(new_family["sources"]) == len(old_family["sources"]) + 1
+    assert raw["owner_adjudication"]["reply_sha256"] in new_family["sources"][-1]
+    assert not integrate_learning_ledger(ledger, result.registry_bytes, verified_knowledge=view).changed
+    # Fresh plan on already integrated protected bytes preserves idempotency even as registry digest evolves.
+    registry.write_bytes(result.registry_bytes)
+    fresh = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], [raw], registry)
+    assert not integrate_learning_ledger(fresh, result.registry_bytes, verified_knowledge=view).changed

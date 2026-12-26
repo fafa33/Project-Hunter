@@ -5,12 +5,18 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import asdict
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from hunter.automation.issue_agent_knowledge import receipt_schema_problems
 from hunter.evidence_intelligence.knowledge_event_ingestion import EVENT_SCHEMA_VERSION, SOURCE_MAP, ingest_event
-from hunter.evidence_intelligence.knowledge_extraction_authority import KnowledgeExtractionAuthority
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    KnowledgeExtractionAuthority,
+    KnowledgeExtractionError,
+    proposal_payload,
+    validate_owner_adjudication,
+)
 
 LEDGER_SCHEMA = "hunter-learning-ledger-v1"
 _ALLOWED = {
@@ -34,6 +40,20 @@ _ALLOWED = {
     "claimed_family_id",
 }
 
+# Current inline GitHub review observations carry the receipt transport metadata.
+# The historical/top-level/Sonar form has none. A partial profile is not a
+# version conversion and must never be treated as a legacy observation.
+_RECEIPT_METADATA = {
+    "obligation",
+    "receipt_eligible",
+    "adoption_input_incomplete",
+    "receipt_invariant",
+    "receipt_fix_reference",
+    "receipt_affected_path",
+    "receipt_regression_evidence",
+    "receipt_family_id",
+}
+
 
 class LearningLedgerError(ValueError):
     """Raised when observations cannot be bound safely to the requested exact head."""
@@ -48,7 +68,7 @@ def _digest(value: Any) -> str:
 def _validate_observation(raw: Any, pr: int, head: str, base: str) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise LearningLedgerError("learning observation must be an object")
-    unknown = sorted(set(raw) - _ALLOWED)
+    unknown = sorted(set(raw) - _ALLOWED - _RECEIPT_METADATA - {"owner_adjudication"})
     if unknown:
         raise LearningLedgerError(f"learning observation has unknown fields: {', '.join(unknown)}")
     source = raw.get("source")
@@ -73,7 +93,93 @@ def _validate_observation(raw: Any, pr: int, head: str, base: str) -> dict[str, 
     line = raw.get("line")
     if line is not None and (type(line) is not int or line <= 0):
         raise LearningLedgerError("learning observation line must be a positive integer")
+    present = set(raw) & _RECEIPT_METADATA
+    if present:
+        if (
+            present != _RECEIPT_METADATA
+            or source != "github-review"
+            or not raw["event_id"].startswith("review-comment-")
+        ):
+            raise LearningLedgerError("learning observation receipt profile is incomplete or unsupported")
+        _validate_receipt_metadata(raw)
+    if "owner_adjudication" in raw:
+        if raw["owner_adjudication"] is None:
+            if (
+                present != _RECEIPT_METADATA
+                or raw["receipt_eligible"]
+                or raw.get("classification") is not None
+                or not (raw["obligation"] or raw["adoption_input_incomplete"])
+            ):
+                raise LearningLedgerError("incomplete scoped adjudication cannot satisfy receipt eligibility")
+            return dict(raw)
+        try:
+            proof = validate_owner_adjudication(raw["owner_adjudication"])
+            if (
+                present != _RECEIPT_METADATA
+                or not raw["receipt_eligible"]
+                or raw["event_id"] != f"review-comment-{proof['opening_comment_id']}"
+                or raw["source_pr"] != proof["source_pr"]
+                or raw["reviewed_head_sha"] != proof["reviewed_head_sha"]
+                or raw["reviewed_base_sha"] != proof["reviewed_base_sha"]
+                or raw["source_event_head_sha"] != proof["source_event_head_sha"]
+                or raw["receipt_invariant"] != proof["invariant"]
+                or raw["receipt_fix_reference"] != proof["correction_commit"]
+                or raw["receipt_affected_path"] != proof["affected_path"]
+                or raw["receipt_family_id"] != proof["family_id"]
+                or raw["receipt_regression_evidence"] != proof["regression_evidence"]
+            ):
+                raise KnowledgeExtractionError("owner adjudication contradicts observation identity")
+        except KnowledgeExtractionError as error:
+            raise LearningLedgerError(str(error)) from error
     return dict(raw)
+
+
+def _validate_receipt_metadata(raw: dict[str, Any]) -> None:
+    """Validate transport metadata, never use it to create a learning event."""
+    if any(type(raw[k]) is not bool for k in ("obligation", "receipt_eligible", "adoption_input_incomplete")):
+        raise LearningLedgerError("learning observation receipt flags must be booleans")
+    if raw["availability"] != "available" or (raw.get("classification") == "confirmed" and not raw["obligation"]):
+        raise LearningLedgerError("learning observation receipt lifecycle contradicts its disposition")
+    if raw["obligation"] and raw["adoption_input_incomplete"]:
+        raise LearningLedgerError("learning observation receipt lifecycle flags conflict")
+    string_fields = ("receipt_invariant", "receipt_fix_reference", "receipt_affected_path", "receipt_family_id")
+    if any(raw[k] is not None and type(raw[k]) is not str for k in string_fields):
+        raise LearningLedgerError("learning observation receipt metadata has invalid types")
+    evidence = raw["receipt_regression_evidence"]
+    if not isinstance(evidence, list) or any(type(item) is not str for item in evidence):
+        raise LearningLedgerError("learning observation receipt regression evidence is invalid")
+    if not raw["receipt_eligible"]:
+        if any(raw[k] is not None for k in string_fields) or evidence:
+            raise LearningLedgerError("ineligible learning observation carries receipt evidence")
+        return
+    family = raw["receipt_family_id"]
+    if family is not None and re.fullmatch(r"DFF-[0-9]+", family) is None:
+        raise LearningLedgerError("learning observation receipt family is invalid")
+    if (
+        any(raw[k] is None for k in string_fields[:-1])
+        or raw["receipt_affected_path"] != raw.get("path")
+        or (
+            receipt_schema_problems(
+                correction_commit=raw["receipt_fix_reference"],
+                invariant=raw["receipt_invariant"],
+                affected_path=raw["receipt_affected_path"],
+                regression_evidence=evidence,
+                v2="owner_adjudication" in raw,
+            )
+        )
+    ):
+        raise LearningLedgerError("learning observation receipt metadata fails schema")
+    # Stale/unfinished owner dispositions can be emitted as diagnostics. They
+    # remain only raw evidence, never authority to classify or mint a receipt.
+    if raw.get("classification") == "confirmed" and (
+        not raw["obligation"]
+        or raw.get("invariant") != raw["receipt_invariant"]
+        or raw.get("fix_reference") != raw["receipt_fix_reference"]
+        or raw.get("claimed_family_id") != family
+        or raw.get("regression_evidence") != evidence
+        or raw.get("affected_paths") != [raw["receipt_affected_path"]]
+    ):
+        raise LearningLedgerError("learning observation receipt contradicts confirmed disposition")
 
 
 def _event_from_observation(raw: dict[str, Any]) -> dict[str, Any] | None:
@@ -137,12 +243,20 @@ def build_learning_ledger(
         if event is not None:
             try:
                 finding = ingest_event(source, event)
+                if "owner_adjudication" in raw:
+                    proof = raw["owner_adjudication"]
+                    identity = (
+                        finding.finding_id.split("@", 1)[0]
+                        + "@"
+                        + _digest({"legacy_finding_id": finding.finding_id, "owner_adjudication": proof})
+                    )
+                    finding = replace(finding, finding_id=identity, owner_adjudication=proof)
                 proposal = authority.extract(finding)
             except (ValueError, TypeError):
                 state = "insufficient-evidence"
             else:
                 state = proposal.outcome
-                proposal_dict = asdict(proposal)
+                proposal_dict = proposal_payload(proposal)
         items.append({"observation_id": digest, "state": state, "observation": raw, "proposal": proposal_dict})
     body = {
         "schema_version": LEDGER_SCHEMA,

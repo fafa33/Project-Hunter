@@ -728,3 +728,55 @@ def test_uploaded_handoff_refuses_unavailable_or_malformed_metadata(monkeypatch,
     with pytest.raises(error):
         lifecycle._uploaded(SimpleNamespace(repository="fafa33/Project-Hunter"), github, 123)
     assert len(reads) == (3 if status == "absent" else 1)
+
+
+def test_existing_knowledge_lifecycle_planner_never_downgrades_scoped_receipt_to_v1():
+    from types import SimpleNamespace
+
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    raw = scoped_dff099_observation()
+    config = SimpleNamespace(repository_id=1, repository="fafa33/Project-Hunter", owner_login="fafa33")
+    view = knowledge.KnowledgeView(repository_id=1)
+    args = dict(
+        configuration=config,
+        view=view,
+        observations=[raw],
+        trusted=frozenset({"chatgpt-codex-connector"}),
+        applicability=lambda family, path: family == "DFF-099" and path == raw["path"],
+        head=raw["reviewed_head_sha"],
+        number=861,
+    )
+    writes, refused = lifecycle._plan_knowledge_ingestion(**args)
+    assert refused and not any(w.kind == "knowledge_receipt" for w in writes)
+    writes, refused = lifecycle._plan_knowledge_ingestion(**args, scoped_registry=Path("docs/DEFECT_REGISTRY.json"))
+    assert not refused
+    assert (
+        next(w for w in writes if w.kind == "knowledge_receipt").evidence["adjudication"]["source"]
+        == raw["owner_adjudication"]
+    )
+
+
+def test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt():
+    from types import SimpleNamespace
+
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    raw = scoped_dff099_observation()
+    raw.pop("owner_adjudication")
+    config = SimpleNamespace(repository_id=1, repository="fafa33/Project-Hunter", owner_login="fafa33")
+    writes, refused = lifecycle._plan_knowledge_ingestion(
+        configuration=config,
+        view=knowledge.KnowledgeView(repository_id=1),
+        observations=[raw],
+        trusted=frozenset({"chatgpt-codex-connector"}),
+        applicability=lambda family, path: family == "DFF-099" and path == raw["path"],
+        head=raw["reviewed_head_sha"],
+        number=861,
+        policy_registry=Path("docs/DEFECT_REGISTRY.json"),
+    )
+    assert refused and not any(w.kind == "knowledge_receipt" for w in writes)

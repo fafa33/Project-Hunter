@@ -1,9 +1,7 @@
 name: Hunter Automatic Canonicalization
 
-# Trusted-default-branch, self-hosted continuation of the review lifecycle.
-# The repository token is read-only.  The only content-write channel is the
-# already-authorized local_git_push path on the owner's Mac, so this workflow
-# grants no new GitHub repository-write authority.
+# Trusted isolated read-only continuation. Publication is a separate, owner-authorized
+# stable Workspace operation through the existing canonical toolchain.
 on:
   # The merged/closed event is the authoritative writer continuation.
   # workflow_dispatch is the explicit recovery path for an authorized PR.
@@ -28,7 +26,7 @@ env:
 
 jobs:
   canonicalize:
-    runs-on: [self-hosted, macOS]
+    runs-on: [self-hosted, macOS, hunter-reviewer]
     timeout-minutes: 10
     steps:
       - name: Checkout trusted default branch
@@ -104,11 +102,14 @@ jobs:
           set -euo pipefail
           PR_NUMBER="${EVENT_PR:-${INPUT_PR:-}}"
           [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]]
-          HEAD_SHA="$(gh pr view "${PR_NUMBER}" --repo "${REPOSITORY}" --json headRefOid --jq .headRefOid)"
-          BASE_SHA="$(gh pr view "${PR_NUMBER}" --repo "${REPOSITORY}" --json baseRefOid --jq .baseRefOid)"
-          echo "PR_NUMBER=${PR_NUMBER}" >> "$GITHUB_ENV"
-          echo "HEAD_SHA=${HEAD_SHA}" >> "$GITHUB_ENV"
-          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+          identity="$(gh pr view "${PR_NUMBER}" --repo "${REPOSITORY}" --json headRefOid,baseRefOid --jq '.headRefOid + " " + .baseRefOid')"
+          read -r HEAD_SHA BASE_SHA <<< "$identity"
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo "PR_NUMBER=$PR_NUMBER"
+            echo "HEAD_SHA=$HEAD_SHA"
+            echo "BASE_SHA=$BASE_SHA"
+          } >> "$GITHUB_ENV"
       - name: Checkout exact reviewed PR for regression evidence
         if: steps.engine.outputs.available == 'true'
         uses: actions/checkout@v7
@@ -126,106 +127,38 @@ jobs:
           python scripts/hunter_collect_learning_observations.py \
             --repository "${REPOSITORY}" --pr "${PR_NUMBER}" --head "${HEAD_SHA}" --base "${BASE_SHA}" \
             > hunter-finding-lifecycle.json
-      - name: Provision GitHub SSH host key for canonicalization push
-        if: steps.engine.outputs.available == 'true'
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.ssh"
-          chmod 700 "$HOME/.ssh"
-          touch "$HOME/.ssh/known_hosts"
-          if ssh-keygen -F github.com -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1; then
-            echo "github.com already present in known_hosts; no provisioning needed."
-          else
-            # Issue #551: this job's push step authenticates to github.com over SSH (see the
-            # next step), which depends on the executing account's own known_hosts -- not on
-            # anything `actions/checkout` configures. The self-hosted fleet schedules this job
-            # across more than one macOS runner account, and a dedicated non-interactive
-            # service account has never made an interactive SSH connection, so it fails closed
-            # with "Host key verification failed" before ever reaching the push. Confirmed from
-            # real hosted evidence: 12 consecutive canonicalization runs (PRs #691-#729) failed
-            # here. Fetching GitHub's own current host keys from its Meta API over HTTPS --
-            # GitHub's documented non-interactive provisioning path -- repairs this without ever
-            # relaxing host-key verification itself.
-            if ! curl -fsSL --proto '=https' --proto-redir '=https' https://api.github.com/meta -o "$RUNNER_TEMP/github-meta.json"; then
-              echo "INFRA_PROVISIONING_FAILURE: could not fetch GitHub's published SSH host keys" >&2
-              exit 86
-            fi
-            if ! python3 - "$RUNNER_TEMP/github-meta.json" "$HOME/.ssh/known_hosts" <<'PYEOF'
-          import json
-          import sys
-
-          meta_path, known_hosts_path = sys.argv[1], sys.argv[2]
-          with open(meta_path, encoding="utf-8") as handle:
-              meta = json.load(handle)
-          keys = meta.get("ssh_keys")
-          if not keys:
-              raise SystemExit("GitHub Meta API response had no ssh_keys")
-          with open(known_hosts_path, "a", encoding="utf-8") as handle:
-              for key in keys:
-                  handle.write(f"github.com {key}\n")
-          PYEOF
-            then
-              echo "INFRA_PROVISIONING_FAILURE: could not write GitHub's published host keys to known_hosts" >&2
-              exit 86
-            fi
-            if ! ssh-keygen -F github.com -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1; then
-              echo "INFRA_PROVISIONING_FAILURE: github.com still missing from known_hosts after provisioning" >&2
-              exit 86
-            fi
-            echo "Provisioned github.com host key(s) from GitHub's own published Meta API."
-          fi
-          # Issue #551 recurrence: even after the provisioning above reports github.com present,
-          # 12 real runs on this fleet's fallback runner account still failed the next step's git
-          # fetch with "Host key verification failed" -- diagnosed live, not assumed, that the keys
-          # written are byte-identical to a real working known_hosts (compared directly against
-          # GitHub's Meta API), so this is not a data bug. Without filesystem access to that account
-          # to find the exact mismatch, stop depending on ssh's own default, ambient resolution of
-          # which known_hosts file applies to this invocation -- whatever that resolves to on a given
-          # runner account/HOME combination -- and instead bind the fetch/push in the next step to
-          # the exact file this step just verified, explicitly, on the repository checkout both steps
-          # share. This also removes any dependency on a stale core.sshCommand left by some earlier,
-          # unrelated job on this long-lived self-hosted checkout (actions/checkout's own cleanup
-          # only clears this after the job, never proved it was the cause here, but closing it off
-          # costs nothing and cannot regress the already-working primary-runner path).
-          echo "::notice::SSH diagnostic -- whoami=$(whoami) HOME=$HOME"
-          echo "::notice::SSH diagnostic -- ssh -G resolution: $(ssh -G github.com 2>&1 | grep -iE '^user |^hostname |^userknownhostsfile|^identityfile|^stricthostkeychecking' | tr '\n' ';')"
-          echo "::notice::SSH diagnostic -- existing core.sshCommand (local/global): $(git config --get core.sshCommand || echo '<unset>')/$(git config --global --get core.sshCommand || echo '<unset>')"
-          # Issue #551 recurrence, same defect class, a second default ssh_config directive: once the
-          # known_hosts binding above let the fetch past host-key verification, real fallback-runner
-          # evidence (PRs #592, #553, #622, #693, #719, #722) showed it then fail "Permission denied
-          # (publickey)" -- ssh's *default* `IdentityFile ~/.ssh/id_*` entries are `~`-expanded exactly
-          # like `UserKnownHostsFile` above, through the same password-database home, not `$HOME`. Any
-          # identity provisioned at the `$HOME`-relative path this job otherwise uses throughout would
-          # be invisible to ssh's own default lookup for the identical reason. List (never read) what
-          # is actually present, safely -- filenames and permissions only, no key material -- and bind
-          # every conventional identity name explicitly under `$HOME` so a key placed there is found
-          # regardless of this account's password-database home. A name ssh does not find here is
-          # skipped with a warning, not a hard failure, so this is safe even if none of them exist.
-          echo "::notice::SSH diagnostic -- $HOME/.ssh listing: $(ls -la "$HOME/.ssh" 2>&1 | tr '\n' ';')"
-          # Deliberately not IdentitiesOnly=yes: these $HOME-relative paths are added to ssh's own
-          # default search, never substituted for it, so this cannot remove an identity that already
-          # worked (an agent-offered key, or any other default this account already relied on).
-          git config core.sshCommand "ssh -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes -o IdentityFile=$HOME/.ssh/id_ed25519 -o IdentityFile=$HOME/.ssh/id_rsa -o IdentityFile=$HOME/.ssh/id_ecdsa"
-      - name: Propose canonical knowledge when replayable evidence exists
+      - name: Plan canonical knowledge with read-only authority
         if: steps.engine.outputs.available == 'true'
         env:
-          # Read-only API access for gh pr view/list and issue evidence; SSH remains the only push channel.
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           HUNTER_REGRESSION_ROOT: ${{ github.workspace }}/reviewed-pr
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_COUNT: "4"
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: ""
+          GIT_CONFIG_KEY_1: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_1: "!gh auth git-credential"
+          GIT_CONFIG_KEY_2: http.followRedirects
+          GIT_CONFIG_VALUE_2: "false"
+          GIT_CONFIG_KEY_3: protocol.allow
+          GIT_CONFIG_VALUE_3: "never"
         run: |
-          # Keep GitHub's workflow token read-only. Pushes use the owner's existing
-          # local SSH identity and still cross the canonical pre-push hook.
-          git config core.hooksPath .githooks
-          git remote set-url origin "git@github.com:${REPOSITORY}.git"
+          set -euo pipefail
+          # Never rewrite to SSH, persist the workflow token, or use ambient Writer auth.
+          test "$(git remote get-url origin)" = "https://github.com/${REPOSITORY}"
+          # Only HTTPS reads to the authenticated repository are allowed.
+          export GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_4=protocol.https.allow GIT_CONFIG_VALUE_4=always
           python scripts/hunter_canonicalization_candidate_pr.py \
             --pr "${PR_NUMBER}" --head "${HEAD_SHA}" --base "${BASE_SHA}" \
-            --observations hunter-finding-lifecycle.json --repo origin
+            --observations hunter-finding-lifecycle.json --repo origin --read-only --handoff
       - name: Preserve lifecycle evidence even when no family maps
         if: steps.engine.outputs.available == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
           name: hunter-finding-lifecycle-${{ env.PR_NUMBER }}-${{ env.HEAD_SHA }}
-          path: hunter-finding-lifecycle.json
+          path: |
+            hunter-finding-lifecycle.json
+            hunter-canonicalization-handoff.json
           if-no-files-found: warn
           retention-days: 90

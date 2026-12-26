@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.evidence_intelligence.knowledge_extraction_authority import (
     SCHEMA_VERSION,
     KnowledgeExtractionAuthority,
@@ -27,6 +28,36 @@ class CanonicalIntegrationResult:
     registry_bytes: bytes
     changed: bool
     family_id: str
+
+
+def scoped_receipt_binding(
+    proposal: KnowledgeExtractionProposal, verified_knowledge: knowledge.KnowledgeView | None
+) -> dict[str, str] | None:
+    """Consume only the existing verified signed KnowledgeView, never a raw artifact or proposal."""
+    source = proposal.finding.owner_adjudication
+    clause = proposal.scoped_clause
+    if source is None or clause is None or verified_knowledge is None:
+        return None
+    identity = knowledge.finding_id(verified_knowledge.repository_id, source["source_pr"], source["opening_comment_id"])
+    item = verified_knowledge.findings.get(identity)
+    if item is None or item.receipt is None or item.receipt_v2_transport_only or not item.receipt_digest:
+        return None
+    receipt = item.receipt
+    adjudication = receipt.get("adjudication")
+    if (
+        not isinstance(adjudication, dict)
+        or adjudication.get("source") != source
+        or receipt.get("outcome") != "matched-family"
+        or receipt.get("family_id") != proposal.canonical_family_id
+        or receipt.get("correction_commit") != proposal.finding.fix_reference
+        or receipt.get("regression_evidence") != list(proposal.finding.regression_evidence)
+        or receipt.get("fingerprint") != item.ingested["fingerprint"]
+    ):
+        return None
+    binding = adjudication.get("scoped_clause")
+    if not isinstance(binding, dict) or any(binding.get(k) != clause.get(k) for k in ("clause_id", "canonical_clause")):
+        return None
+    return dict(binding)
 
 
 class CanonicalIntegrationAuthority:
@@ -75,9 +106,24 @@ class CanonicalIntegrationAuthority:
             raise CanonicalIntegrationError("proposal must not self-authorize canonical writes")
         if proposal.finding.claimed_family_id != proposal.canonical_family_id:
             raise CanonicalIntegrationError("proposal family claim conflicts with canonical family")
+        if (proposal.finding.owner_adjudication is None) != (proposal.scoped_clause is None):
+            raise CanonicalIntegrationError("scoped proposal omits its exact clause binding")
 
-    def integrate(self, proposal: KnowledgeExtractionProposal, registry_bytes: bytes) -> CanonicalIntegrationResult:
+    def integrate(
+        self,
+        proposal: KnowledgeExtractionProposal,
+        registry_bytes: bytes,
+        *,
+        verified_knowledge: knowledge.KnowledgeView | None = None,
+    ) -> CanonicalIntegrationResult:
         self._validate_proposal_contract(proposal)
+        if (
+            proposal.scoped_clause is not None
+            and scoped_receipt_binding(proposal, verified_knowledge) != proposal.scoped_clause
+        ):
+            raise CanonicalIntegrationError(
+                "scoped canonicalization requires exact signed receipt and registry binding"
+            )
         digest = hashlib.sha256(registry_bytes).hexdigest()
         if digest != proposal.registry_digest:
             raise CanonicalIntegrationError("stale registry snapshot; re-extraction is required")
@@ -159,10 +205,14 @@ class CanonicalIntegrationAuthority:
     @staticmethod
     def _source_record(proposal: KnowledgeExtractionProposal) -> str:
         finding = proposal.finding
-        return (
+        result = (
             f"PR #{finding.source_pr} {finding.source_kind} {finding.finding_id} "
             f"reviewer={finding.reviewer}; fix={finding.fix_reference}"
         )
+        if proposal.scoped_clause is not None and finding.owner_adjudication is not None:
+            source = finding.owner_adjudication
+            result += f"; owner_reply={source['reply_comment_id']}; reply_sha256={source['reply_sha256']}; clause_id={proposal.scoped_clause['clause_id']}"
+        return result
 
     @staticmethod
     def _replay(proposal: KnowledgeExtractionProposal, registry_bytes: bytes) -> KnowledgeExtractionProposal:

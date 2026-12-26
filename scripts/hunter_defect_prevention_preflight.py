@@ -1964,6 +1964,17 @@ def validate_recurring_defect_families(registry: dict[str, Any], lifecycle: dict
                 else:
                     resolvable_tests += 1
 
+        if "learning_clauses" in family:
+            from hunter.evidence_intelligence.knowledge_extraction_authority import (
+                KnowledgeExtractionError,
+                validate_learning_clauses,
+            )
+
+            try:
+                validate_learning_clauses(family)
+            except (KnowledgeExtractionError, KeyError, TypeError) as error:
+                errors.append(f"{family_id}: learning clause contract: {error}")
+
         sources = family.get("sources")
         if not isinstance(sources, list) or not [item for item in sources if _is_non_empty_str(item)]:
             errors.append(f"{family_id}: sources must record where the family was established")

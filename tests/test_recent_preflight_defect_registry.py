@@ -23,3 +23,22 @@ def test_agents_reference_canonical_preflight_command() -> None:
     for path in INSTRUCTION_PATHS:
         text = path.read_text(encoding="utf-8")
         assert CANONICAL_PREFLIGHT_COMMAND in text, path
+
+
+def test_scoped_learning_clause_registry_contract_rejects_noncanonical_mapping():
+    import copy
+    import json
+    from pathlib import Path
+
+    from hunter_defect_prevention_preflight import validate_recurring_defect_families
+
+    registry = json.loads(Path("docs/DEFECT_REGISTRY.json").read_text())
+    lifecycle = json.loads(Path("docs/DEFECT_PREVENTION_LIFECYCLE.json").read_text())
+    family = next(f for f in registry["families"] if f["id"] == "DFF-099")
+    assert not validate_recurring_defect_families(registry, lifecycle)
+    invalid = copy.deepcopy(registry)
+    target = next(f for f in invalid["families"] if f["id"] == "DFF-099")
+    target["learning_clauses"][0]["canonical_clause"] = "Endpoint identity"
+    assert family["invariant"].startswith("A finalized onchain event")
+    errors = validate_recurring_defect_families(invalid, lifecycle)
+    assert any("DFF-099" in error and "clause" in error for error in errors)

@@ -127,3 +127,84 @@ class TestReceiptCases(unittest.TestCase):
             exact_head=head,
         )
         self.assertEqual(writes, [])
+
+
+def test_scoped_collector_preserves_exact_authenticated_reply_bytes(monkeypatch):
+    import hashlib
+
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    proof = raw["owner_adjudication"]
+    original = {
+        "id": proof["opening_comment_id"],
+        "user": {"login": raw["reviewer"]},
+        "body": raw["message"],
+        "path": raw["path"],
+        "original_line": 66,
+        "commit_id": raw["source_event_head_sha"],
+    }
+    reply = {
+        "id": proof["reply_comment_id"],
+        "user": {"login": proof["owner_login"], "id": proof["owner_id"]},
+        "body": proof["reply_body"],
+        "in_reply_to_id": original["id"],
+    }
+    monkeypatch.setenv("GITHUB_EVENT_PATH", "")
+    with patch.object(collector.governance, "request_json", side_effect=[[original, reply], []]):
+        [entry] = collector.collect(
+            proof["repository"],
+            "fixture",
+            proof["source_pr"],
+            raw["reviewed_head_sha"],
+            raw["reviewed_base_sha"],
+            thread_state={original["id"]: True},
+            preserve_owner_adjudication=True,
+        )
+    assert entry["owner_adjudication"] == proof
+    assert entry["owner_adjudication"]["reply_sha256"] == hashlib.sha256(reply["body"].encode()).hexdigest()
+    assert entry["receipt_eligible"] is True
+
+
+def test_scoped_collector_conflicting_owner_replies_are_pending(monkeypatch):
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    proof = raw["owner_adjudication"]
+    original = {
+        "id": proof["opening_comment_id"],
+        "user": {"login": raw["reviewer"]},
+        "body": raw["message"],
+        "path": raw["path"],
+        "original_line": 66,
+        "commit_id": raw["source_event_head_sha"],
+    }
+    reply = {
+        "id": proof["reply_comment_id"],
+        "user": {"login": proof["owner_login"], "id": proof["owner_id"]},
+        "body": proof["reply_body"],
+        "in_reply_to_id": original["id"],
+    }
+    conflicting = {
+        **reply,
+        "id": proof["reply_comment_id"] + 1,
+        "body": reply["body"].replace("never substring-match", "always substring-match"),
+    }
+    monkeypatch.setenv("GITHUB_EVENT_PATH", "")
+    with patch.object(collector.governance, "request_json", side_effect=[[original, reply, conflicting], []]):
+        [entry] = collector.collect(
+            proof["repository"],
+            "fixture",
+            proof["source_pr"],
+            raw["reviewed_head_sha"],
+            raw["reviewed_base_sha"],
+            thread_state={original["id"]: True},
+            preserve_owner_adjudication=True,
+        )
+    assert "owner_adjudication" in entry and entry["owner_adjudication"] is None
+    assert not entry["receipt_eligible"] and entry["obligation"] is True
+    assert entry["classification"] is None
+    verdict = k.receipt_verdict(
+        k.KnowledgeView(repository_id=1), [entry], repository_id=1, trusted_reviewers=frozenset()
+    )
+    assert verdict[0] == "failure"

@@ -2303,13 +2303,16 @@
           ".github/workflows/",
           "docs/CODE_WRITE_POLICY.json",
           "docs/DEFECT_REGISTRY.json",
-          "docs/DEFECT_PREVENTION_LIFECYCLE.json"
+          "docs/DEFECT_PREVENTION_LIFECYCLE.json",
+          ".github/workflows/hunter-canonicalization-auto.yml",
+          "scripts/hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_canonicalization_candidate_pr.py"
         ],
         "rationale": "Admission and push-boundary code is where an evidence model can make a valid commit permanently inadmissible."
       },
       "changed_paths": [],
       "id": "DFF-011",
-      "invariant": "A valid multi-commit candidate cannot strand an intermediate commit without admissible evidence, and no manual rewind or force-push is ever required solely to manufacture per-commit evidence.",
+      "invariant": "A valid multi-commit candidate cannot strand an intermediate commit without admissible evidence, and no manual rewind or force-push is ever required solely to manufacture per-commit evidence. A durable handoff is recovered from official artifact and live exact refs, not an ephemeral session or local success flag; exact prepared bytes resume and orphan PR recovery never repeats publication. A run lookup is not durable intake: accepted source bytes, exact authenticated source proof and lookup must survive source expiry or deletion; a partial intake remains blocked.",
       "lifecycle": "hosted-enforced",
       "prevention": {
         "boundary": "hosted-gate",
@@ -2318,11 +2321,22 @@
       },
       "regression_evidence": [
         "tests/test_issue_412_prevention_gate.py::test_two_commits_pushed_together_cannot_strand_the_first_commit",
-        "tests/test_issue_412_prevention_gate.py::test_a_foreign_authenticated_ancestor_push_still_blocks_the_range"
+        "tests/test_issue_412_prevention_gate.py::test_a_foreign_authenticated_ancestor_push_still_blocks_the_range",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "sources": [
         "Issue #412",
-        "PR #411 multi-commit evidence trap"
+        "PR #411 multi-commit evidence trap",
+        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
+        "#532 Unified Learning B1 readiness 8099219167: cached archive still depended on live artifact/run queries; require private Writer acceptance marker last, source-loss recovery and rejection of contradiction or unaccepted lookup."
       ],
       "title": "stranded-intermediate-commit-evidence"
     },
@@ -4093,17 +4107,18 @@
           "scripts/hunter_gh_toolchain.py",
           "tests/test_hunter_gh_toolchain.py",
           "tests/test_hunter_ci_impact.py",
-          "scripts/hunter_resolution_reconcile_ingress.py"
+          "scripts/hunter_resolution_reconcile_ingress.py",
+          "scripts/hunter_canonicalization_candidate_pr.py"
         ],
         "rationale": "Any future change to this job's Python, Git, or SSH provisioning on the self-hosted fleet can reintroduce an ambient-path or ambient-credential assumption that one runner account happens to satisfy by coincidence and another does not."
       },
       "changed_paths": [],
       "id": "DFF-056",
-      "invariant": "A self-hosted job that executes across more than one macOS runner account must never assume a fixed interactive-account path, nor rely on a tool's own ambient, password-database-home-based resolution of a cache, known_hosts, or SSH identity file for an account whose exported $HOME may differ from its real account home. A missing, unreachable, or unauthenticated credential this job depends on must fail closed with a classifiable error, never a silent success or a false NO-OP.",
+      "invariant": "A self-hosted job that executes across more than one macOS runner account must never assume a fixed interactive-account path, nor rely on a tool's own ambient, password-database-home-based resolution of a cache, known_hosts, or SSH identity file for an account whose exported $HOME may differ from its real account home. A missing, unreachable, or unauthenticated credential this job depends on must fail closed with a classifiable error, never a silent success or a false NO-OP. An intentionally isolated reader never requires Writer SSH for read-only planning; authentic read failure is not a missing ref or NO-OP. Orphan recovery remains explicitly pending, with publication via independently authorized owner Workspace only. An isolated reader emits a durable byte-bound handoff to the existing independently authorized Writer, never an ambient credential; no pending state may silently become successful completion. Only the existing owner Writer identity in a protected private persistent Workspace may accept source evidence; the isolated Reader cannot inherit that boundary. Explicit disappearance after verified intake is distinct from live contradiction, authentication failure or unknown provenance.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
-        "mechanism": "Explicit, $HOME-relative RUNNER_TOOL_CACHE and PIP_CACHE_DIR for the Python tool-cache installer (distinct, portable paths, never /Users/runner); explicit UserKnownHostsFile and IdentityFile bindings passed to ssh directly instead of its own tilde-expanded, password-database-home defaults (confirmed live to diverge from an account's exported $HOME); StrictHostKeyChecking pinned to yes, never relaxed; the identity binding is additive, never IdentitiesOnly, so it cannot remove an identity that already worked. A missing SSH host key or absent identity file surfaces as a classifiable INFRA_PROVISIONING_FAILURE or an explicit git authentication error, never a silent success."
+        "mechanism": "Explicit, $HOME-relative RUNNER_TOOL_CACHE and PIP_CACHE_DIR for the Python tool-cache installer (distinct, portable paths, never /Users/runner); explicit UserKnownHostsFile and IdentityFile bindings passed to ssh directly instead of its own tilde-expanded, password-database-home defaults (confirmed live to diverge from an account's exported $HOME); StrictHostKeyChecking pinned to yes, never relaxed; the identity binding is additive, never IdentitiesOnly, so it cannot remove an identity that already worked. A missing SSH host key or absent identity file surfaces as a classifiable INFRA_PROVISIONING_FAILURE or an explicit git authentication error, never a silent success. For read-only Canonicalization, explicit isolated reviewer routing and ephemeral HTTPS read credential helper replace SSH; owner publication retains all existing SSH/authentication protections. Read-only plan is revision/digest-bound and never writes a remote ref or creates a PR."
       },
       "regression_evidence": [
         "tests/test_hunter_canonicalization_candidate_pr.py::test_canonicalization_python_setup_is_portable_across_runner_accounts",
@@ -4120,11 +4135,26 @@
         "tests/test_hunter_gh_toolchain.py::test_cli_activation_uses_github_path_without_global_shim_mutation",
         "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
         "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
-        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "sources": [
         "Issue #551: production evidence across PR #730 (Python hostedtoolcache mkdir: /Users/runner: Permission denied), PR #731 (SSH host-key verification failed on the fallback runner), PR #732 (known_hosts present yet still failed -- ssh's own tilde expansion resolves the account's password-database home, confirmed directly with dscl and ssh -G, not $HOME), and PR #733 (Permission denied (publickey) once host-key verification passed -- the identical defect in ssh's default IdentityFile resolution); verified live on both self-hosted runner accounts after the fix, including the first-ever successful fallback-runner canonicalization runs (workflow runs 43147963574, 43148140320, 43148287464).",
-        "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed."
+        "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed.",
+        "PR #862 run 51891368943: isolated reviewer has only known_hosts, valid lifecycle artifact 17890026800 was empty, SSH fetch denied before plan. See #532 comment 8092212754.",
+        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
+        "#532 Unified Learning B1 readiness 8099219167: cached archive still depended on live artifact/run queries; require private Writer acceptance marker last, source-loss recovery and rejection of contradiction or unaccepted lookup."
       ],
       "title": "self-hosted-canonicalization-runner-ambient-home-resolution-and-unauthenticated-ssh-fail-open"
     },
@@ -4139,20 +4169,33 @@
           "scripts/hunter_merge_readiness_v2.py",
           "scripts/hunter_workflow_state.py",
           "src/hunter/automation/issue_agent_knowledge.py",
+          "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
+          "tests/test_incremental_knowledge_learning.py",
+          "tests/test_hunter_canonicalization_candidate_pr.py",
+          ".github/workflows/hunter-canonicalization-auto.yml",
+          "scripts/hunter_canonicalization_candidate_pr.py",
           "src/hunter/automation/issue_agent_state.py",
           "tests/test_issue_agent_state.py",
           "tests/test_issue_agent_knowledge.py",
-          "tests/test_knowledge_receipt_adoption_intake.py"
+          "tests/test_knowledge_receipt_adoption_intake.py",
+          "src/hunter/evidence_intelligence/knowledge_extraction_authority.py",
+          "src/hunter/evidence_intelligence/controlled_learning_integration.py",
+          "src/hunter/evidence_intelligence/canonical_knowledge_integration.py",
+          "scripts/hunter_defect_prevention_preflight.py",
+          "tests/test_controlled_learning_integration.py",
+          "tests/test_canonical_knowledge_integration.py",
+          "tests/test_recent_preflight_defect_registry.py",
+          "tests/test_issue_agent_lifecycle_entry.py"
         ],
         "rationale": "Changes to the knowledge ledger's evidence schemas, the collector's owner-disposition parsing, the knowledge-ingest writer, the merge-readiness consumer, or any other StaticReadinessObservation constructor (admission, workflow-state, or shadow comparison) can silently reopen the gap this family closes: a confirmed, resolved finding reaching merge with no receipt, or a stale/forged/cross-PR status being trusted as one."
       },
       "changed_paths": [],
       "id": "DFF-057",
-      "invariant": "An authenticated confirmed disposition on a known-open thread with incomplete or stale exact-head intake must report failure, not a no-obligation success; this diagnostic grants neither a signed receipt nor permission to resolve. A reviewer finding the owner's structured disposition reply classifies confirmed, on a thread that is then resolved, must carry a machine-readable Knowledge Receipt (finding identity, root-cause invariant, affected surface, correction commit, regression evidence, and either an existing-family link or an explicit pending-adjudication disposition) before that finding is treated as complete. A resolved thread without one is never silently equivalent to a verified, closed finding; a legacy PR or a thread with no confirmed disposition carries no such obligation and is never retroactively blocked. The receipt's own fields must satisfy the exact schema before being written (an abbreviated SHA or a too-short invariant is refused, never silently accepted or allowed to abort unrelated ingestion); a confirmed obligation whose finding identity cannot even be derived is never read as an absence of obligation; the transport status is bound to the exact PR identity and head, published only by the trusted workflow identity, and trusted only while fresh -- an untrusted, cross-PR, or stale status can never satisfy or fabricate the obligation. A cached verdict is additionally bound to the live review-thread snapshot it was derived from: a thread resolving into a new obligation, or a transient publish failure leaving a now-outdated verdict in place, must invalidate a previously published success at the same head, not merely wait out a bare freshness clock. The receipt transport must refresh in place without append-only status churn exhausting the 1,000-status-per-SHA/context limit. A versioned Knowledge Receipt must preserve the complete UTF-8 invariant and its logical identity: authenticate the closed signed manifest, exact same-commit regular blob layout, byte lengths and ordered digests before folding; retain v1 history and insertion, promotion, supersession, exact-head and role/provenance checks. Reader compatibility never authorizes v2 emission or turns incomplete evidence into a receipt.",
+      "invariant": "An authenticated confirmed disposition on a known-open thread with incomplete or stale exact-head intake must report failure, not a no-obligation success; this diagnostic grants neither a signed receipt nor permission to resolve. A reviewer finding the owner's structured disposition reply classifies confirmed, on a thread that is then resolved, must carry a machine-readable Knowledge Receipt (finding identity, root-cause invariant, affected surface, correction commit, regression evidence, and either an existing-family link or an explicit pending-adjudication disposition) before that finding is treated as complete. A resolved thread without one is never silently equivalent to a verified, closed finding; a legacy PR or a thread with no confirmed disposition carries no such obligation and is never retroactively blocked. The receipt's own fields must satisfy the exact schema before being written (an abbreviated SHA or a too-short invariant is refused, never silently accepted or allowed to abort unrelated ingestion); a confirmed obligation whose finding identity cannot even be derived is never read as an absence of obligation; the transport status is bound to the exact PR identity and head, published only by the trusted workflow identity, and trusted only while fresh -- an untrusted, cross-PR, or stale status can never satisfy or fabricate the obligation. A cached verdict is additionally bound to the live review-thread snapshot it was derived from: a thread resolving into a new obligation, or a transient publish failure leaving a now-outdated verdict in place, must invalidate a previously published success at the same head, not merely wait out a bare freshness clock. The receipt transport must refresh in place without append-only status churn exhausting the 1,000-status-per-SHA/context limit. Producer and Consumer observation contract evolves atomically: known complete receipt profile is typed, raw metadata/digest preserved, unknown/partial/conflicting inputs refused, no metadata-only receipt or learning authority. Raw unadjudicated evidence can be prepared durably as unvalidated only; no classification, signed receipt or resolution may be inferred from a pending handoff. Durable intake attests source capture only, never adjudication, signed Knowledge Receipt or merge authorization; revalidate live exact revisions and authority before completion, even when using preserved bytes. A versioned Knowledge Receipt must preserve the complete UTF-8 invariant and its logical identity: authenticate the closed signed manifest, exact same-commit regular blob layout, byte lengths and ordered digests before folding; retain v1 history and insertion, promotion, supersession, exact-head and role/provenance checks. Reader compatibility never authorizes v2 emission or turns incomplete evidence into a receipt. Scoped v2 learning must bind the exact authenticated owner reply and finding HEAD/Base, correction, path and regression to an explicit complete canonical clause, with registry bytes independently included in the authenticated Writer Git commit. Missing, stale, ambiguous, downgraded or transport-only evidence cannot authorize adoption or canonical integration; no operational v2 write until the final Reader and Writer boundary are proven.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "merge-gate",
-        "mechanism": "The signed, insert-only `knowledge_receipt` ledger kind (ADR 0039 L11); `receipt_writes` mints it deterministically from the same authenticated owner disposition reply the collector already parses, independent of thread-resolution timing, and only after `receipt_schema_problems` -- the single source of truth for schema conformance, reused by the collector's own eligibility gate -- confirms every field already satisfies the ledger's exact patterns (an abbreviated SHA or a too-short invariant is refused before a write is ever built, never aborting the rest of the batch). `receipt_obligations` counts a confirmed-and-resolved finding `finding_from_observation` cannot even identify as a permanently unresolvable obligation, never as an absence. `receipt_verdict`, derived only from the already-applied signed ledger view, is published as the PR-scoped `Hunter Knowledge Receipt / PR #<N>` commit status by the trusted knowledge-ingest role (`github-actions[bot]`) -- a transport, never an independent proof authority. `hunter_merge_readiness_v2.evaluate()` fails closed when that status reports a missing obligation; accepts only an authenticated, PR-bound, fresh (bounded by the producer's own cadence) status; treats its absence, a read failure, an untrusted publisher, a cross-PR mismatch, or staleness as pending (never a silently satisfied obligation); and passes a legacy or no-obligation PR through unchanged. Every production `StaticReadinessObservation` constructor (candidate admission, workflow state, shadow comparison) supplies this evidence explicitly -- the dataclass itself no longer defaults it to success. A receipt's own family link (named only in the owner's disposition reply -- the realistic case, since the original finding comment rarely knows the family) also mints the same `finding_classified` record `ingestion_writes`'s tag-in-message path would, so DPM/SPM prevention sees the match either way (Issue #586 requirement 3); it is skipped whenever a deterministic classification already exists or the existing pure ingestion planner has planned one, including a fingerprint-inherited match from another finding. Literal tags from non-authority reviewers cannot suppress authenticated owner classification. Both writers consult the same ingestion plan, so first classification wins without competing insert-only keys. The owner-authorized PR #737 replay is a separate default-off input on the existing trusted-main knowledge workflow, not an extension of the historical-assessment allowlist. The existing writer refuses foreign repositories, changed historical heads/bases/merge commits, partial/duplicate/extra findings, changed paths/providers/source heads, or missing exact-head hosted preflight before append; it reuses the existing signed insert-only ledger and never promotes historical GREEN checks to finding_proven. `issue_agent_knowledge.review_thread_fingerprint` is a pure digest over the same `{opening comment id: isResolved}` facts the collector already reads; `cmd_knowledge_ingest` now fetches that snapshot unconditionally and `_publish_knowledge_receipt_status` embeds it as a `[rt:<16 hex>]` suffix, which also makes the status non-idempotent-skippable whenever the live thread landscape moves even if the human-readable verdict text is unchanged. `hunter_merge_readiness_v2.knowledge_receipt_verdict_bound` re-derives the identical fingerprint from its own independent live GraphQL read and downgrades a `success` or `failure` whose embedded snapshot no longer matches the live one to `pending`, in either direction, immediately and regardless of age; a verdict with no embedded snapshot (every status published before this hardening) falls back unmodified to the unchanged age-bounded result. This hardened entry point replaces the bare verdict reader at every production consumer that evaluates a live, as-of-now decision -- `knowledge_receipt_state` (the live Merge Readiness gate and `hunter_workflow_state.observe_pull_request`) and `hunter_candidate_admission.ready_checks` (the privileged Draft-to-Ready promotion path) -- while `hunter_governance_shadow.project`, a documented parity-comparison placeholder with no live GitHub calls of its own, is left unchanged rather than given a new network dependency it was never designed to have. Residual, documented boundary: the fingerprint does not detect a disposition reply added to a thread already resolved before the verdict was computed (no further `isResolved` transition occurs), which still falls back to the bare freshness bound alone. A second TOCTOU window remains even when every fingerprint matches, between the live check and the separate human merge action it informs; verified against live infrastructure (not assumed), `hunter-merge-readiness.yml` reconciles every open PR on a `*/5 * * * *` cron plus PR-lifecycle/workflow-completion events, re-running this exact live check each time, so the `Hunter Merge Readiness` status self-corrects within at most one 5-minute tick -- tighter than the producer's own ~30-minute cadence. But the live `Protect main` branch-protection ruleset (id 20523851, checked 2026-11-13) requires only `Quality Gates`, `dependency-review`, `CodeQL` and `Hunter Pre-PR Preflight` as GitHub-native required status checks; it excludes `Hunter Governance Review` and `Hunter Merge Readiness`, so that 5-minute bound is enforced procedurally (owner observation, Candidate Admission's own gating) rather than by a GitHub-native merge-button block for those two contexts. Closing the reply-after-resolve gap would need an event-driven trigger or a second obligation authority inside the readiness controller; closing the ruleset gap would mean adding those two contexts to branch protection -- a distinct, repository-wide policy change. Both are reported for owner decision, not applied unilaterally by this hardening. Issue #588 / PR #747: the trusted producer now updates one PR/head-scoped GitHub Check Run in place; consumers verify GitHub Actions app, exact external_id/head, completion freshness, and live review-thread fingerprint, failing closed on missing or stale proof. Issue #532 B2: the old bounded ASCII receipt schema remains the v1 emitter contract. A v2 receipt Reader authenticates the unchanged ledger domain, role, run, prefix, key and closed manifest before opening its canonical same-commit attachments, checks chunk/aggregate bytes, and folds the complete logical receipt using the original receipt identity and digest rules. The same lease-CAS commit and replay preserve atomic recovery; no alternate ledger, mutable pointer or operational v2 emitter."
+        "mechanism": "The signed, insert-only `knowledge_receipt` ledger kind (ADR 0039 L11); `receipt_writes` mints it deterministically from the same authenticated owner disposition reply the collector already parses, independent of thread-resolution timing, and only after `receipt_schema_problems` -- the single source of truth for schema conformance, reused by the collector's own eligibility gate -- confirms every field already satisfies the ledger's exact patterns (an abbreviated SHA or a too-short invariant is refused before a write is ever built, never aborting the rest of the batch). `receipt_obligations` counts a confirmed-and-resolved finding `finding_from_observation` cannot even identify as a permanently unresolvable obligation, never as an absence. `receipt_verdict`, derived only from the already-applied signed ledger view, is published as the PR-scoped `Hunter Knowledge Receipt / PR #<N>` commit status by the trusted knowledge-ingest role (`github-actions[bot]`) -- a transport, never an independent proof authority. `hunter_merge_readiness_v2.evaluate()` fails closed when that status reports a missing obligation; accepts only an authenticated, PR-bound, fresh (bounded by the producer's own cadence) status; treats its absence, a read failure, an untrusted publisher, a cross-PR mismatch, or staleness as pending (never a silently satisfied obligation); and passes a legacy or no-obligation PR through unchanged. Every production `StaticReadinessObservation` constructor (candidate admission, workflow state, shadow comparison) supplies this evidence explicitly -- the dataclass itself no longer defaults it to success. A receipt's own family link (named only in the owner's disposition reply -- the realistic case, since the original finding comment rarely knows the family) also mints the same `finding_classified` record `ingestion_writes`'s tag-in-message path would, so DPM/SPM prevention sees the match either way (Issue #586 requirement 3); it is skipped whenever a deterministic classification already exists or the existing pure ingestion planner has planned one, including a fingerprint-inherited match from another finding. Literal tags from non-authority reviewers cannot suppress authenticated owner classification. Both writers consult the same ingestion plan, so first classification wins without competing insert-only keys. The owner-authorized PR #737 replay is a separate default-off input on the existing trusted-main knowledge workflow, not an extension of the historical-assessment allowlist. The existing writer refuses foreign repositories, changed historical heads/bases/merge commits, partial/duplicate/extra findings, changed paths/providers/source heads, or missing exact-head hosted preflight before append; it reuses the existing signed insert-only ledger and never promotes historical GREEN checks to finding_proven. `issue_agent_knowledge.review_thread_fingerprint` is a pure digest over the same `{opening comment id: isResolved}` facts the collector already reads; `cmd_knowledge_ingest` now fetches that snapshot unconditionally and `_publish_knowledge_receipt_status` embeds it as a `[rt:<16 hex>]` suffix, which also makes the status non-idempotent-skippable whenever the live thread landscape moves even if the human-readable verdict text is unchanged. `hunter_merge_readiness_v2.knowledge_receipt_verdict_bound` re-derives the identical fingerprint from its own independent live GraphQL read and downgrades a `success` or `failure` whose embedded snapshot no longer matches the live one to `pending`, in either direction, immediately and regardless of age; a verdict with no embedded snapshot (every status published before this hardening) falls back unmodified to the unchanged age-bounded result. This hardened entry point replaces the bare verdict reader at every production consumer that evaluates a live, as-of-now decision -- `knowledge_receipt_state` (the live Merge Readiness gate and `hunter_workflow_state.observe_pull_request`) and `hunter_candidate_admission.ready_checks` (the privileged Draft-to-Ready promotion path) -- while `hunter_governance_shadow.project`, a documented parity-comparison placeholder with no live GitHub calls of its own, is left unchanged rather than given a new network dependency it was never designed to have. Residual, documented boundary: the fingerprint does not detect a disposition reply added to a thread already resolved before the verdict was computed (no further `isResolved` transition occurs), which still falls back to the bare freshness bound alone. A second TOCTOU window remains even when every fingerprint matches, between the live check and the separate human merge action it informs; verified against live infrastructure (not assumed), `hunter-merge-readiness.yml` reconciles every open PR on a `*/5 * * * *` cron plus PR-lifecycle/workflow-completion events, re-running this exact live check each time, so the `Hunter Merge Readiness` status self-corrects within at most one 5-minute tick -- tighter than the producer's own ~30-minute cadence. But the live `Protect main` branch-protection ruleset (id 20523851, checked 2026-11-13) requires only `Quality Gates`, `dependency-review`, `CodeQL` and `Hunter Pre-PR Preflight` as GitHub-native required status checks; it excludes `Hunter Governance Review` and `Hunter Merge Readiness`, so that 5-minute bound is enforced procedurally (owner observation, Candidate Admission's own gating) rather than by a GitHub-native merge-button block for those two contexts. Closing the reply-after-resolve gap would need an event-driven trigger or a second obligation authority inside the readiness controller; closing the ruleset gap would mean adding those two contexts to branch protection -- a distinct, repository-wide policy change. Both are reported for owner decision, not applied unilaterally by this hardening. Issue #588 / PR #747: the trusted producer now updates one PR/head-scoped GitHub Check Run in place; consumers verify GitHub Actions app, exact external_id/head, completion freshness, and live review-thread fingerprint, failing closed on missing or stale proof. Issue #532 B2: the old bounded ASCII receipt schema remains the v1 emitter contract. A v2 receipt Reader authenticates the unchanged ledger domain, role, run, prefix, key and closed manifest before opening its canonical same-commit attachments, checks chunk/aggregate bytes, and folds the complete logical receipt using the original receipt identity and digest rules. The same lease-CAS commit and replay preserve atomic recovery; no alternate ledger, mutable pointer or operational v2 emitter. Issue #532 B3, DFF-099: existing owner disposition collector preserves raw bytes and reply ID without granting authority, exact scoped registry sentence and named test bound; existing signed v2 Reader checks Git-native commit/tree/blob inclusion at proven Writer HEAD plus SHA256 of source and registry. Controlled canonical replay requires the independently verified signed scoped receipt; raw/partial legacy/transport-only stays pending, current live adoption additionally needs fresh authenticated owner proof. Existing v1 emitter default retained, no automatic v2 activation. The historic source replay uses only authentic retained source with explicitly test-only fixture signature; not production learning."
       },
       "regression_evidence": [
         "tests/test_knowledge_receipt_mutable_check.py::test_one_check_survives_1001_polls_and_changed_verdict",
@@ -4209,6 +4252,19 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_truncates_leaving_room_for_the_fingerprint_suffix",
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_republishes_when_only_the_fingerprint_changed",
         "tests/test_issue_agent_lifecycle_entry.py::test_knowledge_receipt_status_publish_without_a_fingerprint_is_unchanged",
+        "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
+        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_refuses_invalid_wire_before_fold",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_is_insert_only_across_wire_versions",
@@ -4217,7 +4273,19 @@
         "tests/test_issue_agent_knowledge.py::test_v2_supersession_validates_full_prior_digest_and_atomic_fold",
         "tests/test_issue_agent_state.py::test_knowledge_layout_atomic_recovery_and_fixed_other_ledgers",
         "tests/test_issue_agent_state.py::test_knowledge_layout_rejects_nonregular_attachment_before_consume",
-        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission"
+        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission",
+        "tests/test_incremental_knowledge_learning.py::test_dff099_scoped_owner_clause_is_not_whole_family_equivalence",
+        "tests/test_incremental_knowledge_learning.py::test_scoped_dff099_owner_proof_rejects_conflict_or_stays_ambiguous",
+        "tests/test_issue_agent_knowledge.py::test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter",
+        "tests/test_issue_agent_knowledge.py::test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head",
+        "tests/test_controlled_learning_integration.py::test_scoped_dff099_canonical_replay_requires_signed_receipt",
+        "tests/test_canonical_knowledge_integration.py::test_scoped_direct_canonical_integration_cannot_bypass_signed_view",
+        "tests/test_recent_preflight_defect_registry.py::test_scoped_learning_clause_registry_contract_rejects_noncanonical_mapping",
+        "tests/test_issue_agent_lifecycle_entry.py::test_existing_knowledge_lifecycle_planner_never_downgrades_scoped_receipt_to_v1",
+        "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt"
       ],
       "sources": [
         "Issue #844 release review: exact-head Sonar disappeared from a later successful response. Persist material identity in the existing signed Knowledge ledger; refuse an incomplete, missing, stale or unrelated observation and reuse only exact-head signed regression evidence. A count-only prior failure is not migration evidence.",
@@ -4225,7 +4293,11 @@
         "PR #737 Copilot review, 2026-11-12 (discussion_r4553826778, r4553826901, r4553826979, r4553827043, r4553827094, r4553827147, r4553827202, r4553827261): 8 High findings -- stale success surviving thread resolution or a failed status post, an abbreviated SHA/short invariant marked receipt-eligible and able to abort ingestion, a SHA-scoped status with no PR dimension, an unauthenticated publisher, a fail-open StaticReadinessObservation default, and a refused observation silently discarding its obligation -- all threads owner-resolved after hardening on the same branch. Targeted Issue #586 verification found F1/F3 bounded by a 45-minute expiry, not proven fully eliminated; resolved GitHub threads must not be equated with signed finding proof.",
         "PR #738 targeted verification: reproductions demonstrated conflicting deterministic classifications when ingestion inherited another finding's fingerprint match, and missing owner classification when a non-authority original message carried a family tag. The regression pair exercises real signed ledger append and replay; receipt planning now consults the existing ingestion planner instead of using literal-tag presence as a proxy.",
         "Issue #586 targeted root-cause remediation, 2026-11-13 (PR #737 discussion_r4553826778 [F1] and r4553826979 [F3]): the prior round's 45-minute freshness bound was independent review, confirmed by this round's own reproduction, as narrowing rather than eliminating two stale-success windows -- a thread resolving into a new obligation after publish, and a transient status-publish failure leaving a stale success in place. The obligation-fingerprint hardening above closes both for the case a thread's resolution state actually changes; it does not close a disposition added to an already-resolved thread, or the irreducible interval between a live check and the separate human merge action -- both documented as residual, not claimed as eliminated.",
-        "Issue #532 comment 8099219167, B2: the real legacy Git reader refused a signed mixed v1/v2 fixture at the fixed layout; RED/GREEN tests exercise full Unicode, exact ledger identity, adversarial layouts and receipt continuity without production emission."
+        "PR #861 run 51853019801 artifact 17874164117: live producer emitted eight receipt fields, legacy ledger consumer rejected; exact real producer→consumer regression preserves unadjudicated evidence without adoption. #532 comment 8092212754.",
+        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
+        "#532 Unified Learning B1 readiness 8099219167: cached archive still depended on live artifact/run queries; require private Writer acceptance marker last, source-loss recovery and rejection of contradiction or unaccepted lookup.",
+        "Issue #532 comment 8099219167, B2: the real legacy Git reader refused a signed mixed v1/v2 fixture at the fixed layout; RED/GREEN tests exercise full Unicode, exact ledger identity, adversarial layouts and receipt continuity without production emission.",
+        "Issue #532 comment 8101212838 B3: DFF-099 owner reply 5061033157 and exact original/fix HEAD, prior hosted regression. RED demonstrated closed legacy profile, missing registry HEAD binding, legacy fallback and unsigned canonical replay; GREEN local signed fixture, exact clause replay, provenance adversarial cases. Live K_STATE receipt and Writer ingress remain unproven."
       ],
       "title": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt"
     },
@@ -5384,13 +5456,17 @@
           "scripts/hunter_canonicalization_candidate_pr.py",
           "tests/test_hunter_ci_impact.py",
           "tests/test_hunter_canonicalization_candidate_pr.py",
-          "tests/test_dpm_escape_prevention.py"
+          "tests/test_dpm_escape_prevention.py",
+          "scripts/hunter_collect_learning_observations.py",
+          "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
+          "tests/test_incremental_knowledge_learning.py",
+          ".github/workflows/hunter-canonicalization-auto.yml"
         ],
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
       "changed_paths": [],
       "id": "DFF-086",
-      "invariant": "Preventive proof requires real product API execution with positive counts and zero skips, failures or errors across each claimed version. Fixtures must not skip for version-specific helpers or inherit caller Git identity, test-order plugins or priority payloads. Explicit producer paths stay bounded; transitive consumers belong to exact prepublication ranges. Missing/skipped selectors, absent modules and malformed overlays fail closed.",
+      "invariant": "Preventive proof requires real product API execution with positive counts and zero skips, failures or errors across each claimed version. Fixtures must not skip for version-specific helpers or inherit caller Git identity, test-order plugins or priority payloads. Explicit producer paths stay bounded; transitive consumers belong to exact prepublication ranges. Missing/skipped selectors, absent modules and malformed overlays fail closed. Producer and Consumer observation contract evolves atomically: known complete receipt profile is typed, raw metadata/digest preserved, unknown/partial/conflicting inputs refused, no metadata-only receipt or learning authority. Real Reader artifact, independently rederived Writer materialization, restart and existing ref/PR completion must execute together in regressions; no synthetic authority or duplicated event execution.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -5429,7 +5505,17 @@
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity",
         "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion",
         "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin",
-        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure"
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
+        "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
+        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
       ],
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
@@ -5443,7 +5529,9 @@
         "Issue #587 / PR #812 Trusted Preflight run 47890455967 attempt 1: a nested selector was correctly blocked, but its relative assertion location was discarded with the raw JUnit details. A post-merge controlled failing assertion reproduced the diagnostic loss. Retain only one bounded same-file assertion line per selector; never lift raw messages or stdout, and do not change gate decisions.",
         "Issue #794 / #819 integrated CI run 48251436604: the orphaned-branch canonicalization test rejected a nonzero nested preventive execution, but the aggregated Actions log cut off before the full-record exception; the direct job log retained it. The writer now projects bounded selector identifiers, attributable lines and numeric pytest status without raw record or log text. This is diagnostic only; the original inner failure is not established by this regression.",
         "PR #852 hosted run 51199401191 job 158138301798, 2026-12-22: the canonicalization writer-identity consumer injected hostile author/committer variables, then real Issue #412 signed fixtures inherited them through preventive_environment. The two selectors failed at lines 4130 and 4160; reproduced using the actual nested obligation executor on Mac, independent of OS. Clean standalone DPM selected the inner tests but omitted this hostile consumer. Existing DFF-086 now requires subprocess identity isolation and explicitly selects the real consumer at pre-push.",
-        "Issue #532 Package 1B local tree 1c53b16d: process trace proved #575 explicit changed-path CLI reached canonicalization outer consumer through repository-wide graph. Root red reproduced two obligations from one explicit producer path; corrected to declared scope only and covered by actual CLI regression. Earlier successful batches preserved as partial, no completed exact-tree proof."
+        "Issue #532 Package 1B local tree 1c53b16d: process trace proved #575 explicit changed-path CLI reached canonicalization outer consumer through repository-wide graph. Root red reproduced two obligations from one explicit producer path; corrected to declared scope only and covered by actual CLI regression. Earlier successful batches preserved as partial, no completed exact-tree proof.",
+        "PR #861 run 51853019801 artifact 17874164117: live producer emitted eight receipt fields, legacy ledger consumer rejected; exact real producer→consumer regression preserves unadjudicated evidence without adoption. #532 comment 8092212754.",
+        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -5861,7 +5949,18 @@
         "PR #788 local remediation: signed SQLite redo, shared flock, advancing-clock restart, concurrent conflicting signatures and modified redo payload; 118 regression tests and 3 focused security tests passed.",
         "PR #861 exact 09c65fac382a9794b47d93cced53f400e3dfcc27, CodeQL check 160281054997 High incomplete URL substring sanitization at tests/test_sky_365day_scan.py:66. The mock matched lookalike hosts, while the production allowlist already rejected them. Prior applicability did not cover Sky fixture; prior tests covered disagreement only on the two valid identities. New adversarial fixture regression and exact equality preserve production authorization."
       ],
-      "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence"
+      "title": "rpc-failover-reacquisition-conflicts-with-immutable-signed-evidence",
+      "learning_clauses": [
+        {
+          "clause_id": "4b5960016c972dd94809d65ea29a10b461f387acd1b54c77d1cfe01421cd6b70",
+          "canonical_clause": "Endpoint identity for corroboration and its test doubles must match the exact authorized identity; similarly named domains cannot impersonate it.",
+          "source_clause": "RPC disagreement fixtures must compare canonical endpoint identity exactly, never substring-match a lookalike hostname; production allowlist unchanged.",
+          "affected_path": "tests/test_sky_365day_scan.py",
+          "regression_evidence": [
+            "tests/test_sky_365day_scan.py::test_disagreement_fixture_requires_exact_endpoint_identity"
+          ]
+        }
+      ]
     },
     {
       "applicability": {
@@ -6795,12 +6894,26 @@
         ".github/workflows/hunter-canonicalization-auto.yml",
         "tests/test_hunter_gh_toolchain.py",
         "tests/test_hunter_ci_impact.py",
-        "scripts/hunter_resolution_reconcile_ingress.py"
+        "scripts/hunter_resolution_reconcile_ingress.py",
+        "scripts/hunter_canonicalization_candidate_pr.py",
+        "tests/test_hunter_canonicalization_candidate_pr.py"
       ],
       "consumer_selectors": [
         "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
         "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
-        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations"
+        "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "families": [
         "DFF-056",
@@ -6821,7 +6934,19 @@
         "tests/test_hunter_gh_toolchain.py::test_runner_bootstrap_consumes_the_verified_executable",
         "tests/test_hunter_gh_toolchain.py::test_bootstrap_executes_capable_cli_with_original_scoped_auth",
         "tests/test_hunter_gh_toolchain.py::test_cli_cannot_choose_arbitrary_github_path_file",
-        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure"
+        "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
       ]
     },
     {
@@ -7108,7 +7233,11 @@
         "tests/test_hunter_canonicalization_candidate_pr.py",
         "tests/test_hunter_ci_impact.py",
         ".github/workflows/hunter-trusted-preflight-upgrade.yml",
-        "tests/test_dpm_escape_prevention.py"
+        "tests/test_dpm_escape_prevention.py",
+        "scripts/hunter_collect_learning_observations.py",
+        "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
+        "tests/test_incremental_knowledge_learning.py",
+        ".github/workflows/hunter-canonicalization-auto.yml"
       ],
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
@@ -7121,7 +7250,17 @@
         "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_accepts_registry_extension_sharing_preventive_family",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity",
-        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure"
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
+        "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
+        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
       ],
       "families": [
         "DFF-086"
@@ -7145,7 +7284,17 @@
         "tests/test_hunter_ci_impact.py::test_dpm_junit_reader_without_file_context_preserves_previous_contract",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity",
         "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion",
-        "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin"
+        "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin",
+        "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
+        "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
+        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
       ]
     },
     {
@@ -7635,14 +7784,30 @@
         "DFF-057"
       ],
       "finding_ids": [
-        "issuecomment-8099219167"
+        "issuecomment-8099219167",
+        "issuecomment-8101212838",
+        "5061033157"
       ],
       "changed_paths": [
         "src/hunter/automation/issue_agent_state.py",
         "src/hunter/automation/issue_agent_knowledge.py",
         "tests/test_issue_agent_state.py",
         "tests/test_issue_agent_knowledge.py",
-        "tests/test_knowledge_receipt_adoption_intake.py"
+        "tests/test_knowledge_receipt_adoption_intake.py",
+        "scripts/hunter_collect_learning_observations.py",
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "src/hunter/evidence_intelligence/knowledge_extraction_authority.py",
+        "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
+        "src/hunter/evidence_intelligence/controlled_learning_integration.py",
+        "src/hunter/evidence_intelligence/canonical_knowledge_integration.py",
+        "scripts/hunter_canonicalization_candidate_pr.py",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "tests/test_incremental_knowledge_learning.py",
+        "tests/test_controlled_learning_integration.py",
+        "tests/test_canonical_knowledge_integration.py",
+        "tests/test_recent_preflight_defect_registry.py",
+        "tests/test_issue_agent_lifecycle_entry.py",
+        "tests/test_hunter_canonicalization_candidate_pr.py"
       ],
       "selectors": [
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
@@ -7653,7 +7818,19 @@
         "tests/test_issue_agent_knowledge.py::test_v2_supersession_validates_full_prior_digest_and_atomic_fold",
         "tests/test_issue_agent_state.py::test_knowledge_layout_atomic_recovery_and_fixed_other_ledgers",
         "tests/test_issue_agent_state.py::test_knowledge_layout_rejects_nonregular_attachment_before_consume",
-        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission"
+        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission",
+        "tests/test_incremental_knowledge_learning.py::test_dff099_scoped_owner_clause_is_not_whole_family_equivalence",
+        "tests/test_incremental_knowledge_learning.py::test_scoped_dff099_owner_proof_rejects_conflict_or_stays_ambiguous",
+        "tests/test_issue_agent_knowledge.py::test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter",
+        "tests/test_issue_agent_knowledge.py::test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head",
+        "tests/test_controlled_learning_integration.py::test_scoped_dff099_canonical_replay_requires_signed_receipt",
+        "tests/test_canonical_knowledge_integration.py::test_scoped_direct_canonical_integration_cannot_bypass_signed_view",
+        "tests/test_recent_preflight_defect_registry.py::test_scoped_learning_clause_registry_contract_rejects_noncanonical_mapping",
+        "tests/test_issue_agent_lifecycle_entry.py::test_existing_knowledge_lifecycle_planner_never_downgrades_scoped_receipt_to_v1",
+        "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt"
       ],
       "consumer_selectors": [
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
@@ -7664,7 +7841,19 @@
         "tests/test_issue_agent_knowledge.py::test_v2_supersession_validates_full_prior_digest_and_atomic_fold",
         "tests/test_issue_agent_state.py::test_knowledge_layout_atomic_recovery_and_fixed_other_ledgers",
         "tests/test_issue_agent_state.py::test_knowledge_layout_rejects_nonregular_attachment_before_consume",
-        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission"
+        "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission",
+        "tests/test_incremental_knowledge_learning.py::test_dff099_scoped_owner_clause_is_not_whole_family_equivalence",
+        "tests/test_incremental_knowledge_learning.py::test_scoped_dff099_owner_proof_rejects_conflict_or_stays_ambiguous",
+        "tests/test_issue_agent_knowledge.py::test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter",
+        "tests/test_issue_agent_knowledge.py::test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head",
+        "tests/test_controlled_learning_integration.py::test_scoped_dff099_canonical_replay_requires_signed_receipt",
+        "tests/test_canonical_knowledge_integration.py::test_scoped_direct_canonical_integration_cannot_bypass_signed_view",
+        "tests/test_recent_preflight_defect_registry.py::test_scoped_learning_clause_registry_contract_rejects_noncanonical_mapping",
+        "tests/test_issue_agent_lifecycle_entry.py::test_existing_knowledge_lifecycle_planner_never_downgrades_scoped_receipt_to_v1",
+        "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
+        "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt"
       ]
     }
   ],
