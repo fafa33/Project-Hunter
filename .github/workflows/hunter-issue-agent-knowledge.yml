@@ -157,3 +157,38 @@ jobs:
           path: ${{ runner.temp }}/hunter-readiness-handoff/readiness-handoff.json
           if-no-files-found: error
           retention-days: 1
+
+  # B4-B notification only. A2 must separately bind the authenticated
+  # canonicalization completion trigger to the existing knowledge-ingest role.
+  canonicalization-wake:
+    name: canonicalization-wake-${{ github.event.workflow_run.id }}
+    needs: knowledge-ingest
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
+      github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: [self-hosted, macOS, hunter-reviewer]
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Notify existing owner Workspace Authority without credentials
+        env:
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          /usr/bin/python3 - <<'PYWAKE'
+          import os, re, socket
+          parts = [os.environ["SOURCE_RUN"], os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]]
+          if not all(re.fullmatch(r"[1-9][0-9]{0,17}", p) for p in parts) or parts[2] != "1":
+              raise SystemExit("invalid native wake identity")
+          with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+              client.settimeout(10)
+              client.connect("/Users/Shared/hunter-canonicalization-wake/notify.sock")
+              client.sendall((" ".join(parts) + "\n").encode("ascii"))
+              client.shutdown(socket.SHUT_WR)
+              if client.makefile("rb").readline(32) != b"ACCEPTED\n":
+                  raise SystemExit("owner Authority did not acknowledge durable wake")
+          PYWAKE

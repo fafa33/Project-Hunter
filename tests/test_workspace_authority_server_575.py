@@ -361,3 +361,74 @@ def test_initial_signing_rejects_untrusted_paths_before_read(tmp_path, monkeypat
         payload.write_bytes(b"not JSON")
     with pytest.raises(ValueError, match="trusted recovery input boundary"):
         server._sign_initial_checkpoint(payload, "a" * 64)
+
+
+def test_b4_wake_durable_dedup_and_restart(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hint = server.parse_wake_hint(b"7001 8002 1\n")
+    assert queue.record(hint)
+    assert not queue.record(hint)
+    seen = []
+    queue.drain(lambda value: seen.append(value) or "PENDING_DELTA")
+    assert seen == [hint]
+    recovered = server.CanonicalizationWakeQueue(backend)
+    recovered.drain(lambda value: seen.append(value) or "CANONICALIZED")
+    assert seen == [hint, hint]
+    recovered.drain(lambda value: pytest.fail("completed wake repeated"))
+    assert not recovered.record(hint)
+
+
+@pytest.mark.parametrize("raw", [b"0 1 1\n", b"1 2 2\n", b"1 2 1 extra\n", b"1 2 1", b"1 2 1\n\n", b"1 -2 1\n"])
+def test_b4_wake_rejects_noncanonical_hint(raw):
+    with pytest.raises(ValueError):
+        server.parse_wake_hint(raw)
+
+
+def test_b4_startup_recovery_checkpoint_moves_only_after_persistence(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hints = [(7001, 8002, 1), (7003, 8004, 1)]
+    observed = []
+
+    def interrupted(stamp):
+        observed.append(stamp)
+        raise OSError("network unavailable")
+
+    with pytest.raises(OSError):
+        queue.reconcile_startup(interrupted, "initial")
+
+    def complete(stamp):
+        observed.append(stamp)
+        return hints, "next"
+
+    server.CanonicalizationWakeQueue(backend).reconcile_startup(complete, "initial")
+    assert server.CanonicalizationWakeQueue(backend).pending() == hints
+    queue.reconcile_startup(complete, "initial")
+    assert observed == ["initial", "initial", "next"]
+    assert queue.pending() == hints
+
+
+def test_b4_wake_bounded_before_network_and_no_type_coercion(tmp_path, monkeypatch):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    monkeypatch.setattr(server, "_WAKE_LIMIT", 1)
+    with pytest.raises(ValueError):
+        queue.record((1, 2, True))
+    assert queue.record((1, 2, 1))
+    with pytest.raises(ValueError, match="full"):
+        queue.record((3, 4, 1))
+    assert queue.pending() == [(1, 2, 1)]
+
+
+def test_b4_queue_retains_pending_outcomes_without_false_terminal(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hints = [(1, 10, 1), (2, 20, 1), (3, 30, 1), (4, 40, 1)]
+    for hint in hints:
+        queue.record(hint)
+    states = ["PENDING_DELTA", "PENDING_ORPHAN", "PENDING_ADJUDICATION", "CANONICALIZED"]
+    queue.drain(lambda hint: states[hints.index(hint)])
+    recovered = server.CanonicalizationWakeQueue(backend)
+    assert recovered.pending() == hints[:3]
+    assert [recovered.outcome(hint) for hint in hints] == states

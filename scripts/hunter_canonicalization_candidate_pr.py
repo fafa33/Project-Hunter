@@ -70,9 +70,11 @@ Safety properties, all verified by the accompanying regression tests:
 from __future__ import annotations
 
 import argparse
+import base64
 import fcntl
 import fnmatch
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -82,10 +84,12 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import zipfile
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +97,8 @@ import hunter_ci_impact as impact
 import hunter_pre_ready_review as pre_ready
 
 from hunter.automation.issue_agent_knowledge import KnowledgeView
+from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch
+from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
 from hunter.evidence_intelligence import controlled_learning_integration as learning
 from hunter.evidence_intelligence.incremental_knowledge_learning import (
     LearningLedgerError,
@@ -1042,6 +1048,8 @@ def propose(
     prepare: bool = False,
     api: ApiBytes = _github_bytes,
     accept_intake: Callable[[], None] | None = None,
+    verified_knowledge_loader: Callable[[], KnowledgeView] | None = None,
+    prepare_guard: Callable[[Path, dict[str, Any]], AbstractContextManager[None]] | None = None,
 ) -> str:
     """Compute the canonicalization delta and, if any, propose it as one Draft PR.
 
@@ -1257,6 +1265,37 @@ def propose(
                     )
                 ):
                     raise CanonicalizationCandidatePrError("independent handoff re-derivation disagrees with producer")
+                # Accept the independently reproduced Reader bytes before
+                # loading newer signed knowledge. A legitimate receipt may
+                # change the replan without changing the authentic old plan.
+                if accept_intake is not None:
+                    accept_intake()
+                if verified_knowledge_loader is not None:
+                    verified_view = verified_knowledge_loader()
+                    plan = compute_plan(
+                        pr=pr,
+                        head=head,
+                        base=base,
+                        observations=observations,
+                        origin_registry_bytes=registry_path.read_bytes(),
+                        verified_knowledge=verified_view,
+                    )
+                    state = (
+                        "PENDING_ORPHAN"
+                        if orphan
+                        else (
+                            "PENDING_DELTA"
+                            if plan.changed
+                            else (
+                                "PENDING_ADJUDICATION" if dispositions_changed or plan.pending_adjudication else "NO-OP"
+                            )
+                        )
+                    )
+                    current_plan.update(
+                        state=state,
+                        planned_registry_sha256=hashlib.sha256(plan.registry_bytes).hexdigest(),
+                        integrated_proposal_ids=list(plan.integrated_proposal_ids),
+                    )
                 exact_target_present = all(
                     previous.get(planned) == current_plan[current]
                     for planned, current in (
@@ -1266,6 +1305,18 @@ def propose(
                 )
                 if orphan:
                     action = "RECOVER_EXISTING_PR"
+                elif (
+                    verified_knowledge_loader is not None
+                    and previous.get("state") == "PENDING_ADJUDICATION"
+                    and state == "NO-OP"
+                    and observations
+                    and all(isinstance(item.get("owner_adjudication"), dict) for item in observations)
+                    and plan.pending_adjudication == plan.skipped_items == 0
+                    and base_sha == main_sha
+                ):
+                    # The signed re-derivation has checked every scoped
+                    # proposal's already-integrated canonical source.
+                    action = "CANONICALIZED"
                 elif state == "PENDING_ADJUDICATION" or (
                     previous.get("state") == "PENDING_ADJUDICATION" and state == "NO-OP"
                 ):
@@ -1286,8 +1337,6 @@ def propose(
                     )
                 else:
                     action = "NO-OP"
-                if accept_intake is not None:
-                    accept_intake()
                 preparation = None
                 if (
                     prepare
@@ -1295,14 +1344,16 @@ def propose(
                     and state in {"PENDING_DELTA", "PENDING_ADJUDICATION"}
                 ):
                     _verify_writer_workspace(Path(root), current_plan, run=run, api=api)
-                    preparation = prepare_knowledge_bytes(
-                        Path(root),
-                        {
-                            REGISTRY_RELATIVE_PATH: registry_path.read_bytes(),
-                            DISPOSITIONS_RELATIVE_PATH: dispositions_path.read_bytes(),
-                        },
-                        {REGISTRY_RELATIVE_PATH: plan.registry_bytes, DISPOSITIONS_RELATIVE_PATH: captured_bytes},
-                    )
+                    guard = prepare_guard(Path(root), current_plan) if prepare_guard is not None else nullcontext()
+                    with guard:
+                        preparation = prepare_knowledge_bytes(
+                            Path(root),
+                            {
+                                REGISTRY_RELATIVE_PATH: registry_path.read_bytes(),
+                                DISPOSITIONS_RELATIVE_PATH: dispositions_path.read_bytes(),
+                            },
+                            {REGISTRY_RELATIVE_PATH: plan.registry_bytes, DISPOSITIONS_RELATIVE_PATH: captured_bytes},
+                        )
                 return json.dumps(
                     {
                         "handoff_id": handoff["handoff_id"],
@@ -1666,6 +1717,8 @@ def _consume_locked(
     prepare: bool,
     api: ApiBytes,
     run: RunCommand,
+    verified_knowledge_loader: Callable[[], KnowledgeView] | None = None,
+    prepare_guard: Callable[[Path, dict[str, Any]], AbstractContextManager[None]] | None = None,
 ) -> dict[str, Any]:
     if type(artifact_id) is not int or artifact_id < 1:
         raise CanonicalizationCandidatePrError("invalid handoff artifact ID")
@@ -1730,6 +1783,8 @@ def _consume_locked(
             prepare=prepare,
             api=api,
             accept_intake=accept_intake,
+            verified_knowledge_loader=verified_knowledge_loader,
+            prepare_guard=prepare_guard,
         )
     )
     if result.get("action") == "ALREADY_REPRESENTED":
@@ -1939,6 +1994,304 @@ def _complete_locked(
         raise CanonicalizationCandidatePrError("published branch still lacks a verified Draft PR")
     _verify_exact_candidate_pr(run, existing, branch, expected_head)
     return {**result, "publication": "RECOVERED_DRAFT" if orphan else "PUBLISHED_DRAFT", "pr_number": existing}
+
+
+def _owner_wake_api(endpoint: str) -> bytes:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in {
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "HUNTER_WORKSPACE_AUTHORITY_KEY_HEX",
+            "HUNTER_WORKSPACE_WRITER_TOKEN",
+            "HUNTER_WORKSPACE_READER_TOKEN",
+            "HUNTER_WORKSPACE_LEASE_TOKEN",
+        }
+    }
+    try:
+        return subprocess.run(["gh", "api", endpoint], capture_output=True, check=True, env=env, timeout=30).stdout
+    except subprocess.CalledProcessError as exc:
+        if re.search(rb"\(HTTP (404|410)\)\s*$", (exc.stderr or b"").strip()):
+            raise HandoffSourceUnavailable("official wake source is unavailable") from exc
+        raise CanonicalizationCandidatePrError("authenticated wake retrieval failed") from exc
+
+
+_KNOWLEDGE_PATH = ".github/workflows/hunter-issue-agent-knowledge.yml"
+_KNOWLEDGE_WORKFLOW_ID = 375744405
+WakeHint = tuple[int, int, int]
+
+
+def _wake_run_identity(run: dict[str, Any], run_id: int) -> bool:
+    return (
+        run.get("id") == run_id
+        and run.get("workflow_id") == _KNOWLEDGE_WORKFLOW_ID
+        and run.get("path") == _KNOWLEDGE_PATH
+        and run.get("event") == "workflow_run"
+        and run.get("head_branch") == "main"
+        and _sha40(run.get("head_sha"))
+        and run.get("run_attempt") == 1
+        and (run.get("repository") or {}).get("id") == _HANDOFF_REPO_ID
+        and (run.get("head_repository") or {}).get("id") == _HANDOFF_REPO_ID
+    )
+
+
+def _wake_jobs(run_id: int, api: ApiBytes) -> list[dict[str, Any]]:
+    jobs = _object(api(f"repos/{_HANDOFF_REPOSITORY}/actions/runs/{run_id}/attempts/1/jobs?per_page=100"))
+    items = jobs.get("jobs")
+    if (
+        not isinstance(items, list)
+        or jobs.get("total_count") != len(items)
+        or not all(isinstance(j, dict) for j in items)
+    ):
+        raise CanonicalizationCandidatePrError("incomplete Knowledge job inventory")
+    return items
+
+
+def _wake_job_matches(jobs: list[dict[str, Any]], run_id: int, source_id: int) -> bool:
+    def one(name: str) -> dict[str, Any]:
+        matches = [j for j in jobs if j.get("name") == name]
+        if len(matches) != 1 or matches[0].get("run_id") != run_id or matches[0].get("run_attempt") != 1:
+            raise CanonicalizationCandidatePrError("Knowledge job source or attempt is not uniquely bound")
+        return matches[0]
+
+    ingest = one("knowledge-ingest")
+    one(f"canonicalization-wake-{source_id}")
+    return ingest.get("status") == "completed" and ingest.get("conclusion") == "success"
+
+
+def verify_knowledge_wake(hint: WakeHint, *, api: ApiBytes = _owner_wake_api) -> str:
+    source_id, run_id, attempt = hint
+    if attempt != 1 or any(type(i) is not int or i <= 0 or i >= 10**18 for i in hint):
+        raise CanonicalizationCandidatePrError("invalid native wake identity")
+    run = _object(api(f"repos/{_HANDOFF_REPOSITORY}/actions/runs/{run_id}/attempts/1"))
+    if not _wake_run_identity(run, run_id) or not _wake_job_matches(_wake_jobs(run_id, api), run_id, source_id):
+        raise CanonicalizationCandidatePrError("Knowledge wake is not an authenticated successful ingest")
+    # The notification job itself may still be running. Requiring the entire
+    # run to finish would make its own notification impossible.
+    return str(run["head_sha"])
+
+
+def discover_knowledge_wakes(since: str, *, api: ApiBytes = _owner_wake_api) -> tuple[list[WakeHint], str]:
+    """One bounded startup reconciliation, never invent a checkpoint or poll."""
+    start = datetime.fromisoformat(since)
+    if start.tzinfo is None or start > datetime.now(UTC):
+        raise ValueError("invalid protected wake checkpoint")
+    now = datetime.now(UTC)
+    end = now - timedelta(minutes=2)
+    query = urllib.parse.urlencode(
+        {
+            "branch": "main",
+            "event": "workflow_run",
+            "per_page": 50,
+            "created": ">=" + start.astimezone(UTC).isoformat(timespec="seconds"),
+        }
+    )
+    data = _object(api(f"repos/{_HANDOFF_REPOSITORY}/actions/workflows/{_KNOWLEDGE_WORKFLOW_ID}/runs?{query}"))
+    runs = data.get("workflow_runs")
+    if not isinstance(runs, list) or data.get("total_count") != len(runs) or len(runs) >= 50:
+        raise CanonicalizationCandidatePrError("bounded startup Knowledge inventory incomplete")
+    hints: list[WakeHint] = []
+    incomplete = False
+    for run in runs:
+        if not isinstance(run, dict) or type(run.get("id")) is not int:
+            raise CanonicalizationCandidatePrError("malformed Knowledge run inventory")
+        run_id = run["id"]
+        if not _wake_run_identity(run, run_id):
+            raise CanonicalizationCandidatePrError("startup Knowledge run identity mismatch")
+        if run.get("status") != "completed":
+            incomplete = True
+        jobs = _wake_jobs(run_id, api)
+        matches = [
+            m
+            for j in jobs
+            if isinstance(j.get("name"), str)
+            and (m := re.fullmatch(r"canonicalization-wake-([1-9][0-9]{0,17})", j["name"])) is not None
+        ]
+        if len(matches) > 1:
+            raise CanonicalizationCandidatePrError("ambiguous startup wake source")
+        if matches:
+            source_id = int(matches[0][1])
+            if _wake_job_matches(jobs, run_id, source_id):
+                hints.append((source_id, run_id, 1))
+    # Never skip an in-flight run; overlap protects timestamp boundaries.
+    return hints, since if incomplete or end <= start else end.isoformat(timespec="seconds")
+
+
+def _owner_knowledge_view(root: Path) -> KnowledgeView:
+    from hunter.automation import (
+        issue_agent_control as control,
+    )
+    from hunter.automation import (
+        issue_agent_knowledge as knowledge,
+    )
+    from hunter.automation import (
+        issue_agent_state as state,
+    )
+
+    configuration = control.load_configuration(root)
+    if configuration.repository != _HANDOFF_REPOSITORY or configuration.repository_id != _HANDOFF_REPO_ID:
+        raise CanonicalizationCandidatePrError("owner Knowledge trust roots are not canonical")
+    env = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+    token = subprocess.run(
+        ["gh", "auth", "token"], check=True, capture_output=True, text=True, env=env, timeout=15
+    ).stdout.strip()
+    if not token:
+        raise CanonicalizationCandidatePrError("existing owner read identity unavailable")
+    github = control.GitHubRest(configuration.repository, token)
+    control.require_anchor(github, configuration, knowledge.KNOWLEDGE_LEDGER_REF)
+    header = "AUTHORIZATION: basic " + base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    store = state.GitLedgerStore(f"https://github.com/{configuration.repository}.git", auth_header=header)
+    _, view = knowledge.read(store, trust=configuration.trust, provenance=control.run_provenance(github, configuration))
+    return view
+
+
+@contextmanager
+def _wake_prepare_guard(backend: WorkspaceSQLiteBackend, root: Path, plan: dict[str, Any]) -> Iterator[None]:
+    # The existing private lease is not minted or renewed by a notification.
+    token = os.environ.get("HUNTER_WORKSPACE_LEASE_TOKEN", "")
+    checkpoint = os.environ.get("HUNTER_WORKSPACE_CHECKPOINT", "")
+    with backend._connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT body,seal FROM workspace_grants WHERE issue=?", (int(GOVERNING_ISSUE),)).fetchone()
+        if row is None:
+            raise WorkspaceAuthorityMismatch("canonicalization Writer grant unavailable")
+        grant = backend._decode(*row)
+        if (
+            not token
+            or not checkpoint
+            or grant.repository != _HANDOFF_REPOSITORY
+            or Path(grant.workspace).resolve() != root.resolve()
+            or grant.branch != plan["branch"]
+            or grant.head_sha != plan["planning_base"]
+            or grant.base_sha != plan["main"]
+            or grant.checkpoint != checkpoint
+            or not hmac.compare_digest(grant.lease_token_digest, hashlib.sha256(token.encode()).hexdigest())
+            or datetime.fromisoformat(grant.lease_expiry) <= datetime.now(UTC)
+        ):
+            raise WorkspaceAuthorityMismatch("canonicalization Writer lease or lineage unavailable")
+        yield
+
+
+def process_knowledge_wake(
+    hint: WakeHint, *, root: Path, backend: WorkspaceSQLiteBackend, api: ApiBytes = _owner_wake_api
+) -> str:
+    """Owner-private entry point; no signing, publication or grant issuance."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        raise CanonicalizationCandidatePrError("hosted Reader cannot run the owner Writer")
+    # Missing native source may recover only after the B1 accepted marker exists.
+    try:
+        knowledge_sha: str | None = verify_knowledge_wake(hint, api=api)
+    except HandoffSourceUnavailable:
+        knowledge_sha = None
+
+    def run(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("GIT_")
+            and k
+            not in {
+                "GH_TOKEN",
+                "GITHUB_TOKEN",
+                "HUNTER_WORKSPACE_LEASE_TOKEN",
+                "HUNTER_WORKSPACE_AUTHORITY_KEY_HEX",
+                "HUNTER_WORKSPACE_READER_TOKEN",
+                "HUNTER_WORKSPACE_WRITER_TOKEN",
+            }
+        }
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        return subprocess.run(list(command), cwd=root, env=env, timeout=90, check=True, capture_output=True, text=True)
+
+    if _object(api("user")).get("login") != "fafa33":
+        raise CanonicalizationCandidatePrError("existing owner identity unavailable")
+    origin = _run(
+        run, ["git", "-C", str(root), "remote", "get-url", "origin"], what="authenticate owner repository"
+    ).strip()
+    if origin not in {
+        f"https://github.com/{_HANDOFF_REPOSITORY}.git",
+        f"https://github.com/{_HANDOFF_REPOSITORY}",
+        f"git@github.com:{_HANDOFF_REPOSITORY}.git",
+    }:
+        raise CanonicalizationCandidatePrError("owner repository is not canonical")
+    _run(run, ["git", "-C", str(root), "fetch", "origin", "main"], what="authenticate deployed owner source")
+    main = _run(run, ["git", "-C", str(root), "rev-parse", "FETCH_HEAD"], what="resolve trusted main").strip()
+    deployed = _run(run, ["git", "-C", str(root), "rev-parse", "HEAD"], what="resolve deployed owner code").strip()
+    if not all(_sha40(sha) and _is_ancestor(run, str(root), sha, main) for sha in (deployed,) if sha is not None):
+        raise CanonicalizationCandidatePrError("Knowledge job or owner source is not in trusted main")
+    if knowledge_sha is not None and not _is_ancestor(run, str(root), knowledge_sha, main):
+        raise CanonicalizationCandidatePrError("Knowledge job is not in trusted main")
+    if _run(run, ["git", "-C", str(root), "status", "--porcelain"], what="authenticate deployed owner files"):
+        raise CanonicalizationCandidatePrError("owner trusted source is not clean")
+    view_cache: KnowledgeView | None = None
+
+    def load_view() -> KnowledgeView:
+        nonlocal view_cache
+        if view_cache is None:
+            view_cache = _owner_knowledge_view(root)
+        return view_cache
+
+    # The installed trusted root is the B1 evidence store. First validate and
+    # durably accept Reader bytes, then read the anchored signed Knowledge view.
+    with _handoff_lock(root, run) as evidence:
+        if knowledge_sha is None:
+            # Only the existing B1 verified intake marker permits source
+            # expiration recovery. Never adopt from an unverified wake alone.
+            index = _object(_private_read(evidence / f"run-{hint[0]}.json"))
+            artifact = index.get("artifact_id")
+            if type(artifact) is not int or index.get("run_id") != hint[0]:
+                raise CanonicalizationCandidatePrError("missing accepted wake recovery source")
+            _private_read(evidence / f"{artifact}.intake.json")
+        artifact_id = handoff_artifact_for_run(hint[0], api=api, evidence=evidence)
+        result = _consume_locked(
+            artifact_id,
+            evidence=evidence,
+            root=root,
+            repo="origin",
+            prepare=False,
+            api=api,
+            run=run,
+            verified_knowledge_loader=load_view,
+        )
+        action = result.get("action")
+        if action in {"CANONICALIZED", "NO-OP", "ALREADY_REPRESENTED", "AWAITING_REVALIDATION"}:
+            return str(action)
+        pending = result["plan"]["state"]
+        if pending not in _PENDING:
+            raise CanonicalizationCandidatePrError("unknown wake continuation state")
+        # A distinct approved persistent Writer workspace may prepare only the
+        # exact content. If no live grant/lease exists, retain the accepted
+        # source and report PENDING rather than create a workspace or task.
+        if result.get("action") in {"PREPARE_DELTA", "AWAITING_ADJUDICATION"}:
+            try:
+                grant = backend.read_grant(int(GOVERNING_ISSUE))
+            except WorkspaceAuthorityMismatch:
+                return str(pending)
+            writer_root = Path(grant.workspace)
+            plan = result["plan"]
+            if (
+                grant.branch != plan["branch"]
+                or grant.head_sha != plan["planning_base"]
+                or grant.base_sha != plan["main"]
+            ):
+                return str(pending)
+            prepared = _consume_locked(
+                artifact_id,
+                evidence=evidence,
+                root=writer_root,
+                repo="origin",
+                prepare=True,
+                api=api,
+                run=run,
+                verified_knowledge_loader=load_view,
+                prepare_guard=lambda path, planned: _wake_prepare_guard(backend, path, planned),
+            )
+            if prepared.get("preparation") in {"PREPARED", "ALREADY_PREPARED"}:
+                return "PREPARED" if pending == "PENDING_DELTA" else str(pending)
+        # Orphan awaits the separate exact signed publication approval; a
+        # prepared delta is not a canonicalized or adjudicated terminal result.
+        return str(pending)
 
 
 def main(argv: list[str] | None = None) -> int:

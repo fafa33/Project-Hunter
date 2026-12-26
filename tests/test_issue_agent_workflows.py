@@ -866,3 +866,14 @@ def test_knowledge_install_uses_locked_wheels_and_offline_project_build():
     wheels, project = install["run"].strip().splitlines()
     assert "--require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt" in wheels
     assert "--no-index --no-deps --no-build-isolation ." in project
+
+
+def test_b4_wake_job_is_notification_only():
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["canonicalization-wake"]
+    assert job["needs"] == "knowledge-ingest"
+    assert job["permissions"] == {}
+    assert job["runs-on"] == ["self-hosted", "macOS", "hunter-reviewer"]
+    assert "environment" not in job
+    assert not any("secrets." in value or "checkout" in value for value in strings(job))
+    assert "github.event.workflow_run.id" in job["name"]
+    assert "Hunter Automatic Canonicalization" in job["if"]

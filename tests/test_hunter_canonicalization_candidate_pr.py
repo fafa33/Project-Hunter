@@ -1800,3 +1800,341 @@ def test_scoped_canonicalization_plan_is_pending_without_signed_receipt():
         origin_registry_bytes=Path("docs/DEFECT_REGISTRY.json").read_bytes(),
     )
     assert not result.changed and result.pending_adjudication == 1
+
+
+def test_b4_wake_native_job_must_bind_reader_and_attempt():
+    repo_id = candidate_pr._HANDOFF_REPO_ID
+    run = {
+        "id": 8002,
+        "workflow_id": 375744405,
+        "path": ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "event": "workflow_run",
+        "head_branch": "main",
+        "head_sha": HEAD,
+        "run_attempt": 1,
+        "repository": {"id": repo_id},
+        "head_repository": {"id": repo_id},
+    }
+    ingest = {
+        "name": "knowledge-ingest",
+        "run_id": 8002,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+    }
+    wake = {"name": "canonicalization-wake-7001", "run_id": 8002, "run_attempt": 1}
+    jobs = {"total_count": 2, "jobs": [ingest, wake]}
+
+    def api(endpoint):
+        return json.dumps(jobs if endpoint.endswith("/jobs?per_page=100") else run).encode()
+
+    assert candidate_pr.verify_knowledge_wake((7001, 8002, 1), api=api) == HEAD
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError):
+        candidate_pr.verify_knowledge_wake((7002, 8002, 1), api=api)
+    ingest["conclusion"] = "failure"
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError):
+        candidate_pr.verify_knowledge_wake((7001, 8002, 1), api=api)
+
+
+def test_b4_signed_replan_after_reader_intake_on_exact_snapshot(tmp_path, monkeypatch):
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+    from test_issue_agent_knowledge import BY, KEY, REVIEWERS, TRUST, _fixture_registry_commit, trusted
+
+    from hunter.automation import issue_agent_knowledge as knowledge
+    from hunter.automation import issue_agent_state as state
+
+    raw = scoped_dff099_observation()
+    registry, writer_head = _fixture_registry_commit(tmp_path)
+    remote = tmp_path / "knowledge.git"
+    _git(["init", "-q", "--bare", str(remote)], cwd=tmp_path)
+    store = state.GitLedgerStore(str(remote), workdir=tmp_path / "signed-reader")
+    empty = knowledge.KnowledgeView(repository_id=1)
+
+    def applies(family, path):
+        return family == "DFF-099" and path == raw["path"]
+
+    ingest, refused = knowledge.ingestion_writes(
+        empty, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    assert not refused
+    receipts, refused = knowledge.receipt_writes(
+        empty,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    knowledge.append(
+        store,
+        [*ingest, *receipts],
+        trust=TRUST,
+        provenance=trusted,
+        signing_key=KEY,
+        recorded_by={**BY, "head_sha": writer_head, "role": "knowledge-ingest"},
+        recorded_at="2026-10-04T12:00:00Z",
+        v2_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    root = registry.parent.parent
+    origin = tmp_path / "source.git"
+    _git(["init", "-q", "--bare", "-b", "main", str(origin)], cwd=tmp_path)
+    _git(["branch", "-M", "main"], cwd=root)
+    for rel in (candidate_pr.DISPOSITIONS_RELATIVE_PATH, candidate_pr._HANDOFF_WORKFLOW_PATH):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rel, path)
+    _git(["add", "."], cwd=root)
+    _git(
+        [
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "source fixture",
+        ],
+        cwd=root,
+    )
+    _git(["remote", "add", "origin", str(origin)], cwd=root)
+    _git(["push", "-q", "origin", "main"], cwd=root)
+    main = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    monkeypatch.setattr(sys.modules[__name__], "HEAD", raw["reviewed_head_sha"])
+    monkeypatch.setattr(sys.modules[__name__], "BASE", raw["reviewed_base_sha"])
+    recorder = ReadOnlyRun()
+    args = dict(
+        pr=861,
+        head=raw["reviewed_head_sha"],
+        base=raw["reviewed_base_sha"],
+        observations=[raw],
+        repo=str(origin),
+        repo_root=root,
+        run=recorder,
+        read_only=True,
+    )
+    plan = json.loads(candidate_pr.propose(**args))
+    assert plan["state"] == "PENDING_ADJUDICATION"
+    manifest, _, _, _, _ = _handoff_fixture(plan, json.dumps([raw]).encode(), main)
+    stages = []
+
+    def read_signed():
+        assert stages == ["accepted-reader"]
+        stages.append("signed-reader")
+        return view
+
+    result = json.loads(
+        candidate_pr.propose(
+            **args,
+            handoff=manifest,
+            accept_intake=lambda: stages.append("accepted-reader"),
+            verified_knowledge_loader=read_signed,
+        )
+    )
+    assert stages == ["accepted-reader", "signed-reader"]
+    assert result["same_snapshot"] and result["action"] == "PREPARE_DELTA"
+    assert result["plan"]["planned_registry_sha256"] != plan["planned_registry_sha256"]
+    assert not result["publication_authorized"]
+    manifest = json.loads(json.dumps(manifest))
+    manifest["plan"]["planned_registry_sha256"] = "0" * 64
+    stages.clear()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="disagrees"):
+        candidate_pr.propose(
+            **args,
+            handoff=manifest,
+            accept_intake=lambda: stages.append("accepted-reader"),
+            verified_knowledge_loader=read_signed,
+        )
+    assert stages == []
+    assert not any("push" in call or call[:3] == ["gh", "pr", "create"] for call in recorder.calls)
+
+    # Real queue → owner entry → verified archive → B1 intake → signed replan.
+    # Only network observations and fixture-local remote identity are injected;
+    # all git object, SQLite, signature, archive and byte validation is real.
+    import hunter_pre_push
+    import hunter_workspace_authority_server as owner_server
+
+    from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
+
+    _, _, metadata, _, source_api = _handoff_fixture(plan, json.dumps([raw]).encode(), main)
+    run_id = 8002
+    repo_id = candidate_pr._HANDOFF_REPO_ID
+    native_run = {
+        "id": run_id,
+        "workflow_id": 375744405,
+        "path": candidate_pr._KNOWLEDGE_PATH,
+        "event": "workflow_run",
+        "head_branch": "main",
+        "head_sha": main,
+        "run_attempt": 1,
+        "repository": {"id": repo_id},
+        "head_repository": {"id": repo_id},
+    }
+    native_jobs = {
+        "total_count": 2,
+        "jobs": [
+            {
+                "run_id": run_id,
+                "run_attempt": 1,
+                "name": "knowledge-ingest",
+                "status": "completed",
+                "conclusion": "success",
+            },
+            {"run_id": run_id, "run_attempt": 1, "name": "canonicalization-wake-7001"},
+        ],
+    }
+    missing = False
+    downloads = []
+
+    def native_api(endpoint):
+        if "/runs/8002/" in endpoint:
+            if missing:
+                raise candidate_pr.HandoffSourceUnavailable("fixture expired Knowledge run")
+            return json.dumps(native_jobs if "/jobs?" in endpoint else native_run).encode()
+        if endpoint.endswith("/runs/7001/artifacts"):
+            return (
+                json.dumps({"total_count": 1, "artifacts": [metadata] if not missing else []}).encode()
+                if not missing
+                else b'{"total_count":0,"artifacts":[]}'
+            )
+        if missing and "/actions/" in endpoint:
+            raise candidate_pr.HandoffSourceUnavailable("fixture expired canonicalization source")
+        if endpoint.endswith("/zip"):
+            downloads.append(endpoint)
+        return source_api(endpoint)
+
+    original_run = subprocess.run
+
+    def fixture_run(command, *args, **kwargs):
+        if kwargs.get("cwd") == root and command[0] == "gh":
+            return recorder._fake_gh(list(command))
+        if kwargs.get("cwd") == root and list(command)[-3:] == ["remote", "get-url", "origin"]:
+            return subprocess.CompletedProcess(
+                command, 0, stdout="https://github.com/fafa33/Project-Hunter.git\n", stderr=""
+            )
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fixture_run)
+    monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda path: None)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(candidate_pr, "_owner_knowledge_view", lambda path: view)
+    authority = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = owner_server.CanonicalizationWakeQueue(authority)
+    hint = (7001, 8002, 1)
+    queue.record(hint)
+
+    def process(event):
+        try:
+            return candidate_pr.process_knowledge_wake(event, root=root, backend=authority, api=native_api)
+        except Exception as exc:
+            pytest.fail(str(exc))
+
+    queue.drain(process)
+    assert queue.outcome(hint) == "PENDING_DELTA" and queue.pending() == [hint]
+    assert (root / ".git/hunter-canonicalization-handoffs/8001.intake.json").is_file()
+    missing = True
+    restarted = owner_server.CanonicalizationWakeQueue(authority)
+    restarted.drain(
+        lambda event: candidate_pr.process_knowledge_wake(event, root=root, backend=authority, api=native_api)
+    )
+    assert restarted.outcome(hint) == "PENDING_DELTA"
+    assert len(downloads) == 1
+    assert registry.read_bytes() == Path("docs/DEFECT_REGISTRY.json").read_bytes()
+
+
+def test_b4_startup_discovers_missed_wake_but_never_skips_inflight():
+    run_id = 8002
+    repo_id = candidate_pr._HANDOFF_REPO_ID
+    run = {
+        "id": run_id,
+        "workflow_id": 375744405,
+        "path": ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "event": "workflow_run",
+        "head_branch": "main",
+        "head_sha": HEAD,
+        "run_attempt": 1,
+        "repository": {"id": repo_id},
+        "head_repository": {"id": repo_id},
+        "status": "in_progress",
+    }
+    common = {"run_id": run_id, "run_attempt": 1}
+    jobs = {
+        "total_count": 2,
+        "jobs": [
+            {**common, "name": "knowledge-ingest", "status": "completed", "conclusion": "success"},
+            {**common, "name": "canonicalization-wake-7001", "status": "completed", "conclusion": "failure"},
+        ],
+    }
+    inventory = {"total_count": 1, "workflow_runs": [run]}
+
+    def api(endpoint):
+        return json.dumps(jobs if "/jobs?" in endpoint else inventory).encode()
+
+    checkpoint = "2026-01-01T00:00:00+00:00"
+    hints, after = candidate_pr.discover_knowledge_wakes(checkpoint, api=api)
+    assert hints == [(7001, 8002, 1)] and after == checkpoint
+    run["status"] = "completed"
+    assert candidate_pr.discover_knowledge_wakes(checkpoint, api=api)[1] > checkpoint
+    inventory["total_count"] = 2
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="incomplete"):
+        candidate_pr.discover_knowledge_wakes(checkpoint, api=api)
+
+
+def test_b4_writer_prepare_requires_exact_live_existing_lease(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from hashlib import sha256
+
+    from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceGrant
+    from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
+
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    workspace = tmp_path / "writer"
+    workspace.mkdir()
+    token = "fixture-existing-lease"
+    current = datetime.now(UTC)
+    grant = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=532,
+        task_scope_digest="a" * 64,
+        workspace=str(workspace),
+        branch="fix/hunter-canonicalization-fixture",
+        base_sha=BASE,
+        head_sha=HEAD,
+        checkpoint="c" * 64,
+        lease_owner="existing-writer",
+        lease_token_digest=sha256(token.encode()).hexdigest(),
+        lease_expiry=(current + timedelta(minutes=1)).isoformat(),
+        fencing=1,
+        next_action="dispatch",
+    )
+    backend.issue_exclusive(grant)
+    plan = {"branch": grant.branch, "planning_base": HEAD, "main": BASE}
+    monkeypatch.delenv("HUNTER_WORKSPACE_LEASE_TOKEN", raising=False)
+    monkeypatch.setenv("HUNTER_WORKSPACE_CHECKPOINT", grant.checkpoint)
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        with candidate_pr._wake_prepare_guard(backend, workspace, plan):
+            pytest.fail("missing lease must not grant write")
+    monkeypatch.setenv("HUNTER_WORKSPACE_LEASE_TOKEN", token)
+    with candidate_pr._wake_prepare_guard(backend, workspace, plan):
+        assert backend.read_grant(532) == grant
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        with candidate_pr._wake_prepare_guard(backend, workspace, {**plan, "main": "d" * 40}):
+            pytest.fail("stale main must not grant write")
+    assert backend.read_grant(532) == grant
+
+
+def test_b4_preserves_existing_canonicalization_cli_boundary():
+    with pytest.raises(SystemExit) as failure:
+        candidate_pr.main([])
+    assert failure.value.code == 2

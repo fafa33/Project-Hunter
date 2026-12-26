@@ -3,85 +3,85 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "Existing canonicalization, signed Knowledge ledger, existing role/domain, Git-native object witness and existing DPM/SPM; no parallel writer, scheduler, controller or gate.",
+        "evidence": "Existing Workspace Authority receives local native wake only; same B1 handoff proof and K_STATE ledger; no parallel controller, workflow, scheduler, gate.",
         "id": "532-CANON-RECOVERY-C01",
         "verdict": "satisfied"
       },
       {
         "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
-        "evidence": "No repository discovery change; only canonical plan 8101212838 and targeted source/archive/consumer contracts.",
+        "evidence": "Targeted existing plan, source and exact Git objects read; no rediscovery.",
         "id": "532-CANON-RECOVERY-C02",
         "verdict": "not-applicable"
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Focused RED/GREEN plus 48 exact staged relevant cases across 22 selectors; 1 prior valid B2 issuer shutdown witness explicitly reused, other unchanged inherited evidence preserved; no Full Suite or hosted rerun.",
+        "evidence": "17 new exact focused cases, 2 truly impacted B1 cases and 46 static contract consumers; no full suite or hosted test. Source evidence retained.",
         "id": "532-CANON-RECOVERY-C03",
         "verdict": "satisfied"
       },
       {
         "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
-        "evidence": "Independent review of B3 exact signed candidate is still due, bounded and not waived; local Finalizer is an evidence-bound request only.",
+        "evidence": "Independent exact B4-B review still pending, not waived. Local Finalizer produces request only.",
         "id": "532-CANON-RECOVERY-C04",
         "verdict": "not-applicable"
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "No Ready, PR, push or merge; independent review and hosted checks remain OPEN.",
+        "evidence": "No Ready or PR publication. Need C1/A1/A2, D and natural hosted review before operational readiness.",
         "id": "532-CANON-RECOVERY-C05",
         "verdict": "not-applicable"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Owner approved 21 editable plus 3 inherited-only, actual cumulative 22 paths within maximum 24; exact main Base 2cd3c985, B1/B2 signed refs preserved.",
+        "evidence": "Authorized cumulative 27 paths, actual delta 8 before Finalizer; 17 inherited-only unmodified. C1 prerequisite registered at #532 comment 8102764213; no edits outside scope.",
         "id": "532-CANON-RECOVERY-C06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Local semantic/transmission fixture proof only. No actual K_STATE receipt, deployment, live Writer, C/D adaptive/operational acceptance or inferred green.",
+        "evidence": "Local fixtures only; three pending states retained; no signed production receipt, no operational success or false PASS.",
         "id": "532-CANON-RECOVERY-C07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "Natural hosted exact-head checks and independent reviewer still required, not satisfied by offline fixture.",
+        "evidence": "D requires real exact-head natural checks and independent review, not this local result.",
         "id": "532-CANON-RECOVERY-C08",
         "verdict": "not-applicable"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "Exact archived #861 evidence + isolated test-only signed v2 and canonical replay demonstrated. Actual signed production receipt and independently eligible Writer remain blocked; no fabricated live closure.",
+        "evidence": "Actual archived-profile source through B1 intake and fixture signed replan, no false learning or resolution. A1 live owner reply verification remains pending.",
         "id": "532-CANON-RECOVERY-C09",
         "verdict": "not-applicable"
       },
       {
         "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
-        "evidence": "B1 pending handoff preserved; B3 pure plan is pending without verified signed receipt. No new PR or actual canonical adoption; B4 event and signer roles unavailable.",
+        "evidence": "Notification receiver and durable replan implemented locally; native A2 trigger and real exact Writer grant/lease remain required; no automatic live publication yet.",
         "id": "532-CANON-RECOVERY-C10",
         "verdict": "not-applicable"
       },
       {
         "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
-        "evidence": "Real archived source tested with explicitly fixture signer/registry commit only; real operational full-cycle D proof OPEN.",
+        "evidence": "Real end-to-end operational proof D remains open; fixture verifies local components and actual local host path only.",
         "id": "532-CANON-RECOVERY-C11",
         "verdict": "not-applicable"
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "Existing scope/role/signer/lease-CAS trust, no new credential, no CODE_WRITE_POLICY change, no live ledger writes or main writes.",
+        "evidence": "No new credentials, no CODE_WRITE_POLICY, no grant authority from hints; owner lease and independent trusted Git checks required. No push/main write/merge.",
         "id": "532-CANON-RECOVERY-C12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "No mandatory paid source, new service or API monitoring; existing archived source and Git-native inclusion proof verified offline.",
+        "evidence": "No paid dependencies or service; bounded native local notification and restart, existing CLI recovery preserved.",
         "id": "532-CANON-RECOVERY-C13",
         "verdict": "satisfied"
       },
       {
         "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "Owner-only merge authority retained; no GitHub Push/Merge/activation, no new gate.",
+        "evidence": "Explicit owner only exact release and merge authority retained; no activation.",
         "id": "532-CANON-RECOVERY-C14",
         "verdict": "satisfied"
       }
@@ -103,296 +103,308 @@
     "base_sha": "2cd3c98572cdd599cd04e79e58846d2fd5b3888b",
     "defect_families": [
       {
-        "evidence": "Exact authenticated owner evidence and Writer head, no wall-clock authority or time threshold added; source event HEAD remains separate from correction HEAD.",
+        "evidence": "Exact archived owner/source receipt proof unchanged; native job timestamp used only for bounded discovery, never acceptance.",
         "family": "DFF-001",
         "outcome": "clear"
       },
       {
-        "evidence": "Registry Git commit/tree/blob inclusion authenticated by existing proven Writer run HEAD; source and correction HEAD/Base exact, same commit for manifest/blobs.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Registry Git commit/tree/blob inclusion authenticated by existing proven Writer run HEAD; source and correction HEAD/Base exact, same commit for manifest/blobs.",
         "family": "DFF-002",
         "outcome": "clear"
       },
       {
-        "evidence": "Receipt logical kind, finding ID, prefix and digest unchanged; scoped source identity includes exact owner proof, conflict and duplicate receipt refused.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Receipt logical kind, finding ID, prefix and digest unchanged; scoped source identity includes exact owner proof, conflict and duplicate receipt refused.",
         "family": "DFF-003",
         "outcome": "clear"
       },
       {
-        "evidence": "Closed scope/profile, exact bytes and SHA256, native Git witness verified before fold; incomplete/conflicting owner replies pending, no fallback to legacy.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Closed scope/profile, exact bytes and SHA256, native Git witness verified before fold; incomplete/conflicting owner replies pending, no fallback to legacy.",
         "family": "DFF-004",
         "outcome": "clear"
       },
       {
-        "evidence": "No arbitrary paths from metadata; deterministic attachment layout and exact canonical registry path, regular blob mode, malformed Git tree rejected.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No arbitrary paths from metadata; deterministic attachment layout and exact canonical registry path, regular blob mode, malformed Git tree rejected.",
         "family": "DFF-005",
         "outcome": "clear"
       },
       {
-        "evidence": "Prior B1/B2 atomic recovery and CAS preserved; actual local signed replay idempotent and no production v2 emitter invocation.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Prior B1/B2 atomic recovery and CAS preserved; actual local signed replay idempotent and no production v2 emitter invocation.",
         "family": "DFF-006",
         "outcome": "clear"
       },
       {
-        "evidence": "Same anchored K_STATE domain, role, verified run provenance; raw source and test fixture do not grant publication, registry witness links to authenticated head.",
+        "evidence": "Wake dedup by exact positive source/run/attempt; native attempt 1 and signed anchored Knowledge, no new receipt signer. Wrong run/source rejected.",
         "family": "DFF-007",
         "outcome": "clear"
       },
       {
-        "evidence": "No new process authority, workflow or observer; existing trusted Reader remains separate, default v2 emitter unavailable.",
+        "evidence": "Source-to-sink re-derivation before signed replan; mismatched old planned digest refused; accepted archive and one download survive missing native source; no new publication authority.",
         "family": "DFF-008",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact current note distinguishes historical proof and present operational acceptance; local signed request never authorizes unsatisfied live task.",
+        "evidence": "Closed outcome vocabulary persisted; PENDING_DELTA, PENDING_ORPHAN, PENDING_ADJUDICATION and BLOCKED are nonterminal, no fabricated signed receipt.",
         "family": "DFF-009",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing owner identity source fafa33 authenticated via retained official reply; role/signature trust unchanged; no key transfer or new signer.",
+        "evidence": "Actual kernel peer UID, notification job has no role secret; preparation checks existing sealed grant and lease token/checkpoint with exact root, base, head and branch, no new lease.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "Preserved exact B1 source/marker and B2 same-commit manifest atomic/recovery; no manual rewind or forced publication.",
+        "evidence": "SQLite persists before ACK; same B1 accepted artifact/index recovers on restart with no redownload; current private preparation atomic byte checks retained.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Stale/absent scope evidence cannot satisfy receipt verdict or live adoption; scoped receipt verifies current exact reply separately, no historical readiness claim.",
+        "evidence": "No readiness/status write from notification. Foreign source, wrong attempt, stale source plan or lease returns pending/blocked; native signed view required.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "No Ready or Merge; Finalizer request exact Base/HEAD, all genuine hosted and independent review remain required.",
+        "evidence": "CLI main and existing review path preserved by new CLI regression; no Ready, PR or merge; exact local candidate only.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing fail-closed pending state preserved when signed scoped receipt absent; no false no-op, current receipt verdict requires exact source. Committed focused selector executed on B3: tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
+        "evidence": "Actual pending three-state queue and accepted-signed replan tests pass; missing lease stays pending, not error-success; no false terminal. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "No lifecycle promotion from counts or fixture; DFF-099 existing canonical invariant preserved, only narrow scoped proof; D actual acceptance open.",
+        "evidence": "DFF-099 test uses fixture K_STATE key only, signed artifact verified but no real ledger/live learning claim; C1 and D remain open.",
         "family": "DFF-015",
         "outcome": "clear"
       },
       {
-        "evidence": "No external polling, rerun or redundant API; offline witness inclusion uses local native Git objects, prior authenticated evidence reused. Committed focused selector executed on B3: tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
+        "evidence": "One signed view cached for one delivery only; authentic missing source after B1 marker permits local recovery, contradiction refuses; no repeated publication. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
         "family": "DFF-016",
         "outcome": "clear"
       },
       {
-        "evidence": "SPM exact staged scope 22 mandatory complete texts, 28137/28672 bytes; true physical boundary retained, no truncation. Committed focused selector executed on B3: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "evidence": "Real fixture prompt 28659/28672 bytes, 22/22 exact invariant texts, no deletion; full cumulative B4 30206 fails closed, C1 dependency registered. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
         "family": "DFF-017",
         "outcome": "clear"
       },
       {
-        "evidence": "No new ingress or prompt size cap; canonical mandatory task context still complete and existing readiness contract unchanged. Committed focused selector executed on B3: tests/test_issue_agent_execution.py::test_giant_raw_input_still_rejects_at_the_ingress_without_compiling",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No new ingress or prompt size cap; canonical mandatory task context still complete and existing readiness contract unchanged. Committed focused selector executed on B3: tests/test_issue_agent_execution.py::test_giant_raw_input_still_rejects_at_the_ingress_without_compiling",
         "family": "DFF-018",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing Knowledge status transport not independent authority. Default current lifecycle refuses scoped fallback, read-only canonical plan pending without signed receipt. Committed focused selector executed on B3: tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
+        "evidence": "Existing owner Authority service opt-in, no install; existing Keeper/Knowledge triggers unchanged, no ambient Reader credentials, native startup reconciliation bounded. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
         "family": "DFF-019",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing Git lease-CAS and independently authenticated prefix; no new lock or worker role. B1/B2 exact prior witnesses retained. Committed focused selector executed on B3: tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution",
+        "evidence": "Single owner service worker serialized by existing private state; exact existing SQLite grant transaction holds fenced preparation, duplicates coalesce; no new grant. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_execution.py::test_a_wrong_instance_cannot_complete_or_fail_another_instances_execution",
         "family": "DFF-020",
         "outcome": "clear"
       },
       {
-        "evidence": "Issuer shutdown code and B2 state store byte-identical; reuse exact B2 valid test (not a current B3 execution), other affected consumer tests executed. Previously valid B2 exact HEAD 4eefe6d1 witness reused (not B3 test): tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider",
+        "evidence": "B4 thread waits native socket event, pending persisted before ACK; startup same DB replays; abrupt process exit cannot erase accepted hint. Existing issuer shutdown unchanged. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_issuer.py::test_shutdown_timeout_does_not_fabricate_failed_for_a_still_running_provider",
         "family": "DFF-021",
         "outcome": "clear"
       },
       {
-        "evidence": "Owner-only exact-head final review and approval retained; fixture signing cannot count as merge or adoption. Committed focused selector executed on B3: tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort",
+        "evidence": "Native merge and owner approval paths unchanged; no operational authority or evidence from untrusted socket hint. B4 A1 Resolve and A2 role prerequisites open. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort",
         "family": "DFF-022",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing lifecycle entry now uses same pure planning; default scoped v2 refusal before append, no bypass of preflight or trust. Committed focused selector executed on B3: tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422",
+        "evidence": "No provider/issue execution claim or publication by wake; re-plan exact authenticated proof, independently anchor signed ledger and verify existing TaskScope before prepare. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_issuer.py::test_missing_source_handling_authority_fails_closed_422",
         "family": "DFF-023",
         "outcome": "clear"
       },
       {
-        "evidence": "Exact TaskScope uses 21 editable and three inherited-only on approved Base; no configuration or security boundary expansion.",
+        "evidence": "Knowledge job success verified while its own notification job may be running; no self-dependent whole workflow completion. C prerequisite uses staged local commits, no compulsory releases.",
         "family": "DFF-025",
         "outcome": "clear"
       },
       {
-        "evidence": "Actual archived bytes, local isolated signed fixture chain with separate fixture key; registry/owner proof and actual canonical plan verified, no claimed production proof.",
+        "evidence": "Actual local fixture chain queue\u2192native metadata\u2192B1 archive\u2192signed Knowledge view\u2192PENDING_DELTA, restart/expiry no redownload, no live deployment proof.",
         "family": "DFF-027",
         "outcome": "clear"
       },
       {
-        "evidence": "No candidate code executed under production publication key. Fixture Git object reads fixed canonical path and exact IDs, trust role unchanged. Committed focused selector executed on B3: tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority",
+        "evidence": "Existing trusted installed source must be clean and in main history; Reader job no checkout, no secrets, no signing action; scope check and lease guard before preparation. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_replacement_executor.py::test_publisher_rejects_model_authority",
         "family": "DFF-028",
         "outcome": "clear"
       },
       {
-        "evidence": "Normal canonical publication/Finalizer preserved; no Push or narrower mandatory validation. Committed focused selector executed on B3: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "evidence": "Canonical CLI complete_approved_handoff unchanged, no auto publication or new branch; local finalizer only. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing workflow B1 byte-identical; Ruff/Black and Mypy 17 files plus exact scoped tests valid.",
+        "evidence": "Ruff/Black/Mypy six affected Python files green; new job static YAML/guard tests. Old local actionlint unsupported native queue and existing custom runner label explicitly noted.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "No paid source, credentials, or live network in regressions. Real source evidence already authenticated and retained; fixture proof separately labeled.",
+        "evidence": "No operational RPC/paid tools/new credentials; native API metadata in tests explicitly fixture, real Git/SQLite/socket and signature verification local.",
         "family": "DFF-035",
         "outcome": "clear"
       },
       {
-        "evidence": "B1 Reader workflow unchanged; affected pending handoff regression passed with changed semantic plan; no ambient credential change. Committed focused selector executed on B3: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "evidence": "Existing isolated reviewer native UID and socket check; workflow uses no K_STATE/SSH or Writer secret; actual installation placement and Python availability require D. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "family": "DFF-036",
         "outcome": "clear"
       },
       {
-        "evidence": "Actual full 22/22 SPM mandatory texts on cumulative scope, 28137/28672 physical bytes; all 127 prior invariants retained and B1/B2 suffixes intact.",
+        "evidence": "All 127 former invariant texts retained; physical floor 28553, real B4-B 28659, full B4 30206, one-layer diagnostic 29553 still too large. C1 dependency registered, no artificial shrink.",
         "family": "DFF-045",
         "outcome": "clear"
       },
       {
-        "evidence": "No duplicate workflow dispatch or live proof emission; actual missing signed scoped receipt explicitly pending. Committed focused selector executed on B3: tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
+        "evidence": "Exact job name binds source run; only existing job notification, no cron. A2 must change trusted trigger and scoped collector path; no active controller. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt",
         "family": "DFF-046",
         "outcome": "clear"
       },
       {
-        "evidence": "No runner isolation/credential changes. B4 hosted Writer guard unchanged; existing Knowledge/Reconcile manually disabled and no K_STATE access created.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No runner isolation/credential changes. B4 hosted Writer guard unchanged; existing Knowledge/Reconcile manually disabled and no K_STATE access created.",
         "family": "DFF-047",
         "outcome": "clear"
       },
       {
-        "evidence": "No false operational success. Archived historical source plus fixture ledger proof distinct from actual source role, real signed receipt and live acceptance open.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No false operational success. Archived historical source plus fixture ledger proof distinct from actual source role, real signed receipt and live acceptance open.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "No new scheduling/publication path; signed source proof and exact candidate ancestry preserved.",
+        "evidence": "New YAML inline Python only receives fixed env identifiers, no detached CLI argument or arbitrary command; existing canonical CLI retained.",
         "family": "DFF-052",
         "outcome": "clear"
       },
       {
-        "evidence": "Native Git witness uses authenticated exact Writer commit/tree/blob, independently verifies signed SHA256 and complete semantic registry mapping.",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Native Git witness uses authenticated exact Writer commit/tree/blob, independently verifies signed SHA256 and complete semantic registry mapping.",
         "family": "DFF-054",
         "outcome": "clear"
       },
       {
-        "evidence": "Inherited workflow exact B1 bytes; current scoped canonicalization pending test and impacted handoff regression selected, no live SSH/additional credential. Committed focused selector executed on B3: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "evidence": "B1 canonicalization workflow unchanged, source capture read-only; notification carries three numeric IDs, no SSH or read/write token, actual owner source read independent. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "family": "DFF-056",
         "outcome": "clear"
       },
       {
-        "evidence": "RED/GREEN exact proof: legacy schema unknown, missing emitter context, wrong registry commit, stale/raw unsigned canonicalization, ambiguous owner, tag-only fallback and live adoption. New scoped receipt has exact source, canonical clause and native Git inclusion, tamper refused. Nine B2 plus twelve B3 executable selectors retained; no actual receipt minted. Committed focused selector executed on B3: tests/test_issue_agent_knowledge.py::test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter",
+        "evidence": "5 new DFF-057 selectors registered; queue\u2192verified source\u2192signed replan exact archived-profile fixture, changed producer result rejected, no v2 live emission/adoption; A1/A2 pending. Exact B4-B test passed: tests/test_hunter_canonicalization_candidate_pr.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
         "family": "DFF-057",
         "outcome": "repaired"
       },
       {
-        "evidence": "Existing provenance run authority and repo/domain/role/prefix checks; no fake signature or borrowed trust. Mutated signed registry witness rejected even with recomputed manifest. Committed focused selector executed on B3: tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Existing provenance run authority and repo/domain/role/prefix checks; no fake signature or borrowed trust. Mutated signed registry witness rejected even with recomputed manifest. Committed focused selector executed on B3: tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
         "family": "DFF-059",
         "outcome": "clear"
       },
       {
-        "evidence": "B3 scoped legacy consumer cannot resolve without independently authenticated exact owner reply; existing v1 manual adoption retained. Live B3 consumer wiring remains explicit owner-approved future scope. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. B3 scoped legacy consumer cannot resolve without independently authenticated exact owner reply; existing v1 manual adoption retained. Live B3 consumer wiring remains explicit owner-approved future scope. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted",
         "family": "DFF-060",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing lifecycle status transport and exact PR/open readiness only; no new status authority. B3 emitter unavailable by default. Committed focused selector executed on B3: tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
+        "evidence": "No new readiness or resolution mutation by owner wake; current live Resolve lacks scoped binding, A1 explicit before activation. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_issue_agent_lifecycle_entry.py::test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported",
         "family": "DFF-063",
         "outcome": "clear"
       },
       {
-        "evidence": "Same receipt fingerprint/logical identity; exact active supersession and legacy semantics preserved; source proof cannot override authentic finding. Committed focused selector executed on B3: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Same receipt fingerprint/logical identity; exact active supersession and legacy semantics preserved; source proof cannot override authentic finding. Committed focused selector executed on B3: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
         "family": "DFF-075",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing signed knowledge adoption independent of unrelated Issue ledger; B3 new live adoption deliberately pending while current owner reply proof unavailable. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Existing signed knowledge adoption independent of unrelated Issue ledger; B3 new live adoption deliberately pending while current owner reply proof unavailable. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_manual_adoption_runs_with_multiple_and_mixed_ledgers",
         "family": "DFF-081",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing v1 signed manual adoption path remains tested; scoped v2 cannot be used by old consumers without matching live source, no duplicate resolution. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Existing v1 signed manual adoption path remains tested; scoped v2 cannot be used by old consumers without matching live source, no duplicate resolution. Committed focused selector executed on B3: tests/test_issue_agent_manual_pr_resolution.py::test_invalid_receipt_evidence_is_never_adopted",
         "family": "DFF-083",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing official artifact, B1 durable private acceptance and B3 pure current planning retain pending source; owner-private Writer event and signature still unproven. Committed focused selector executed on B3: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "evidence": "Previously accepted source verified from same archive/intake through native run replacement/refusal; expiry after acceptance recovers without second ZIP download. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "family": "DFF-084",
         "outcome": "clear"
       },
       {
-        "evidence": "Current exact staged registry witnesses 6 obligations / 137 selectors, all 21 B2/B3 transport selectors selected. No claim all 137 executed locally. Committed focused selector executed on B3: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "evidence": "12/12 new executable selectors in 8 changed registry obligations, 167 unique prospective (not executed all); 17 focused cases passed. Existing related cases B1 repeated only where replan boundary changed. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "family": "DFF-086",
         "outcome": "clear"
       },
       {
-        "evidence": "Issuer context, source role and checkout independence preserved; no new issuer or activation. Committed focused selector executed on B3: tests/test_issue_agent_issuer_context_freshness.py::test_configured_issuer_cannot_issue_grant_with_only_checkpoint_reference",
+        "evidence": "Kernel Unix peer identity, bounded message shape, duplicate/restart and strict type, SQLite durable ACK, closed pending outcomes and exact existing lease under transaction. 7 new DFF-090 selectors selected. Exact B4-B test passed: tests/test_workspace_authority_server_575.py::test_b4_wake_durable_dedup_and_restart",
         "family": "DFF-090",
-        "outcome": "clear"
+        "outcome": "repaired"
       },
       {
-        "evidence": "Focused new/affected tests only, actual local signed prompt and exact registry selector proof. Canonical full stage still required later. Registry witness 820997 bytes actual, Git native dedup within identical witness; no system-wide cost claim. Committed focused selector executed on B3: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "evidence": "17 exact new cases 9.19s, two impacted B1 replan/legacy cases included in 4-case 19.16s regression; 46 existing static consumers 1.07s. No full suite, no API or repeated hosted checks. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
         "family": "DFF-093",
         "outcome": "clear"
       },
       {
-        "evidence": "Legacy fingerprint and stale/different predecessor refusal unchanged; scoped source distinct, v2 transport-only cannot promote/adopt. Committed focused selector executed on B3: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. Legacy fingerprint and stale/different predecessor refusal unchanged; scoped source distinct, v2 transport-only cannot promote/adopt. Committed focused selector executed on B3: tests/test_issue_agent_knowledge.py::test_edited_finding_fingerprint_is_refused_without_blocking_valid_supersession",
         "family": "DFF-102",
         "outcome": "clear"
       },
       {
-        "evidence": "No provider/key expansion; lifecycle existing execution/fallback policy intact and focused regression. Committed focused selector executed on B3: tests/test_issue_agent_lifecycle_cli_contract.py::test_direct_codex_primary_never_reads_an_api_key",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No provider/key expansion; lifecycle existing execution/fallback policy intact and focused regression. Committed focused selector executed on B3: tests/test_issue_agent_lifecycle_cli_contract.py::test_direct_codex_primary_never_reads_an_api_key",
         "family": "DFF-127",
         "outcome": "clear"
       },
       {
-        "evidence": "No reactivation or deployment of suspended issuer/fallback; trusted role retirement policy intact. Committed focused selector executed on B3: tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
+        "evidence": "Inherited B3 exact evidence retained (not rerun); associated executable code is unchanged by B4-B. No reactivation or deployment of suspended issuer/fallback; trusted role retirement policy intact. Committed focused selector executed on B3: tests/test_issue_agent_fallback_policy.py::test_hosted_retirement_is_checked_before_setup_sealing_and_fallback",
         "family": "DFF-128",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing independent repair/upgrade/rollback/recovery requirement retained; B3 local portable registry witness and B2 recovery, no unsupported operational qualification. Committed focused selector executed on B3: tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
+        "evidence": "Four local properties partly witnessed: repair isolated signed candidate; upgrade v1 persisted Reader prior proof; rollback default-off notification leaves existing ledger; recovery pending/expiry fixture. Live independent install/upgrade/rollback/recovery requires owner D proof. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
         "family": "DFF-130",
         "outcome": "clear"
       },
       {
-        "evidence": "Existing workflow run-budget boundaries retained, no new scheduled entry. Selected existing boundary test. Committed focused selector executed on B3: tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary",
+        "evidence": "No new workflow or schedule, only existing disabled Knowledge dependent notification; bounded startup inventory no repeat poll. Old actionlint queue baseline unsupported, runner is existing hunter-reviewer. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_merge_readiness_refresh_contract.py::test_actions_run_budget_boundary",
         "family": "DFF-132",
         "outcome": "clear"
       },
       {
-        "evidence": "Current SPM all 22 mandatory texts survive unchanged physical bound; no truncation; only 535 bytes headroom, future actual overflow stays fail-closed. Committed focused selector executed on B3: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "evidence": "Physical real prompt boundary 28659/28672 within exact B4-B. Full B4 insufficient; diagnostic removes redundant string serialization only, still impossible at this size. No increase/truncation. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
         "family": "DFF-133",
         "outcome": "clear"
       },
       {
-        "evidence": "Adaptive growth within actual prompt budget and existing DPM closure preserved, no narrowing; C dynamic denominator remains separate. Committed focused selector executed on B3: tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
+        "evidence": "Full denominator preserved and all applicable invariants delivered intact for B4-B; C1 mandatory before integrated B4; actual future larger logical delivery not yet approved/qualified. Preserved B3 committed regression witness (not repeated on B4-B; its tested implementation unchanged, plus delta-specific evidence above): tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed",
         "family": "DFF-134",
         "outcome": "clear"
       }
     ],
     "findings": [
       {
-        "evidence": "Live GitHub workflow Knowledge 375744405 and Reconcile 375744407 both disabled_manually. Existing K_STATE secret only named in these role workflows, owner Mac Workspace Authority is not demonstrated K_STATE/provenance signer. B4 event and role eligibility before actual receipt remain required. No activation.",
-        "id": "B4-QUALIFIED-WRITER-AND-KSTATE",
+        "evidence": "Full B4 union 30,206 > 28,672; no capacity workaround. C1 is a prerequisite to combined candidate, registered comment 8102764213. Local checkpoint only.",
+        "id": "B4-C1-PHYSICAL-SPM",
         "resolution": "unresolved",
         "severity": "non-blocking"
       },
       {
-        "evidence": "Current issue_agent_control/manual_adoption_proof and issue_agent_remediation/thread resolution callers do not transfer authenticated exact current owner reply to the scoped receipt verifier. Default refuses v2 live adoption; additional exact caller/resolution schema scope and independent proof needed before live activation. Historical DFF-099 canonical replay is local fixture only.",
-        "id": "B3-SCOPED-LIVE-CONSUMER-AUTH",
+        "evidence": "Existing Knowledge/Reconcile remain disabled; A2 canonicalization-specific native trigger/scoped collector and A1 exact live owner reply proof are not yet wired. DFF099 real Knowledge Receipt not emitted. Existing canonical Writer lease delivery and deployed service qualification remain unverified.",
+        "id": "B4-A1-A2-LIVE-AUTHORITY",
         "resolution": "unresolved",
         "severity": "non-blocking"
       },
       {
-        "evidence": "Measured fixture record 1973 bytes, invariant 151/adjudication 1600/native registry witness 820997 bytes, fixture append 1.813s/read 0.746s, no network. Git deduplicates identical witness blobs, operational cost/growth not yet measured; D acceptance remains open.",
+        "evidence": "Actual local native socket/SQLite/Git and fixture anchored signatures, but real operational install, upgrade, rollback, recovery and signed publication remain D acceptance. No extra credentials, no activation.",
+        "id": "B4-D-OPERATING-PROOF",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Local actionlint version rejects already-present concurrency.queue and does not recognize the existing self-hosted hunter-reviewer label without repo config. Static schema/role tests pass; natural GitHub evaluation still required. No suppression/change to Ruleset.",
+        "id": "B4-LOCAL-ACTIONLINT-COMPAT",
+        "resolution": "unresolved",
+        "severity": "non-blocking"
+      },
+      {
+        "evidence": "Previously measured B3 fixture registry witness 820997 bytes; actual production cost/growth not yet measured. C/D remain open.",
         "id": "B3-REGISTRY-WITNESS-OPERATIONAL-COST",
         "resolution": "unresolved",
         "severity": "non-blocking"
@@ -407,13 +419,19 @@
         "status": "modified"
       },
       {
-        "blob_sha": "0ef982a49df9410294f021681cb63ed1df756459",
+        "blob_sha": "5b72e1826a885a9fc7660e4b8e68c0ca714368b6",
+        "path": ".github/workflows/hunter-issue-agent-knowledge.yml",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "d54aee9e4a1a56b6dc259c96ab08710499a3c204",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
       },
       {
-        "blob_sha": "fdedd1ab9d6901127422bdf88115c0434188820c",
+        "blob_sha": "e0c69f4f6351f51693e721de0ae8a36aefd2740e",
         "path": "scripts/hunter_canonicalization_candidate_pr.py",
         "previous_path": "",
         "status": "modified"
@@ -433,6 +451,12 @@
       {
         "blob_sha": "c5df52d3d607c94b134871c49ae512f329218e7d",
         "path": "scripts/hunter_issue_agent_lifecycle.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "8e980a557a01086db6d906428be61c6c384122d8",
+        "path": "scripts/hunter_workspace_authority_server.py",
         "previous_path": "",
         "status": "modified"
       },
@@ -485,7 +509,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "c24f7741326484557eed4e653c656a239ac96a12",
+        "blob_sha": "75bd25b35d31a689dfb3a375db68854dc0ebd1ca",
         "path": "tests/test_hunter_canonicalization_candidate_pr.py",
         "previous_path": "",
         "status": "modified"
@@ -515,6 +539,12 @@
         "status": "modified"
       },
       {
+        "blob_sha": "4bfb715fd8ed6dfbc5764184da88e805d07beab4",
+        "path": "tests/test_issue_agent_workflows.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
         "blob_sha": "2dad18e36c8a0f31b90e19df33dec78d2ae39a76",
         "path": "tests/test_knowledge_receipt_adoption_intake.py",
         "previous_path": "",
@@ -525,13 +555,25 @@
         "path": "tests/test_recent_preflight_defect_registry.py",
         "previous_path": "",
         "status": "modified"
+      },
+      {
+        "blob_sha": "32bc03ab5edf0577c1dda77a29da28519215b2c3",
+        "path": "tests/test_workspace_authority_http_575.py",
+        "previous_path": "",
+        "status": "modified"
+      },
+      {
+        "blob_sha": "cb635d395972f1d346a86aff8d1669309d7ab8c3",
+        "path": "tests/test_workspace_authority_server_575.py",
+        "previous_path": "",
+        "status": "modified"
       }
     ],
-    "review_target_digest": "1043e71c4e9352cfc55e279cc5deb1aa2fb4dcfd0ee1f71acb6cb9e042c5d6c1"
+    "review_target_digest": "f1ad0af83bcf4fde0c290ec2301cffc3f79966e525508184726cb16a10c881b3"
   },
-  "review_id": "c032429efa304be7f3f3631a975b36a0cb8c26569f2960439c38100d96c642b2",
+  "review_id": "b7ca99a7207e444b0098f5d5b26dc805fd03f3c6b02b40746b3876cdb20e4602",
   "review_request": {
-    "claims_id": "c032429efa304be7f3f3631a975b36a0cb8c26569f2960439c38100d96c642b2",
+    "claims_id": "b7ca99a7207e444b0098f5d5b26dc805fd03f3c6b02b40746b3876cdb20e4602",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"
