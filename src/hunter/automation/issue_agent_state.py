@@ -1660,9 +1660,7 @@ class GitLedgerStore:
     def remote_head(self, issue_number: int) -> str | None:
         return self.ref_head(ledger_ref(issue_number))
 
-    def read_files(self, ref: str, names: frozenset[str]) -> tuple[str | None, list[tuple[str, dict[str, bytes]]]]:
-        """Read a single first-parent ledger chain whose every commit tree is exactly ``names``."""
-
+    def _read_chain(self, ref: str) -> tuple[str | None, list[str]]:
         head = self.ref_head(ref)
         if head is None:
             return None, []
@@ -1670,15 +1668,64 @@ class GitLedgerStore:
         if self._git("rev-parse", "refs/ledger/read").decode().strip() != head:
             raise LedgerError("ledger head moved during read; retry")
         commits = self._git("rev-list", "--reverse", "--first-parent", head).decode().split()
-        entries: list[tuple[str, dict[str, bytes]]] = []
         for position, commit in enumerate(commits):
             parents = self._git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
             if len(parents) != (0 if position == 0 else 1) or (position and parents[0] != commits[position - 1]):
                 raise LedgerCorruptError("ledger commit lineage is not a single first-parent chain")
+        return head, commits
+
+    def read_files(self, ref: str, names: frozenset[str]) -> tuple[str | None, list[tuple[str, dict[str, bytes]]]]:
+        """Read a single first-parent ledger chain whose every commit tree is exactly ``names``."""
+        head, commits = self._read_chain(ref)
+        entries: list[tuple[str, dict[str, bytes]]] = []
+        for commit in commits:
             if set(self._git("ls-tree", "--name-only", commit).decode().split()) != set(names):
                 raise LedgerCorruptError("ledger commit tree differs from the closed layout")
             entries.append((commit, {name: self._git("cat-file", "blob", f"{commit}:{name}") for name in names}))
         return head, entries
+
+    def read_knowledge_files(
+        self, consume: Callable[[bytes, Callable[[Mapping[str, int]], dict[str, bytes]]], None]
+    ) -> str | None:
+        """Replay the existing knowledge chain; load attachments only after its Reader verifies the manifest.
+
+        The trusted Reader determines exact names and byte lengths from the authenticated record. No
+        attachment paths are taken directly from an unverified tree; ordinary Issue/source ledgers
+        retain their fixed layout. Every blob and manifest belongs to the same immutable commit.
+        """
+        head, commits = self._read_chain(f"{LEDGER_REF_PREFIX}knowledge")
+        for commit in commits:
+            self._consume_knowledge_commit(commit, consume)
+        return head
+
+    def _consume_knowledge_commit(
+        self, commit: str, consume: Callable[[bytes, Callable[[Mapping[str, int]], dict[str, bytes]]], None]
+    ) -> None:
+        tree: dict[str, tuple[str, int]] = {}
+        for entry in self._git("ls-tree", "-l", "-z", commit).split(b"\x00"):
+            if not entry:
+                continue
+            try:
+                metadata, name_bytes = entry.split(b"\t", 1)
+                mode, kind, oid, size = metadata.split()
+                name = name_bytes.decode("ascii")
+                if mode != b"100644" or kind != b"blob" or name in tree:
+                    raise ValueError("nonregular or duplicate member")
+                tree[name] = (oid.decode("ascii"), int(size))
+            except (ValueError, UnicodeError):
+                raise LedgerCorruptError("knowledge commit has an invalid blob layout") from None
+        record_entry = tree.get("record.json")
+        if record_entry is None or not 0 < record_entry[1] <= MAX_RECORD_BYTES:
+            raise LedgerCorruptError("knowledge record missing or exceeds its size bound")
+
+        def load_attachments(expected: Mapping[str, int]) -> dict[str, bytes]:
+            if set(tree) != {"record.json", *expected} or "record.json" in expected:
+                raise LedgerCorruptError("knowledge commit tree differs from the closed layout")
+            if any(tree[name][1] != length for name, length in expected.items()):
+                raise LedgerCorruptError("knowledge attachment size mismatch")
+            return {name: self._git("cat-file", "blob", tree[name][0]) for name in expected}
+
+        consume(self._git("cat-file", "blob", record_entry[0]), load_attachments)
 
     def read(self, issue_number: int) -> tuple[str | None, list[LedgerEntry]]:
         head, raw = self.read_files(ledger_ref(issue_number), frozenset({"record.json", "index.json"}))

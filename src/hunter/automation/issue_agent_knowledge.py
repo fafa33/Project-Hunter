@@ -49,10 +49,12 @@ from hunter.automation.issue_agent_state import (
 KNOWLEDGE_LEDGER_REF: Final = "refs/heads/hunter-state/v1/knowledge"
 KNOWLEDGE_LEDGER_DOMAIN: Final = "hunter-knowledge-ledger-v1"
 RECORD_SCHEMA_VERSION: Final = "hunter-knowledge-record-v1"
+_RECEIPT_RECORD_V2: Final = "hunter-knowledge-record-v2"
+# GitHub's per-blob hard limit. Larger invariants use ordered chunks, not a larger record or truncated text.
+_MAX_ATTACHMENT_BYTES: Final = 100 * 1024 * 1024
 MAX_CLAIM_CHARS: Final = 280
 MAX_REMEDIATIONS_PER_FINDING: Final = 2
 MAX_REMEDIATIONS_PER_PR: Final = 5
-_FILES: Final = frozenset({"record.json"})
 
 _LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?")
 _PATH = re.compile(r"[A-Za-z0-9._@+/-]{1,512}")
@@ -215,7 +217,7 @@ EVIDENCE_SCHEMAS: Final = {
 }
 _RECORD = _object(
     {
-        "schema_version": _exact(RECORD_SCHEMA_VERSION),
+        "schema_version": _enum({RECORD_SCHEMA_VERSION, _RECEIPT_RECORD_V2}),
         "kind": _enum(EVIDENCE_SCHEMAS),
         "key": SHA64,
         "record_seq": _int(0),
@@ -483,18 +485,60 @@ def _require(condition: bool, message: str) -> None:
         raise KnowledgeLedgerError(message)
 
 
-def apply(view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, provenance: ProvenanceCheck) -> None:
-    """Verify one record against the verified prefix and fold it in. Any failure is ``STATE_CORRUPT``."""
+# v2 changes only the invariant transport. Logical kind, key and existing receipt semantics are unchanged.
+_CHUNK_SCHEMA = _object({"byte_length": POSITIVE, "sha256": SHA64})
+_MANIFEST_SCHEMA = _object(
+    {
+        "encoding": _exact("utf-8"),
+        "byte_length": POSITIVE,
+        "sha256": SHA64,
+        # The signed record's physical bound already limits the number of descriptors.
+        "chunks": _list(_CHUNK_SCHEMA, maximum=state.MAX_RECORD_BYTES, unique=False),
+    }
+)
+_V2_EVIDENCE = {
+    "knowledge_receipt": _object({**_RECEIPT_FIELDS, "invariant": _MANIFEST_SCHEMA}),
+    "knowledge_receipt_superseded": _object(
+        {**_RECEIPT_FIELDS, "invariant": _MANIFEST_SCHEMA, "previous_receipt_sha256": SHA64}
+    ),
+}
+
+
+def _decode_record(raw: bytes) -> dict[str, Any]:
+    def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
 
     try:
-        record = json.loads(canonical_json(record))
+        if len(raw) > state.MAX_RECORD_BYTES:
+            raise ValueError("record exceeds physical bound")
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+        if not isinstance(record, dict):
+            raise ValueError("record not object")
+        canonical_json(record)  # Reject nonfinite or invalid Unicode values before signature verification.
+    except (ValueError, UnicodeError, RecursionError):
+        raise KnowledgeLedgerError("knowledge record is not valid closed UTF-8 JSON") from None
+    return record
+
+
+def _verify_record(
+    view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, provenance: ProvenanceCheck
+) -> dict[str, Any]:
+    """Authenticate the envelope and prefix before deriving any attachment layout."""
+    try:
+        record = _decode_record(canonical_json(record))
         _RECORD(record, "knowledge record")
         kind = record["kind"]
-        EVIDENCE_SCHEMAS[kind](record["evidence"], f"knowledge evidence[{kind}]")
-    except LedgerSchemaError as error:
+        schema = _V2_EVIDENCE if record["schema_version"] == _RECEIPT_RECORD_V2 else EVIDENCE_SCHEMAS
+        if kind not in schema:
+            raise LedgerSchemaError("v2 is restricted to receipt transport")
+        schema[kind](record["evidence"], f"knowledge evidence[{kind}]")
+    except (LedgerSchemaError, ValueError, UnicodeError, RecursionError) as error:
         raise KnowledgeLedgerError(f"schema: {error}") from None
-    if len(canonical_json(record)) > state.MAX_RECORD_BYTES:
-        raise KnowledgeLedgerError("knowledge record exceeds its size bound")
     verify_record_signature(record, trust.state_keys, domain=KNOWLEDGE_LEDGER_DOMAIN)
     _require(record["record_seq"] == view.next_seq, "knowledge record sequence is not contiguous")
     _require(record["prev_record_sha256"] == view.head_record_digest, "knowledge record does not chain")
@@ -504,6 +548,66 @@ def apply(view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, 
     evidence = record["evidence"]
     _require(record["key"] == record_key(kind, evidence), "knowledge record key is not derived from its evidence")
     _require((kind, record["key"]) not in view.keys, f"{kind} is insert-only and already recorded")
+    return dict(record)
+
+
+def _attachment_layout(record: Mapping[str, Any]) -> dict[str, int]:
+    if record["schema_version"] == RECORD_SCHEMA_VERSION:
+        return {}
+    manifest = record["evidence"]["invariant"]
+    chunks = manifest["chunks"]
+    _require(bool(chunks), "empty invariant attachment manifest")
+    _require(
+        all(chunk["byte_length"] <= _MAX_ATTACHMENT_BYTES for chunk in chunks),
+        "invariant chunk exceeds physical blob limit",
+    )
+    _require(sum(chunk["byte_length"] for chunk in chunks) == manifest["byte_length"], "invariant length mismatch")
+    _require(
+        all(chunk["byte_length"] == _MAX_ATTACHMENT_BYTES for chunk in chunks[:-1]),
+        "invariant chunks must split only at the physical blob limit",
+    )
+    return {f"invariant-{index:06d}.utf8": chunk["byte_length"] for index, chunk in enumerate(chunks, 1)}
+
+
+def _logical_evidence(record: Mapping[str, Any], attachments: Mapping[str, bytes]) -> dict[str, Any]:
+    evidence = dict(record["evidence"])
+    layout = _attachment_layout(record)
+    _require(set(attachments) == set(layout), "knowledge attachment layout mismatch")
+    if record["schema_version"] == RECORD_SCHEMA_VERSION:
+        return evidence
+    manifest = evidence["invariant"]
+    pieces = []
+    for (name, length), chunk in zip(layout.items(), manifest["chunks"], strict=True):
+        raw = attachments[name]
+        _require(len(raw) == length and sha256_hex(raw) == chunk["sha256"], "invariant chunk digest or size mismatch")
+        pieces.append(raw)
+    full = b"".join(pieces)
+    _require(sha256_hex(full) == manifest["sha256"], "invariant aggregate digest mismatch")
+    try:
+        invariant = full.decode("utf-8", errors="strict")
+    except UnicodeError:
+        raise KnowledgeLedgerError("invariant is not valid UTF-8") from None
+    _require(len(invariant.strip()) >= 12 and "\x00" not in invariant, "invariant text is incomplete or invalid")
+    evidence["invariant"] = invariant
+    return evidence
+
+
+def apply(
+    view: KnowledgeView,
+    record: Mapping[str, Any],
+    *,
+    trust: TrustRoots,
+    provenance: ProvenanceCheck,
+    attachments: Mapping[str, bytes] | None = None,
+) -> None:
+    """Verify one record against the verified prefix and fold it in. Any failure is ``STATE_CORRUPT``."""
+    verified = _verify_record(view, record, trust=trust, provenance=provenance)
+    _apply_verified(view, verified, attachments or {})
+
+
+def _apply_verified(view: KnowledgeView, record: Mapping[str, Any], attachments: Mapping[str, bytes]) -> None:
+    kind = record["kind"]
+    evidence = _logical_evidence(record, attachments)
     _fold(view, kind, evidence)
     digest = sha256_hex(canonical_json(evidence))
     view.keys[(kind, record["key"])] = digest
@@ -681,14 +785,13 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
 
 
 def read(store: GitLedgerStore, *, trust: TrustRoots, provenance: ProvenanceCheck) -> tuple[str | None, KnowledgeView]:
-    head, entries = store.read_files(KNOWLEDGE_LEDGER_REF, _FILES)
     view = KnowledgeView(trust.repository_id)
-    for _commit, files in entries:
-        try:
-            record = json.loads(files["record.json"])
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            raise KnowledgeLedgerError("knowledge record is not JSON") from None
-        apply(view, record, trust=trust, provenance=provenance)
+
+    def consume(raw: bytes, load_attachments: Callable[[Mapping[str, int]], dict[str, bytes]]) -> None:
+        record = _verify_record(view, _decode_record(raw), trust=trust, provenance=provenance)
+        _apply_verified(view, record, load_attachments(_attachment_layout(record)))
+
+    head = store.read_knowledge_files(consume)
     return head, view
 
 

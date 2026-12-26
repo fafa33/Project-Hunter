@@ -937,3 +937,70 @@ def test_a_trusted_publisher_refusal_selects_its_terminal_code(code: str) -> Non
 def test_a_refusal_outside_the_stage_vocabulary_is_never_a_terminal_code(until: str, facts: dict[str, Any]) -> None:
     with pytest.raises(state.LedgerSchemaError):
         state.advance(_view(until), Facts(**DONE, remote_branch_head=None, open_draft_pr=None, **facts))
+
+
+def test_knowledge_layout_atomic_recovery_and_fixed_other_ledgers(
+    remote: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store(remote, tmp_path, "knowledge")
+    ref = state.LEDGER_REF_PREFIX + "knowledge"
+    files = {"record.json": b'{"fixture":true}', "invariant-000001.utf8": "دانش کامل".encode()}
+    original = store._git
+
+    def lost_ack(*args: Any, **kwargs: Any) -> bytes:
+        result = original(*args, **kwargs)
+        if args[0] == "push":
+            raise LedgerError("lost acknowledgement after local fixture commit")
+        return result
+
+    monkeypatch.setattr(store, "_git", lost_ack)
+    head = store.append_files(ref, None, files, message="test-only", timestamp="2026-10-04T12:00:00Z")
+    resumed = _store(remote, tmp_path, "resumed")
+    actual: list[dict[str, bytes]] = []
+
+    def consume(record: bytes, load: Any) -> None:
+        assert record == files["record.json"]
+        actual.append(load({"invariant-000001.utf8": len(files["invariant-000001.utf8"])}))
+
+    assert resumed.read_knowledge_files(consume) == head
+    assert actual == [{"invariant-000001.utf8": files["invariant-000001.utf8"]}]
+    assert resumed.append_files(ref, None, files, message="test-only", timestamp="2026-10-04T12:00:00Z") == head
+    with pytest.raises(LedgerCorruptError, match="layout"):
+        resumed.read_files(ref, frozenset({"record.json"}))
+    with pytest.raises(LedgerConflictError):
+        resumed.append_files(
+            ref, None, {**files, "record.json": b"other"}, message="test-only", timestamp="2026-10-04T12:00:00Z"
+        )
+
+
+@pytest.mark.parametrize("mode", ["100755", "120000"])
+def test_knowledge_layout_rejects_nonregular_attachment_before_consume(remote: str, tmp_path: Path, mode: str) -> None:
+    store = _store(remote, tmp_path, "knowledge")
+    ref = state.LEDGER_REF_PREFIX + "knowledge"
+    blob = store._git("hash-object", "-w", "--stdin", stdin=b"data").decode().strip()
+    tree = (
+        store._git(
+            "mktree", stdin=f"100644 blob {blob}\trecord.json\n{mode} blob {blob}\tinvariant-000001.utf8\n".encode()
+        )
+        .decode()
+        .strip()
+    )
+    commit = (
+        store._git(
+            "commit-tree",
+            tree,
+            "-m",
+            "malformed fixture",
+            env={
+                "GIT_AUTHOR_NAME": "fixture",
+                "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                "GIT_COMMITTER_NAME": "fixture",
+                "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+            },
+        )
+        .decode()
+        .strip()
+    )
+    store._git("push", "--quiet", remote, f"{commit}:{ref}")
+    with pytest.raises(LedgerCorruptError, match="layout"):
+        store.read_knowledge_files(lambda *_: pytest.fail("invalid mode reached consumer"))

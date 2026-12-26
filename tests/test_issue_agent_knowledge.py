@@ -1606,3 +1606,255 @@ def test_sonar_material_continuity_reads_signed_history(store):
     assert verdict([fixed], head=LATER) == "failure"
     assert verdict([{**fixed, "event_id": "sonar-issue-unrelated"}]) == "failure"
     assert verdict([fixed]) == "success"
+
+
+def _fixture_v2(
+    store: state.GitLedgerStore,
+    identity: str,
+    invariant: str,
+    *,
+    kind: str = "knowledge_receipt",
+    changes: dict | None = None,
+    envelope: dict | None = None,
+) -> tuple[str | None, dict, dict[str, bytes]]:
+    """Construct signed test-only wire records; production append remains v1."""
+    head, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+    raw = invariant.encode("utf-8")
+    logical = receipt_evidence(identity, view.findings[identity].ingested["fingerprint"], invariant=invariant)
+    logical.update(changes or {})
+    manifest = {
+        "encoding": "utf-8",
+        "byte_length": len(raw),
+        "sha256": state.sha256_hex(raw),
+        "chunks": [{"byte_length": len(raw), "sha256": state.sha256_hex(raw)}],
+    }
+    body = {
+        "schema_version": "hunter-knowledge-record-v2",
+        "kind": kind,
+        "key": knowledge.record_key(kind, logical),
+        "record_seq": view.next_seq,
+        "prev_record_sha256": view.head_record_digest,
+        "recorded_at": "2026-10-04T12:00:00Z",
+        "recorded_by": {**BY, "role": "knowledge-ingest"},
+        "repository_id": 1,
+        "evidence": {**logical, "invariant": manifest},
+    }
+    body.update(envelope or {})
+    record = state.sign_record(body, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    return head, logical, {"record.json": state.canonical_json(record), "invariant-000001.utf8": raw}
+
+
+def _append_fixture(store: state.GitLedgerStore, head: str | None, files: dict[str, bytes]) -> str:
+    return store.append_files(
+        knowledge.KNOWLEDGE_LEDGER_REF, head, files, message="test-only receipt", timestamp="2026-10-04T12:00:00Z"
+    )
+
+
+def test_v2_receipt_lossless_mixed_chain_and_exact_adoption(store: state.GitLedgerStore, tmp_path: Path) -> None:
+    legacy, _, _ = ingest_with_receipt(store, receipt_observation(11))
+    old_identity = knowledge.finding_id(1, 561, 11)
+    old_digest = legacy.findings[old_identity].receipt_digest
+    ingest(store, observation(12))
+    identity = knowledge.finding_id(1, 561, 12)
+    text = ("تمام دانش — e\u0301 ≠ é\n東京 🧪\t" * 2500) + "پایان"
+    head, logical, files = _fixture_v2(store, identity, text)
+    commit = _append_fixture(store, head, files)
+    resumed = state.GitLedgerStore(str(tmp_path / "remote.git"), workdir=tmp_path / "resume")
+    actual, view = knowledge.read(resumed, trust=TRUST, provenance=trusted)
+    assert actual == commit
+    assert view.findings[old_identity].receipt_digest == old_digest
+    assert view.findings[identity].receipt == logical
+    digest = state.sha256_hex(state.canonical_json(logical))
+    assert view.findings[identity].receipt_digest == digest
+    assert view.head_record_digest == state.record_digest(json.loads(files["record.json"]))
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="1" * 40) is None
+    promotion = knowledge.Write(
+        "knowledge_receipt_promoted",
+        {
+            "finding_id": identity,
+            "pending_receipt_sha256": digest,
+            "family_id": "DFF-049",
+        },
+    )
+    _, promoted, _ = write(resumed, promotion, by={**BY, "role": "knowledge-ingest"})
+    assert promoted.findings[identity].receipt["invariant"] == text
+    assert knowledge.verified_manual_adoption_at_head(promoted, identity, exact_head="2" * 40) is None
+    assert (
+        knowledge.verified_manual_adoption_at_head(promoted, identity, exact_head="1" * 40)
+        == promoted.findings[identity].receipt_digest
+    )
+    _, replayed = knowledge.read(resumed, trust=TRUST, provenance=trusted)
+    assert replayed.findings[identity].receipt == promoted.findings[identity].receipt
+    assert replayed.findings[old_identity].receipt_digest == old_digest
+
+
+@pytest.mark.parametrize(
+    "attack",
+    [
+        "missing",
+        "extra",
+        "tampered",
+        "unsigned",
+        "foreign",
+        "untrusted",
+        "wrong-role",
+        "wrong-key",
+        "unknown-version",
+        "duplicate-json",
+        "invalid-utf8",
+    ],
+)
+def test_v2_receipt_refuses_invalid_wire_before_fold(store: state.GitLedgerStore, attack: str) -> None:
+    identity = seeded(store)
+    head, _, files = _fixture_v2(store, identity, "دانش معتبر و کامل" * 100)
+    record = json.loads(files["record.json"])
+    if attack == "missing":
+        del files["invariant-000001.utf8"]
+    elif attack == "extra":
+        files["extra.utf8"] = b"unexpected"
+    elif attack == "tampered":
+        files["invariant-000001.utf8"] = b"x" * len(files["invariant-000001.utf8"])
+    elif attack == "unsigned":
+        record.pop("signature")
+    elif attack == "foreign":
+        record["repository_id"] = 2
+    elif attack == "untrusted":
+        record["recorded_by"]["run_attempt"] = 2
+    elif attack == "wrong-role":
+        record["recorded_by"]["role"] = "authorize"
+    elif attack == "wrong-key":
+        record["key"] = "0" * 64
+    elif attack == "unknown-version":
+        record["schema_version"] = "hunter-knowledge-record-v3"
+    elif attack == "invalid-utf8":
+        raw = b"\xff" * 100
+        files["invariant-000001.utf8"] = raw
+        record["evidence"]["invariant"].update(
+            byte_length=len(raw),
+            sha256=state.sha256_hex(raw),
+            chunks=[{"byte_length": len(raw), "sha256": state.sha256_hex(raw)}],
+        )
+    if attack not in {"unsigned", "missing", "extra", "tampered", "duplicate-json"}:
+        record = state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    files["record.json"] = state.canonical_json(record)
+    if attack == "duplicate-json":
+        files["record.json"] = files["record.json"].replace(b'{"evidence":', b'{"repository_id":999,"evidence":', 1)
+    _append_fixture(store, head, files)
+    with pytest.raises(state.LedgerCorruptError):
+        knowledge.read(store, trust=TRUST, provenance=trusted)
+
+
+def test_v2_receipt_is_insert_only_across_wire_versions(store: state.GitLedgerStore) -> None:
+    view, _, _ = ingest_with_receipt(store, receipt_observation())
+    identity = knowledge.finding_id(1, 561, 11)
+    head, _, files = _fixture_v2(store, identity, view.findings[identity].receipt["invariant"])
+    _append_fixture(store, head, files)
+    with pytest.raises(state.LedgerCorruptError, match="insert-only"):
+        knowledge.read(store, trust=TRUST, provenance=trusted)
+
+
+def test_v2_receipt_ordered_chunks_and_supersession(
+    store: state.GitLedgerStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Exercise the actual physical-boundary algorithm at a tiny fixture size.
+    monkeypatch.setattr(knowledge, "_MAX_ATTACHMENT_BYTES", 31)
+    identity = seeded(store)
+    text = "これは完全な知識です。دانش دقیق و کامل 🧪" * 7
+    head, logical, files = _fixture_v2(
+        store, identity, text, changes={"outcome": "matched-family", "family_id": "DFF-049"}
+    )
+    record = json.loads(files["record.json"])
+    raw = files.pop("invariant-000001.utf8")
+    chunks = [raw[i : i + 31] for i in range(0, len(raw), 31)]
+    record["evidence"]["invariant"]["chunks"] = [{"byte_length": len(c), "sha256": state.sha256_hex(c)} for c in chunks]
+    files.update({f"invariant-{i:06d}.utf8": chunk for i, chunk in enumerate(chunks, 1)})
+    files["record.json"] = state.canonical_json(
+        state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    )
+    _append_fixture(store, head, files)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+    previous = state.sha256_hex(state.canonical_json(logical))
+    assert view.findings[identity].receipt_digest == previous
+    receipt = view.findings[identity].receipt
+    assert receipt is not None and receipt["invariant"] == text
+    # A v1 successor can bind the full logical digest of a v2 receipt without rewriting it.
+    newer = receipt_evidence(
+        identity,
+        logical["fingerprint"],
+        outcome="matched-family",
+        family_id="DFF-049",
+        correction_commit="2" * 40,
+        previous_receipt_sha256=previous,
+    )
+    _, view, _ = write(
+        store, knowledge.Write("knowledge_receipt_superseded", newer), by={**BY, "role": "knowledge-ingest"}
+    )
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="1" * 40) is None
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) == state.sha256_hex(
+        state.canonical_json(newer)
+    )
+
+
+def test_v2_receipt_rejects_manifest_digest_and_wrong_order(
+    store: state.GitLedgerStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(knowledge, "_MAX_ATTACHMENT_BYTES", 16)
+    identity = seeded(store)
+    head, _, files = _fixture_v2(store, identity, "A" * 16 + "B" * 16 + "C" * 16)
+    record = json.loads(files["record.json"])
+    raw = files.pop("invariant-000001.utf8")
+    chunks = [raw[i : i + 16] for i in range(0, len(raw), 16)]
+    record["evidence"]["invariant"]["chunks"] = [
+        {"byte_length": len(c), "sha256": state.sha256_hex(c)} for c in chunks[::-1]
+    ]
+    # Every chunk matches its signed digest, but aggregate digest binds original order.
+    files.update({f"invariant-{i:06d}.utf8": chunk for i, chunk in enumerate(chunks[::-1], 1)})
+    files["record.json"] = state.canonical_json(
+        state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    )
+    _append_fixture(store, head, files)
+    with pytest.raises(state.LedgerCorruptError, match="aggregate digest"):
+        knowledge.read(store, trust=TRUST, provenance=trusted)
+
+
+def test_v2_supersession_validates_full_prior_digest_and_atomic_fold(store: state.GitLedgerStore) -> None:
+    initial, _, _ = ingest_with_receipt(store, receipt_observation(family="DFF-049"))
+    identity = knowledge.finding_id(1, 561, 11)
+    previous = initial.findings[identity].receipt_digest
+    text = "حفظ دانش کامل بدون حذف و بدون تغییر معنا" * 150
+    head, logical, files = _fixture_v2(
+        store,
+        identity,
+        text,
+        kind="knowledge_receipt_superseded",
+        changes={
+            "previous_receipt_sha256": previous,
+            "correction_commit": "2" * 40,
+            "outcome": "matched-family",
+            "family_id": "DFF-049",
+        },
+    )
+    record = json.loads(files["record.json"])
+    corrupt = {**record, "evidence": {**record["evidence"], "previous_receipt_sha256": "0" * 64}}
+    corrupt["key"] = knowledge.record_key("knowledge_receipt_superseded", corrupt["evidence"])
+    signature = state.sign_record(corrupt, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    with pytest.raises(state.LedgerCorruptError, match="must bind the active receipt"):
+        knowledge.apply(
+            initial,
+            signature,
+            trust=TRUST,
+            provenance=trusted,
+            attachments={"invariant-000001.utf8": files["invariant-000001.utf8"]},
+        )
+    assert initial.findings[identity].receipt_digest == previous
+    with pytest.raises(state.LedgerCorruptError, match="layout"):
+        knowledge.apply(initial, record, trust=TRUST, provenance=trusted)
+    assert initial.findings[identity].receipt_digest == previous
+    _append_fixture(store, head, files)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+    receipt = view.findings[identity].receipt
+    assert receipt is not None and receipt["invariant"] == text
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="1" * 40) is None
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) == state.sha256_hex(
+        state.canonical_json(logical)
+    )

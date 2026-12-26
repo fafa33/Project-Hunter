@@ -108,3 +108,22 @@ class TestReceiptCases(unittest.TestCase):
         self.assertIsNone(writes[0].evidence["family_id"])
         self.assertEqual(k.receipt_verdict(view, [entry], repository_id=1, trusted_reviewers=reviewers)[0], "success")
         self.assertEqual(self.verdict(self.collect(reply.replace(head, old)))[0], "failure")
+
+    def test_v2_reader_does_not_switch_legacy_collector_to_unicode_emission(self):
+        # B2 is a Reader-only upgrade. The deployed v1 collector cannot grant a new receipt
+        # merely because a future reader can decode complete UTF-8 evidence.
+        reply = valid.replace(
+            "Candidate stdout contains only PR numbers and diagnostics go to stderr.", "دانش کامل " * 220
+        )
+        entry = self.collect(reply)
+        self.assertFalse(entry["receipt_eligible"])
+        self.assertEqual(self.verdict(entry)[0], "failure")
+        writes, _ = k.receipt_writes(
+            k.KnowledgeView(repository_id=1),
+            [entry],
+            repository_id=1,
+            trusted_reviewers=frozenset({"chatgpt-codex-connector"}),
+            applicability=lambda *_: True,
+            exact_head=head,
+        )
+        self.assertEqual(writes, [])
