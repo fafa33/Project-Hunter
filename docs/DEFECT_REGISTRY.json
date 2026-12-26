@@ -3751,12 +3751,15 @@
         "tests/test_engineering_context_authority.py::test_c1_indivisible_rule_still_refuses",
         "tests/test_issue_agent_execution.py::test_c1_owner_contract_preserves_history_and_required_verbatim",
         "tests/test_issue_agent_execution.py::test_c1_contract_is_bound_to_actual_owner_signed_issue",
-        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment"
+        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment",
+        "tests/test_engineering_context_authority.py::test_c1_structural_readonly_operation_growth",
+        "tests/test_engineering_context_authority.py::test_c1_structural_exact_source_avoids_nested_json_escaping"
       ],
       "sources": [
         "PR #535 exact HEAD 7de343136d7c7bdcd8b0cb6de92698b3aa3032c5, live evidence and read-only causal trace (owner-directed re-diagnosis after an initial, incorrect 'unrelated/pre-existing' characterization was withdrawn): EngineeringContextAuthority.compile() inlined the full title/invariant/lifecycle/prevention_boundary/guard_reference text of every applicable defect family whenever its applicability intersected the broad allowed_paths every Issue Agent test fixture shares (tests/issue_agent_wire.py::issue_body_with_scope: src/, scripts/, tests/, docs/). Measured directly against three real registry revisions with this exact fixture: main/base 156ed2fad (36 applicable families) compiled to ~27,366 bytes against a 28,672-byte budget; PR #535 before this session's own commits, 0553514f (+DFF-040, 37 families) to ~28,244 bytes; this session's own DFF-041/DFF-043 additions (39 families) pushed it to ~30,040 bytes -- over budget, reproducing the hosted INSUFFICIENT_BUDGET failure's own reported preflight size almost exactly. 32 tests across tests/test_issue_agent_execution.py, tests/test_issue_agent_issuer.py, and tests/test_issue_agent_provisioner.py failed identically as a downstream consequence.",
         "Issue #532 capacity witness 8034928111: exact scope 17 mandatory invariants 14450 bytes, above 12000 direct and 13107 former route cap; real agent-bound prompt carries unchanged rules at progressively larger sizes and refuses when actual bounded envelope cannot fit.",
-        "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal."
+        "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal.",
+        "Issue #532 C1 structural capacity local: exact owner contract 94b0f0d15a2045494321df39624cf95cc6fa442d6e93800c8e5b318bb5918863 passed resolver but former indivisible path delivery refused 29,320 & 28,851 bytes versus 28,672. RED/GREEN: complete inherited rule operations split only with zero write authority (growth 3/6 rules), exact source rendered without nested escaping, redundant digest copies retained by signed manifest, no loss of source ranges or mandatory rule text. All four scope projections locally compiled with unchanged budget; true indivisible editable path still refuses, no invented sub-file applicability."
       ],
       "title": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth"
     },
@@ -5720,14 +5723,16 @@
         "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
         "tests/test_issue_agent_authorize.py::test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger",
         "tests/test_issue_agent_roles.py::test_c1_signed_plan_reaches_real_executor_and_validator",
-        "tests/test_issue_agent_roles.py::test_c1_executor_refuses_cross_unit_edit_before_result"
+        "tests/test_issue_agent_roles.py::test_c1_executor_refuses_cross_unit_edit_before_result",
+        "tests/test_issue_agent_roles.py::test_c1_structural_signed_readonly_operations_and_writer"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",
         "Issue #575 comment 7620495866 and #666 run 48679607166: configured reference lacked valid originating initial checkpoint evidence; require proof before new grant or reuse.",
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
         "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract.",
-        "issuecomment-8102186700"
+        "issuecomment-8102186700",
+        "Issue #532 C1 structural capacity local: signed V2 manifest permits repeated inherited-only evaluations with disjoint complete rule incidence and no write paths; real native executor and independent validator fixture accepts complete receipts and exact final tree, rejects inherited write, missing operation and altered chain; no provider activation or independent operational acceptance."
       ],
       "title": "native-workspace-admission-requires-exact-run-and-fenced-lineage"
     },
@@ -6891,7 +6896,8 @@
         "tests/test_workspace_authority_server_575.py::test_b4_wake_bounded_before_network_and_no_type_coercion",
         "tests/test_workspace_authority_server_575.py::test_b4_queue_retains_pending_outcomes_without_false_terminal",
         "tests/test_workspace_authority_http_575.py::test_b4_socket_peer_and_durable_ack",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
+        "tests/test_issue_agent_roles.py::test_c1_structural_signed_readonly_operations_and_writer"
       ],
       "consumer_selectors": [
         "tests/test_workspace_authority_server_575.py::test_b4_wake_durable_dedup_and_restart",
@@ -7676,7 +7682,9 @@
         "tests/test_engineering_context_authority.py::test_c1_indivisible_rule_still_refuses",
         "tests/test_issue_agent_execution.py::test_c1_owner_contract_preserves_history_and_required_verbatim",
         "tests/test_issue_agent_execution.py::test_c1_contract_is_bound_to_actual_owner_signed_issue",
-        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment"
+        "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment",
+        "tests/test_engineering_context_authority.py::test_c1_structural_readonly_operation_growth",
+        "tests/test_engineering_context_authority.py::test_c1_structural_exact_source_avoids_nested_json_escaping"
       ]
     },
     {

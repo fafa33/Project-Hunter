@@ -1742,3 +1742,112 @@ def test_c1_executor_refuses_cross_unit_edit_before_result(repos, monkeypatch, t
     with pytest.raises(roles.RoleRefused, match="unit"):
         execute(repos, ledger, envelope, isolation)
     assert len(isolation.calls) == 1 and isolation.stopped == 1
+
+
+@pytest.mark.parametrize("attack", [False, True])
+def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch, tmp_path, attack):
+    import hashlib
+
+    from test_engineering_context_authority import _capacity_machine, _family, _registry
+
+    from hunter.automation.issue_agent_transport import header
+    from hunter.evidence_intelligence.engineering_context_authority import EngineeringContextAuthority
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptTaskRequest
+    from hunter.task_scope import TaskScopeContract
+
+    read = "docs/ISSUE_AGENT_CANARY.md"
+    write = "docs/c1-second.md"
+    root = tmp_path / "c1-structural-compiler"
+    root.mkdir()
+    registry = _registry(
+        root,
+        [_family(f"DFF-C1-READ-{i}", read, invariant=f"exact read {i} " + "x" * 11500) for i in range(3)]
+        + [_family("DFF-C1-WRITE", write, invariant="Preserve writer provenance.")],
+    )
+    machine = _capacity_machine(monkeypatch, root, EngineeringContextAuthority(registry_path=registry))
+    required = 'Exact owner text "quoted" and Unicode فارسی.\n'
+    contract = {
+        "source_sha256": "1" * 64,
+        "contract_sha256": "2" * 64,
+        "objective": "Evaluate inherited path and write only the editable path.",
+        "required_text": required,
+        "sections": [
+            {
+                "start": 0,
+                "end": len(required.encode()),
+                "sha256": hashlib.sha256(required.encode()).hexdigest(),
+                "paths": [],
+            }
+        ],
+        "editable_paths": [write],
+    }
+    task = json.dumps(
+        {"issue_body": required, "execution_contract": {k: v for k, v in contract.items() if k != "required_text"}},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    scope = TaskScopeContract(
+        task_id=AUTH, branch_pattern="issue-520-*", base_sha=repos["base"], allowed_paths=(read, write)
+    )
+    request = PromptTaskRequest(
+        document_id="document-1", execution_owner_id=AUTH, task_key="engineering.implement", task_text=task
+    )
+    delivery = machine.compile_adaptive(request, implementation_scope=scope, execution_contract=contract)
+    assert len(delivery.units) > 2
+    ledger, envelope = authorize(repos, [read, write], adaptive_delivery=delivery)
+
+    class UnitIsolation(RecordingIsolation):
+        def run(self, argv, *, cwd, public_env, secret_env, stdin, timeout):
+            result = super().run(
+                argv, cwd=cwd, public_env=public_env, secret_env=secret_env, stdin=stdin, timeout=timeout
+            )
+            obj = json.loads(Path(argv[-1]).read_text().split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+            ctxt = obj["governed_prevention_context"]
+            assert ctxt["owner_required_source"] == required
+            assert "parent_scope_sha256" not in ctxt
+            assert "selected_prevention_rules_sha256" not in ctxt
+            for path in ctxt["scope_allowed_paths"]:
+                target = cwd / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("exact writer operation")
+            if attack and not ctxt["scope_allowed_paths"]:
+                target = cwd / read
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("forbidden inherited write")
+            return result
+
+    isolation = UnitIsolation()
+    if attack:
+        with pytest.raises(roles.RoleRefused, match="assigned write area"):
+            execute(repos, ledger, envelope, isolation)
+        return
+    outcome = execute(repos, ledger, envelope, isolation)
+    assert outcome.advisory_code is None and outcome.sealed_result
+    assert len(isolation.calls) == len(delivery.units)
+    ledger.write(
+        state.RESULT_BOUND,
+        {
+            "result_artifact": _artifact(outcome.sealed_result, 22),
+            "result_plaintext_sha256": header(outcome.sealed_result).plaintext_sha256,
+            "executor_job_id": 5,
+            "executor_conclusion": "success",
+            "executor_advisory_code": None,
+        },
+        "bind",
+    )
+    receipt = validate(repos, ledger, outcome.sealed_result)
+    assert receipt["verdict"] == "PASS"
+    from hunter.automation.issue_agent_transport import open_sealed
+
+    view = ledger.view.authorizations[AUTH]
+    wrapper = json.loads(
+        open_sealed(outcome.sealed_result, recipient=RESULT_KEY, expected=roles.result_binding(view, RESULT_KEY))
+    )
+    for record, unit_receipt in zip(delivery.manifest["units"], wrapper["unit_receipts"], strict=True):
+        if not record["write_paths"]:
+            assert not unit_receipt["changed_paths"]
+            assert unit_receipt["before_tree"] == unit_receipt["after_tree"]
+    wrapper["unit_receipts"].pop(0)
+    with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
+        roles._adaptive_result(state.canonical_json(wrapper), view.evidence[state.AUTHORIZED])

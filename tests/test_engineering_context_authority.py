@@ -1833,3 +1833,140 @@ def test_c1_indivisible_rule_still_refuses(monkeypatch, tmp_path):
         machine.compile_adaptive(request, implementation_scope=_scope(target))
     assert error.value.outcome == "INSUFFICIENT_BUDGET"
     assert error.value.prompt_artifact_id is None
+
+
+@pytest.mark.parametrize("count", [3, 6])
+def test_c1_structural_readonly_operation_growth(monkeypatch, tmp_path, count):
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        PromptTaskRequest,
+        validate_adaptive_manifest,
+    )
+
+    read = "src/hunter/inherited.py"
+    write = "src/hunter/editable.py"
+    rules = [
+        _family(f"DFF-C1-READ-{i}", read, invariant=f"exact read obligation {i} " + "x" * 11500) for i in range(count)
+    ] + [_family("DFF-C1-WRITE", write, invariant="Preserve complete writer obligations.")]
+    registry = _registry(tmp_path, rules)
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    required = "All inherited work remains read-only.\n"
+    section = {
+        "start": 0,
+        "end": len(required.encode()),
+        "sha256": __import__("hashlib").sha256(required.encode()).hexdigest(),
+        "paths": [],
+    }
+    contract = {
+        "source_sha256": "1" * 64,
+        "contract_sha256": "2" * 64,
+        "objective": "Preserve exact contract.",
+        "required_text": required,
+        "sections": [section],
+        "editable_paths": [write],
+    }
+    task = json.dumps(
+        {"issue_body": required, "execution_contract": {k: v for k, v in contract.items() if k != "required_text"}},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id="test-task",
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text=task,
+    )
+    scope = _scope(read, write)
+    delivery = machine.compile_adaptive(request, implementation_scope=scope, execution_contract=contract)
+    validate_adaptive_manifest(delivery.manifest, scope)
+    read_units = [unit for unit in delivery.manifest["units"] if read in unit["paths"]]
+    assert len(read_units) > 1
+    assert all(unit["paths"] == [read] and not unit["write_paths"] for unit in read_units)
+    assert {rule for unit in read_units for rule in unit["rule_ids"]} == {f"DFF-C1-READ-{i}" for i in range(count)}
+    assert all(unit["section_ids"] == [1] and unit["prompt_bytes"] <= 28672 for unit in read_units)
+    assert [unit["write_paths"] for unit in delivery.manifest["units"] if unit["write_paths"]] == [[write]]
+    import copy
+
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptTaskAuthorityError
+
+    tampered = copy.deepcopy(delivery.manifest)
+    inherited_indices = [i for i, unit in enumerate(tampered["units"]) if read in unit["paths"]]
+    tampered["units"].pop(inherited_indices[0])
+    for index, unit in enumerate(tampered["units"], 1):
+        unit["index"] = index
+    with pytest.raises(PromptTaskAuthorityError, match="close parent scope"):
+        validate_adaptive_manifest(tampered, scope)
+    tampered = copy.deepcopy(delivery.manifest)
+    tampered["units"][inherited_indices[0]]["write_paths"] = [read]
+    with pytest.raises(PromptTaskAuthorityError, match="widens owner editable authority"):
+        validate_adaptive_manifest(tampered, scope)
+
+    # The same path is not a read-only evaluation once the owner permits a
+    # writer. Without independently established sub-file rule applicability
+    # it must receive every mandatory rule in one unit or fail closed.
+    write_contract = {**contract, "editable_paths": [read, write]}
+    write_task = json.dumps(
+        {
+            "issue_body": required,
+            "execution_contract": {k: v for k, v in write_contract.items() if k != "required_text"},
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    write_request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id="test-task",
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text=write_task,
+    )
+    with pytest.raises(PromptTaskUnreadyError) as error:
+        machine.compile_adaptive(write_request, implementation_scope=scope, execution_contract=write_contract)
+    assert error.value.outcome == "INSUFFICIENT_BUDGET" and error.value.prompt_artifact_id is None
+
+
+def test_c1_structural_exact_source_avoids_nested_json_escaping(monkeypatch, tmp_path):
+    import hashlib
+
+    from hunter.evidence_intelligence.smart_prompt_routing import PromptTaskRequest, validate_adaptive_manifest
+
+    path = "src/hunter/quoted.py"
+    registry = _registry(tmp_path, [_family("DFF-C1-QUOTED", path, invariant="Keep all bytes and all rules.")])
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(registry_path=registry))
+    required = '"\\\n' * 3600
+    contract = {
+        "source_sha256": "1" * 64,
+        "contract_sha256": "2" * 64,
+        "objective": "Preserve exact contract.",
+        "required_text": required,
+        "sections": [
+            {
+                "start": 0,
+                "end": len(required.encode()),
+                "sha256": hashlib.sha256(required.encode()).hexdigest(),
+                "paths": [],
+            }
+        ],
+        "editable_paths": [path],
+    }
+    task = json.dumps(
+        {"issue_body": required, "execution_contract": {k: v for k, v in contract.items() if k != "required_text"}},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id="test-task",
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text=task,
+    )
+    scope = _scope(path)
+    delivery = machine.compile_adaptive(request, implementation_scope=scope, execution_contract=contract)
+    validate_adaptive_manifest(delivery.manifest, scope)
+    artifact = delivery.units[0].compilation.orchestration.build_result.prompt_artifact
+    assert artifact is not None and artifact.measured_size_bytes <= 28672
+    objective = json.loads(artifact.content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+    assert objective["governed_prevention_context"]["owner_required_source"] == required
+    assert delivery.manifest["units"][0]["write_paths"] == [path]
+    assert delivery.manifest["units"][0]["rule_ids"] == ["DFF-C1-QUOTED"]

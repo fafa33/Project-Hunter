@@ -710,7 +710,7 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
     if (
         not isinstance(manifest, dict)
         or set(manifest) != keys
-        or manifest["schema_version"] != "hunter-adaptive-prompt-plan-v1"
+        or manifest["schema_version"] not in ("hunter-adaptive-prompt-plan-v1", "hunter-adaptive-prompt-plan-v2")
     ):
         raise PromptTaskAuthorityError("adaptive plan schema mismatch")
     if (
@@ -761,7 +761,16 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
     if projection is not None:
         if (
             not isinstance(projection, dict)
-            or set(projection) != {"sections", "static_sha256"}
+            or set(projection)
+            != (
+                {"sections", "static_sha256", "source_encoding"}
+                if manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+                else {"sections", "static_sha256"}
+            )
+            or (
+                manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+                and projection.get("source_encoding") != "governed-context-utf8-v1"
+            )
             or not sha(projection["static_sha256"])
             or not isinstance(projection["sections"], list)
             or not projection["sections"]
@@ -808,9 +817,15 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
     if parent != manifest["parent_inventory_sha256"]:
         raise PromptTaskAuthorityError("adaptive parent inventory digest mismatch")
     units = manifest["units"]
-    if not isinstance(units, list) or not 1 <= len(units) <= len(paths):
+    split_read_only = manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+    bound = len(paths) + (
+        sum(max(0, len(incidence[p]) - 1) for p in paths if p not in editable) if split_read_only else 0
+    )
+    if not isinstance(units, list) or not 1 <= len(units) <= bound:
         raise PromptTaskAuthorityError("adaptive unit inventory missing")
     flattened: list[str] = []
+    evaluated: dict[str, set[str]] = {p: set() for p in paths}
+    visits: dict[str, int] = {p: 0 for p in paths}
     coordinate_keys = {
         "index",
         "paths",
@@ -842,14 +857,27 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
             not isinstance(members, list)
             or not members
             or not all(isinstance(p, str) and p in incidence for p in members)
+            or len(set(members)) != len(members)
         ):
             raise PromptTaskAuthorityError("adaptive unit path authority mismatch")
         if unit["write_paths"] != [p for p in members if p in editable]:
             raise PromptTaskAuthorityError("adaptive unit widens owner editable authority")
+        expected_rules = {rule for p in members for rule in incidence[p]}
+        actual_rules = unit["rule_ids"]
+        shard = split_read_only and len(members) == 1 and members[0] not in editable
+        if not ordered_strings(actual_rules) or (
+            actual_rules != sorted(expected_rules)
+            and (not shard or not actual_rules or not set(actual_rules) <= expected_rules)
+        ):
+            raise PromptTaskAuthorityError("adaptive unit mandatory rule binding mismatch")
+        for path in members:
+            assigned = set(actual_rules) & set(incidence[path])
+            if visits[path] and (not shard or not assigned or evaluated[path] & assigned):
+                raise PromptTaskAuthorityError("adaptive repeated or overlapping operation")
+            visits[path] += 1
+            evaluated[path].update(assigned)
         if (
-            unit["rule_ids"] != sorted({rule for p in members for rule in incidence[p]})
-            or unit["selector_sha256"]
-            != adaptive_digest(sorted({selector for p in members for selector in selectors[p]}))
+            unit["selector_sha256"] != adaptive_digest(sorted({selector for p in members for selector in selectors[p]}))
             or not all(sha(unit[k]) for k in ("selector_sha256", "context_sha256", "prompt_sha256"))
             or type(unit["prompt_bytes"]) is not int
             or not 0 < unit["prompt_bytes"] <= manifest["available_input_bytes"]
@@ -884,7 +912,14 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
         ):
             raise PromptTaskAuthorityError("adaptive task section binding mismatch")
         flattened.extend(members)
-    if sorted(flattened) != sorted(paths) or len({u["envelope_id"] for u in units}) != len(units):
+    if (
+        set(flattened) != set(paths)
+        or any(evaluated[p] != set(incidence[p]) for p in paths)
+        or any(visits[p] != 1 for p in editable)
+        or (not split_read_only and sorted(flattened) != sorted(paths))
+        or (split_read_only and projection is None)
+        or len({u["envelope_id"] for u in units}) != len(units)
+    ):
         raise PromptTaskAuthorityError("adaptive ordered units do not close parent scope")
 
 
@@ -1154,7 +1189,11 @@ class SmartPromptMachine:
                     offset = hi
                 if offset != len(raw_task) or not sections:
                     raise ValueError("owner projection source coverage incomplete")
-                task_projection = {"sections": sections, "static_sha256": adaptive_digest(static_task)}
+                task_projection = {
+                    "sections": sections,
+                    "static_sha256": adaptive_digest(static_task),
+                    "source_encoding": "governed-context-utf8-v1",
+                }
             except (KeyError, TypeError, ValueError) as error:
                 raise PromptTaskAuthorityError(
                     "adaptive owner execution contract does not cover the exact task"
@@ -1168,10 +1207,13 @@ class SmartPromptMachine:
                 for row in task_projection["sections"]
                 if not row["paths"] or set(row["paths"]).intersection(members)
             ]
-            text = dict(static_task)
-            text["issue_body"] = b"".join(section_bytes[index] for index in chosen).decode()
+            # Deliver the exact source once as governed UTF-8 text rather
+            # than nesting its JSON string inside a second JSON string.
             return (
-                replace(request, task_text=json.dumps(text, ensure_ascii=False, sort_keys=True, separators=(",", ":"))),
+                replace(
+                    request,
+                    task_text=json.dumps(static_task, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+                ),
                 chosen,
             )
 
@@ -1192,29 +1234,63 @@ class SmartPromptMachine:
         paths = list(implementation_scope.allowed_paths)
 
         def unit_context(
-            members: list[str], index: int, total: int, advisory_delivered: tuple[str, ...] = ()
+            members: list[str],
+            index: int,
+            total: int,
+            advisory_delivered: tuple[str, ...] = (),
+            read_only_rules: frozenset[str] | None = None,
         ) -> dict[str, object]:
             mandatory = {ident for path in members for ident in incidence[path]}
+            if read_only_rules is not None:
+                if len(members) != 1 or members[0] in editable_paths or not read_only_rules <= mandatory:
+                    raise PromptTaskAuthorityError("adaptive read-only operation cannot widen authority")
+                mandatory = set(read_only_rules)
             advisory = {ident for path in members for ident in advisory_incidence[path]} - mandatory
             by_id = sorted(mandatory | set(advisory_delivered))
+            source_context = (
+                {"owner_required_source": b"".join(section_bytes[i] for i in unit_task(members)[1]).decode()}
+                if task_projection is not None
+                else {}
+            )
+            # V2 binds scope and exact decoded rule digests in the signed
+            # parent manifest; duplicate copies are not model instructions.
+            # V1 is unchanged. The consumer reconstructs and checks both
+            # from that manifest rather than relying on prompt metadata.
+            legacy_digests = (
+                {
+                    "parent_scope_sha256": scope_digest,
+                    "selected_prevention_rules_sha256": adaptive_digest([rules[ident] for ident in by_id]),
+                }
+                if task_projection is None
+                else {}
+            )
             return {
-                "schema_version": "engineering-adaptive-context-v1",
+                "schema_version": (
+                    "engineering-adaptive-context-v2"
+                    if task_projection is not None
+                    else "engineering-adaptive-context-v1"
+                ),
+                **source_context,
+                **legacy_digests,
                 "task_key": request.task_key,
                 "scope_task_id": implementation_scope.task_id,
                 "scope_base_sha": implementation_scope.base_sha,
                 "scope_allowed_paths": [p for p in members if p in editable_paths],
                 "evaluation_paths": members,
                 "scope_prohibited_paths": list(implementation_scope.prohibited_paths),
-                "parent_scope_sha256": scope_digest,
                 "parent_inventory_sha256": parent_digest,
                 "unit_index": index,
                 "unit_count": total,
-                "adaptive_instruction": "Implement only scope_allowed_paths; evaluation_paths outside them are inherited read-only. Read relevant dependencies and prior evidence; preserve every delivered invariant. No independent publication or completion.",
+                "adaptive_instruction": (
+                    "Evaluate the complete delivered obligations for this inherited read-only path. "
+                    "Do not change any file. This operation is not independent validation or completion."
+                    if read_only_rules is not None
+                    else "Implement only scope_allowed_paths; evaluation_paths outside them are inherited read-only. Read relevant dependencies and prior evidence; preserve every delivered invariant. No independent publication or completion."
+                ),
                 "rule_fields": list(ADAPTIVE_RULE_FIELDS),
                 "applicable_defect_families": [
                     [rules[ident][field] for field in ADAPTIVE_RULE_FIELDS] for ident in by_id
                 ],
-                "selected_prevention_rules_sha256": adaptive_digest([rules[ident] for ident in by_id]),
                 "advisory_elided_ids": sorted(advisory - set(advisory_delivered)),
                 "execution_discipline": list(EXECUTION_DISCIPLINE_RULES),
                 "dependency_coverage": {
@@ -1240,16 +1316,41 @@ class SmartPromptMachine:
         # unit size or a count of arbitrary chunks. Measure whole prompts with
         # the conservative maximum index/total. Prefer the least additional
         # physical bytes, so shared rules and source requirements travel once.
-        def pack_size(members: list[str]) -> int:
-            return _adaptive_prompt_bytes(unit_context(members, len(paths), len(paths)), unit_task(members)[0], profile)
+        max_units = len(paths) + sum(max(0, len(incidence[p]) - 1) for p in paths if p not in editable_paths)
+
+        def pack_size(members: list[str], read_only_rules: frozenset[str] | None = None) -> int:
+            return _adaptive_prompt_bytes(
+                unit_context(members, max_units, max_units, read_only_rules=read_only_rules),
+                unit_task(members)[0],
+                profile,
+            )
 
         sizes = {path: pack_size([path]) for path in paths}
         groups: list[list[str]] = []
         group_sizes: list[int] = []
+        read_only_operations: list[tuple[list[str], frozenset[str] | None]] = []
         order = {p: i for i, p in enumerate(paths)}
         for path in sorted(paths, key=lambda p: (-sizes[p], order[p])):
             if sizes[path] > budget:
-                refuse(sizes[path])
+                # The inherited path is never writable. Each complete
+                # mandatory rule is evaluated once; its path-level source
+                # sections and full canonical selector closure still apply.
+                if path in editable_paths or not incidence[path]:
+                    refuse(sizes[path])
+                chunk: frozenset[str] = frozenset()
+                for ident in incidence[path]:
+                    one = frozenset({ident})
+                    if pack_size([path], one) > budget:
+                        refuse(pack_size([path], one))
+                    trial_rules = chunk | one
+                    if chunk and pack_size([path], trial_rules) > budget:
+                        read_only_operations.append(([path], chunk))
+                        chunk = one
+                    else:
+                        chunk = trial_rules
+                if chunk:
+                    read_only_operations.append(([path], chunk))
+                continue
             choices = []
             for index, members in enumerate(groups):
                 trial = sorted(members + [path], key=order.__getitem__)
@@ -1263,15 +1364,22 @@ class SmartPromptMachine:
             else:
                 groups.append([path])
                 group_sizes.append(sizes[path])
-        groups.sort(key=lambda group: min(order[p] for p in group))
-        if not groups or sorted(p for group in groups for p in group) != sorted(paths):
+        operations: list[tuple[list[str], frozenset[str] | None]] = [
+            (members, None) for members in groups
+        ] + read_only_operations
+        operations.sort(key=lambda operation: min(order[p] for p in operation[0]))
+        if not operations or {p for members, _ in operations for p in members} != set(paths):
             raise PromptTaskAuthorityError("adaptive delivery failed exact parent scope closure")
 
         results: list[PromptTaskCompilationResult] = []
         unit_records: list[dict[str, Any]] = []
-        for index, members in enumerate(groups, 1):
+        for index, (members, read_only_rules) in enumerate(operations, 1):
             actual_task, section_ids = unit_task(members)
-            mandatory = {ident for path in members for ident in incidence[path]}
+            mandatory = (
+                set(read_only_rules)
+                if read_only_rules is not None
+                else {ident for path in members for ident in incidence[path]}
+            )
             advisory = sorted({ident for path in members for ident in advisory_incidence[path]} - mandatory)
             chosen_advisory: list[str] = []
             # Deliver complete advisory texts only if they fit; do not make
@@ -1280,11 +1388,13 @@ class SmartPromptMachine:
             for ident in advisory:
                 trial = tuple(chosen_advisory + [ident])
                 if (
-                    _adaptive_prompt_bytes(unit_context(members, index, len(groups), trial), actual_task, profile)
+                    _adaptive_prompt_bytes(
+                        unit_context(members, index, len(operations), trial, read_only_rules), actual_task, profile
+                    )
                     <= budget
                 ):
                     chosen_advisory.append(ident)
-            context = unit_context(members, index, len(groups), tuple(chosen_advisory))
+            context = unit_context(members, index, len(operations), tuple(chosen_advisory), read_only_rules)
             unit_request_id = _identity("adaptive-prompt-unit", {"request": request.request_id, "context": context})
             result = self._finish_build(
                 unit_request_id,
@@ -1336,7 +1446,11 @@ class SmartPromptMachine:
             raise EngineeringContextAuthorityError("adaptive source snapshot drift")
         return AdaptivePromptDelivery(
             {
-                "schema_version": "hunter-adaptive-prompt-plan-v1",
+                "schema_version": (
+                    "hunter-adaptive-prompt-plan-v2"
+                    if task_projection is not None
+                    else "hunter-adaptive-prompt-plan-v1"
+                ),
                 "scope_sha256": scope_digest,
                 "base_sha": implementation_scope.base_sha,
                 "snapshot_sha256": inventory["snapshot_sha256"],

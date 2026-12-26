@@ -1387,7 +1387,9 @@ def _check_authorized_bindings(record: Mapping[str, Any], view: LedgerView | Non
     if actual_adaptive and (
         actual_adaptive != adaptive_keys
         or lineage["adaptive_plan_sha256"] != lineage["prompt_sha256"]
-        or not 1 <= lineage["adaptive_unit_count"] <= len(evidence["task_scope"]["allowed_paths"])
+        or not 1
+        <= lineage["adaptive_unit_count"]
+        <= len(evidence["task_scope"]["allowed_paths"]) * max(1, lineage["adaptive_required_rule_count"])
     ):
         raise LedgerCorruptError("incomplete or inconsistent adaptive authorization lineage")
     # Full manifest is sealed with its prompts, not copied into the public

@@ -1157,7 +1157,21 @@ def _open_adaptive_units(
             if (
                 not isinstance(ctxt, dict)
                 or adaptive_digest(ctxt) != record["context_sha256"]
-                or ctxt["parent_scope_sha256"] != manifest["scope_sha256"]
+                or (
+                    manifest["schema_version"] == "hunter-adaptive-prompt-plan-v1"
+                    and (
+                        ctxt["schema_version"] != "engineering-adaptive-context-v1"
+                        or ctxt["parent_scope_sha256"] != manifest["scope_sha256"]
+                    )
+                )
+                or (
+                    manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+                    and (
+                        ctxt["schema_version"] != "engineering-adaptive-context-v2"
+                        or "parent_scope_sha256" in ctxt
+                        or "selected_prevention_rules_sha256" in ctxt
+                    )
+                )
                 or ctxt["parent_inventory_sha256"] != manifest["parent_inventory_sha256"]
                 or ctxt["scope_base_sha"] != bound["base_sha"]
                 or ctxt["scope_task_id"] != bound["task_scope"]["task_id"]
@@ -1179,7 +1193,13 @@ def _open_adaptive_units(
             projection = manifest["task_projection"]
             if projection is not None:
                 projected = json.loads(objective["untrusted_user_task"])
-                source_text = projected.pop("issue_body").encode()
+                if projection.get("source_encoding") == "governed-context-utf8-v1":
+                    source = ctxt.get("owner_required_source")
+                    if not isinstance(source, str) or "issue_body" in projected:
+                        raise ValueError("exact governed source representation missing or ambiguous")
+                    source_text = source.encode()
+                else:
+                    source_text = projected.pop("issue_body").encode()
                 if adaptive_digest(projected) != projection["static_sha256"]:
                     raise ValueError("owner task static contract changed")
                 cursor = 0
