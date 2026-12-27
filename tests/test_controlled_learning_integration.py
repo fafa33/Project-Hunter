@@ -198,14 +198,16 @@ def test_materialize_detects_concurrent_registry_change_before_replace(tmp_path,
     ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
     real_integrate = module.integrate_learning_ledger
 
-    def racing_integrate(payload, snapshot):
-        result = real_integrate(payload, snapshot)
+    def racing_integrate(payload, snapshot, *, verified_knowledge=None):
+        assert verified_knowledge is None
+        result = real_integrate(payload, snapshot, verified_knowledge=verified_knowledge)
         registry.write_bytes(snapshot + b"\n")
         return result
 
     monkeypatch.setattr(module, "integrate_learning_ledger", racing_integrate)
     with pytest.raises(ControlledLearningIntegrationError, match="changed during"):
         module.materialize_learning_ledger()
+    assert registry.read_bytes() == REGISTRY.read_bytes() + b"\n"
 
 
 def test_materialization_cli_has_no_caller_selected_registry_write_target():

@@ -2685,3 +2685,24 @@ def test_532_canonical_coverage_consumer_uses_real_emitted_receipt(tmp_path, mon
             assert metric["coverage_consumer_reason"] == "time_budget"
         if scenario == "unknown":
             assert receipt["coverage_observation"]["unknown_dependency_count"] > 0
+
+
+def test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic(tmp_path, capsys):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_alpha.py").write_text("def test_bad(): assert False\n")
+    (tmp_path / "tests/test_beta.py").write_text("def test_never(): raise AssertionError('must not execute')\n")
+    _init_obligation_repo(tmp_path)
+    failed = "tests/test_alpha.py::test_bad"
+    pending = "tests/test_beta.py::test_never"
+    record, code = impact.execute_obligations(tmp_path, ({"id": "PO-FAIL", "selectors": (failed, pending)},))
+    assert code == 2 and record["outcome"] == "blocked"
+    assert record["execution"]["invocations"] == 1
+    assert record["execution"]["required_selectors"] == 2
+    inputs = {item["selector"]: item for item in record["test_inputs"]}
+    assert inputs[failed]["failures"] == 1
+    assert inputs[pending]["outcome"] == "blocked" and inputs[pending]["tests"] == 0
+    assert inputs[pending]["error"] == "not run after definitive refusal"
+    log = capsys.readouterr().out
+    assert failed in log and "pending" in log

@@ -1027,7 +1027,6 @@ class SmartPromptMachine:
                     scope=implementation_scope,
                     budget_bytes=profile.capability.available_input_bytes,
                     context_size=lambda context: _engineering_prompt_bytes(context, request, profile),
-                    preferred_array_budget=ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES,
                 )
             except EngineeringContextBudgetError as error:
                 # The ECA probe measures the same governed prompt budget.

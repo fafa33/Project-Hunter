@@ -180,8 +180,18 @@ def test_automatic_canonicalization_uses_existing_local_git_push_without_token_w
     assert "pip install --only-binary" in text
     assert "--no-binary cryptography" in text  # cryptography 50 has no Intel macOS wheel
     assert "steps.engine.outputs.available == 'true'" in text
-    assert 'HEAD_SHA="$(gh pr view' in text
-    assert "runs-on: [self-hosted, macOS]" in text
+    import yaml
+
+    workflow = yaml.safe_load(text)
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    job = workflow["jobs"]["canonicalize"]
+    assert job["runs-on"] == ["self-hosted", "macOS", "hunter-reviewer"]
+    assert "permissions" not in job
+    steps = job["steps"]
+    identity = next(step["run"] for step in steps if "--json headRefOid,baseRefOid" in step.get("run", ""))
+    assert 'read -r HEAD_SHA BASE_SHA <<< "$identity"' in identity
+    assert '[[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]' in identity
+    assert sum("gh pr view" in step.get("run", "") for step in steps) == 1
     assert "contents: read" in text
     assert "pull-requests: read" in text
     assert "contents: write" not in text
@@ -194,8 +204,21 @@ def test_automatic_canonicalization_uses_existing_local_git_push_without_token_w
     assert "workflow_dispatch:" in text
     assert "path: reviewed-pr" in text
     assert "HUNTER_REGRESSION_ROOT: ${{ github.workspace }}/reviewed-pr" in text
-    assert "git@github.com:${REPOSITORY}.git" in text
-    assert "core.hooksPath .githooks" in text
+    reader = next(step for step in steps if step["name"] == "Plan canonical knowledge with read-only authority")
+    assert reader["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert reader["env"]["GIT_CONFIG_VALUE_0"] == ""
+    assert reader["env"]["GIT_CONFIG_VALUE_3"] == "never"
+    assert 'test "$(git remote get-url origin)" = "https://github.com/${REPOSITORY}"' in reader["run"]
+    assert "--repo origin --read-only --handoff" in reader["run"]
+    assert "GIT_CONFIG_KEY_4=protocol.https.allow" in reader["run"]
+    assert all(
+        step["with"]["persist-credentials"] is False
+        for step in steps
+        if step.get("uses", "").startswith("actions/checkout@")
+    )
+    for forbidden in ("git@github.com:", "core.hooksPath", "git push", "hunter_push.py", "gh pr create", "secrets."):
+        assert forbidden not in text
+    assert "hunter-canonicalization-handoff.json" in text
     assert "gh pr merge" not in text
     assert "refs/heads/main" not in text
 

@@ -2772,11 +2772,15 @@
         "tests/test_issue_agent_execution.py::test_genuinely_ready_implementation_still_compiles_and_dispatches",
         "tests/test_issue_agent_execution.py::test_giant_raw_input_still_rejects_at_the_ingress_without_compiling",
         "tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build",
-        "tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_runs_exactly_once_for_a_genuinely_ready_build"
+        "tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_runs_exactly_once_for_a_genuinely_ready_build",
+        "tests/test_engineering_task_ingress.py::test_implementation_route_injects_governed_dpm_context_without_changing_task_identity",
+        "tests/test_engineering_task_ingress.py::test_hostile_implementation_text_cannot_suppress_selected_prevention",
+        "tests/test_engineering_context_authority.py::test_unified_capacity_advisory_uses_real_remaining_space"
       ],
       "sources": [
         "Issue #439 Codex post-merge P1 on PR #438 / Issue #436 (2026-09-09)",
-        "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal."
+        "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal.",
+        "Issue #532 comment 8124991505: real integrated C/D pre-push found two ingress consumer failures. Mandatory floor grew 8851 to 15487 bytes; second advisory array bound left zero space despite actual envelope measure. Preserve mandatory DFF-018 and effective transfer, route exact physical budget, hostile input cannot select prevention."
       ],
       "title": "rendered-budget-not-raw-input-decides-dispatchability"
     },
@@ -4349,7 +4353,9 @@
         "tests/test_hunter_knowledge_learning_workflow.py::test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending",
         "tests/test_knowledge_receipt_adoption_intake.py::test_a2_scoped_profile_preserves_legacy_and_requires_exact_owner_id",
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_event_refuses_external_or_symlink_input",
-        "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority"
+        "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority",
+        "tests/test_controlled_learning_integration.py::test_materialize_detects_concurrent_registry_change_before_replace",
+        "tests/test_hunter_knowledge_learning_workflow.py::test_automatic_canonicalization_uses_existing_local_git_push_without_token_write_authority"
       ],
       "sources": [
         "Issue #844 release review: exact-head Sonar disappeared from a later successful response. Persist material identity in the existing signed Knowledge ledger; refuse an incomplete, missing, stale or unrelated observation and reuse only exact-head signed regression evidence. A count-only prior failure is not migration evidence.",
@@ -4365,7 +4371,8 @@
         "issuecomment-8102186700",
         "issuecomment-8106866830",
         "issuecomment-8107296425",
-        "issuecomment-8107684152"
+        "issuecomment-8107684152",
+        "Issue #532 comment 8124991505: legacy race injection ignored verified_knowledge and old Reader workflow expected Writer SSH. Preserve actual signed-receipt forwarding, compare-before-replace and read-only handoff contract."
       ],
       "title": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt"
     },
@@ -5604,7 +5611,8 @@
         "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_unified_writer_refuses_mismatched_execution_receipt"
       ],
       "sources": [
         "Issue #575 / PR #789 independent review thread PRRT_kwDOTRDHr868-Cyh comment 4724595058, 2026-11-28: the preventive registry named the correct PR #788 regression selectors, but their fixtures referenced helper classes and constructor fields that exist only on one side of the overlapping discovery/onchain APIs. On the other version those non-skippable selectors skipped, so the obligation data looked configured while no executable proof existed. The fixtures now build version-adaptive inputs, run against both API surfaces, and reject defective overlays.",
@@ -5620,7 +5628,8 @@
         "PR #852 hosted run 51199401191 job 158138301798, 2026-12-22: the canonicalization writer-identity consumer injected hostile author/committer variables, then real Issue #412 signed fixtures inherited them through preventive_environment. The two selectors failed at lines 4130 and 4160; reproduced using the actual nested obligation executor on Mac, independent of OS. Clean standalone DPM selected the inner tests but omitted this hostile consumer. Existing DFF-086 now requires subprocess identity isolation and explicitly selects the real consumer at pre-push.",
         "Issue #532 Package 1B local tree 1c53b16d: process trace proved #575 explicit changed-path CLI reached canonicalization outer consumer through repository-wide graph. Root red reproduced two obligations from one explicit producer path; corrected to declared scope only and covered by actual CLI regression. Earlier successful batches preserved as partial, no completed exact-tree proof.",
         "PR #861 run 51853019801 artifact 17874164117: live producer emitted eight receipt fields, legacy ledger consumer rejected; exact real producer→consumer regression preserves unadjudicated evidence without adoption. #532 comment 8092212754.",
-        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority."
+        "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
+        "Issue #532 comment 8124991505: actual canonicalization batch 2557.50 seconds. Six handoff consumer contracts were selected as nested primary tests; preserve outer exact selector union and use real production receipt identity checks. Test-only transport process doubles remain local, never operational proof."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -6424,7 +6433,8 @@
         "tests/test_hunter_ci_impact.py::test_532_coverage_registry_deletion_and_exact_identity_are_not_success",
         "tests/test_hunter_ci_impact.py::test_532_coverage_shared_obligation_does_not_inflate_family_evidence",
         "tests/test_hunter_ci_impact.py::test_532_dynamic_coverage_denominator_is_independent_of_selected_tests",
-        "tests/test_hunter_ci_impact.py::test_532_canonical_coverage_consumer_uses_real_emitted_receipt"
+        "tests/test_hunter_ci_impact.py::test_532_canonical_coverage_consumer_uses_real_emitted_receipt",
+        "tests/test_hunter_ci_impact.py::test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6437,7 +6447,8 @@
         "PR #853 exact HEAD e1da84de, Trusted run 51239784711/job 158273145382: ACK 6.0999s exceeded unchanged 2s limit; two synchronous graph builds on 1115 tracked Python files. Pre-push selected the affected issuer batch but aggregate automatic evidence missed hosted context sensitivity. Issue #532 comment 7978835987.",
         "Independent review of 0fef4c8: actual issuer resolver reproduced three request-time complete captures and unverified HEAD was accepted after releasing the prior live authority. Focused real resolver and revision regressions preserve fail-closed lineage and ACK, including native Linux CPython 3.11.18 validation.",
         "PR #853 pre-push fa7ce476: DFF-034 invariant compacted under 12000-byte SPM budget; three Canonicalization failures reproduced the identical primary selector. Preserve required text/boundary by authored PO scope, compact optional metadata and redundant wording only (DFF-014/016/046/093), and regression-test live capacity plus progressive registry growth.",
-        "Issue #532 capacity pre-push 4563f607: 89 invocations, 646 selectors, 1214 cases, 1107 seconds wall, one consumer regression blocked; previous five-selector local evidence omitted DFF-018 consumer. Keep that outer consumer explicitly selected in PO-532 rather than multiply nested batches or claim complete proof from a filtered subset."
+        "Issue #532 capacity pre-push 4563f607: 89 invocations, 646 selectors, 1214 cases, 1107 seconds wall, one consumer regression blocked; previous five-selector local evidence omitted DFF-018 consumer. Keep that outer consumer explicitly selected in PO-532 rather than multiply nested batches or claim complete proof from a filtered subset.",
+        "Issue #532 comment 8124991505: definitive failed local batches continued until a 3600 second timeout; bounded per-batch failure evidence and explicit pending selectors preserve fail-closed without wasting further local execution."
       ]
     },
     {
@@ -7414,14 +7425,16 @@
         "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_unified_writer_refuses_mismatched_execution_receipt"
       ],
       "families": [
         "DFF-086"
       ],
       "finding_ids": [
         "issue-794-hosted-46810596937",
-        "issue-852-hosted-51199401191"
+        "issue-852-hosted-51199401191",
+        "Issue #532 comment 8124991505"
       ],
       "id": "PO-794-REGISTRY-EXTENSION",
       "selectors": [
@@ -7442,13 +7455,7 @@
         "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
-        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact"
+        "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority"
       ]
     },
     {
@@ -7478,7 +7485,8 @@
     {
       "id": "PO-797-PUBLICATION-LATENCY",
       "finding_ids": [
-        "797"
+        "797",
+        "Issue #532 comment 8124991505"
       ],
       "families": [
         "DFF-093"
@@ -7501,7 +7509,8 @@
         "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_blocks_dependent_when_its_guard_fails",
         "tests/test_hunter_pr_preflight.py::test_parallel_aggregate_preserves_sequential_semantics_with_one_worker",
         "tests/test_issue_412_prevention_gate.py::test_a_stale_cached_trusted_tip_is_refreshed_once_for_the_publish_check",
-        "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy"
+        "tests/test_issue_412_prevention_gate.py::test_a_refreshed_trusted_tip_still_judges_the_candidate_by_its_current_policy",
+        "tests/test_hunter_ci_impact.py::test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic"
       ]
     },
     {
@@ -7714,10 +7723,12 @@
       "id": "PO-532-GOVERNANCE-RECOVERY-CONTRACT",
       "families": [
         "DFF-130",
-        "DFF-045"
+        "DFF-045",
+        "DFF-018"
       ],
       "finding_ids": [
-        "issue-844-governance-recovery-circular-authority"
+        "issue-844-governance-recovery-circular-authority",
+        "Issue #532 comment 8124991505"
       ],
       "changed_paths": [
         "docs/CODE_WRITE_POLICY.json",
@@ -7732,7 +7743,8 @@
         "src/hunter/evidence_intelligence/engineering_task_ingress.py",
         "src/hunter/automation/issue_agent_execution.py",
         "tests/test_issue_agent_execution.py",
-        "tests/test_engineering_context_authority.py"
+        "tests/test_engineering_context_authority.py",
+        "tests/test_engineering_task_ingress.py"
       ],
       "selectors": [
         "tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
@@ -7751,6 +7763,11 @@
         "tests/test_issue_agent_execution.py::test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment",
         "tests/test_engineering_context_authority.py::test_c1_structural_readonly_operation_growth",
         "tests/test_engineering_context_authority.py::test_c1_structural_exact_source_avoids_nested_json_escaping"
+      ],
+      "consumer_selectors": [
+        "tests/test_engineering_task_ingress.py::test_implementation_route_injects_governed_dpm_context_without_changing_task_identity",
+        "tests/test_engineering_task_ingress.py::test_hostile_implementation_text_cannot_suppress_selected_prevention",
+        "tests/test_engineering_context_authority.py::test_unified_capacity_advisory_uses_real_remaining_space"
       ]
     },
     {
@@ -7970,7 +7987,8 @@
         "issuecomment-8106866830",
         "issuecomment-8107296425",
         "issuecomment-8107684152",
-        "issuecomment-8120200478"
+        "issuecomment-8120200478",
+        "Issue #532 comment 8124991505"
       ],
       "changed_paths": [
         "src/hunter/automation/issue_agent_state.py",
@@ -8079,7 +8097,9 @@
         "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
         "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority",
         "tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point",
-        "tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion"
+        "tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion",
+        "tests/test_controlled_learning_integration.py::test_materialize_detects_concurrent_registry_change_before_replace",
+        "tests/test_hunter_knowledge_learning_workflow.py::test_automatic_canonicalization_uses_existing_local_git_push_without_token_write_authority"
       ]
     }
   ],

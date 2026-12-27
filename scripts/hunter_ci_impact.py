@@ -1318,8 +1318,19 @@ def _execute_selector_batch(
         for item in results:
             item["outcome"] = "blocked"
             item["error"] = f"pytest exited {completed.returncode} without an attributable selector failure"
+    # Bounded identifiers only, never raw subprocess output or assertion text.
+    failed_cases = []
+    for case in outcomes:
+        name = str(case.get("name", ""))
+        if case.get("status") in {"failed", "error", "skipped"} and re.fullmatch(r"[A-Za-z0-9_:.\[\]-]{1,160}", name):
+            row = {"node": f"{selector_file}::{name}", "status": case["status"]}
+            line = case.get("failure_line")
+            if type(line) is int and 0 < line <= 999999:
+                row["line"] = line
+            failed_cases.append(row)
     return tuple(results), {
         "selector_file": selector_file,
+        **({"failed_cases": failed_cases[:16], "failed_case_count": len(failed_cases)} if failed_cases else {}),
         "selectors": len(ordered),
         "pytest_returncode": completed.returncode,
         "tests": counts.get("tests", 0),
@@ -1367,7 +1378,8 @@ def _execute_selectors(
         groups.setdefault(path, [])
     by_selector: dict[str, dict[str, Any]] = {}
     batches: list[dict[str, Any]] = []
-    for selector_file in sorted(groups, key=lambda path: (path not in focus and path not in node_groups, path)):
+    ordered_files = sorted(groups, key=lambda path: (path not in focus and path not in node_groups, path))
+    for index, selector_file in enumerate(ordered_files):
         results, batch = _execute_selector_batch(
             workspace,
             tuple(groups[selector_file]),
@@ -1381,6 +1393,44 @@ def _execute_selectors(
         print("[Hunter Preventive Batch] " + json.dumps(batch, sort_keys=True), flush=True)
         for result in results:
             by_selector[result["selector"]] = result
+        if (
+            batch.get("pytest_returncode") != 0
+            or (batch.get("focused_file") and not batch.get("focused_file_passed"))
+            or any(result["outcome"] != "executed" for result in results)
+        ):
+            # A definitive refusal cannot become PASS. Retain every pending
+            # obligation explicitly, but do not continue spending on a
+            # candidate which is already blocked.
+            pending_files = ordered_files[index + 1 :]
+            for path in pending_files:
+                for selector in groups[path]:
+                    by_selector[selector] = {
+                        "selector": selector,
+                        "exists": True,
+                        "pytest_returncode": None,
+                        "outcome": "blocked",
+                        "tests": 0,
+                        "failures": 0,
+                        "errors": 0,
+                        "skipped": 0,
+                        "cases": [],
+                        "error": "not run after definitive refusal",
+                    }
+            if pending_files:
+                print(
+                    "[Hunter Preventive Pending] "
+                    + json.dumps(
+                        {
+                            "pending_files": len(pending_files),
+                            "pending_selectors": sum(len(groups[path]) for path in pending_files),
+                            "pending_focused_nodes": sum(len(node_groups.get(path, ())) for path in pending_files),
+                            "reason": "definitive_refusal",
+                        },
+                        sort_keys=True,
+                    ),
+                    flush=True,
+                )
+            break
     return tuple(by_selector[selector] for selector in selectors), batches
 
 
@@ -1515,7 +1565,11 @@ def execute_obligations(
     ]
     execution["focused_files"] = len({*focused_files, *(_selector_file(node) for node in focused_nodes)})
     execution["focused_nodes"] = len(set(focused_nodes))
-    execution["focused_files_passed"] = execution["focused_files"] - len(failed_focus)
+    requested_focus = {*focused_files, *(_selector_file(node) for node in focused_nodes)}
+    completed_focus = {batch["selector_file"] for batch in batches if batch.get("focused_file")}
+    pending_focus = sorted(requested_focus - completed_focus)
+    execution["focused_files_passed"] = len(completed_focus) - len(failed_focus)
+    execution["pending_focused_files"] = pending_focus
     blocked = [item for item in test_inputs if item["outcome"] != "executed"]
     error = ""
     if blocked:
@@ -1525,6 +1579,8 @@ def execute_obligations(
             + (f", line {item['failure_line']})" if "failure_line" in item else ")")
             for item in blocked
         )
+    if pending_focus:
+        error += ("; " if error else "") + "structurally related files not run: " + ", ".join(pending_focus)
     if failed_focus:
         error += (
             ("; " if error else "") + "structurally related file failed or did not execute: " + ", ".join(failed_focus)
@@ -1536,7 +1592,7 @@ def execute_obligations(
         error = (error + "; " if error else "") + f"candidate changed during preventive execution: {exc}"
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
-    code = 2 if blocked or failed_focus or not unchanged else 0
+    code = 2 if blocked or failed_focus or pending_focus or not unchanged else 0
     record = _evidence_record(
         obligations=obligations,
         content_identity=content_identity,

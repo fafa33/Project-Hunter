@@ -69,7 +69,7 @@ def _git(args: list[str], cwd: Path) -> None:
 
 
 @pytest.fixture
-def origin_repo(tmp_path: Path) -> Path:
+def origin_repo(tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A bare local repo seeded with the real registry, used as the git remote."""
 
     origin = tmp_path / "origin.git"
@@ -90,6 +90,57 @@ def origin_repo(tmp_path: Path) -> Path:
         target = seed / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+    # Keep the actual registry and selectors. Isolate only the transport
+    # fixture's proof-process boundary; never replace the real registry or
+    # persist a fixture result outside the temporary local Git remote.
+    # A representative full production execution and the missing-selector
+    # refusal retain the real executor. Other tests exercise the requested
+    # inventory, exact fixture tree, receipt consumer and Git transaction
+    # without repeatedly running the entire independent proof suite.
+    if request.node.name not in {
+        "test_propose_opens_draft_pr_for_confirmed_finding",
+        "test_candidate_refuses_missing_committed_preventive_selector",
+    }:
+
+        def fixture_batch(workspace, selectors, env, *, focused_file=None, focused_nodes=()):
+            assert (
+                workspace.resolve().is_relative_to(Path(tmp_path).parent.parent.resolve())
+                or workspace.name == "worktree"
+            )
+            assert focused_file is None and not focused_nodes
+            # The actual executor has already authenticated the exact tree
+            # and checked existence of all primary selectors. This is a
+            # deliberately synthetic subprocess double, not a proof of
+            # those regressions; its receipt is bound to the fixture tree.
+            rows = []
+            for selector in selectors:
+                module, name = candidate_pr.impact._junit_selector_identity(selector)
+                rows.append(
+                    dict(
+                        selector=selector,
+                        exists=True,
+                        pytest_returncode=0,
+                        outcome="executed",
+                        tests=1,
+                        failures=0,
+                        errors=0,
+                        skipped=0,
+                        cases=[f"{module}::{name}"],
+                    )
+                )
+            return tuple(rows), dict(
+                selector_file=candidate_pr.impact._selector_file(selectors[0]),
+                selectors=len(selectors),
+                pytest_returncode=0,
+                tests=len(selectors),
+                focused_file=False,
+                focused_nodes=0,
+                focused_file_passed=False,
+                duration_seconds=0.0,
+                fixture_only=True,
+            )
+
+        monkeypatch.setattr(candidate_pr.impact, "_execute_selector_batch", fixture_batch)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
     _git(["remote", "add", "origin", str(origin)], cwd=seed)
@@ -2197,3 +2248,27 @@ def test_a2_canonical_reader_completed_artifact_drives_exact_closed_target(plan_
     pr["merged"] = False
     with pytest.raises(lifecycle.LifecycleRefused):
         lifecycle.native_learning_target(cfg, gh, event, purpose="reader", archive_reader=lambda _: payload)
+
+
+def test_unified_writer_refuses_mismatched_execution_receipt(origin_repo, tmp_path, monkeypatch):
+    actual = candidate_pr.impact.execute_obligations
+
+    def stale_receipt(*args, **kwargs):
+        record, code = actual(*args, **kwargs)
+        assert code == 0
+        return {**record, "content_identity": "tree:" + "0" * 40}, code
+
+    monkeypatch.setattr(candidate_pr.impact, "execute_obligations", stale_receipt)
+    recorder = RecordingRun()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive.*identity"):
+        candidate_pr.propose(
+            pr=201,
+            head=HEAD,
+            base=BASE,
+            observations=[_observation(201)],
+            repo=str(origin_repo),
+            repo_root=tmp_path / "seed",
+            run=recorder,
+        )
+    assert not any("push" in call for call in recorder.calls)
+    assert recorder.pr_create_calls == 0

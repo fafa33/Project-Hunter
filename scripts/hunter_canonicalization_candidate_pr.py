@@ -593,6 +593,26 @@ def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: st
         raise CanonicalizationCandidatePrError(
             "preventive selectors failed or missing: " + _preventive_failure_detail(record)
         )
+    expected_selectors = sorted({selector for item in required for selector in item["selectors"]})
+    inputs = record.get("test_inputs", [])
+    if (
+        record.get("content_identity") != impact.receipts.content_identity(worktree)
+        or record.get("selectors") != expected_selectors
+        or record.get("outcome") != "passed"
+        or record.get("exit_code") != 0
+        or not isinstance(inputs, list)
+        or [row.get("selector") for row in inputs if isinstance(row, dict)] != expected_selectors
+        or any(
+            not isinstance(row, dict)
+            or row.get("outcome") != "executed"
+            or row.get("tests", 0) <= 0
+            or any(row.get(key) != 0 for key in ("failures", "errors", "skipped"))
+            for row in inputs
+        )
+        or impact.evidence_digest({key: value for key, value in record.items() if key != "evidence_digest"})
+        != record.get("evidence_digest")
+    ):
+        raise CanonicalizationCandidatePrError("preventive evidence identity or exact selector outcome invalid")
     evidence = {
         family: "Executed committed regressions: "
         + ", ".join(selector for item in required if family in item["families"] for selector in item["selectors"])

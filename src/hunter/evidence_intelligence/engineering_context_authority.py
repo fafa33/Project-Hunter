@@ -1354,18 +1354,13 @@ class EngineeringContextAuthority:
         def rendered_now() -> list[dict[str, object]]:
             return [render(entry, entry["id"] in full_ids) for entry in included]
 
-        # Keep the existing economy of advisory selection. The former route
-        # share is only a preference for optional prose, never a ceiling on
-        # mandatory rules. Expand it exactly to the required array floor, and
-        # still apply the real full-context envelope limit.
-        array_limit = (
-            max(preferred_array_budget, array_bytes(mandatory_floor)) if preferred_array_budget is not None else None
-        )
-
+        # The governed route has one actual physical envelope budget. An
+        # advisory allocation preference cannot become a second rejection
+        # condition when there is measured capacity left. The direct API
+        # still measures its own explicit bounded array, and full mandatory
+        # invariant equality is checked above and at finalization.
         def fits(items: list[dict[str, object]]) -> bool:
-            return (array_limit is None or array_bytes(items) <= array_limit) and (
-                measure(items, elided, len(full_ids)) <= budget_bytes
-            )
+            return measure(items, elided, len(full_ids)) <= budget_bytes
 
         rendered = rendered_now()
         # Indirect context expands the applicable set, never displaces a
@@ -1451,7 +1446,7 @@ class EngineeringContextAuthority:
                 rendered = rendered_now()
         final_bytes = measure(rendered, elided, len(full_ids))
         if not fits(rendered):
-            overflow = max(final_bytes - budget_bytes, array_bytes(rendered) - array_limit if array_limit else 0)
+            overflow = final_bytes - budget_bytes
             largest = sorted(included, key=priority, reverse=True)[:3]
             message = (
                 "governed prevention context for "

@@ -1970,3 +1970,45 @@ def test_c1_structural_exact_source_avoids_nested_json_escaping(monkeypatch, tmp
     assert objective["governed_prevention_context"]["owner_required_source"] == required
     assert delivery.manifest["units"][0]["write_paths"] == [path]
     assert delivery.manifest["units"][0]["rule_ids"] == ["DFF-C1-QUOTED"]
+
+
+def test_unified_capacity_advisory_uses_real_remaining_space(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    target = "scripts/capacity.py"
+    registry = tmp_path / "DEFECT_REGISTRY.json"
+    for count in (12, 16, 20, 32):
+        required = [_family(f"DFF-C{i:02d}", target, invariant=f"Rule {i}: " + "ر" * 480) for i in range(count)]
+        advisory = _family("DFF-ADVISORY", target, invariant="Exact optional instruction.")
+        registry.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "families": [*required, advisory],
+                    "preventive_obligations": [
+                        {
+                            "id": "PO-CAPACITY",
+                            "families": [f["id"] for f in required],
+                            "changed_paths": [target],
+                            "finding_ids": ["fixture"],
+                            "selectors": ["tests/test_example.py::test_example"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        env = tmp_path / f"case-{count}"
+        env.mkdir()
+        machine = _capacity_machine(monkeypatch, env, EngineeringContextAuthority(registry_path=registry))
+        if count == 32:
+            with pytest.raises(PromptTaskUnreadyError) as raised:
+                _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+            _assert_capacity_refusal(raised.value)
+            continue
+        result, context = _capacity_prompt(machine, _scope(target), "Keep every exact invariant.")
+        by_id = {item["id"]: item for item in context["applicable_defect_families"]}
+        assert all(by_id[f["id"]]["invariant"] == f["invariant"] for f in required)
+        assert "DFF-ADVISORY" in by_id
+        assert not context.get("elided_family_ids")
+        artifact = result.compilation.orchestration.build_result.prompt_artifact
+        assert artifact is not None and artifact.measured_size_bytes <= 28672
+        print(f"growth {count}: {artifact.measured_size_bytes} bytes with advisory")
