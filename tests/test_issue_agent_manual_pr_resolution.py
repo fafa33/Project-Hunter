@@ -857,3 +857,267 @@ def test_new_equivalent_thread_blocks_mutation_after_adoption_proof(
     repeat["comments"]["nodes"][0]["originalCommit"] = {"oid": HEAD}
     assert control.resolve_thread(world, ct.CONFIG, proof, "") is None
     assert not world.resolved
+
+
+@pytest.fixture
+def scoped_resolution(store: state.GitLedgerStore, tmp_path: Path) -> Any:
+    """The actual signed v2 receipt reader, with an isolated hypothetical open PR."""
+    import test_issue_agent_knowledge as kt
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    registry, writer_head = kt._fixture_registry_commit(tmp_path)
+    _, view = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingest, refused = knowledge.ingestion_writes(
+        view, [raw], repository_id=1, trusted_reviewers=kt.REVIEWERS, applicability=applies
+    )
+    assert not refused
+    receipts, refused = knowledge.receipt_writes(
+        view,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=kt.REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    _, restored, _ = knowledge.append(
+        store,
+        [*ingest, *receipts],
+        trust=kt.TRUST,
+        provenance=kt.trusted,
+        signing_key=kt.KEY,
+        recorded_by={**kt.BY, "role": "knowledge-ingest", "head_sha": writer_head},
+        recorded_at="2026-10-04T12:00:00Z",
+        v2_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    source = raw["owner_adjudication"]
+    identity = knowledge.finding_id(1, source["source_pr"], source["opening_comment_id"])
+    return source, identity, restored
+
+
+class ScopedWorld(res.World):
+    """Authenticated GitHub observations only; no real repository mutation."""
+
+    def __init__(self, source: dict[str, Any]) -> None:
+        super().__init__(head=source["reviewed_head_sha"])
+        self.source = source
+        self.base = source["reviewed_base_sha"]
+        self.pr_state = "open"
+        self.owner = {"id": source["owner_id"], "login": source["owner_login"]}
+        self.repo = {"id": 1, "full_name": source["repository"], "owner": self.owner}
+        self.reply_item = {
+            "id": source["reply_comment_id"],
+            "user": dict(self.owner),
+            "in_reply_to_id": source["opening_comment_id"],
+            "pull_request_url": f"https://api.github.com/repos/{source['repository']}/pulls/{source['source_pr']}",
+            "path": source["affected_path"],
+            "body": source["reply_body"],
+        }
+        self.comments = [self.reply_item]
+        self.thread(outdated=True, comment=source["opening_comment_id"], path=source["affected_path"])
+        self.change_after_write = False
+
+    def get(self, path: str) -> control.Read:
+        prefix = f"/repos/{self.source['repository']}/pulls"
+        if path == f"{prefix}/{self.source['source_pr']}":
+            return control.Read(
+                "ok",
+                {
+                    "number": self.source["source_pr"],
+                    "state": self.pr_state,
+                    "merged": self.pr_state != "open",
+                    "head": {"sha": self.head},
+                    "base": {"sha": self.base, "repo": self.repo},
+                },
+            )
+        if path == f"{prefix}/comments/{self.source['reply_comment_id']}":
+            return control.Read("ok", self.reply_item) if self.reply_item in self.comments else control.Read("unknown")
+        if path.startswith(f"{prefix}/{self.source['source_pr']}/comments?"):
+            return control.Read("ok", self.comments)
+        return super().get(path)
+
+    def graphql(self, query: str, variables: Any) -> control.Read:
+        result = super().graphql(query, variables)
+        if "resolveReviewThread(input" in query and self.resolved:
+            self.threads[0]["isResolved"] = True
+            if self.change_after_write:
+                self.reply_item["body"] += " changed"
+        return result
+
+
+def test_a1_scoped_signed_receipt_resolves_and_folds_exact_owner_reply(
+    scoped_resolution: Any,
+    store: state.GitLedgerStore,
+) -> None:
+    import test_issue_agent_knowledge as kt
+
+    source, identity, view = scoped_resolution
+    world = ScopedWorld(source)
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    reply_id = control.resolve_thread(world, ct.CONFIG, proof, "")
+    assert reply_id == source["reply_comment_id"]
+    assert world.resolved and not world.replies
+    # After an interrupted acknowledgement, exact live evidence is re-read and
+    # no second GitHub mutation is needed.
+    assert control.resolve_thread(world, ct.CONFIG, proof, "") == reply_id
+    assert len(world.resolved) == 1
+    writes = remediation.resolution_writes(
+        view,
+        identity,
+        remediated_head_sha=source["reviewed_head_sha"],
+        reply_comment_id=reply_id,
+        adoption_receipt_sha256=proof.adoption_receipt_sha256,
+        owner_adjudication=proof.owner_adjudication,
+    )
+    assert len(writes) == 1
+    assert writes[0].evidence["owner_reply_sha256"] == source["reply_sha256"]
+    assert writes[0].evidence["reviewed_base_sha"] == source["reviewed_base_sha"]
+    knowledge.append(
+        store,
+        writes,
+        trust=kt.TRUST,
+        provenance=kt.trusted,
+        signing_key=kt.KEY,
+        recorded_by={
+            **kt.BY,
+            "workflow_path": control.RECONCILE_WORKFLOW,
+            "job": "resolve-finding",
+            "role": "reconcile",
+        },
+        recorded_at="2026-10-04T12:01:00Z",
+    )
+    _, closed = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
+    assert closed.findings[identity].resolved == writes[0].evidence
+
+
+@pytest.mark.parametrize(
+    "attack", ["edit", "delete", "owner-id", "foreign-pr", "base", "head", "closed", "contradiction", "duplicate"]
+)
+def test_a1_scoped_owner_reply_rechecked_before_mutation(scoped_resolution: Any, attack: str) -> None:
+    source, identity, view = scoped_resolution
+    world = ScopedWorld(source)
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    if attack == "edit":
+        world.reply_item["body"] += " changed"
+    elif attack == "delete":
+        world.comments.clear()
+    elif attack == "owner-id":
+        world.reply_item["user"]["id"] += 1
+    elif attack == "foreign-pr":
+        world.reply_item["pull_request_url"] += "0"
+    elif attack == "base":
+        world.base = "b" * 40
+    elif attack == "head":
+        world.head = "c" * 40
+    elif attack == "closed":
+        world.pr_state = "closed"
+    elif attack == "contradiction":
+        world.comments.append({**world.reply_item, "id": 99999, "body": "False positive: finding disputed."})
+    elif attack == "duplicate":
+        world.comments.append({**world.reply_item, "id": 99999})
+    assert control.resolve_thread(world, ct.CONFIG, proof, "") is None
+    assert not world.resolved and not world.replies
+    assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
+
+
+def test_a1_scoped_reply_changed_during_mutation_is_not_durable_success(scoped_resolution: Any) -> None:
+    source, identity, view = scoped_resolution
+    world = ScopedWorld(source)
+    proof = control.manual_adoption_proof(world, ct.CONFIG, view, identity)
+    assert proof is not None
+    world.change_after_write = True
+    assert control.resolve_thread(world, ct.CONFIG, proof, "") is None
+    assert world.resolved  # GitHub mutation happened; cannot claim safe terminal proof.
+    assert control.manual_adoption_proof(world, ct.CONFIG, view, identity) is None
+
+
+def test_a1_lifecycle_carries_scoped_proof_to_signed_fold(
+    scoped_resolution: Any,
+    store: state.GitLedgerStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace
+
+    import test_issue_agent_knowledge as kt
+
+    source, identity, view = scoped_resolution
+    world = ScopedWorld(source)
+    cfg = replace(ct.CONFIG, state_keys=kt.TRUST.state_keys)
+    monkeypatch.setattr(lifecycle, "_github", lambda _cfg: world)
+    monkeypatch.setattr(lifecycle, "_store", lambda *_a, **_kw: store)
+    monkeypatch.setattr(lifecycle, "_knowledge_view", lambda *_a, **_kw: view)
+    monkeypatch.setattr(lifecycle, "_active_issues", lambda _cfg: [])
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_a: kt.KEY)
+    writer = {**kt.BY, "workflow_path": control.RECONCILE_WORKFLOW, "job": "resolve-finding", "role": "reconcile"}
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_a: SimpleNamespace(recorded_by=lambda: writer))
+    monkeypatch.setattr(lifecycle, "_timestamp", lambda: "2026-10-04T12:01:00Z")
+    monkeypatch.setattr(control, "require_anchor", lambda *_a: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_a: kt.trusted)
+    outputs: list[Any] = []
+    monkeypatch.setattr(lifecycle, "_output", lambda **kw: outputs.append(kw))
+    monkeypatch.delenv("HUNTER_RESOLUTION_EVIDENCE_PATH", raising=False)
+    assert lifecycle.cmd_resolve(cfg, argparse.Namespace(issue=None)) == 0
+    _, closed = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
+    record = closed.findings[identity].resolved
+    assert record is not None and record["owner_reply_sha256"] == source["reply_sha256"]
+    assert record["reviewed_base_sha"] == source["reviewed_base_sha"]
+    assert record["reply_comment_id"] == source["reply_comment_id"]
+    assert len(world.resolved) == 1 and not world.replies
+    assert outputs == [{"resolved_pr_numbers": str(source["source_pr"])}]
+
+
+@pytest.mark.parametrize("attack", ["missing-digest", "changed-digest", "wrong-base", "wrong-reply"])
+def test_a1_signed_fold_refuses_forged_scoped_resolution(
+    scoped_resolution: Any,
+    store: state.GitLedgerStore,
+    attack: str,
+) -> None:
+    import test_issue_agent_knowledge as kt
+
+    source, identity, view = scoped_resolution
+    before = store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF)
+    digest = view.findings[identity].receipt_digest
+    evidence = {
+        "finding_id": identity,
+        "remediated_head_sha": source["reviewed_head_sha"],
+        "reply_comment_id": source["reply_comment_id"],
+        "adoption_receipt_sha256": digest,
+        "owner_reply_sha256": source["reply_sha256"],
+        "reviewed_base_sha": source["reviewed_base_sha"],
+    }
+    if attack == "missing-digest":
+        del evidence["owner_reply_sha256"]
+    elif attack == "changed-digest":
+        evidence["owner_reply_sha256"] = "0" * 64
+    elif attack == "wrong-base":
+        evidence["reviewed_base_sha"] = "0" * 40
+    else:
+        evidence["reply_comment_id"] += 1
+    with pytest.raises(state.LedgerCorruptError, match="exact scoped owner reply"):
+        knowledge.append(
+            store,
+            [knowledge.Write("thread_resolved", evidence)],
+            trust=kt.TRUST,
+            provenance=kt.trusted,
+            signing_key=kt.KEY,
+            recorded_by={
+                **kt.BY,
+                "workflow_path": control.RECONCILE_WORKFLOW,
+                "job": "resolve-finding",
+                "role": "reconcile",
+            },
+            recorded_at="2026-10-04T12:01:00Z",
+        )
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) == before

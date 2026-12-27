@@ -210,7 +210,7 @@ EVIDENCE_SCHEMAS: Final = {
         },
         # A manually created PR is adopted from a signed Knowledge Receipt instead of a fabricated
         # Issue Agent authorization. The digest binds this resolution to that exact signed record.
-        optional={"adoption_receipt_sha256": SHA64},
+        optional={"adoption_receipt_sha256": SHA64, "owner_reply_sha256": SHA64, "reviewed_base_sha": SHA40},
     ),
     "recurrence": _object({"family_id": _pattern(_FAMILY), "finding_id": SHA64}),
     # ADR 0039 L11 (Issue #527): the fast-path Knowledge Receipt. Deterministic, bounded,
@@ -954,6 +954,22 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
         return
     if kind == "thread_resolved":
         adoption = evidence.get("adoption_receipt_sha256")
+        scoped = item.receipt.get("adjudication") if item.receipt is not None else None
+        source = scoped.get("source") if isinstance(scoped, Mapping) else None
+        if source is not None:
+            _require(
+                adoption is not None
+                and isinstance(source, Mapping)
+                and evidence.get("owner_reply_sha256") == source.get("reply_sha256")
+                and evidence.get("reviewed_base_sha") == source.get("reviewed_base_sha")
+                and evidence.get("reply_comment_id") == source.get("reply_comment_id"),
+                "resolution does not bind the exact scoped owner reply and Base",
+            )
+        else:
+            _require(
+                "owner_reply_sha256" not in evidence and "reviewed_base_sha" not in evidence,
+                "non-scoped resolution cannot claim scoped owner evidence",
+            )
         if adoption is None:
             # ADR 0039 L7 governed path: an Issue Agent remediation proved this exact head.
             _require(item.proven is not None, "a thread is resolved only after exact-head proof")
@@ -967,7 +983,10 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
             _require(item.proven is None, "a governed proof cannot also claim manual adoption")
             _require(
                 verified_manual_adoption_at_head(
-                    view, evidence["finding_id"], exact_head=evidence["remediated_head_sha"]
+                    view,
+                    evidence["finding_id"],
+                    exact_head=evidence["remediated_head_sha"],
+                    owner_adjudication=source,
                 )
                 == adoption,
                 "resolution does not name the verified exact-head receipt",

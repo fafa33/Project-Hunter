@@ -1603,7 +1603,10 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
             # indefinite observation can never authorize a reply or resolve a thread.
             _head, adoption_view = knowledge.read(store, trust=configuration.trust, provenance=provenance)
             digest = knowledge.verified_manual_adoption_at_head(
-                adoption_view, finding_id, exact_head=proof.remediated_head_sha
+                adoption_view,
+                finding_id,
+                exact_head=proof.remediated_head_sha,
+                owner_adjudication=proof.owner_adjudication,
             )
             if digest is None or digest != proof.adoption_receipt_sha256:
                 print(f"issue {issue}: {finding_id[:12]} adoption proof not verified; thread remains open")
@@ -1638,6 +1641,7 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
                 remediated_head_sha=proof.remediated_head_sha,
                 reply_comment_id=comment_id,
                 adoption_receipt_sha256=proof.adoption_receipt_sha256,
+                owner_adjudication=proof.owner_adjudication,
             )
             if not resolution:
                 print(f"issue {issue}: {finding_id[:12]} adoption receipt not verified; thread remains open")

@@ -51,6 +51,10 @@ from hunter.automation.issue_agent_transport import (
     recipient_key_id,
 )
 from hunter.evidence_intelligence.historical_evidence_adjudication import split_owner_disposition
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    KnowledgeExtractionError,
+    validate_owner_adjudication,
+)
 
 TRUST_ROOTS_PATH: Final = Path("config/issue_agent_trust_roots.json")
 TRUST_ROOTS_SCHEMA_VERSION: Final = "hunter-issue-agent-trust-roots-v1"
@@ -1551,6 +1555,7 @@ class ResolutionProof:
     adoption_receipt_sha256: str | None = None
     existing_reply_id: int | None = None
     original_review_head: str | None = None
+    owner_adjudication: Mapping[str, Any] | None = None
 
 
 def _current_thread_conflict(
@@ -1700,6 +1705,107 @@ def live_evidence_reply(
     raise FactsUnavailable("review comment pagination limit reached before the end of the list")
 
 
+def _live_scoped_owner_adjudication(
+    github: GitHub,
+    configuration: Configuration,
+    number: int,
+    thread: ReviewThread,
+    source: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Re-observe the signed v2 source, not a similar owner reply.
+
+    The PR and exact comment REST resources establish repository, owner, open
+    state and revision; the bounded thread-comment inventory excludes another
+    structured disposition. An ambiguous observation grants no mutation.
+    """
+    try:
+        proof = validate_owner_adjudication(
+            dict(source), repository=configuration.repository, owner_login=configuration.owner_login
+        )
+        if (
+            proof["source_pr"] != number
+            or proof["opening_comment_id"] != thread.comment_id
+            or proof["affected_path"] != thread.path
+        ):
+            return None
+        root = f"/repos/{configuration.repository}/pulls"
+        pr = definitive(github.get(f"{root}/{number}"))
+        if not isinstance(pr, Mapping):
+            return None
+        base, head = pr.get("base"), pr.get("head")
+        repo = base.get("repo") if isinstance(base, Mapping) else None
+        owner = repo.get("owner") if isinstance(repo, Mapping) else None
+        if (
+            pr.get("number") != number
+            or pr.get("state") != "open"
+            or pr.get("merged") is not False
+            or not isinstance(head, Mapping)
+            or head.get("sha") != proof["reviewed_head_sha"]
+            or not isinstance(base, Mapping)
+            or base.get("sha") != proof["reviewed_base_sha"]
+            or not isinstance(repo, Mapping)
+            or repo.get("id") != configuration.repository_id
+            or repo.get("full_name") != configuration.repository
+            or not isinstance(owner, Mapping)
+            or owner.get("id") != proof["owner_id"]
+            or owner.get("login") != configuration.owner_login
+        ):
+            return None
+
+        def exact_reply(item: Any) -> bool:
+            if not isinstance(item, Mapping):
+                return False
+            author = item.get("user")
+            return bool(
+                item.get("id") == proof["reply_comment_id"]
+                and item.get("in_reply_to_id") == thread.comment_id
+                and item.get("pull_request_url") == f"https://api.github.com{root}/{number}"
+                and item.get("path") == thread.path
+                and isinstance(author, Mapping)
+                and author.get("id") == proof["owner_id"]
+                and author.get("login") == configuration.owner_login
+                and item.get("body") == proof["reply_body"]
+            )
+
+        direct = definitive(github.get(f"{root}/comments/{proof['reply_comment_id']}"))
+        if not exact_reply(direct):
+            return None
+        seen = 0
+        for page in range(1, 101):
+            comments = definitive(github.get(f"{root}/{number}/comments?per_page={COMMENTS_PAGE_SIZE}&page={page}"))
+            if not isinstance(comments, list):
+                return None
+            for item in comments:
+                if not isinstance(item, Mapping):
+                    return None
+                if item.get("id") == proof["reply_comment_id"]:
+                    if not exact_reply(item):
+                        return None
+                    seen += 1
+                    continue
+                if item.get("in_reply_to_id") != thread.comment_id:
+                    continue
+                author = item.get("user")
+                if not isinstance(author, Mapping):
+                    return None
+                if author.get("id") == proof["owner_id"] or author.get("login") == configuration.owner_login:
+                    body = item.get("body")
+                    if (
+                        author.get("id") != proof["owner_id"]
+                        or author.get("login") != configuration.owner_login
+                        or not isinstance(body, str)
+                        or split_owner_disposition(body)[0] is not None
+                        or _OWNER_FAMILY_TAG.search(body) is not None
+                        or owner_test_selectors(body)
+                    ):
+                        return None
+            if len(comments) < COMMENTS_PAGE_SIZE:
+                return proof if seen == 1 else None
+        return None
+    except (FactsUnavailable, KnowledgeExtractionError):
+        return None
+
+
 def manual_adoption_proof(
     github: GitHub,
     configuration: Configuration,
@@ -1725,8 +1831,10 @@ def manual_adoption_proof(
     head = str(receipt.get("correction_commit") or "")
     if _SHA40.fullmatch(head) is None:
         return None
-    digest = knowledge.verified_manual_adoption_at_head(known, finding_id, exact_head=head)
-    if digest is None:
+    scoped = receipt.get("adjudication")
+    owner_adjudication = None
+    # Retain the legacy cheap refusal before any authenticated API read.
+    if scoped is None and knowledge.verified_manual_adoption_at_head(known, finding_id, exact_head=head) is None:
         return None
     live_head, threads = review_threads(github, configuration, item.pull_request_number)
     if live_head != head:
@@ -1744,16 +1852,31 @@ def manual_adoption_proof(
     tests = tuple(sorted({str(item) for item in receipt.get("regression_evidence") or []}))
     if not tests:
         return None
-    reply_id = live_evidence_reply(
-        github,
-        configuration,
-        item.pull_request_number,
-        matched[0],
-        head,
-        family_id=str(receipt["family_id"]),
-        tests=tests,
-    )
+    if scoped is not None:
+        if not isinstance(scoped, Mapping) or not isinstance(scoped.get("source"), Mapping):
+            return None
+        owner_adjudication = _live_scoped_owner_adjudication(
+            github, configuration, item.pull_request_number, matched[0], scoped["source"]
+        )
+        if owner_adjudication is None:
+            return None
+        reply_id = owner_adjudication["reply_comment_id"]
+    else:
+        reply_id = live_evidence_reply(
+            github,
+            configuration,
+            item.pull_request_number,
+            matched[0],
+            head,
+            family_id=str(receipt["family_id"]),
+            tests=tests,
+        )
     if reply_id is None:
+        return None
+    digest = knowledge.verified_manual_adoption_at_head(
+        known, finding_id, exact_head=head, owner_adjudication=owner_adjudication
+    )
+    if digest is None:
         return None
     conclusion, preflight_run = _preflight(github, configuration, head)
     if conclusion != "success" or preflight_run is None:
@@ -1771,6 +1894,7 @@ def manual_adoption_proof(
         adoption_receipt_sha256=digest,
         existing_reply_id=reply_id,
         original_review_head=original_review_head,
+        owner_adjudication=owner_adjudication,
     )
 
 
@@ -1804,6 +1928,17 @@ def resolve_thread(github: GitHub, configuration: Configuration, proof: Resoluti
             return None
         thread = matched[0]
         reply_id = proof.existing_reply_id
+        if proof.owner_adjudication is not None:
+            source = proof.owner_adjudication
+            if (
+                proof.adoption_receipt_sha256 is None
+                or reply_id != source.get("reply_comment_id")
+                or source.get("reviewed_head_sha") != head
+                or thread.fingerprint != proof.thread.fingerprint
+                or _live_scoped_owner_adjudication(github, configuration, proof.pull_request_number, thread, source)
+                is None
+            ):
+                return None
         if reply_id is not None:
             if thread.resolved:
                 return reply_id  # already resolved: a retry only records the same evidence, never mutates again
@@ -1827,6 +1962,39 @@ def resolve_thread(github: GitHub, configuration: Configuration, proof: Resoluti
         # An indefinite read or write is never reported as a resolution: the finding stays open and the next
         # pass re-observes the thread, so an ambiguous or lost acknowledgement cannot look like success.
         return None
+    if proof.owner_adjudication is not None:
+        # Do not perform post-write reads when the mutation was refused.
+        event = resolved.get("resolveReviewThread") if isinstance(resolved, Mapping) else None
+        scoped_result = event.get("thread") if isinstance(event, Mapping) else None
+        if not isinstance(scoped_result, Mapping) or scoped_result.get("isResolved") is not True:
+            return None
+        # GitHub has no compare-and-swap on raw reply bytes. A successful
+        # transport response alone is not durable proof if facts changed
+        # during the mutation; recover through a fresh exact observation.
+        try:
+            after_head, after_threads = review_threads(github, configuration, proof.pull_request_number)
+            after = [
+                item
+                for item in after_threads
+                if item.node_id == thread.node_id
+                and item.comment_id == thread.comment_id
+                and item.fingerprint == thread.fingerprint
+            ]
+            if (
+                after_head != proof.remediated_head_sha
+                or len(after) != 1
+                or not after[0].resolved
+                or _current_thread_conflict(
+                    after_threads, thread.comment_id, thread.fingerprint, original_review_head=original_review_head
+                )
+                or _live_scoped_owner_adjudication(
+                    github, configuration, proof.pull_request_number, after[0], proof.owner_adjudication
+                )
+                is None
+            ):
+                return None
+        except FactsUnavailable:
+            return None
     result = resolved.get("resolveReviewThread", {}).get("thread") if isinstance(resolved, Mapping) else None
     return reply_id if isinstance(result, Mapping) and result.get("isResolved") is True else None
 
