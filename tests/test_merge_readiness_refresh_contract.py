@@ -62,7 +62,7 @@ def test_merge_readiness_controller_holds_no_write_access_beyond_its_status():
 
 def test_resolving_a_finding_neither_dispatches_nor_gains_actions_write():
     jobs = load("hunter-issue-agent-reconcile.yml")["jobs"]
-    assert "actions" not in jobs["resolve-finding"]["permissions"]
+    assert jobs["resolve-finding"]["permissions"].get("actions") == "read"
     source = (ROOT / "scripts/hunter_issue_agent_lifecycle.py").read_text(encoding="utf-8")
     resolve = source.split("def cmd_resolve", 1)[1].split("\ndef cmd_resume_bind", 1)[0]
     code = "\n".join(line for line in resolve.splitlines() if not line.strip().startswith("#"))
@@ -70,7 +70,7 @@ def test_resolving_a_finding_neither_dispatches_nor_gains_actions_write():
     # The resolver publishes only affected PR identities after durable writes;
     # the trusted workflow_run completion, not this job, wakes reconciliation.
     assert "_output(resolved_pr_numbers=" in code
-    assert "scheduled sweep remains recovery" in code
+    assert "explicit bounded recovery remains available" in code
     assert "deferred" not in code
 
 
@@ -120,10 +120,10 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     knowledge = load("hunter-issue-agent-knowledge.yml")
     on = triggers(knowledge)
     assert "pull_request_target" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Automatic Canonicalization"}
     assert "completed" in on["workflow_run"]["types"]
     assert "workflow_dispatch" in on
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert "schedule" not in on
     job = knowledge["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert "github.ref == 'refs/heads/main'" in job["if"]
@@ -139,11 +139,12 @@ def test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidat
     assert "github.event.workflow_run.pull_requests[1] == null" in condition
     assert "github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id" in condition
     assert "github.event.workflow_run.pull_requests[0].base.ref == 'main'" in condition
-    assert "github.event.workflow_run.event == 'pull_request_target'" in condition
-    assert "github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha" in condition
+    assert "github.event.workflow_run.event == 'pull_request_review_comment'" in condition
+    assert "github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha" in condition
+    assert "github.event.workflow_run.run_attempt == 1" in condition
     step = next(step for step in job["steps"] if step.get("id") == "ingest")
-    assert step["env"]["EVENT_HEAD"] == "${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}"
-    assert '--expected-head "$EVENT_HEAD"' in step["run"]
+    assert "EVENT_HEAD" not in step["env"]
+    assert "knowledge-ingest --native-event" in step["run"]
 
 
 def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
@@ -153,7 +154,10 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     producer_events = triggers(producer)
     consumer_events = triggers(consumer)
     assert "pull_request_target" not in producer_events
-    assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
+    assert set(producer_events["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Automatic Canonicalization",
+    }
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
     admission = consumer["jobs"]["controller"]["if"]
@@ -175,9 +179,9 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     """
     workflow = load("hunter-issue-agent-knowledge.yml")
     on = triggers(workflow)
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert "schedule" not in on
     assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
+    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Automatic Canonicalization"}
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"

@@ -1302,3 +1302,21 @@ def test_a_stale_control_commit_still_fails_the_authorization_for_a_publication_
 def test_the_contract_refusal_code_is_a_closed_publication_and_failure_code() -> None:
     assert "PUBLICATION_CONTRACT_REFUSED" in state.PUBLICATION_REFUSAL_CODES
     assert "PUBLICATION_CONTRACT_REFUSED" in state.FAILURE_CODES
+
+
+def test_a2_workflow_run_writer_provenance_admits_only_existing_resolve_job():
+    world = FakeGitHub()
+    path = f"/repos/{CONFIG.repository}/actions/runs/300/attempts/1"
+    world.routes[path] = run(300, RECONCILE, "workflow_run")
+    verify = control.run_provenance(world, CONFIG)
+    recorded = {
+        "workflow_path": RECONCILE,
+        "role": "reconcile",
+        "job": "resolve-finding",
+        "run_id": 300,
+        "run_attempt": 1,
+        "head_sha": rt.CONTROL,
+    }
+    assert verify(recorded, {})
+    assert not verify({**recorded, "job": "reconcile"}, {})
+    assert not verify({**recorded, "role": "remediate", "job": "reconcile"}, {})

@@ -2138,3 +2138,62 @@ def test_b4_preserves_existing_canonicalization_cli_boundary():
     with pytest.raises(SystemExit) as failure:
         candidate_pr.main([])
     assert failure.value.code == 2
+
+
+@pytest.mark.parametrize("plan_state", ["PENDING_DELTA", "PENDING_ORPHAN", "PENDING_ADJUDICATION", "NO-OP"])
+def test_a2_canonical_reader_completed_artifact_drives_exact_closed_target(plan_state):
+    from types import SimpleNamespace
+
+    import hunter_issue_agent_lifecycle as lifecycle
+
+    from hunter.automation import issue_agent_control as control
+
+    raw = b"[]"
+    plan = {
+        "state": plan_state,
+        "source_pr": 201,
+        "head": HEAD,
+        "base": BASE,
+        "main": "c" * 40,
+        "branch": "fix/hunter-canonicalization-" + "c" * 16,
+        "previous_sha": None,
+        "existing_pr": None,
+        "planning_base": "c" * 40,
+        "observations_sha256": candidate_pr._canonical_digest([]),
+        "registry_sha256": "a" * 64,
+        "dispositions_sha256": "b" * 64,
+        "planned_registry_sha256": "c" * 64,
+        "planned_dispositions_sha256": "b" * 64,
+        "raw_disposition_delta": False,
+        "integrated_proposal_ids": [],
+    }
+    _, payload, meta, run, _ = _handoff_fixture(plan, raw, "c" * 40)
+    repo = {**run["repository"], "default_branch": "main", "owner": {"id": 34549283, "login": "fafa33"}}
+    pr = {
+        "number": 201,
+        "state": "closed",
+        "merged": True,
+        "head": {"sha": HEAD, "repo": repo},
+        "base": {"sha": BASE, "repo": repo, "ref": "main"},
+    }
+    run.update(name="Hunter Automatic Canonicalization", head_branch="issue-fixture", pull_requests=[pr])
+    job = {"name": "canonicalize", "run_id": 7001, "run_attempt": 1, "status": "completed", "conclusion": "success"}
+    paths = {
+        "/repos/fafa33/Project-Hunter/actions/runs/7001/attempts/1": run,
+        "/repos/fafa33/Project-Hunter/actions/runs/7001/attempts/1/jobs?per_page=100": {
+            "total_count": 1,
+            "jobs": [job],
+        },
+        "/repos/fafa33/Project-Hunter/actions/runs/7001/artifacts": {"total_count": 1, "artifacts": [meta]},
+        "/repos/fafa33/Project-Hunter/pulls/201": pr,
+    }
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=repo["id"], owner_login="fafa33")
+    gh = SimpleNamespace(get=lambda p: control.Read("ok", paths[p]))
+    event = {"workflow_run": dict(run), "repository": repo}
+    target = lifecycle.native_learning_target(cfg, gh, event, purpose="reader", archive_reader=lambda _: payload)
+    assert (
+        target.closed and target.source_run == 7001 and target.pr == 201 and target.head == HEAD and target.base == BASE
+    )
+    pr["merged"] = False
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle.native_learning_target(cfg, gh, event, purpose="reader", archive_reader=lambda _: payload)

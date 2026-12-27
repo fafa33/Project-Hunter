@@ -236,7 +236,8 @@ def test_governance_reconcile_uses_the_actual_issue_agent_completion_event() -> 
 def test_resolver_publishes_an_authenticated_artifact_without_gaining_workflow_authority() -> None:
     workflow = (ROOT / ".github/workflows/hunter-issue-agent-reconcile.yml").read_text()
     job = yaml.safe_load(workflow)["jobs"]["resolve-finding"]
-    assert "actions" not in job["permissions"]
+    assert job["permissions"].get("actions") == "read"
+    assert job["permissions"].get("actions") != "write"
     resolve_step = next(step for step in job["steps"] if "lifecycle.py resolve-finding" in str(step.get("run", "")))
     assert resolve_step["id"] == "resolve"
     upload_steps = [step for step in job["steps"] if "upload-artifact" in str(step.get("uses", ""))]

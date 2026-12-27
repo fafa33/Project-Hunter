@@ -442,7 +442,7 @@ def test_knowledge_workflow_refuses_fork_origin_workflow_runs() -> None:
     ]
     assert "pull_request_target" not in parsed_events
     assert "github.event_name == 'workflow_run'" in condition
-    assert "github.event_name == 'schedule'" in condition
+    assert "github.event_name == 'schedule'" not in condition
     assert "github.event_name == 'workflow_dispatch'" in condition
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
 
@@ -592,7 +592,10 @@ def test_resolve_finding_is_event_driven_for_pr_review_lifecycle() -> None:
     job = document["jobs"]["resolve-finding"]
     assert job["name"] == "resolve-finding"
     assert job["permissions"]["pull-requests"] == "write"
-    assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding" in str(job["steps"])
+    assert job["permissions"]["actions"] == "read"
+    assert "schedule" not in triggers and triggers["workflow_run"]["workflows"] == ["Hunter / Issue Agent Knowledge"]
+    assert "github.event.workflow_run.run_attempt == 1" in job["if"]
+    assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding --native-event" in str(job["steps"])
 
 
 def test_resolve_finding_publishes_scoped_reconcile_identity_without_dispatch() -> None:
@@ -604,7 +607,7 @@ def test_resolve_finding_publishes_scoped_reconcile_identity_without_dispatch() 
     resolve_body = lifecycle.split("def cmd_resolve(", 1)[1].split("\ndef cmd_resume_bind(", 1)[0]
     assert 'github.dispatch("hunter-merge-readiness.yml"' not in resolve_body
     assert "_output(resolved_pr_numbers=" in resolve_body
-    assert "scheduled sweep remains recovery" in resolve_body
+    assert "explicit bounded recovery remains available" in resolve_body
     assert "resolved_proofs.append(proof)" in resolve_body
     workflow = (root / ".github/workflows/hunter-issue-agent-reconcile.yml").read_text()
     resolve_job = workflow.split("  resolve-finding:", 1)[1].split("    steps:", 1)[0]
@@ -853,10 +856,14 @@ def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner(
     assert "github.event.workflow_run.pull_requests[1] == null" in expression
     assert "github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha" in expression
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in expression
-    assert workflow[True]["workflow_run"]["workflows"] == ["Hunter Governance Review"]
-    assert "hunter-knowledge-learning.yml" not in expression
-    assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in expression
-    assert "github.event_name == 'schedule'" in expression
+    assert set(workflow[True]["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Automatic Canonicalization",
+    }
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-knowledge-learning.yml'" in expression
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml'" in expression
+    assert "github.event.workflow_run.run_attempt == 1" in expression
+    assert "github.event_name == 'schedule'" not in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
 
 

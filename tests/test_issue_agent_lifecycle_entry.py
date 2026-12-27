@@ -1034,3 +1034,358 @@ def test_c1_lifecycle_reader_reaches_signed_authorize_prepare(tmp_path, monkeypa
     assert len(bundle["units"]) == 1
     assert "Exact applicable reader contract" in bundle["units"][0]["prompt"]
     assert source_sha in bundle["units"][0]["prompt"]
+
+
+def _a2_native_fixture(kind: str = "reader", observation: dict[str, Any] | None = None, pending: bool = False):
+    """Authenticated API responses for one exact source run; artifact is not authority."""
+    import hashlib
+    import io
+    import json
+    import zipfile
+    from types import SimpleNamespace
+
+    from hunter.automation import issue_agent_control as control
+
+    number = int(observation["source_pr"]) if observation else 561
+    head = str(observation["reviewed_head_sha"]) if observation else "a" * 40
+    base = str(observation["reviewed_base_sha"]) if observation else "b" * 40
+    repo = {
+        "id": 1,
+        "full_name": "fafa33/Project-Hunter",
+        "default_branch": "main",
+        "owner": {"id": 34549283, "login": "fafa33"},
+    }
+    pr = {
+        "number": number,
+        "head": {"sha": head, "ref": "manual-561", "repo": repo},
+        "base": {"sha": base, "ref": "main", "repo": repo},
+        "state": "open",
+        "merged": False,
+    }
+    writer = kind == "resolve"
+    path = (
+        ".github/workflows/hunter-issue-agent-knowledge.yml"
+        if writer
+        else ".github/workflows/hunter-knowledge-learning.yml"
+    )
+    name = "Hunter / Issue Agent Knowledge" if writer else "Hunter Knowledge Learning"
+    run = {
+        "id": 900,
+        "workflow_id": 375744405 if writer else 365236560,
+        "path": path,
+        "name": name,
+        "event": "workflow_run" if writer else "pull_request_review_comment",
+        "head_branch": "main" if writer else "manual-561",
+        "head_sha": "c" * 40 if writer else head,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "repository": repo,
+        "head_repository": repo,
+        "actor": repo["owner"],
+        "pull_requests": [] if writer else [pr],
+    }
+    event = {"workflow_run": dict(run), "repository": repo}
+    raw = json.dumps([observation] if observation else []).encode()
+    members: dict[str, str | bytes]
+    if writer:
+        artifact_name = "hunter-readiness-handoff-900-1"
+        manifest = {
+            "schema": "hunter-readiness-handoff-v1",
+            "repository": repo["full_name"],
+            "workflow": name,
+            "run_id": 900,
+            "run_attempt": 1,
+            "head_sha": run["head_sha"],
+            "pr_numbers": [] if pending else [number],
+            "target": {"pr": number, "head": head, "base": base},
+        }
+        members = {"readiness-handoff.json": json.dumps(manifest)}
+    else:
+        artifact_name = "hunter-learning"
+        manifest = {
+            "schema": "hunter-learning-source-v1",
+            "repository": repo["full_name"],
+            "pr": number,
+            "head": head,
+            "base": base,
+            "run_id": 900,
+            "attempt": 1,
+            "observations_sha256": hashlib.sha256(raw).hexdigest(),
+        }
+        members = {
+            "learning-source.json": json.dumps(manifest),
+            "learning-observations.json": raw,
+            "hunter-learning-ledger.json": "{}",
+        }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        for key, value in members.items():
+            archive.writestr(key, value)
+    archive_bytes = buf.getvalue()
+    meta = {
+        "id": 902,
+        "name": artifact_name,
+        "expired": False,
+        "size_in_bytes": len(archive_bytes),
+        "digest": "sha256:" + hashlib.sha256(archive_bytes).hexdigest(),
+        "workflow_run": {
+            "id": 900,
+            "repository_id": 1,
+            "head_repository_id": 1,
+            "head_branch": run["head_branch"],
+            "head_sha": run["head_sha"],
+        },
+    }
+    jobs = {
+        "total_count": 1,
+        "jobs": [
+            {
+                "name": "knowledge-ingest" if writer else "learn",
+                "run_id": 900,
+                "run_attempt": 1,
+                "status": "completed",
+                "conclusion": "success",
+            }
+        ],
+    }
+    responses = {
+        "/repos/fafa33/Project-Hunter/actions/runs/900/attempts/1": run,
+        "/repos/fafa33/Project-Hunter/actions/runs/900/attempts/1/jobs?per_page=100": jobs,
+        "/repos/fafa33/Project-Hunter/actions/runs/900/artifacts": {"total_count": 1, "artifacts": [meta]},
+        f"/repos/fafa33/Project-Hunter/pulls/{number}": pr,
+    }
+    calls = []
+
+    def get(path):
+        calls.append(path)
+        assert path in responses, path
+        return control.Read("ok", responses[path])
+
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=1, owner_login="fafa33")
+    return (
+        cfg,
+        SimpleNamespace(get=get, download_archive=lambda _id: control.Read("ok", archive_bytes)),
+        event,
+        run,
+        meta,
+        pr,
+        jobs,
+        archive_bytes,
+        calls,
+    )
+
+
+@pytest.mark.parametrize("kind", ["reader", "resolve"])
+def test_a2_native_exact_source_artifact_target(kind):
+    cfg, gh, event, _, _, _, _, archive, calls = _a2_native_fixture(kind)
+    target = lifecycle.native_learning_target(cfg, gh, event, purpose=kind, archive_reader=lambda _id: archive)
+    assert (target.pr, target.head, target.base, target.closed) == (561, "a" * 40, "b" * 40, False)
+    assert all("/pulls?state=" not in path for path in calls)
+
+
+@pytest.mark.parametrize(
+    "attack",
+    ["wrong-event", "attempt", "foreign", "bad-job", "digest", "expired", "base", "head", "closed", "ambiguous"],
+)
+def test_a2_native_rejects_bad_source_before_any_write(attack):
+    cfg, gh, event, run, meta, pr, jobs, archive, calls = _a2_native_fixture()
+    if attack == "wrong-event":
+        run["event"] = "schedule"
+    elif attack == "attempt":
+        run["run_attempt"] = 2
+    elif attack == "foreign":
+        run["head_repository"] = {"id": 2}
+    elif attack == "bad-job":
+        jobs["jobs"][0]["conclusion"] = "failure"
+    elif attack == "digest":
+        meta["digest"] = "sha256:" + "0" * 64
+    elif attack == "expired":
+        meta["expired"] = True
+    elif attack == "base":
+        pr["base"] = {**pr["base"], "sha": "d" * 40}
+    elif attack == "head":
+        pr["head"] = {**pr["head"], "sha": "d" * 40}
+    elif attack == "closed":
+        pr["state"] = "closed"
+    else:
+        run["pull_requests"] = [pr, pr]
+    with pytest.raises((lifecycle.LifecycleRefused, lifecycle.control.FactsUnavailable)):
+        lifecycle.native_learning_target(cfg, gh, event, purpose="reader", archive_reader=lambda _id: archive)
+
+
+def test_a2_native_pending_handoff_is_not_a_resolution():
+    cfg, gh, event, _, _, _, _, archive, _ = _a2_native_fixture("resolve", pending=True)
+    target = lifecycle.native_learning_target(cfg, gh, event, purpose="resolve", archive_reader=lambda _id: archive)
+    assert not target.eligible and target.pr == 561
+
+
+def test_a2_native_ingest_real_signed_v2_and_identity_only_wake(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import hunter_collect_learning_observations as collector
+    import test_issue_agent_knowledge as kt
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    raw = scoped_dff099_observation()
+    raw.update(
+        obligation=False,
+        classification=None,
+        invariant=None,
+        fix_reference=None,
+        claimed_family_id=None,
+        affected_paths=[],
+        regression_evidence=[],
+    )
+    cfg, gh, event, _, _, _, _, _, calls = _a2_native_fixture(observation=raw)
+    cfg.trust = kt.TRUST
+    registry, writer_head = kt._fixture_registry_commit(tmp_path)
+    store = kt.store.__wrapped__(tmp_path)
+    writer = {
+        **kt.BY,
+        "workflow_path": control.KNOWLEDGE_WORKFLOW,
+        "job": "knowledge-ingest",
+        "role": "knowledge-ingest",
+        "head_sha": writer_head,
+    }
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_a: SimpleNamespace(recorded_by=lambda: writer))
+    monkeypatch.setattr(lifecycle, "_github", lambda *_a: gh)
+    monkeypatch.setattr(lifecycle, "_native_event", lambda: event)
+    monkeypatch.setattr(lifecycle, "_secret", lambda *_a: "fixture")
+    monkeypatch.setattr(lifecycle, "_store", lambda *_a, **_kw: store)
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_a: kt.KEY)
+    monkeypatch.setattr(lifecycle, "_timestamp", lambda: "2026-10-04T12:00:00Z")
+    monkeypatch.setattr(control, "require_anchor", lambda *_a: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_a: kt.trusted)
+    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: kt.REVIEWERS)
+    monkeypatch.setattr(
+        collector, "_review_threads", lambda *_a: {raw["owner_adjudication"]["opening_comment_id"]: False}
+    )
+
+    def collect(*_args, **kwargs):
+        assert kwargs["preserve_owner_adjudication"] and kwargs["expected_owner_id"] == 34549283
+        assert "DFF-099" in kwargs["scoped_families"]
+        return [raw]
+
+    monkeypatch.setattr(collector, "collect", collect)
+    outputs = []
+    monkeypatch.setattr(lifecycle, "_output", lambda **kw: outputs.append(kw))
+    transport_calls = []
+
+    def unavailable_transport(*_a, **_kw):
+        transport_calls.append(True)
+        raise RuntimeError("fixture status transport unavailable")
+
+    monkeypatch.setattr(lifecycle, "_publish_knowledge_receipt_check", unavailable_transport)
+    args = lifecycle._parser().parse_args(["knowledge-ingest", "--native-event"])
+    args.checkout = registry.parents[1]
+    assert lifecycle.cmd_knowledge_ingest(cfg, args) == 0
+    _, restored = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
+    identity = knowledge.finding_id(1, raw["source_pr"], raw["owner_adjudication"]["opening_comment_id"])
+    item = restored.findings[identity]
+    assert item.receipt is not None and item.receipt["adjudication"]["source"] == raw["owner_adjudication"]
+    assert item.receipt_digest
+    assert outputs[-1] == {"affected_pr_numbers": str(raw["source_pr"])}
+    assert transport_calls == [True]  # transport failure does not suppress signed Resolve wake
+    assert json.loads(outputs[0]["native_target"]) == {
+        "pr": raw["source_pr"],
+        "head": raw["reviewed_head_sha"],
+        "base": raw["reviewed_base_sha"],
+    }
+    assert all("/pulls?state=" not in path for path in calls)
+    before = store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF)
+    assert lifecycle.cmd_knowledge_ingest(cfg, args) == 0  # exact replay does not add another signed receipt
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) == before
+
+
+def test_a2_native_resolve_only_exact_target_with_real_signed_fold(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    import test_issue_agent_control as ct
+    import test_issue_agent_knowledge as kt
+    import test_issue_agent_manual_pr_resolution as mr
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    store = kt.store.__wrapped__(tmp_path)
+    source, identity, view = mr.scoped_resolution.__wrapped__(store, tmp_path)
+    # The same authentic receipt used by A1, but now reached by the existing
+    # native Knowledge completion artifact, not an operator-selected PR.
+    raw = {
+        "source_pr": source["source_pr"],
+        "reviewed_head_sha": source["reviewed_head_sha"],
+        "reviewed_base_sha": source["reviewed_base_sha"],
+    }
+    _, native_gh, event, _, _, _, _, _, calls = _a2_native_fixture("resolve", observation=raw)
+    world = mr.ScopedWorld(source)
+    old_get = world.get
+
+    def get(path):
+        if (
+            path.startswith("/repos/fafa33/Project-Hunter/actions/runs/")
+            or path == f"/repos/fafa33/Project-Hunter/pulls/{source['source_pr']}"
+        ):
+            return native_gh.get(path)
+        return old_get(path)
+
+    monkeypatch.setattr(world, "get", get)
+    monkeypatch.setattr(world, "download_archive", native_gh.download_archive, raising=False)
+
+    cfg = replace(ct.CONFIG, state_keys=kt.TRUST.state_keys)
+    writer = {**kt.BY, "workflow_path": control.RECONCILE_WORKFLOW, "job": "resolve-finding", "role": "reconcile"}
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_a: SimpleNamespace(recorded_by=lambda: writer))
+    monkeypatch.setattr(lifecycle, "_github", lambda *_a: world)
+    monkeypatch.setattr(lifecycle, "_native_event", lambda: event)
+    monkeypatch.setattr(lifecycle, "_store", lambda *_a, **_kw: store)
+    monkeypatch.setattr(lifecycle, "_knowledge_view", lambda *_a: view)
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_a: kt.KEY)
+    monkeypatch.setattr(lifecycle, "_timestamp", lambda: "2026-10-04T12:01:00Z")
+    monkeypatch.setattr(control, "require_anchor", lambda *_a: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_a: kt.trusted)
+    monkeypatch.setattr(
+        lifecycle, "_active_issues", lambda *_a: pytest.fail("native Resolve must not inventory Issue ledgers")
+    )
+    outputs = []
+    monkeypatch.setattr(lifecycle, "_output", lambda **kw: outputs.append(kw))
+    monkeypatch.delenv("HUNTER_RESOLUTION_EVIDENCE_PATH", raising=False)
+    args = lifecycle._parser().parse_args(["resolve-finding", "--native-event"])
+    assert lifecycle.cmd_resolve(cfg, args) == 0
+    _, closed = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
+    resolved = closed.findings[identity].resolved
+    assert (
+        resolved
+        and resolved["owner_reply_sha256"] == source["reply_sha256"]
+        and resolved["reviewed_base_sha"] == source["reviewed_base_sha"]
+    )
+    assert world.resolved and not world.replies
+    assert outputs == [{"resolved_pr_numbers": str(source["source_pr"])}]
+    assert all("/pulls?state=" not in path for path in calls)
+
+
+def test_a2_native_event_refuses_external_or_symlink_input(tmp_path, monkeypatch):
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    event = runner / "event.json"
+    event.write_text('{"repository":{"id":1}}')
+    external = tmp_path / "external.json"
+    external.write_text(event.read_text())
+    link = runner / "link.json"
+    link.symlink_to(external)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setenv("RUNNER_TEMP", str(runner))
+    monkeypatch.setenv("GITHUB_WORKSPACE", str(runner))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    assert lifecycle._native_event()["repository"]["id"] == 1
+    for bad in (external, link):
+        monkeypatch.setenv("GITHUB_EVENT_PATH", str(bad))
+        with pytest.raises(lifecycle.LifecycleRefused):
+            lifecycle._native_event()
+    monkeypatch.setenv("GITHUB_ACTIONS", "false")
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._native_event()

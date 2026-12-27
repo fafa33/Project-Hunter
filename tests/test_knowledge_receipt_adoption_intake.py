@@ -208,3 +208,44 @@ def test_scoped_collector_conflicting_owner_replies_are_pending(monkeypatch):
         k.KnowledgeView(repository_id=1), [entry], repository_id=1, trusted_reviewers=frozenset()
     )
     assert verdict[0] == "failure"
+
+
+def test_a2_scoped_profile_preserves_legacy_and_requires_exact_owner_id(monkeypatch):
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    proof = raw["owner_adjudication"]
+    original = {
+        "id": proof["opening_comment_id"],
+        "user": {"login": raw["reviewer"]},
+        "body": raw["message"],
+        "path": raw["path"],
+        "commit_id": raw["source_event_head_sha"],
+    }
+    reply = {
+        "id": proof["reply_comment_id"],
+        "user": {"login": proof["owner_login"], "id": proof["owner_id"]},
+        "body": proof["reply_body"],
+        "in_reply_to_id": original["id"],
+    }
+    monkeypatch.setenv("GITHUB_EVENT_PATH", "")
+
+    def observe(families, owner):
+        with patch.object(collector.governance, "request_json", side_effect=[[original, reply], []]):
+            return collector.collect(
+                proof["repository"],
+                "fixture",
+                proof["source_pr"],
+                raw["reviewed_head_sha"],
+                raw["reviewed_base_sha"],
+                thread_state={original["id"]: False},
+                preserve_owner_adjudication=True,
+                scoped_families=families,
+                expected_owner_id=owner,
+            )[0]
+
+    assert observe(frozenset({"DFF-099"}), proof["owner_id"])["owner_adjudication"] == proof
+    rejected = observe(frozenset({"DFF-099"}), proof["owner_id"] + 1)
+    assert rejected["owner_adjudication"] is None and rejected["adoption_input_incomplete"]
+    legacy = observe(frozenset({"DFF-049"}), proof["owner_id"])
+    assert "owner_adjudication" not in legacy and legacy["receipt_eligible"]

@@ -1,9 +1,10 @@
 name: Hunter / Issue Agent Knowledge
+run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Hunter Knowledge Learning' && 'Hunter Knowledge Resolve Native' || 'Hunter Knowledge Canonicalization or Recovery' }}
 
 # ADR 0039 L1/L3.1: the fast path of the review -> knowledge -> prevention loop. Review events run the
 # existing read-only "Hunter Knowledge Learning" workflow on the PR's merge ref, where the main-only control
 # environment correctly refuses secrets. This workflow therefore runs on trusted main when that workflow
-# completes (and on a schedule, and by owner dispatch with no payload relay), reads the authenticated
+# completes (and by bounded historical owner dispatch), reads the authenticated
 # reviewer threads for open PRs, and appends each new finding exactly once -- with its deterministic family
 # mapping when one exists -- to the anchored knowledge ledger that DPM overlays before any later task.
 # ADR 0039 L11 (Issue #527): it also publishes the "Hunter Knowledge Receipt" commit status, a
@@ -16,14 +17,13 @@ name: Hunter / Issue Agent Knowledge
 on:
   # Never write the signed ledger from pull_request_target: GitHub reports its
   # head_branch/head_sha as the candidate PR, which fails main-only run provenance.
-  # The existing trusted workflow_run, schedule and owner dispatch are the write lane.
+  # Existing trusted workflow_run and bounded historical dispatch are the write lane.
   workflow_run:
     workflows:
-      - Hunter Governance Review
+      - Hunter Knowledge Learning
+      - Hunter Automatic Canonicalization
     types:
       - completed
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       pr:
@@ -49,21 +49,27 @@ jobs:
   knowledge-ingest:
     name: knowledge-ingest
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
       ((github.event_name == 'workflow_run' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.status == 'completed' &&
         github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.pull_requests[0].number > 0 &&
-        github.event.workflow_run.pull_requests[1] == null &&
-        github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
-        github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
-        ((github.event.workflow_run.event == 'pull_request_target' &&
-          github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha) ||
-         (github.event.workflow_run.event != 'pull_request_target' &&
-          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha)) &&
-        github.event.workflow_run.name == 'Hunter Governance Review' &&
-        github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml') ||
-       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        github.event.workflow_run.run_attempt == 1 &&
+        ((github.event.workflow_run.name == 'Hunter Knowledge Learning' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-knowledge-learning.yml' &&
+          github.event.workflow_run.event == 'pull_request_review_comment' &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
+          (github.event.workflow_run.event == 'pull_request' ||
+           github.event.workflow_run.event == 'workflow_dispatch')))) ||
+       github.event_name == 'workflow_dispatch')
+    outputs:
+      canonicalization_wake: ${{ steps.ingest.outputs.canonicalization_wake }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: hunter-issue-agent-control
@@ -92,13 +98,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           BACKFILL_PR: ${{ inputs.pr || '' }}
-          EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
-          EVENT_HEAD: ${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}
           REPLAY_PR737: ${{ inputs.replay_pr737 || false }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            [[ "$EVENT_PR" =~ ^[1-9][0-9]{0,9}$ && "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
-            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$EVENT_PR" --expected-head "$EVENT_HEAD"
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --native-event
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737
@@ -114,7 +117,8 @@ jobs:
               *) echo "Unsupported historical PR scope" >&2; exit 1 ;;
             esac
           else
-            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest
+            echo "No bounded historical scope or native completion" >&2
+            exit 1
           fi
 
       # Issue #794 / DFF-063: this default-branch run has no pull_requests
@@ -127,9 +131,10 @@ jobs:
       # fails closed to the bounded scheduled sweep.
       - name: Build authenticated readiness handoff
         id: handoff
-        if: steps.ingest.outputs.affected_pr_numbers != ''
+        if: steps.ingest.outputs.affected_pr_numbers != '' || steps.ingest.outputs.native_target != ''
         env:
           AFFECTED_PR_NUMBERS: ${{ steps.ingest.outputs.affected_pr_numbers }}
+          NATIVE_TARGET: ${{ steps.ingest.outputs.native_target || '' }}
         run: |
           handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
           rm -rf "${handoff_dir}"
@@ -147,6 +152,11 @@ jobs:
             --slurpfile prs "${handoff_dir}/pr_numbers.json" \
             '{schema: $schema, repository: $repository, workflow: $workflow, run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, pr_numbers: $prs[0]}' \
             > "${handoff_dir}/readiness-handoff.json"
+          if [[ -n "${NATIVE_TARGET:-}" ]]; then
+            jq --argjson target "$NATIVE_TARGET" '. + {target: $target}' \
+              "${handoff_dir}/readiness-handoff.json" > "${handoff_dir}/exact.json"
+            mv "${handoff_dir}/exact.json" "${handoff_dir}/readiness-handoff.json"
+          fi
           echo "handoff_ready=true" >> "${GITHUB_OUTPUT}"
 
       - name: Publish authenticated readiness handoff
@@ -158,13 +168,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # B4-B notification only. A2 must separately bind the authenticated
-  # canonicalization completion trigger to the existing knowledge-ingest role.
+  # Existing B4-B notification only, after independently verified A2 ingest.
+  # A local hint cannot confer a Writer grant or publication authority.
   canonicalization-wake:
     name: canonicalization-wake-${{ github.event.workflow_run.id }}
     needs: knowledge-ingest
     if: >-
       github.event_name == 'workflow_run' &&
+      needs.knowledge-ingest.outputs.canonicalization_wake == 'true' &&
       github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
       github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
       github.event.workflow_run.conclusion == 'success' &&

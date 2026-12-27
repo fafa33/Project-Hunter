@@ -89,7 +89,7 @@ WRITERS: Final[Mapping[str, WriterWorkflow]] = {
         },
     ),
     RECONCILE_WORKFLOW: WriterWorkflow(
-        frozenset({"schedule", "workflow_dispatch"}),
+        frozenset({"schedule", "workflow_dispatch", "workflow_run"}),
         # ADR 0039 L7: the resolver's real trusted job id is `resolve-finding`. A record that names
         # any other job (for example the old literal `resolve`) can never be produced by a trusted
         # run and is refused by run_provenance(), fail-closed.
@@ -533,7 +533,8 @@ class GitHubRest:
                 return Read("unknown", diagnostic=_diagnostic(path, category, status, headers, attempts))
             self._sleep(delay)
 
-    def download_artifact(self, artifact_id: int) -> Read:
+    def download_archive(self, artifact_id: int) -> Read:
+        """Existing authenticated bounded archive read, before any member decoding."""
         status, body = self._request("GET", f"{self.API}/repos/{self.repository}/actions/artifacts/{artifact_id}/zip")
         if status == 404 or status == 410:
             return Read("absent")
@@ -544,6 +545,13 @@ class GitHubRest:
             status, body = self._request("GET", location, auth=False)  # signed blob URL: never send the token
         if status != 200 or len(body) > MAX_ARTIFACT_BYTES:
             return Read("unknown")
+        return Read("ok", body)
+
+    def download_artifact(self, artifact_id: int) -> Read:
+        result = self.download_archive(artifact_id)
+        if result.status != "ok":
+            return result
+        body = result.value
         try:
             with zipfile.ZipFile(io.BytesIO(body)) as archive:
                 members = archive.infolist()
@@ -629,6 +637,9 @@ def run_provenance(github: GitHub, configuration: Configuration) -> state.Proven
         run = memo[run_id]
         if not isinstance(run, Mapping):
             return False
+        if recorded_by["workflow_path"] == RECONCILE_WORKFLOW and run.get("event") == "workflow_run":
+            if recorded_by["job"] != "resolve-finding" or recorded_by["role"] != "reconcile":
+                return False
         return (
             run.get("id") == run_id
             and run.get("run_attempt") == 1

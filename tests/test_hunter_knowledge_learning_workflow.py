@@ -72,8 +72,10 @@ def test_learning_workflow_never_uses_pull_request_target():
     assert "pull_request_target:" not in text
     assert "pull_request:\n" not in text
     assert "pull_request_review:" not in text
-    assert "schedule:" in text
-    assert "pull_request_review_comment:" not in text
+    assert "schedule:" not in text
+    assert "pull_request_review_comment:" in text
+    assert "types: [created, edited, deleted]" in text
+    assert "github.event.sender.id == github.event.repository.owner.id" in text
 
 
 def test_bootstrap_never_executes_candidate_learning_code():
@@ -667,9 +669,12 @@ def test_scheduled_learning_rotates_over_paginated_open_pr_set():
     from pathlib import Path
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-knowledge-learning.yml").read_text()
-    assert 'gh api --paginate "repos/${REPOSITORY}/pulls?state=open&base=main&per_page=100"' in workflow
-    assert "gh pr list --repo" not in workflow
-    assert "hour % ${#open_prs[@]}" in workflow
+    # The approved native owner-event route supersedes the broad periodic rotation.
+    assert "pull_request_review_comment:" in workflow and "schedule:" not in workflow
+    assert "pulls?state=open" not in workflow
+    assert "github.event.sender.id == github.event.repository.owner.id" in workflow
+    assert "gh pr view" in workflow and "headRefOid,baseRefOid,state" in workflow
+    assert '[[ "$identity" == "$EVENT_HEAD $EVENT_BASE OPEN" ]]' in workflow
 
 
 def test_authenticated_copilot_inline_finding_is_collected_without_review_authority(monkeypatch):
@@ -785,3 +790,39 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
         ]
     else:
         assert not calls.exists()
+
+
+@pytest.mark.parametrize("eligible", [True, False])
+def test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending(tmp_path, eligible):
+    import json
+    import os
+    import subprocess
+
+    import yaml
+
+    doc = yaml.safe_load(Path(".github/workflows/hunter-issue-agent-knowledge.yml").read_text())
+    step = next(s for s in doc["jobs"]["knowledge-ingest"]["steps"] if s.get("id") == "handoff")
+    target = {"pr": 561, "head": "a" * 40, "base": "b" * 40}
+    out = tmp_path / "output"
+    out.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={
+            **os.environ,
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(out),
+            "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
+            "GITHUB_RUN_ID": "900",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_SHA": "c" * 40,
+            "AFFECTED_PR_NUMBERS": "561" if eligible else "",
+            "NATIVE_TARGET": json.dumps(target),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    handoff = json.loads((tmp_path / "hunter-readiness-handoff" / "readiness-handoff.json").read_text())
+    assert handoff["target"] == target
+    assert handoff["pr_numbers"] == ([561] if eligible else [])
+    assert "handoff_ready=true" in out.read_text()
