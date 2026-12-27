@@ -2987,3 +2987,49 @@ def test_532_native_environment_route_is_declaration_not_collection(tmp_path, mo
         assert rows[0]["route_authority"] == "declaration_only"
         assert rows[0]["proof_state"] == "unproven"
         assert rows[0]["state"] == "not_executed"
+
+
+@pytest.mark.parametrize("problem", ["import_error", "missing_node"])
+def test_532_collection_refusal_precedes_all_test_bodies(tmp_path, problem):
+    """A later uncollectable batch must stop the entire expensive execution before any test body."""
+    import hunter_ci_impact as ci
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    marker = tmp_path.parent / f"body-executed-{problem}"
+    (tests / "test_a_expensive.py").write_text(
+        f"from pathlib import Path\ndef test_expensive(): Path({str(marker)!r}).touch()\n"
+    )
+    (tests / "test_z_contract.py").write_text(
+        "raise ImportError('broken selected consumer')\ndef test_contract(): pass\n"
+        if problem == "import_error"
+        else "def test_different(): pass\n"
+    )
+    _init_obligation_repo(tmp_path)
+    early = "tests/test_a_expensive.py::test_expensive"
+    broken = "tests/test_z_contract.py::test_contract"
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-TEST", "selectors": (early, broken)},))
+    assert code == 2, record
+    assert not marker.exists(), "a real test body ran before all scheduled selectors were collectable"
+    assert record["execution"]["invocations"] == 0
+    assert record["execution"]["collection"]["state"] == "blocked"
+    assert record["execution"]["collection"]["failed_files"] == ["tests/test_z_contract.py"]
+    assert record["trusted_proof"] is False
+
+
+def test_532_collection_uses_actual_parameterized_batch_and_preserves_execution(tmp_path):
+    import hunter_ci_impact as ci
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_a.py").write_text("def test_one(): pass\n")
+    (tests / "test_b.py").write_text("import pytest\n@pytest.mark.parametrize('x', [1, 2])\ndef test_two(x): pass\n")
+    _init_obligation_repo(tmp_path)
+    selectors = ("tests/test_a.py::test_one", "tests/test_b.py::test_two[2]")
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-TEST", "selectors": selectors},))
+    assert code == 0, record
+    assert record["execution"]["collection"]["state"] == "collectable_not_executed"
+    assert record["execution"]["collection"]["failed_files"] == []
+    assert record["execution"]["invocations"] == 2
+    assert record["execution"]["executed_selectors"] == 2
+    assert all(row["tests"] == 1 for row in record["test_inputs"])

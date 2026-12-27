@@ -21,6 +21,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -694,6 +695,9 @@ def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
     if isinstance(execution, dict):
         execution = dict(execution)
         execution.pop("duration_seconds", None)
+        collection = execution.get("collection")
+        if isinstance(collection, dict):
+            execution["collection"] = {key: value for key, value in collection.items() if key != "duration_seconds"}
         batches = execution.get("batches")
         if isinstance(batches, list):
             execution["batches"] = [
@@ -1469,7 +1473,7 @@ def _execute_selector_batch(
     cover a skipped, failed or uncollected one.
     """
     ordered = tuple(selectors)
-    invoked = (focused_file,) if focused_file else tuple(dict.fromkeys((*ordered, *focused_nodes)))
+    invoked = _batch_arguments(ordered, focused_file, focused_nodes)
     selector_file = focused_file or (_selector_file(invoked[0]) if invoked else "")
     started = time.monotonic()
     if any(selector.startswith("-") for selector in invoked):
@@ -1498,7 +1502,7 @@ def _execute_selector_batch(
     with tempfile.TemporaryDirectory(prefix="hunter-obligation-") as directory:
         report = Path(directory) / "junit.xml"
         completed = subprocess.run(
-            (sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *invoked),
+            _batch_command(report, invoked),
             cwd=workspace,
             env=env,
             check=False,
@@ -1584,6 +1588,109 @@ def _execute_selector(workspace: Path, selector: str, env: dict[str, str]) -> di
     return results[0]
 
 
+def _batch_arguments(
+    selectors: Sequence[str], focused_file: str | None, focused_nodes: Sequence[str]
+) -> tuple[str, ...]:
+    return (focused_file,) if focused_file else tuple(dict.fromkeys((*selectors, *focused_nodes)))
+
+
+def _batch_command(report: Path, invoked: Sequence[str], *, collect_only: bool = False) -> tuple[str, ...]:
+    return (
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        f"--junitxml={report}",
+        *(("--collect-only",) if collect_only else ()),
+        *invoked,
+    )
+
+
+def _selector_groups(
+    selectors: Sequence[str], focused_files: Sequence[str], focused_nodes: Sequence[str]
+) -> tuple[dict[str, list[str]], set[str], dict[str, list[str]]]:
+    groups: dict[str, list[str]] = {}
+    for selector in selectors:
+        groups.setdefault(_selector_file(selector), []).append(selector)
+    focus = set(focused_files)
+    node_groups: dict[str, list[str]] = {}
+    for selector in focused_nodes:
+        node_groups.setdefault(_selector_file(selector), []).append(selector)
+        groups.setdefault(_selector_file(selector), [])
+    for path in focus:
+        groups.setdefault(path, [])
+    return groups, focus, node_groups
+
+
+def _collect_selected_batches(
+    workspace: Path,
+    selectors: Sequence[str],
+    env: dict[str, str],
+    *,
+    focused_files: Sequence[str],
+    focused_nodes: Sequence[str],
+) -> dict[str, Any] | None:
+    """Use native pytest collection, not AST existence, before any multi-file test body.
+
+    One-file execution already collects its whole invocation before running any
+    body. For multiple files the same isolated argv/environment as execution
+    must be collectable first. This is diagnostic evidence only: JUnit execution
+    is still mandatory and environment-deferred nodes are never credited.
+    """
+    groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
+    if len(groups) < 2:
+        return None
+    began = time.monotonic()
+
+    def collect(path: str) -> dict[str, Any]:
+        required = tuple(dict.fromkeys((*groups[path], *node_groups.get(path, ()))))
+        invoked = _batch_arguments(groups[path], path if path in focus else None, node_groups.get(path, ()))
+        if any(arg.startswith("-") for arg in invoked):
+            return {"file": path, "returncode": None, "missing_selectors": list(required), "collected": 0}
+        try:
+            with tempfile.TemporaryDirectory(prefix="hunter-collection-") as directory:
+                completed = subprocess.run(
+                    _batch_command(Path(directory) / "junit.xml", invoked, collect_only=True),
+                    cwd=workspace,
+                    env=env,
+                    check=False,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+            nodes = {line for line in completed.stdout.splitlines() if line.startswith(path + "::")}
+            missing = [
+                selector
+                for selector in required
+                if not any(
+                    node == selector or node.startswith(selector + "[") or node.startswith(selector + "::")
+                    for node in nodes
+                )
+            ]
+            return {
+                "file": path,
+                "returncode": completed.returncode,
+                "missing_selectors": missing,
+                "collected": len(nodes),
+            }
+        except (OSError, UnicodeError, subprocess.SubprocessError):
+            return {"file": path, "returncode": None, "missing_selectors": list(required), "collected": 0}
+
+    # Bounded parallel native collection avoids serial startup waste; no test
+    # body is executed in this phase and no external API or new authority is used.
+    with ThreadPoolExecutor(max_workers=min(3, len(groups))) as pool:
+        rows = list(pool.map(collect, sorted(groups)))
+    failed = [row for row in rows if row["returncode"] != 0 or row["missing_selectors"] or not row["collected"]]
+    return {
+        "state": "blocked" if failed else "collectable_not_executed",
+        "batches": len(rows),
+        "collected": sum(row["collected"] for row in rows),
+        "failed_files": [row["file"] for row in failed],
+        "failed_batches": failed,
+        "duration_seconds": round(time.monotonic() - began, 6),
+    }
+
+
 def _execute_selectors(
     workspace: Path,
     selectors: Sequence[str],
@@ -1598,16 +1705,7 @@ def _execute_selectors(
     (``--dist loadfile`` keeps a file on one worker) while removing the repeated
     interpreter boot and collection cost of one process per selector.
     """
-    groups: dict[str, list[str]] = {}
-    for selector in selectors:
-        groups.setdefault(_selector_file(selector), []).append(selector)
-    focus = set(focused_files)
-    node_groups: dict[str, list[str]] = {}
-    for selector in focused_nodes:
-        node_groups.setdefault(_selector_file(selector), []).append(selector)
-        groups.setdefault(_selector_file(selector), [])
-    for path in focus:
-        groups.setdefault(path, [])
+    groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
     by_selector: dict[str, dict[str, Any]] = {}
     batches: list[dict[str, Any]] = []
     ordered_files = sorted(groups, key=lambda path: (path not in focus and path not in node_groups, path))
@@ -1793,9 +1891,40 @@ def execute_obligations(
     if deferred:
         execution["environment_deferred"] = deferred
         print("[Hunter Preventive Environment] " + json.dumps(deferred, sort_keys=True), flush=True)
-    test_inputs, batches = _execute_selectors(
+    collection = _collect_selected_batches(
         workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
     )
+    if collection is not None:
+        try:
+            if receipts.content_identity(workspace) != content_identity:
+                collection["state"] = "blocked"
+                collection["identity_changed"] = True
+        except Exception:  # noqa: BLE001 - unverifiable exact content cannot authorize test execution
+            collection["state"] = "blocked"
+            collection["identity_changed"] = True
+        execution["collection"] = collection
+        print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
+    if collection is not None and collection["state"] == "blocked":
+        test_inputs = tuple(
+            {
+                "selector": selector,
+                "exists": True,
+                "pytest_returncode": None,
+                "outcome": "blocked",
+                "tests": 0,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "cases": [],
+                "error": "did not execute: selected collection refused before execution",
+            }
+            for selector in selectors
+        )
+        batches: list[dict[str, Any]] = []
+    else:
+        test_inputs, batches = _execute_selectors(
+            workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
+        )
     execution["invocations"] = len(batches)
     execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")
     execution["batches"] = batches
@@ -1833,7 +1962,8 @@ def execute_obligations(
         error = (error + "; " if error else "") + f"candidate changed during preventive execution: {exc}"
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
-    code = 2 if blocked or failed_focus or pending_focus or not unchanged else 0
+    collection_blocked = collection is not None and collection["state"] == "blocked"
+    code = 2 if collection_blocked or blocked or failed_focus or pending_focus or not unchanged else 0
     record = _evidence_record(
         obligations=obligations,
         content_identity=content_identity,
