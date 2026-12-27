@@ -3,85 +3,85 @@
     "acceptance_criteria": [
       {
         "criterion": "lean governance: extend existing authorities (merge readiness, governance review, the pre-ready hostile review, the dpm/spm context path) rather than introducing a parallel governance or orchestration framework",
-        "evidence": "No parallel authority: exact shared pure Handoff, existing DPM consumer and Registry, actual root floor now unchanged-guard PASS.",
+        "evidence": "No parallel authority: exact shared pure Handoff, existing DPM consumer and Registry, actual root floor now unchanged-guard PASS. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C01",
         "verdict": "satisfied"
       },
       {
         "criterion": "no repository rediscovery reaches the machine-consumed agent execution path, not only human-facing documentation",
-        "evidence": "Targeted staged checkpoint and existing evidence only; no repository rediscovery; all 140 prior relations retained.",
+        "evidence": "Targeted staged checkpoint and existing evidence only; no repository rediscovery; all 140 prior relations retained. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C02",
         "verdict": "satisfied"
       },
       {
         "criterion": "execution economy: focused verification is used by default; full-repository validation runs only at the repository-defined stage or when concrete evidence requires it; unchanged exact-head validation evidence is reused rather than rerun",
-        "evidence": "Focused real C and D only (8+10 C-core, 6 simplification, 13 directly affected C consumer, 20 D root/affected); no full suite repeated. Exact 17 unknown remain Full; natural budget short fixture incomplete.",
+        "evidence": "Focused real C and D only (8+10 C-core, 6 simplification, 13 directly affected C consumer, 20 D root/affected); no full suite repeated. Exact 17 unknown remain Full; natural budget short fixture incomplete. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C03",
         "verdict": "satisfied"
       },
       {
         "criterion": "bounded independent review: the review opportunity has a visible state and does not wait on any single provider indefinitely; explicit reviewer failure, quota exhaustion, or timeout is recorded and does not paralyze the candidate",
-        "evidence": "Local review request only; bounded external review opportunity remains pending after later authorized publication.",
+        "evidence": "Local review request only; bounded external review opportunity remains pending after later authorized publication. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C04",
         "verdict": "not-applicable"
       },
       {
         "criterion": "no false ready while the bounded independent-review opportunity is still pending: a candidate is not reported fully ready to merge while a legitimately requested review has not yet reached a terminal state",
-        "evidence": "No PR ready or MERGE status; local review request only, operational proof not claimed.",
+        "evidence": "No PR ready or MERGE status; local review request only, operational proof not claimed. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C05",
         "verdict": "not-applicable"
       },
       {
         "criterion": "a machine-consumable execution contract constrains agent execution: acceptance criteria and mission scope are immutable to the worker: an agent may not silently omit, defer, reinterpret, or narrow a criterion, and any scope expansion must be evidence-gated (state why current scope is insufficient, the exact additional scope, and its cost, before acting on it)",
-        "evidence": "Live owner contract 8119151311, exact canonical digest 795593bf; 59 parent/15 editable/29 literal sections. Direct local owner scope, automatic model overflow remains fail-closed; no SPM dispatch READY claimed.",
+        "evidence": "Live owner contract 8119151311, exact canonical digest 795593bf; 59 parent/15 editable/29 literal sections. Direct local owner scope, automatic model overflow remains fail-closed; no SPM dispatch READY claimed. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C06",
         "verdict": "satisfied"
       },
       {
         "criterion": "prevention of premature agent completion: an agent's own claim of completion, a final report, a passed local preflight, a pushed commit, or an opened pull request does not itself complete the mission",
-        "evidence": "Local checks and structural equivalence are not mission completion; genuine D native cycle and all gates required.",
+        "evidence": "Local checks and structural equivalence are not mission completion; genuine D native cycle and all gates required. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C07",
         "verdict": "satisfied"
       },
       {
         "criterion": "an independent completion gate evaluates completion against real, current, exact-head evidence (required hosted checks green, governance/verification gates green, the bounded independent-review opportunity at a legitimate terminal state, no unresolved substantive finding), not against any agent's self-report",
-        "evidence": "No authorized publication/hosted run yet; exact-HEAD independent gate remains mandatory and cannot be substituted by staged evidence.",
+        "evidence": "No authorized publication/hosted run yet; exact-HEAD independent gate remains mandatory and cannot be substituted by staged evidence. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C08",
         "verdict": "not-applicable"
       },
       {
         "criterion": "automatic finding-to-remediation orchestration: a validated finding is durably captured and cannot be silently dropped or falsely marked resolved by the remediation lifecycle",
-        "evidence": "Local native exact event/receipt and signed fold fixtures pass after dependency simplification; real live finding lifecycle remains to be demonstrated and no pending case is called resolved.",
+        "evidence": "Local native exact event/receipt and signed fold fixtures pass after dependency simplification; real live finding lifecycle remains to be demonstrated and no pending case is called resolved. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C09",
         "verdict": "satisfied"
       },
       {
         "criterion": "automatic finding-to-canonical-knowledge lifecycle: a resolved finding that maps to an existing canonical defect family is automatically turned into a canonicalization candidate branch and draft pr, without requiring the owner to run the canonicalization cli by hand, and without ever writing directly to main or auto-merging",
-        "evidence": "Local code review only; operational automatic canonical candidate/knowledge receipt lifecycle requires authorized post-deployment natural proof.",
+        "evidence": "Local code review only; operational automatic canonical candidate/knowledge receipt lifecycle requires authorized post-deployment natural proof. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C10",
         "verdict": "not-applicable"
       },
       {
         "criterion": "one controlled, real end-to-end proof of the automatic finding-to-canonicalization lifecycle exists, using a safe representative finding",
-        "evidence": "D actual representative live end-to-end proof, DFF-099 and four independent operational exercises not performed; required after authorized publication/activation.",
+        "evidence": "D actual representative live end-to-end proof, DFF-099 and four independent operational exercises not performed; required after authorized publication/activation. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C11",
         "verdict": "not-applicable"
       },
       {
         "criterion": "no repository-write authority is broadened, no new code_write_policy.json grant is added, main is never written to directly, and no auto-merge exists anywhere in the new mechanism",
-        "evidence": "No new permission, control policy, protected root, signer, or direct main write; Reader pure codec import; actual structure and AST equivalent.",
+        "evidence": "No new permission, control policy, protected root, signer, or direct main write; Reader pure codec import; actual structure and AST equivalent. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C12",
         "verdict": "satisfied"
       },
       {
         "criterion": "no mandatory paid or external ai provider dependency is introduced anywhere in the new mechanism; the local/manual cli recovery path from pr #528 remains fully supported",
-        "evidence": "No model invoked or introduced, Kilo stays retired; owner-local independent maintenance and zero paid dependency retained.",
+        "evidence": "No model invoked or introduced, Kilo stays retired; owner-local independent maintenance and zero paid dependency retained. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C13",
         "verdict": "satisfied"
       },
       {
         "criterion": "human merge approval remains the final, sole authority to integrate into main; nothing in this mission marks a pr ready or merges it",
-        "evidence": "No Push, Merge or activation; explicit owner exact-HEAD merge approval remains required.",
+        "evidence": "No Push, Merge or activation; explicit owner exact-HEAD merge approval remains required. Delta review: exact prior signed parent retained; only tests and existing Registry/obligation updated; no production workflow, policy, budget or authority change. Prior substantive criterion evidence retained; actual operational acceptance still pending.",
         "id": "532-CANON-RECOVERY-C14",
         "verdict": "satisfied"
       }
@@ -148,32 +148,32 @@
         "outcome": "clear"
       },
       {
-        "evidence": "No owner/Writer identity or grant changed; actual root dependencies shrink; D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "No owner/Writer identity or grant changed; actual root dependencies shrink; D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-010",
         "outcome": "clear"
       },
       {
-        "evidence": "No intermediate commit publication introduced; existing durable canonical handoff retained; D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "No intermediate commit publication introduced; existing durable canonical handoff retained; D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-011",
         "outcome": "clear"
       },
       {
-        "evidence": "Stale content or receipt remains incomplete; C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "Stale content or receipt remains incomplete; C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-012",
         "outcome": "clear"
       },
       {
-        "evidence": "Finalizer binds cumulative content; no actual review approval or readiness fabricated; all live conditions remain due. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "Finalizer binds cumulative content; no actual review approval or readiness fabricated; all live conditions remain due. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-013",
         "outcome": "clear"
       },
       {
-        "evidence": "Pending is not success; unknown/stale/budget diagnostics explicitly incomplete, original execution verdict unchanged. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above.",
+        "evidence": "Pending is not success; unknown/stale/budget diagnostics explicitly incomplete, original execution verdict unchanged. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_codeql_bridge_resilience.py::test_generated_category_closure_with_knowledge_receipt; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-014",
         "outcome": "clear"
       },
       {
-        "evidence": "No lifecycle upgraded or prevention claimed from local receipts; dynamic independent denominator and old/new union, all unknown retained. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "No lifecycle upgraded or prevention claimed from local receipts; dynamic independent denominator and old/new union, all unknown retained. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-015",
         "outcome": "clear"
       },
@@ -208,7 +208,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Registry changes only existing DFF-093/DFF-057 and existing obligations; no readiness policy or publisher authority changed. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above.",
+        "evidence": "Registry changes only existing DFF-093/DFF-057 and existing obligations; no readiness policy or publisher authority changed. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_code_write_policy.py::test_code_write_policy_guard_rejects_a_pool_without_a_strict_last_resort; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-022",
         "outcome": "clear"
       },
@@ -233,17 +233,17 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Canonical pre-push/full hosted proof remain required; actual guard green, no publication now. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above.",
+        "evidence": "Canonical pre-push/full hosted proof remain required; actual guard green, no publication now. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-029",
         "outcome": "clear"
       },
       {
-        "evidence": "All code moves inside tracked files with unchanged import aliases and canonical policy; existing static lifecycle valid. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "All code moves inside tracked files with unchanged import aliases and canonical policy; existing static lifecycle valid. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-033",
         "outcome": "clear"
       },
       {
-        "evidence": "New tests use real local Git/pytest and hermetic fixtures, deterministic clock only for budget conditions; no external provider or network. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "New tests use real local Git/pytest and hermetic fixtures, deterministic clock only for budget conditions; no external provider or network. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-035",
         "outcome": "clear"
       },
@@ -253,7 +253,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "No cap or prompt compiler changed; Registry full automated scope refusal 29973/28672 retained, direct authorized local maintenance separate. Capacity upgrade evidence and natural provider qualification remain OPEN; no READY claim. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_c1_adaptive_growth_real_signed_prompt_units; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above.",
+        "evidence": "No cap or prompt compiler changed; Registry full automated scope refusal 29973/28672 retained, direct authorized local maintenance separate. Capacity upgrade evidence and natural provider qualification remain OPEN; no READY claim. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_c1_adaptive_growth_real_signed_prompt_units; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-045",
         "outcome": "clear"
       },
@@ -268,12 +268,17 @@
         "outcome": "clear"
       },
       {
+        "evidence": "Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Executed exact selectors tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point, tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only, tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion. Existing invariant and all prior evidence kept; the previously missing selector pair now linked into existing PO-532-KNOWLEDGE-RECEIPT-TRANSPORT.",
+        "family": "DFF-048",
+        "outcome": "repaired"
+      },
+      {
         "evidence": "Verification-only receipt is not a terminal model or publication success; Writer result remains sealed and validated. C existing signed prompt verifier unchanged; empty-write units verify literal signed bytes and carry identical accepted tree, no model/workspace/home/session; v2 explicit disposition, v1 compatible; six targeted real boundary/hostile cases pass; no provider authority widening. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
         "family": "DFF-049",
         "outcome": "clear"
       },
       {
-        "evidence": "No directly applicable path changed in the C/D delta; A2 content-specific historical review remains relevant, no new operational proof claimed. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence.",
+        "evidence": "No directly applicable path changed in the C/D delta; A2 content-specific historical review remains relevant, no new operational proof claimed. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-052",
         "outcome": "clear"
       },
@@ -288,7 +293,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Native intake and Writer use identical closed codec, exact signed fold tests and source validation. New path plus structural regression registered in existing family/consumer obligation. Live DFF-099 still pending. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_issue_agent_lifecycle_entry.py::test_a2_native_exact_source_artifact_target, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_ingest_real_signed_v2_and_identity_only_wake, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_rejects_bad_source_before_any_write, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold.",
+        "evidence": "Native intake and Writer use identical closed codec, exact signed fold tests and source validation. New path plus structural regression registered in existing family/consumer obligation. Live DFF-099 still pending. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_issue_agent_lifecycle_entry.py::test_a2_native_exact_source_artifact_target, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_ingest_real_signed_v2_and_identity_only_wake, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_rejects_bad_source_before_any_write, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-057",
         "outcome": "repaired"
       },
@@ -308,7 +313,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Existing readiness handoff logic unchanged; pure canonical artifact validation added by move only, no wakeup broadening. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_issue_agent_lifecycle_entry.py::test_a2_native_exact_source_artifact_target, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_rejects_bad_source_before_any_write, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold.",
+        "evidence": "Existing readiness handoff logic unchanged; pure canonical artifact validation added by move only, no wakeup broadening. D exact AST equality of nine pure codec definitions and ten constants, shared alias identity; lifecycle AST identical modulo one shared import; unchanged actual root-floor guard passes, 19 directly affected native/Writer cases + structural regression pass. No GitHub permissions, workflow or policy change. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_issue_agent_lifecycle_entry.py::test_a2_native_exact_source_artifact_target, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_rejects_bad_source_before_any_write, tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-063",
         "outcome": "clear"
       },
@@ -353,7 +358,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "Existing two registry families amended losslessly; exact focused selector names and correct consumer position verified, lifecycle validator passes. No duplicate or removed known tests. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper.",
+        "evidence": "Existing two registry families amended losslessly; exact focused selector names and correct consumer position verified, lifecycle validator passes. No duplicate or removed known tests. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Local focused executed committed selector(s), no hosted claim: tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile, tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper. Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-086",
         "outcome": "clear"
       },
@@ -373,7 +378,7 @@
         "outcome": "clear"
       },
       {
-        "evidence": "C dynamic independent denominator, exact emitter\u2192decoder, bounded budget/refusal, 9 exact regression nodes in existing consumer mapping, prior C-core tests not repeated. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Current candidate registry/local regression also explicitly names tests/test_hunter_ci_impact.py::test_532_canonical_coverage_consumer_uses_real_emitted_receipt and tests/test_hunter_ci_impact.py::test_532_dynamic_coverage_denominator_is_independent_of_selected_tests; executed local (natural budget overshoot remains incomplete).",
+        "evidence": "C dynamic independent denominator, exact emitter\u2192decoder, bounded budget/refusal, 9 exact regression nodes in existing consumer mapping, prior C-core tests not repeated. C real canonical consumer and independent denominator, 13 affected cases including tampered/stale/missing/unknown/budget; actual tiny natural run INCOMPLETE (0.116695s overhead/0.734451s natural); no test verdict escalation, no reuse or semantic PASS. Registry and selection mapped exact. Historical A2 exact signed request c1a21ecc / judgement SHA cbcc59359693 retained, not new execution evidence. Prior exact A2/B/C evidence explicitly names committed selector tests/test_engineering_context_authority.py::test_registry_growth_preserves_mandatory_invariants_or_fails_closed; retained as historical evidence only, no claim of rerun or current-hosted execution. Actual related local delta reviewed above. Current candidate registry/local regression also explicitly names tests/test_hunter_ci_impact.py::test_532_canonical_coverage_consumer_uses_real_emitted_receipt and tests/test_hunter_ci_impact.py::test_532_dynamic_coverage_denominator_is_independent_of_selected_tests; executed local (natural budget overshoot remains incomplete). Delta re-evaluated: Exact a563f45c parent, only test contract and DFF-048/existing PO changed. Actual official Pre-push RED at universal entry assertion (177 pass, 1 fail), hostile inherited-token RED, fresh 19 focused GREEN including all 17 hostile variants; exact closed parsed notification contract, existing Reader runner and original Workflow bytes unchanged, no credential/Writer/publication grant; previous full local evidence reused without rerun. DPM exact 3 selectors, 17 unknowns unchanged, registry guard PASS. Runtime authority isolation and operational D remain unproven. Prior unrelated family invariants and regression mappings unchanged; no new execution claimed for this family.",
         "family": "DFF-093",
         "outcome": "repaired"
       },
@@ -538,7 +543,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "d813d0b50b694b6850d6e4312d37fb616fcae1e7",
+        "blob_sha": "d4993f1c4c81d12d02743f8d9b4d04eeda0a1ff0",
         "path": "docs/DEFECT_REGISTRY.json",
         "previous_path": "",
         "status": "modified"
@@ -790,7 +795,7 @@
         "status": "modified"
       },
       {
-        "blob_sha": "0e7dc3a925b46e812a25407cd0bfe5ef1d218062",
+        "blob_sha": "552f9a00296ab7b52af8dacc370f1a396f2bd1c4",
         "path": "tests/test_issue_agent_workflows.py",
         "previous_path": "",
         "status": "modified"
@@ -826,11 +831,11 @@
         "status": "modified"
       }
     ],
-    "review_target_digest": "f1daa14cb5b0319af22ae123f5a33258a8f2a0fabc3bb1208699085b6a94a994"
+    "review_target_digest": "b883a31a910aeacbae9724127fe9c647143a723eb3971f78ece80caf8252b405"
   },
-  "review_id": "2ddb5707e5e877f55dab1499dd8e4a000636e2fbe0a7ee59c5b3bd685b36b562",
+  "review_id": "b67789a9a69825f6c8f02582920251bc6a1148cde905c5f1278b3c83f20147d9",
   "review_request": {
-    "claims_id": "2ddb5707e5e877f55dab1499dd8e4a000636e2fbe0a7ee59c5b3bd685b36b562",
+    "claims_id": "b67789a9a69825f6c8f02582920251bc6a1148cde905c5f1278b3c83f20147d9",
     "schema": "hunter.review-request.v1"
   },
   "schema": "hunter.pre-ready-hostile-review.v1"

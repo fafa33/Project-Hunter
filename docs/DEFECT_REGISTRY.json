@@ -3907,9 +3907,12 @@
       "applicability": {
         "changed_paths": [
           ".github/workflows/hunter-issue-agent-trigger.yml",
-          "scripts/hunter_issue_agent_trigger.py"
+          "scripts/hunter_issue_agent_trigger.py",
+          ".github/workflows/hunter-issue-agent-knowledge.yml",
+          ".github/workflows/hunter-issue-agent-reconcile.yml",
+          "tests/test_issue_agent_workflows.py"
         ],
-        "rationale": "The trusted trigger and its workflow decide where an accepted owner authorization is dispatched."
+        "rationale": "The trusted trigger and its workflow decide where an accepted owner authorization is dispatched. Native Knowledge/Resolve and shared workflow contract tests also cover the single execution path and authority-free notification."
       },
       "changed_paths": [],
       "id": "DFF-048",
@@ -3917,19 +3920,22 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "ADR 0037 Slice 5 (Issue #560): the lifecycle runs entirely in the GitHub-hosted job chain (.github/workflows/hunter-issue-agent-trigger.yml) through scripts/hunter_issue_agent_lifecycle.py and the canonical authorize composition; the trigger script has no network client; a static workflow guard refuses any Railway, webhook or n8n client; the retired parallel authorities refuse unconditionally (AT-46). Production evidence (#520 canary) is S7 and owner-gated."
+        "mechanism": "ADR 0037 Slice 5 (Issue #560): the lifecycle runs entirely in the GitHub-hosted job chain (.github/workflows/hunter-issue-agent-trigger.yml) through scripts/hunter_issue_agent_lifecycle.py and the canonical authorize composition; the trigger script has no network client; a static workflow guard refuses any Railway, webhook or n8n client; the retired parallel authorities refuse unconditionally (AT-46). Production evidence (#520 canary) is S7 and owner-gated. The sole exact Knowledge canonicalization-wake job is bounded notification-only (no credentials or Writer grant); the universal lifecycle guard verifies its closed parsed job and all other execution entries retain canonical requirements."
       },
       "regression_evidence": [
         "tests/test_issue_agent_workflows.py::test_no_retired_railway_webhook_or_n8n_client",
         "tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point",
         "tests/test_issue_agent_trigger.py::test_the_trigger_has_no_network_client",
         "tests/test_retired_issue_agent_authority.py::test_the_cli_refuses_the_retired_verbs",
-        "tests/test_issue_agent_workflows.py::test_executor_prepares_runner_owned_traversable_workroot"
+        "tests/test_issue_agent_workflows.py::test_executor_prepares_runner_owned_traversable_workroot",
+        "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
+        "tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion"
       ],
       "sources": [
         "Issue #557, 2026-10-03: canary #520 accepted, no Draft PR, the trigger posted only to the retired Railway issuer; #558 record PRH-066, carried forward re-scoped per Issue #560 B-6",
         "Issue #560 S5 (PR #561): lifecycle workflow without a Railway client plus AT-42/AT-46 guards; advanced to regression-tested pending the S7 canary.",
-        "Issue #520 hosted canary run 39614695642, job 119273648134 (2026-10-21): authorization/SPM/DPM succeeded, but root-owned /tmp/hunter-ia mode 0711 prevented the runner from creating execute/workspace before the provider was invoked. Provision the execute workroot with the runner UID/GID and mode 0711; retain the isolated model UID and private trusted.git mode 0700. Hosted recovery proof remains pending owner-approved merge."
+        "Issue #520 hosted canary run 39614695642, job 119273648134 (2026-10-21): authorization/SPM/DPM succeeded, but root-owned /tmp/hunter-ia mode 0711 prevented the runner from creating execute/workspace before the provider was invoked. Provision the execute workroot with the runner UID/GID and mode 0711; retain the isolated model UID and private trusted.git mode 0700. Hosted recovery proof remains pending owner-approved merge.",
+        "Issue #532 pre-push exact a563f45c, comment 8120200478: A2 added an authority-free wake but left the older all-job Writer entry assertion inconsistent; local focused selection and independent review missed the cross-contract case. Preserve the existing DFF-048 canonical execution invariant, bind the notification-only job to its closed exact authority-free shape, and select positive/hostile cross-contract regressions on changes to either consumed workflow or shared test. No production workflow change or operational acceptance."
       ],
       "title": "accepted-authorization-must-reach-the-canonical-executor"
     },
@@ -7953,7 +7959,8 @@
     {
       "id": "PO-532-KNOWLEDGE-RECEIPT-TRANSPORT",
       "families": [
-        "DFF-057"
+        "DFF-057",
+        "DFF-048"
       ],
       "finding_ids": [
         "issuecomment-8099219167",
@@ -7962,7 +7969,8 @@
         "issuecomment-8102186700",
         "issuecomment-8106866830",
         "issuecomment-8107296425",
-        "issuecomment-8107684152"
+        "issuecomment-8107684152",
+        "issuecomment-8120200478"
       ],
       "changed_paths": [
         "src/hunter/automation/issue_agent_state.py",
@@ -8038,7 +8046,9 @@
         "tests/test_issue_agent_control.py::test_a2_workflow_run_writer_provenance_admits_only_existing_resolve_job",
         "tests/test_hunter_knowledge_learning_workflow.py::test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending",
         "tests/test_knowledge_receipt_adoption_intake.py::test_a2_scoped_profile_preserves_legacy_and_requires_exact_owner_id",
-        "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_event_refuses_external_or_symlink_input"
+        "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_event_refuses_external_or_symlink_input",
+        "tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point",
+        "tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion"
       ],
       "consumer_selectors": [
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
@@ -8067,7 +8077,9 @@
         "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_preserves_existing_canonicalization_cli_boundary",
         "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
-        "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority"
+        "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority",
+        "tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point",
+        "tests/test_issue_agent_workflows.py::test_b4_wake_job_rejects_authority_or_contract_expansion"
       ]
     }
   ],
