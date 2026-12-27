@@ -1744,7 +1744,7 @@ def test_c1_executor_refuses_cross_unit_edit_before_result(repos, monkeypatch, t
     assert len(isolation.calls) == 1 and isolation.stopped == 1
 
 
-@pytest.mark.parametrize("attack", [False, True])
+@pytest.mark.parametrize("attack", [False, True, "tampered_readonly", "missing_readonly"])
 def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch, tmp_path, attack):
     import hashlib
 
@@ -1798,6 +1798,15 @@ def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch,
     ledger, envelope = authorize(repos, [read, write], adaptive_delivery=delivery)
 
     class UnitIsolation(RecordingIsolation):
+        prepared: list[tuple[Path, ...]]
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.prepared = []
+
+        def prepare(self, *paths: Path) -> None:
+            self.prepared.append(paths)
+
         def run(self, argv, *, cwd, public_env, secret_env, stdin, timeout):
             result = super().run(
                 argv, cwd=cwd, public_env=public_env, secret_env=secret_env, stdin=stdin, timeout=timeout
@@ -1811,20 +1820,70 @@ def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch,
                 target = cwd / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("exact writer operation")
-            if attack and not ctxt["scope_allowed_paths"]:
+            if attack and ctxt["scope_allowed_paths"]:
                 target = cwd / read
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("forbidden inherited write")
             return result
 
     isolation = UnitIsolation()
+    writers = [record for record in delivery.manifest["units"] if record["write_paths"]]
+    assert len(writers) == 1
+    if attack in ("tampered_readonly", "missing_readonly"):
+        # Exercise the inner trusted executor's real signed-prompt verification
+        # even if a malformed bundle reaches it after outer transport checks.
+        units = []
+        for unit in delivery.units:
+            artifact = unit.compilation.orchestration.build_result.prompt_artifact
+            assert artifact is not None
+            units.append(
+                {
+                    "handoff_document": serialize_prompt_automation_handoff(unit.envelope),
+                    "prompt_artifact_id": artifact.artifact_id,
+                    "prompt": artifact.content,
+                }
+            )
+        readonly = next(i for i, record in enumerate(delivery.manifest["units"]) if not record["write_paths"])
+        if attack == "tampered_readonly":
+            units[readonly]["prompt"] += " altered"
+        else:
+            units.pop(readonly)
+        view = ledger.view.authorizations[AUTH]
+        workroot = repos["tmp"] / "refused-readonly"
+        with pytest.raises(roles.RoleRefused) as refused:
+            roles._run_adaptive_executor(
+                view=view,
+                bound=view.evidence[state.AUTHORIZED],
+                bundle={
+                    "schema_version": "hunter-issue-agent-handoff-bundle-v2",
+                    "authorization_id": AUTH,
+                    "manifest": delivery.manifest,
+                    "units": units,
+                },
+                config=executor_config(repos),
+                isolation=isolation,
+                workroot=workroot,
+                issue=ISSUE,
+                authorization_id=AUTH,
+                fallback=False,
+            )
+        assert refused.value.code == "TRANSPORT_INTEGRITY_FAILED"
+        assert isolation.calls == isolation.prepared == []
+        assert isolation.stopped == 0 and not workroot.exists()
+        return
     if attack:
         with pytest.raises(roles.RoleRefused, match="assigned write area"):
             execute(repos, ledger, envelope, isolation)
+        assert len(isolation.calls) == len(isolation.prepared) == isolation.stopped == 1
         return
     outcome = execute(repos, ledger, envelope, isolation)
     assert outcome.advisory_code is None and outcome.sealed_result
-    assert len(isolation.calls) == len(delivery.units)
+    assert len(isolation.calls) == len(isolation.prepared) == isolation.stopped == len(writers)
+    workspace = isolation.calls[0]["cwd"]
+    assert workspace.name == "workspace"
+    assert not list(workspace.parent.glob("unit-*"))
+    assert isolation.prepared == [(workspace, workspace.parent / "home")]
+    assert len(delivery.manifest["units"]) > len(writers)
     ledger.write(
         state.RESULT_BOUND,
         {
@@ -1844,10 +1903,35 @@ def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch,
     wrapper = json.loads(
         open_sealed(outcome.sealed_result, recipient=RESULT_KEY, expected=roles.result_binding(view, RESULT_KEY))
     )
+    assert wrapper["schema_version"] == "hunter-adaptive-executor-result-v2"
+    bound = view.evidence[state.AUTHORIZED]
     for record, unit_receipt in zip(delivery.manifest["units"], wrapper["unit_receipts"], strict=True):
+        assert unit_receipt["prompt_sha256"] == record["prompt_sha256"]
+        assert unit_receipt["execution"] == ("model_executed" if record["write_paths"] else "verified_read_only")
         if not record["write_paths"]:
             assert not unit_receipt["changed_paths"]
             assert unit_receipt["before_tree"] == unit_receipt["after_tree"]
+    # Historical v1 results remain readable with their original proof shape.
+    legacy = json.loads(state.canonical_json(wrapper))
+    legacy["schema_version"] = "hunter-adaptive-executor-result-v1"
+    for row in legacy["unit_receipts"]:
+        row.pop("execution")
+    assert roles._adaptive_result(state.canonical_json(legacy), bound)[0] == state.canonical_json(
+        wrapper["result_document"]
+    )
+    readonly_index = next(i for i, record in enumerate(delivery.manifest["units"]) if not record["write_paths"])
+    writer_index = next(i for i, record in enumerate(delivery.manifest["units"]) if record["write_paths"])
+    for index, field, invalid in (
+        (readonly_index, "execution", "model_executed"),
+        (writer_index, "execution", "verified_read_only"),
+        (readonly_index, "changed_paths", [read]),
+        (readonly_index, "after_tree", "0" * 40),
+        (readonly_index, "prompt_sha256", "0" * 64),
+    ):
+        altered = json.loads(state.canonical_json(wrapper))
+        altered["unit_receipts"][index][field] = invalid
+        with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
+            roles._adaptive_result(state.canonical_json(altered), bound)
     wrapper["unit_receipts"].pop(0)
     with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
-        roles._adaptive_result(state.canonical_json(wrapper), view.evidence[state.AUTHORIZED])
+        roles._adaptive_result(state.canonical_json(wrapper), bound)

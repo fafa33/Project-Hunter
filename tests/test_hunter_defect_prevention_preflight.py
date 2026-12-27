@@ -210,3 +210,47 @@ def test_532_unknown_config_and_side_file_fail_closed(tmp_path):
     (candidate / "pyproject.toml").write_text(base)
     (candidate / ".ruff.toml").write_text("exclude=['src']\n")
     assert "unregistered" in str(guard.validate_candidate_tool_configuration(candidate, trusted_root=trusted))
+
+
+def test_532_native_learning_handoff_does_not_import_writer_authority() -> None:
+    """The actual native-event authority closure must stay within the existing protected floor."""
+    import ast
+    import inspect
+
+    import hunter_canonicalization_candidate_pr as writer
+    import hunter_issue_agent_lifecycle as lifecycle
+    import hunter_readiness_handoff as handoff
+
+    policy = json.loads((prevention.ROOT / "docs/CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    grant = policy["connector_write_ingress"]
+    derived, errors = prevention._authority_closure()
+    assert errors == []
+    missing = [
+        path
+        for path in derived
+        if not any(prevention.path_matches_scope_entry(path, entry) for entry in grant["root_of_trust_paths"])
+    ]
+    assert missing == []
+    assert "scripts/hunter_readiness_handoff.py" in derived
+    assert "scripts/hunter_canonicalization_candidate_pr.py" not in derived
+    assert "scripts/hunter_push.py" not in derived
+    assert "scripts/hunter_canonicalize_learning.py" not in derived
+
+    # Both previous APIs and the native consumer use one pure verifier; no
+    # alternate schema or model/provider authority is introduced.
+    for name in ("make_handoff", "_verify_handoff", "_object", "_observations", "CanonicalizationCandidatePrError"):
+        assert getattr(writer, name) is getattr(handoff, name)
+    native = ast.parse(inspect.getsource(lifecycle.native_learning_target))
+    assert not any(
+        alias.name == "hunter_canonicalization_candidate_pr"
+        for node in ast.walk(native)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    )
+    for name in ("make_handoff", "_verify_handoff", "_object", "_observations"):
+        function = getattr(handoff, name)
+        assert function.__module__ == handoff.__name__
+        assert not any(
+            isinstance(node, ast.Name) and node.id in {"subprocess", "os", "sys", "api", "writer"}
+            for node in ast.walk(ast.parse(inspect.getsource(function)))
+        )

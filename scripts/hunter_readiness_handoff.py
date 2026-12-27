@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
+import json
 import re
+import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -385,3 +388,221 @@ def _one_owner_entry(payload: object, key: str, name: str) -> Mapping[str, Any] 
         return None
     relevant = [item for item in entries if item.get("name") == name]
     return relevant[0] if len(relevant) == 1 else None
+
+
+# Canonicalization observation transport: shared, pure byte validation.
+# No model, Writer grant, Git operation or network dispatch belongs here.
+BASE_BRANCH = "main"
+
+
+class CanonicalizationCandidatePrError(RuntimeError):
+    """Raised when a canonicalization candidate cannot be safely proposed."""
+
+
+_HANDOFF_SCHEMA = "hunter-canonicalization-handoff-v1"
+_HANDOFF_MEMBER = "hunter-canonicalization-handoff.json"
+_OBSERVATION_MEMBER = "hunter-finding-lifecycle.json"
+_HANDOFF_REPOSITORY = "fafa33/Project-Hunter"
+_HANDOFF_REPO_ID = 1292945327
+_HANDOFF_WORKFLOW_ID = 368226325
+_HANDOFF_WORKFLOW_PATH = ".github/workflows/hunter-canonicalization-auto.yml"
+_PENDING = {"PENDING_DELTA", "PENDING_ORPHAN", "PENDING_ADJUDICATION"}
+_PLAN_FIELDS = {
+    "state",
+    "source_pr",
+    "head",
+    "base",
+    "main",
+    "branch",
+    "previous_sha",
+    "planning_base",
+    "observations_sha256",
+    "registry_sha256",
+    "dispositions_sha256",
+    "planned_registry_sha256",
+    "planned_dispositions_sha256",
+    "raw_disposition_delta",
+    "integrated_proposal_ids",
+    "existing_pr",
+}
+
+
+def _canonical_digest(value: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def _sha40(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) is not None
+
+
+def _sha64(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def _object(raw: bytes) -> dict[str, Any]:
+    try:
+        value = json.loads(raw, object_pairs_hook=_unique_pairs)
+    except (ValueError, UnicodeError) as exc:
+        raise CanonicalizationCandidatePrError("handoff JSON cannot be authenticated") from exc
+    if not isinstance(value, dict):
+        raise CanonicalizationCandidatePrError("handoff JSON must be an object")
+    return value
+
+
+def _observations(raw: bytes) -> list[dict[str, Any]]:
+    try:
+        value = json.loads(raw, object_pairs_hook=_unique_pairs)
+    except (ValueError, UnicodeError) as exc:
+        raise CanonicalizationCandidatePrError("handoff observations cannot be decoded") from exc
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise CanonicalizationCandidatePrError("handoff observations must be an object list")
+    return value
+
+
+def make_handoff(
+    plan: dict[str, Any],
+    raw: bytes,
+    *,
+    repository: str,
+    run_id: int,
+    attempt: int,
+    reader_sha: str,
+    workflow_sha: str,
+) -> dict[str, Any]:
+    """A transferable observation, not a credential, decision or Writer grant."""
+    state = plan.get("state")
+    allowed = {"state", "source_pr", "head", "base"} if state == "DEFERRED" else _PLAN_FIELDS
+    if (
+        set(plan) != allowed
+        or state not in _PENDING | {"DEFERRED", "NO-OP"}
+        or type(plan.get("source_pr")) is not int
+        or plan["source_pr"] < 1
+        or not _sha40(plan.get("head"))
+        or not _sha40(plan.get("base"))
+        or repository != _HANDOFF_REPOSITORY
+        or type(run_id) is not int
+        or run_id < 1
+        or type(attempt) is not int
+        or attempt < 1
+        or not _sha40(reader_sha)
+        or not _sha40(workflow_sha)
+    ):
+        raise CanonicalizationCandidatePrError("handoff plan or producer identity is invalid")
+    observations = _observations(raw)
+    if state != "DEFERRED" and (
+        not all(_sha40(plan.get(k)) for k in ("main", "planning_base"))
+        or (plan["previous_sha"] is not None and not _sha40(plan["previous_sha"]))
+        or not isinstance(plan["branch"], str)
+        or re.fullmatch(r"fix/hunter-canonicalization-[0-9a-f]{16}", plan["branch"]) is None
+        or not all(_sha64(plan.get(k)) for k in _PLAN_FIELDS if k.endswith("_sha256"))
+        or plan["observations_sha256"] != _canonical_digest(observations)
+        or (plan["existing_pr"] is not None and (type(plan["existing_pr"]) is not int or plan["existing_pr"] < 1))
+        or type(plan["raw_disposition_delta"]) is not bool
+        or not isinstance(plan["integrated_proposal_ids"], list)
+        or not all(isinstance(i, str) for i in plan["integrated_proposal_ids"])
+    ):
+        raise CanonicalizationCandidatePrError("handoff plan exact digest or generation is invalid")
+    raw_hash = hashlib.sha256(raw).hexdigest()
+    identity = _canonical_digest(
+        {
+            "repository": repository,
+            "source_pr": plan["source_pr"],
+            "head": plan["head"],
+            "base": plan["base"],
+            "raw_observations_sha256": raw_hash,
+        }
+    )
+    return {
+        "schema": _HANDOFF_SCHEMA,
+        "repository": repository,
+        "run_id": run_id,
+        "attempt": attempt,
+        "reader_sha": reader_sha,
+        "workflow_sha": workflow_sha,
+        "plan": plan,
+        "raw_observations_sha256": raw_hash,
+        "handoff_id": identity,
+    }
+
+
+def _verify_handoff(
+    artifact_id: int, meta: dict[str, Any], archive: bytes, run: dict[str, Any]
+) -> tuple[dict[str, Any], list[dict[str, Any]], bytes]:
+    """The same closed source contract for live and previously accepted bytes."""
+    source = meta.get("workflow_run")
+    if (
+        meta.get("id") != artifact_id
+        or meta.get("expired") is not False
+        or not isinstance(source, dict)
+        or type(source.get("id")) is not int
+        or source.get("repository_id") != _HANDOFF_REPO_ID
+        or source.get("head_repository_id") != _HANDOFF_REPO_ID
+    ):
+        raise CanonicalizationCandidatePrError("handoff artifact source identity is invalid")
+    if meta.get("digest") != "sha256:" + hashlib.sha256(archive).hexdigest() or meta.get("size_in_bytes") != len(
+        archive
+    ):
+        raise CanonicalizationCandidatePrError("handoff artifact byte digest mismatch")
+    # No extraction of archive-controlled paths. The two fixed members are
+    # parsed directly; any extra/duplicate member or CRC failure is refused.
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            members = bundle.namelist()
+            if len(members) != 2 or set(members) != {_HANDOFF_MEMBER, _OBSERVATION_MEMBER}:
+                raise CanonicalizationCandidatePrError("handoff archive member set is invalid")
+            raw = bundle.read(_OBSERVATION_MEMBER)
+            manifest = _object(bundle.read(_HANDOFF_MEMBER))
+    except CanonicalizationCandidatePrError:
+        raise
+    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise CanonicalizationCandidatePrError("handoff archive cannot be decoded") from exc
+    plan = manifest.get("plan")
+    if not isinstance(plan, dict):
+        raise CanonicalizationCandidatePrError("handoff plan is missing")
+    expected = make_handoff(
+        plan,
+        raw,
+        repository=manifest.get("repository"),
+        run_id=manifest.get("run_id"),
+        attempt=manifest.get("attempt"),
+        reader_sha=manifest.get("reader_sha"),
+        workflow_sha=manifest.get("workflow_sha"),
+    )
+    if manifest != expected or manifest["run_id"] != source["id"]:
+        raise CanonicalizationCandidatePrError("handoff artifact manifest or digest mismatch")
+    repo = run.get("repository")
+    head_repo = run.get("head_repository")
+    if (
+        run.get("id") != source["id"]
+        or run.get("workflow_id") != _HANDOFF_WORKFLOW_ID
+        or run.get("path") != _HANDOFF_WORKFLOW_PATH
+        or run.get("run_attempt") != manifest["attempt"]
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "success"
+        or run.get("event") not in {"pull_request", "workflow_dispatch"}
+        or not isinstance(repo, dict)
+        or repo.get("id") != _HANDOFF_REPO_ID
+        or repo.get("full_name") != _HANDOFF_REPOSITORY
+        or not isinstance(head_repo, dict)
+        or head_repo.get("id") != _HANDOFF_REPO_ID
+        or run.get("head_sha") != source.get("head_sha")
+        or (run.get("event") == "pull_request" and run.get("head_sha") != plan["head"])
+        or (
+            run.get("event") == "workflow_dispatch"
+            and (run.get("head_branch") != BASE_BRANCH or run.get("head_sha") != manifest["workflow_sha"])
+        )
+        or meta.get("name") != f"hunter-finding-lifecycle-{plan['source_pr']}-{plan['head']}"
+    ):
+        raise CanonicalizationCandidatePrError("handoff trusted run provenance is invalid")
+    return manifest, _observations(raw), archive

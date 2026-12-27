@@ -33,10 +33,11 @@ from hunter_workflow_state import (
     PREVENTIVE_OBLIGATION_SCHEMA as OBLIGATION_SCHEMA,
 )
 from hunter_workflow_state import (
-    load_preventive_obligations_with_derived as load_obligations,
+    coverage_requirement_inventory,
+    path_matches_scope_entry,
 )
 from hunter_workflow_state import (
-    path_matches_scope_entry,
+    load_preventive_obligations_with_derived as load_obligations,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -267,6 +268,8 @@ class SelectionTrace:
         self.captured_ids: dict[str, int] = {}
         self.registry_sha256: dict[str, str] = {}
         self.unknown_paths: frozenset[str] = frozenset()
+        self.coverage_inventory: dict[str, Any] | None = None
+        self.coverage_content_identity: str | None = None
 
     def _allow(self, now: float, *, active: float = 0.0) -> bool:
         if self.stopped:
@@ -972,6 +975,14 @@ def _evidence_record(
 def _incomplete_selection_record(record: dict[str, Any], reason: str) -> dict[str, Any]:
     """Construct a NEW, unsealed diagnostic; never mutate a sealed receipt."""
     replacement = {key: value for key, value in record.items() if key != "evidence_digest"}
+    coverage = replacement.get("coverage_observation")
+    if isinstance(coverage, dict):
+        replacement["coverage_observation"] = {
+            **coverage,
+            "state": "incomplete",
+            "reason": reason,
+            "mapped_execution_count": 0,
+        }
     replacement["selection_reasons"] = {
         **record["selection_reasons"],
         "state": "incomplete",
@@ -1400,7 +1411,36 @@ def execute_obligations(
                     item if include_consumers else {**item, "consumer_selectors": ()},
                     "explicit_obligation",
                 )
+        if observation.coverage_inventory is not None:
+            start = observation.clock()
+            coverage = pack_coverage_observation(_coverage_observation(record, observation, workspace))
+            # Charge work to the existing observation budget. The receipt is
+            # never labelled complete if the coverage details do not fit.
+            observation._charge(start)
+            record["coverage_observation"] = coverage
         observation.attach(record, (*focused_files, *focused_nodes), workspace=workspace)
+        coverage = record.get("coverage_observation")
+        budget_started = observation.clock()
+        if isinstance(coverage, dict) and (
+            len(json.dumps(coverage, sort_keys=True).encode())
+            + len(json.dumps(record["selection_reasons"], sort_keys=True).encode())
+            + 128
+            > observation.byte_limit
+        ):
+            record["coverage_observation"] = {
+                **{k: v for k, v in coverage.items() if k not in {"families", "obligations", "selector_table"}},
+                "state": "incomplete",
+                "reason": "byte_budget",
+                "mapped_execution_count": 0,
+            }
+        if isinstance(coverage, dict):
+            observation._charge(budget_started)
+            reasons = record["selection_reasons"]
+            natural = max(0.0, observation.clock() - observation.started - observation.spent)
+            reasons["overhead_seconds"] = round(observation.spent, 6)
+            reasons["natural_seconds"] = round(natural, 6)
+            if observation.spent > min(5.0, natural * 0.02) or reasons.get("reason") == "time_budget":
+                record = _incomplete_selection_record(record, "time_budget")
         return _finalize_evidence(record, trace=trace)
 
     workspace = cwd or root
@@ -1412,6 +1452,10 @@ def execute_obligations(
     try:
         content_identity = receipts.content_identity(workspace)
         toolchain = receipts.measured_toolchain()
+        if trace is not None and trace.coverage_inventory is not None:
+            # Preserve the independently observed pre-execution identity, not
+            # one recovered from the receipt after serialization.
+            trace.coverage_content_identity = content_identity
     except Exception as exc:  # noqa: BLE001 - absent evidence must fail closed
         selectors = tuple(sorted({selector for item in obligations for selector in item["selectors"]}))
         return (
@@ -1513,6 +1557,274 @@ def _exact_commit_id(workspace: Path, revision: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("registry contract evidence requires an exact commit SHA or HEAD")
     return revision
+
+
+def exact_coverage_inventory(
+    workspace: Path, base: str, head: str, changed_paths: tuple[str, ...], affected_paths: Sequence[str]
+) -> dict[str, Any]:
+    """Read immutable registry versions without consulting chosen selectors."""
+    revisions = [_exact_commit_id(workspace, value) for value in (base, head)]
+    documents = []
+    digests = []
+    env = repository_independent_environment()
+    try:
+        for revision in revisions:
+            blob = subprocess.check_output(
+                ("git", "--no-replace-objects", "show", f"{revision}:docs/DEFECT_REGISTRY.json"),
+                cwd=workspace,
+                env=env,
+                stderr=subprocess.PIPE,
+            )
+            documents.append(json.loads(blob.decode("utf-8"), object_pairs_hook=_reason_object))
+            digests.append(hashlib.sha256(blob).hexdigest())
+    except (OSError, ValueError, UnicodeError, subprocess.CalledProcessError) as exc:
+        raise ValueError("exact registry coverage source unavailable") from exc
+    inventory = coverage_requirement_inventory(documents[0], documents[1], changed_paths, tuple(affected_paths))
+    return {
+        **inventory,
+        "base": revisions[0],
+        "head": revisions[1],
+        "registry_sha256": dict(zip(("base", "head"), digests, strict=True)),
+        "scope_sha256": hashlib.sha256(
+            _canonical(
+                {
+                    "changed": sorted(set(changed_paths)),
+                    "affected": sorted(set(affected_paths)),
+                }
+            ).encode()
+        ).hexdigest(),
+    }
+
+
+_COVERAGE_SELECTOR_FIELDS = {
+    "families": ("required_selectors", "mapped_selectors", "unexecuted"),
+    "obligations": ("required_selectors", "current_selectors", "unexecuted"),
+}
+
+
+def pack_coverage_observation(observation: dict[str, Any]) -> dict[str, Any]:
+    """Lossless selector interning across all requirement and evidence rows."""
+    names = sorted(
+        {
+            selector
+            for group, fields in _COVERAGE_SELECTOR_FIELDS.items()
+            for row in observation[group].values()
+            for field in fields
+            for selector in row[field]
+        }
+    )
+    references = {name: index for index, name in enumerate(names)}
+    return {
+        **observation,
+        "selector_table": names,
+        **{
+            group: {
+                ident: {**row, **{field: [references[name] for name in row[field]] for field in fields}}
+                for ident, row in observation[group].items()
+            }
+            for group, fields in _COVERAGE_SELECTOR_FIELDS.items()
+        },
+    }
+
+
+def unpack_coverage_observation(packed: dict[str, Any]) -> dict[str, Any]:
+    """Reconstruct bounded diagnostic rows without granting semantic proof."""
+    table = packed.get("selector_table")
+    if (
+        not isinstance(table, list)
+        or len(table) > 20_000
+        or not all(isinstance(name, str) and name and len(name) <= 4096 for name in table)
+        or table != sorted(set(table))
+    ):
+        raise ValueError("invalid coverage selector inventory")
+    result = {key: value for key, value in packed.items() if key != "selector_table"}
+    used: set[int] = set()
+    expanded = 0
+    count = 0
+    for group, fields in _COVERAGE_SELECTOR_FIELDS.items():
+        rows = packed.get(group)
+        denominator = "family_denominator" if group == "families" else "obligation_denominator"
+        if not isinstance(rows, dict) or type(packed.get(denominator)) is not int:
+            raise ValueError("invalid coverage requirement inventory")
+        if len(rows) != packed[denominator]:
+            raise ValueError("coverage requirement denominator mismatch")
+        restored = {}
+        for ident, row in rows.items():
+            if not isinstance(ident, str) or not ident or not isinstance(row, dict):
+                raise ValueError("invalid coverage requirement")
+            expanded_row = dict(row)
+            for field in fields:
+                refs = row.get(field)
+                if not isinstance(refs, list) or any(type(ref) is not int or not 0 <= ref < len(table) for ref in refs):
+                    raise ValueError("invalid coverage selector reference")
+                if len(refs) != len(set(refs)):
+                    raise ValueError("duplicate coverage selector reference")
+                used.update(refs)
+                count += len(refs)
+                expanded += sum(len(table[ref].encode("utf-8")) + 8 for ref in refs)
+                if count > 100_000 or expanded > 8_000_000:
+                    raise ValueError("coverage expansion limit")
+                expanded_row[field] = [table[ref] for ref in refs]
+            restored[ident] = expanded_row
+        result[group] = restored
+    if len(used) != len(table):
+        raise ValueError("unused coverage selector reference")
+    return result
+
+
+def _coverage_observation(record: dict[str, Any], trace: SelectionTrace, workspace: Path) -> dict[str, Any]:
+    """Compare registry-derived requirements to attributable execution, not quality claims."""
+    inventory = trace.coverage_inventory or {}
+    families = inventory.get("families", {})
+    obligations = inventory.get("obligations", {})
+    identity_valid = False
+    try:
+        identity_valid = (
+            (inventory.get("base"), inventory.get("head")) == (trace.base, trace.head)
+            and trace.head is not None
+            and receipts.resolve_head_sha(workspace) == trace.head
+            and bool(record["content_identity"])
+            and record.get("outcome") == "passed"
+            and record.get("exit_code") == 0
+        )
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError):
+        pass
+    executed = set()
+    seen = set()
+    duplicate = set()
+    for item in record.get("test_inputs", []):
+        name = item.get("selector")
+        if not isinstance(name, str):
+            continue
+        if name in seen:
+            duplicate.add(name)
+        seen.add(name)
+        if (
+            item.get("outcome") == "executed"
+            and item.get("exists") is True
+            and item.get("pytest_returncode") == 0
+            and type(item.get("tests")) is int
+            and item["tests"] > 0
+            and all(type(item.get(key)) is int and item[key] == 0 for key in ("failures", "errors", "skipped"))
+            and isinstance(item.get("cases"), list)
+            and len(item["cases"]) == item["tests"]
+        ):
+            executed.add(name)
+    executed.difference_update(duplicate)
+    by_family = {}
+    for ident, family in families.items():
+        required, mapped = set(family["required_selectors"]), set(family["mapped_selectors"])
+        gaps = []
+        if not required or not required <= mapped:
+            gaps.append("unmapped")
+        if family["removed"]:
+            gaps.append("removed_contract")
+        if family["lifecycle"] not in {"regression-tested", "locally-enforced", "hosted-enforced", "merge-enforced"}:
+            gaps.append("unqualified_lifecycle")
+        unexecuted = sorted(required - executed)
+        if unexecuted:
+            gaps.append("unexecuted")
+        by_family[ident] = {**family, "unexecuted": unexecuted, "gaps": gaps}
+    by_obligation = {
+        ident: {
+            **item,
+            "unexecuted": sorted(set(item["required_selectors"]) - executed),
+        }
+        for ident, item in obligations.items()
+    }
+    mapped_count = sum(not family["gaps"] for family in by_family.values()) if identity_valid else 0
+    complete = (
+        identity_valid
+        and bool(by_family)
+        and not trace.unknown_paths
+        and record["exit_code"] == 0
+        and mapped_count == len(by_family)
+        and all(not item["removed"] and not item["unexecuted"] for item in by_obligation.values())
+    )
+    return {
+        "schema": "hunter.coverage-observation/1",
+        "stage": "preventive_local_execution",
+        "base": trace.base,
+        "head": trace.head,
+        "content_identity": record["content_identity"],
+        "registry_sha256": inventory.get("registry_sha256", {}),
+        "scope_sha256": inventory.get("scope_sha256"),
+        "state": "execution_witness_complete" if complete else "incomplete",
+        "coverage_claim": "mapped_execution_only",
+        "inventory_error": bool(inventory.get("error")),
+        "semantic_coverage": "unproven",
+        "identity_valid": identity_valid,
+        "unknown_dependency_count": len(trace.unknown_paths),
+        "family_denominator": len(by_family),
+        "mapped_execution_count": mapped_count,
+        "obligation_denominator": len(by_obligation),
+        "families": by_family,
+        "obligations": by_obligation,
+    }
+
+
+def decode_coverage_observation(
+    raw: bytes,
+    *,
+    expected_digest: str,
+    expected_receipt_sha256: str,
+    expected_budget_met: bool,
+    expected_inventory: dict[str, Any],
+    expected_unknown_paths: Sequence[str],
+    base: str,
+    head: str,
+    content_identity: str,
+    workspace: Path,
+) -> dict[str, Any]:
+    """Consume only independently authenticated local execution observations.
+
+    The caller must acquire the exact receipt byte identity, budget verdict,
+    and registry/closure inventory independently. This is not a trusted
+    hosted attestation or proof of defect-detection power.
+    """
+    if expected_budget_met is not True:
+        raise ValueError("coverage evidence budget not independently verified")
+    if len(raw) > 16_000_000 or hashlib.sha256(raw).hexdigest() != expected_receipt_sha256:
+        raise ValueError("coverage receipt byte integrity mismatch")
+    try:
+        record = json.loads(
+            raw, object_pairs_hook=_reason_object, parse_int=_reason_integer, parse_constant=_reason_constant
+        )
+        _reason_depth(record)
+        _reason_canonical(record)
+    except (ValueError, RecursionError, UnicodeError, TypeError) as exc:
+        raise ValueError("invalid coverage receipt JSON") from exc
+    if not isinstance(record, dict) or record.get("evidence_digest") != expected_digest:
+        raise ValueError("coverage receipt evidence digest mismatch")
+    if evidence_digest({k: v for k, v in record.items() if k != "evidence_digest"}) != expected_digest:
+        raise ValueError("coverage receipt evidence digest mismatch")
+    packed = record.get("coverage_observation")
+    if not isinstance(packed, dict) or packed.get("schema") != "hunter.coverage-observation/1":
+        raise ValueError("missing coverage observation")
+    if (
+        (packed.get("base"), packed.get("head"), packed.get("content_identity"), record.get("content_identity"))
+        != (base, head, content_identity, content_identity)
+        or (expected_inventory.get("base"), expected_inventory.get("head")) != (base, head)
+        or receipts.resolve_head_sha(workspace) != head
+        or receipts.content_identity(workspace) != content_identity
+    ):
+        raise ValueError("coverage receipt revision mismatch")
+    reasons = record.get("selection_reasons", {})
+    if not isinstance(reasons, dict) or (
+        len(json.dumps(packed, sort_keys=True).encode()) + len(json.dumps(reasons, sort_keys=True).encode()) + 128
+        > 256_000
+    ):
+        raise ValueError("coverage receipt byte budget")
+    if packed.get("reason") in {"time_budget", "byte_budget"}:
+        raise ValueError("coverage receipt incomplete budget")
+    actual = unpack_coverage_observation(packed)
+    trace = SelectionTrace(base, head, started=time.monotonic())
+    trace.coverage_inventory = expected_inventory
+    trace.unknown_paths = frozenset(expected_unknown_paths)
+    expected = _coverage_observation(record, trace, workspace)
+    if actual != expected:
+        raise ValueError("coverage receipt independent inventory or attribution mismatch")
+    return actual
 
 
 def registry_contract_obligations(
@@ -2004,6 +2316,16 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     trace = SelectionTrace(base, head, started=started)
     closure = dependency_impact(workspace, changed_paths, observer=trace)
     trace.unknown_paths = frozenset(closure.unknown_paths)
+    coverage_started = trace.clock()
+    try:
+        trace.coverage_inventory = exact_coverage_inventory(
+            workspace, base, head, changed_paths, closure.affected_paths
+        )
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        # Keep the existing execution route; lack of independently loaded
+        # coverage inventory must never be reported as adequate coverage.
+        trace.coverage_inventory = {"error": str(exc)}
+    trace._charge(coverage_started)
     direct = applicable_obligations(obligations, changed_paths)
     selected = {
         item["id"]: item
@@ -2048,14 +2370,32 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         flush=True,
     )
     if not applicable and not focus:
-        print("[Hunter Preventive Obligations] PASS: no applicable known-defect obligations in this exact range")
+        # Preserve the ordinary zero-selected path: no new execution or
+        # toolchain gate. It cannot certify coverage or emit executed evidence.
+        inventory = trace.coverage_inventory or {}
+        print(
+            "[Hunter Preventive Obligations] no applicable selected obligations; coverage unproven: "
+            + json.dumps(
+                {
+                    "base": base,
+                    "head": head,
+                    "coverage_state": "incomplete",
+                    "family_denominator": None if "families" not in inventory else len(inventory["families"]),
+                    "scope_sha256": inventory.get("scope_sha256"),
+                },
+                sort_keys=True,
+            ),
+            flush=True,
+        )
         return 0
     record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace)
-    _emit_preventive_record(record, code, trace=trace)
+    _emit_preventive_record(record, code, trace=trace, workspace=workspace)
     return code
 
 
-def _emit_preventive_record(record: dict[str, Any], code: int, *, trace: SelectionTrace | None = None) -> None:
+def _emit_preventive_record(
+    record: dict[str, Any], code: int, *, trace: SelectionTrace | None = None, workspace: Path | None = None
+) -> None:
     start = time.monotonic()
     # Read the immutable bytes and scalar timings from the same invocation,
     # never serialize a mutable alias of an already sealed receipt.
@@ -2103,6 +2443,61 @@ def _emit_preventive_record(record: dict[str, Any], code: int, *, trace: Selecti
     # emitted bytes; no second authority and no rewriting an emitted receipt.
     measured = None if measured_seal is None else capture + measured_seal + max(0.0, time.monotonic() - start)
     budget_met = measured is not None and measured <= min(5.0, natural * 0.02)
+    coverage: dict[str, str] = {}
+    if workspace is not None:
+        # Only the existing immutable-range production boundary supplies this
+        # context. Explicit-path diagnostics and historical callers cannot
+        # mint a consumed coverage witness. The independent pre-execution
+        # inventory and content identity are not recovered from wire fields.
+        coverage_state, coverage_reason = "incomplete", "measurement_unavailable"
+        if measured is not None:
+            coverage_reason = "time_budget" if not budget_met else "coverage_input_unavailable"
+        if (
+            budget_met
+            and measured_seal is not None
+            and trace is not None
+            and trace.coverage_inventory is not None
+            and trace.coverage_content_identity is not None
+            and trace.base is not None
+            and trace.head is not None
+        ):
+            try:
+                observed = decode_coverage_observation(
+                    payload.encode("utf-8"),
+                    expected_digest=digest,
+                    expected_receipt_sha256=receipt_sha,
+                    expected_budget_met=budget_met,
+                    expected_inventory=trace.coverage_inventory,
+                    expected_unknown_paths=tuple(trace.unknown_paths),
+                    base=trace.base,
+                    head=trace.head,
+                    content_identity=trace.coverage_content_identity,
+                    workspace=workspace,
+                )
+                if observed["state"] == "execution_witness_complete":
+                    coverage_state, coverage_reason = "execution_witness_complete", ""
+                else:
+                    coverage_reason = "coverage_incomplete"
+            except Exception:  # noqa: BLE001 - optional observation fails closed, not a second test verdict
+                coverage_reason = "coverage_receipt_refused"
+            # Measure the actual consumer in the same allowance, including
+            # refusals. An overrun cannot retroactively rewrite the sealed
+            # payload or turn an incomplete observation into coverage.
+            measured = capture + measured_seal + max(0.0, time.monotonic() - start)
+            budget_met = measured <= min(5.0, natural * 0.02)
+            if not budget_met:
+                coverage_state, coverage_reason = "incomplete", "time_budget"
+        coverage = {
+            "coverage_consumer_state": coverage_state,
+            "coverage_consumer_reason": coverage_reason,
+            "coverage_semantic_state": "unproven",
+        }
+    observation_state = state if budget_met else "incomplete"
+    observation_reason = reason if budget_met else ("measurement_unavailable" if measured is None else "time_budget")
+    if coverage.get("coverage_consumer_reason") == "coverage_receipt_refused":
+        # A known byte/identity/inventory refusal invalidates the observational
+        # evidence, even when the ordinary test verdict and time budget pass.
+        observation_state, observation_reason = "incomplete", "coverage_receipt_refused"
     print(
         "[Hunter Selection Evidence Cost] "
         + json.dumps(
@@ -2115,9 +2510,10 @@ def _emit_preventive_record(record: dict[str, Any], code: int, *, trace: Selecti
                 "natural_seconds": natural,
                 "budget_met": budget_met,
                 "receipt_state": state,
-                "observation_state": state if budget_met else "incomplete",
-                "reason": reason if budget_met else ("measurement_unavailable" if measured is None else "time_budget"),
+                "observation_state": observation_state,
+                "reason": observation_reason,
                 "coverage_claim": "selection_witness_only",
+                **coverage,
             },
             sort_keys=True,
         ),

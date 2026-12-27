@@ -2108,3 +2108,580 @@ def test_532_receipt_emitter_uses_sealed_bytes_not_mutable_alias(capsys):
     raw = proof.split("PASS: ", 1)[1].encode()
     assert raw == original and metric["receipt_sha256"] == original_sha
     assert metric["natural_seconds"] == 10.0
+
+
+def test_532_dynamic_coverage_denominator_is_independent_of_selected_tests(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/product.py").write_text("value = 1\n")
+    (tmp_path / "tests/test_contract.py").write_text("def test_primary(): pass\ndef test_consumer(): pass\n")
+    primary = "tests/test_contract.py::test_primary"
+    consumer = "tests/test_contract.py::test_consumer"
+    registry = {
+        "families": [
+            {
+                "id": "DFF-MAPPED",
+                "invariant": "exact producer consumer contract",
+                "lifecycle": "regression-tested",
+                "prevention": {"boundary": "review"},
+                "applicability": {"changed_paths": ["src/product.py"]},
+                "regression_evidence": [primary, consumer],
+            },
+            {
+                "id": "DFF-GAP",
+                "invariant": "fixture contract is known but not mapped",
+                "lifecycle": "recorded",
+                "prevention": {"boundary": "review"},
+                "applicability": {"changed_paths": ["tests/test_contract.py"]},
+                "regression_evidence": [],
+            },
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-MAPPED",
+                "finding_ids": ["one"],
+                "families": ["DFF-MAPPED"],
+                "changed_paths": ["src/product.py"],
+                "selectors": [primary],
+                "consumer_selectors": [consumer],
+            }
+        ],
+    }
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(json.dumps(registry))
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("src/product.py",), ("tests/test_contract.py",))
+    assert set(inventory["families"]) == {"DFF-MAPPED", "DFF-GAP"}
+    assert inventory["families"]["DFF-MAPPED"]["required_selectors"] == [consumer, primary]
+    assert inventory["families"]["DFF-GAP"]["required_selectors"] == []
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = inventory
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-MAPPED", "selectors": (primary,)},), trace=trace)
+    assert code == 0
+    observation = ci.unpack_coverage_observation(record["coverage_observation"])
+    assert observation["family_denominator"] == 2
+    assert observation["mapped_execution_count"] == 0
+    assert observation["state"] == "incomplete"
+    assert observation["families"]["DFF-MAPPED"]["unexecuted"] == [consumer]
+    assert "unmapped" in observation["families"]["DFF-GAP"]["gaps"]
+    assert ci.evidence_digest({k: v for k, v in record.items() if k != "evidence_digest"}) == record["evidence_digest"]
+
+
+def test_532_coverage_registry_deletion_and_exact_identity_are_not_success(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text("def test_contract(): pass\n")
+    selector = "tests/test_contract.py::test_contract"
+    family = {
+        "id": "DFF-OLD",
+        "invariant": "old contract cannot disappear from denominator",
+        "lifecycle": "regression-tested",
+        "prevention": {"boundary": "review"},
+        "applicability": {"changed_paths": ["tests/test_contract.py"]},
+        "regression_evidence": [selector],
+    }
+    registry = tmp_path / "docs/DEFECT_REGISTRY.json"
+    registry.write_text(json.dumps({"families": [family], "preventive_obligations": []}))
+    _init_obligation_repo(tmp_path)
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    registry.write_text(json.dumps({"families": [], "preventive_obligations": []}))
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "remove family",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    inventory = ci.exact_coverage_inventory(tmp_path, base, head, ("docs/DEFECT_REGISTRY.json",), ())
+    assert inventory["families"]["DFF-OLD"]["removed"] is True
+    assert inventory["families"]["DFF-OLD"]["required_selectors"] == [selector]
+    trace = ci.SelectionTrace(base, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = inventory
+    record, _ = ci.execute_obligations(tmp_path, ({"id": "PO-OLD", "selectors": (selector,)},), trace=trace)
+    assert record["coverage_observation"]["state"] == "incomplete"
+    assert (
+        "removed_contract"
+        in ci.unpack_coverage_observation(record["coverage_observation"])["families"]["DFF-OLD"]["gaps"]
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="exact"):
+        ci.exact_coverage_inventory(tmp_path, base, "f" * 40, (), ())
+
+
+def test_532_coverage_positive_real_execution_is_not_semantic_acceptance(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text("def test_real(): assert 1 + 1 == 2\n")
+    selector = "tests/test_contract.py::test_real"
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(
+        json.dumps(
+            {
+                "families": [
+                    {
+                        "id": "DFF-A",
+                        "invariant": "real invariant",
+                        "lifecycle": "regression-tested",
+                        "prevention": {"boundary": "review"},
+                        "applicability": {"changed_paths": ["tests/test_contract.py"]},
+                        "regression_evidence": [selector],
+                    }
+                ],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-A",
+                        "finding_ids": ["finding"],
+                        "families": ["DFF-A"],
+                        "changed_paths": ["tests/test_contract.py"],
+                        "selectors": [selector],
+                    }
+                ],
+            }
+        )
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("tests/test_contract.py",), ())
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-A", "selectors": (selector,)},), trace=trace)
+    assert code == 0
+    observation = ci.unpack_coverage_observation(record["coverage_observation"])
+    assert observation["mapped_execution_count"] == observation["family_denominator"] == 1
+    assert observation["state"] == "execution_witness_complete"
+    assert observation["coverage_claim"] == "mapped_execution_only"
+    assert record["trusted_proof"] is False
+
+
+def test_532_coverage_derived_mapping_and_future_growth_are_independent(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "scripts/product.py").write_text("def guard(): return True\n")
+    (tmp_path / "tests/test_contract.py").write_text("def test_guard(): pass\n")
+    selector = "tests/test_contract.py::test_guard"
+    families = [
+        {
+            "id": f"DFF-GROWTH-{i}",
+            "invariant": f"invariant {i}",
+            "lifecycle": "regression-tested",
+            "prevention": {"boundary": "review", "guard_reference": "scripts/product.py::guard"},
+            "applicability": {"changed_paths": ["scripts/product.py"]},
+            "regression_evidence": [selector],
+        }
+        for i in range(25)
+    ]
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(
+        json.dumps(
+            {
+                "families": families,
+                "preventive_obligations": [],
+            }
+        )
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("scripts/product.py",), ())
+    assert len(inventory["families"]) == 25
+    assert len(inventory["obligations"]) == 25
+    assert all(family["mapped_selectors"] == [selector] for family in inventory["families"].values())
+
+
+def test_532_coverage_missing_identity_and_unknown_dependency_cannot_be_complete(tmp_path):
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text("def test_real(): pass\n")
+    selector = "tests/test_contract.py::test_real"
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(
+        json.dumps(
+            {
+                "families": [
+                    {
+                        "id": "DFF-A",
+                        "invariant": "real invariant",
+                        "lifecycle": "regression-tested",
+                        "prevention": {"boundary": "review"},
+                        "applicability": {"changed_paths": ["tests/test_contract.py"]},
+                        "regression_evidence": [selector],
+                    }
+                ],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-A",
+                        "finding_ids": ["one"],
+                        "families": ["DFF-A"],
+                        "changed_paths": ["tests/test_contract.py"],
+                        "selectors": [selector],
+                    }
+                ],
+            }
+        )
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("tests/test_contract.py",), ())
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = inventory
+    trace.unknown_paths = frozenset({"dynamic.py"})
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-A", "selectors": (selector,)},), trace=trace)
+    assert code == 0
+    assert record["coverage_observation"]["state"] == "incomplete"
+    assert record["coverage_observation"]["unknown_dependency_count"] == 1
+    trace.head = "f" * 40
+    assert ci._coverage_observation(record, trace, tmp_path)["identity_valid"] is False
+
+
+def test_532_coverage_receipt_lossless_shared_selector_inventory():
+    import copy
+    import json
+
+    import hunter_ci_impact as ci
+    import pytest
+
+    selectors = [f"tests/test_contract.py::test_evidence_for_contract_{n:04d}" for n in range(100)]
+    observation = {
+        "schema": "hunter.coverage-observation/1",
+        "families": {
+            f"DFF-{n}": {
+                "required_selectors": selectors,
+                "mapped_selectors": selectors,
+                "unexecuted": selectors[2:],
+                "obligations": [f"PO-{n}"],
+                "gaps": ["unexecuted"],
+            }
+            for n in range(100)
+        },
+        "obligations": {
+            f"PO-{n}": {
+                "required_selectors": selectors,
+                "current_selectors": selectors,
+                "unexecuted": selectors[2:],
+                "families": [f"DFF-{n}"],
+            }
+            for n in range(100)
+        },
+        "family_denominator": 100,
+        "obligation_denominator": 100,
+        "state": "incomplete",
+    }
+    packed = ci.pack_coverage_observation(observation)
+    assert len(packed["selector_table"]) == 100
+    assert len(json.dumps(packed).encode()) < len(json.dumps(observation).encode()) / 4
+    assert ci.unpack_coverage_observation(packed) == observation
+    bad = copy.deepcopy(packed)
+    bad["families"]["DFF-0"]["required_selectors"][0] = 100
+    with pytest.raises(ValueError, match="reference"):
+        ci.unpack_coverage_observation(bad)
+    bad = copy.deepcopy(packed)
+    bad["selector_table"].append(bad["selector_table"][0])
+    with pytest.raises(ValueError, match="selector inventory"):
+        ci.unpack_coverage_observation(bad)
+
+
+def test_532_coverage_receipt_consumer_rejects_stale_tampered_and_missing_budget(tmp_path):
+    import hashlib
+    import json
+    import subprocess
+    from typing import Any
+
+    import hunter_ci_impact as ci
+    import pytest
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_contract.py").write_text("def test_real(): pass\n")
+    node = "tests/test_contract.py::test_real"
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(
+        json.dumps(
+            {
+                "families": [
+                    {
+                        "id": "DFF-A",
+                        "invariant": "real invariant",
+                        "lifecycle": "regression-tested",
+                        "prevention": {"boundary": "review"},
+                        "applicability": {"changed_paths": ["tests/test_contract.py"]},
+                        "regression_evidence": [node],
+                    }
+                ],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-A",
+                        "finding_ids": ["one"],
+                        "families": ["DFF-A"],
+                        "changed_paths": ["tests/test_contract.py"],
+                        "selectors": [node],
+                    }
+                ],
+            }
+        )
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("tests/test_contract.py",), ())
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = inventory
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-A", "selectors": (node,)},), trace=trace)
+    assert code == 0 and trace.sealed_payload is not None
+    wire = trace.sealed_payload.encode()
+    args: dict[str, Any] = {
+        "expected_digest": record["evidence_digest"],
+        "expected_receipt_sha256": hashlib.sha256(wire).hexdigest(),
+        "expected_budget_met": True,
+        "expected_inventory": inventory,
+        "expected_unknown_paths": (),
+        "base": head,
+        "head": head,
+        "content_identity": record["content_identity"],
+        "workspace": tmp_path,
+    }
+    observed = ci.decode_coverage_observation(wire, **args)
+    assert observed["state"] == "execution_witness_complete"
+    assert observed["semantic_coverage"] == "unproven"
+    with pytest.raises(ValueError, match="budget"):
+        ci.decode_coverage_observation(wire, **{**args, "expected_budget_met": False})
+    with pytest.raises(ValueError, match="revision"):
+        ci.decode_coverage_observation(wire, **{**args, "head": "f" * 40})
+    # Even someone who can re-hash fabricated bytes cannot shrink the
+    # independently computed denominator or replace the live registry.
+    forged = json.loads(wire)
+    forged["coverage_observation"]["families"] = {}
+    forged["coverage_observation"]["obligations"] = {}
+    forged["coverage_observation"]["family_denominator"] = 0
+    forged["coverage_observation"]["obligation_denominator"] = 0
+    forged["coverage_observation"]["selector_table"] = []
+    forged["evidence_digest"] = ci.evidence_digest({k: v for k, v in forged.items() if k != "evidence_digest"})
+    bad = json.dumps(forged, sort_keys=True).encode()
+    with pytest.raises(ValueError, match="inventory"):
+        ci.decode_coverage_observation(
+            bad,
+            **{
+                **args,
+                "expected_digest": forged["evidence_digest"],
+                "expected_receipt_sha256": hashlib.sha256(bad).hexdigest(),
+            },
+        )
+
+
+def test_532_coverage_shared_obligation_does_not_inflate_family_evidence():
+    from hunter_workflow_state import coverage_requirement_inventory
+
+    first, second = "tests/test_contract.py::test_first", "tests/test_contract.py::test_second"
+    registry = {
+        "families": [
+            {
+                "id": ident,
+                "invariant": ident,
+                "lifecycle": "regression-tested",
+                "applicability": {"changed_paths": ["src/product.py"]},
+                "prevention": {"boundary": "review"},
+                "regression_evidence": [node],
+            }
+            for ident, node in (("DFF-A", first), ("DFF-B", second))
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-BOTH",
+                "finding_ids": ["one"],
+                "families": ["DFF-A", "DFF-B"],
+                "changed_paths": ["src/product.py"],
+                "selectors": [first, second],
+            }
+        ],
+    }
+    inventory = coverage_requirement_inventory(registry, registry, ("src/product.py",), ())
+    assert inventory["families"]["DFF-A"]["required_selectors"] == [first]
+    assert inventory["families"]["DFF-B"]["required_selectors"] == [second]
+    assert inventory["obligations"]["PO-BOTH"]["required_selectors"] == [first, second]
+
+
+@pytest.mark.parametrize(
+    "scenario", ["valid", "tampered", "missing", "stale", "consumer_overrun", "unknown", "natural"]
+)
+def test_532_canonical_coverage_consumer_uses_real_emitted_receipt(tmp_path, monkeypatch, capsys, scenario):
+    """The actual push-boundary consumes one real execution, not a caller's claimed PASS."""
+    import copy
+    import hashlib
+    import json
+    import subprocess
+    from types import SimpleNamespace
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    source = tmp_path / "tests/test_contract.py"
+    source.write_text("def test_real(): assert 1 + 1 == 2\n")
+    node = "tests/test_contract.py::test_real"
+    (tmp_path / "docs/DEFECT_REGISTRY.json").write_text(
+        json.dumps(
+            {
+                "families": [
+                    {
+                        "id": "DFF-A",
+                        "invariant": "real invariant",
+                        "lifecycle": "regression-tested",
+                        "prevention": {"boundary": "review"},
+                        "applicability": {"changed_paths": ["tests/test_contract.py"]},
+                        "regression_evidence": [node],
+                    }
+                ],
+                "preventive_obligations": [
+                    {
+                        "id": "PO-A",
+                        "finding_ids": ["one"],
+                        "families": ["DFF-A"],
+                        "changed_paths": ["tests/test_contract.py"],
+                        "selectors": [node],
+                    }
+                ],
+            }
+        )
+    )
+    _init_obligation_repo(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    base = git("rev-parse", "HEAD")
+    source.write_text(
+        ("import importlib\ndef dynamic(name): return importlib.import_module(name)\n" if scenario == "unknown" else "")
+        + "def test_real(): assert 2 + 2 == 4\n"
+    )
+    git("add", ".")
+    git("commit", "-qm", "changed real test")
+    head = git("rev-parse", "HEAD")
+
+    # Deterministic budget branch only: real Git, pytest and wire validation
+    # run below. This clock is NOT elapsed-time evidence for the product.
+    clock = SimpleNamespace(value=10.0)
+    if scenario != "natural":
+        monkeypatch.setattr(ci, "time", SimpleNamespace(monotonic=lambda: clock.value))
+    trace_type = ci.SelectionTrace
+
+    def trace_at_budget(base, head, *, started, **kwargs):
+        return trace_type(base, head, started=0, clock=lambda: clock.value, **kwargs)
+
+    if scenario != "natural":
+        monkeypatch.setattr(ci, "SelectionTrace", trace_at_budget)
+    original_finalizer = ci._finalize_evidence
+    decoded = []
+    frozen = []
+
+    def finalizer(record, *, trace=None):
+        sealed = original_finalizer(record, trace=trace)
+        frozen.append((sealed, copy.deepcopy(sealed)))
+        if scenario == "tampered":
+            altered = json.loads(trace.sealed_payload)
+            altered["selection_reasons"]["overhead_seconds"] = 0.123
+            trace.sealed_payload = json.dumps(altered, sort_keys=True)
+        elif scenario == "missing":
+            trace.sealed_payload = None
+        elif scenario == "stale":
+            source.write_text(source.read_text() + "# dirty after execution\n")
+        return sealed
+
+    monkeypatch.setattr(ci, "_finalize_evidence", finalizer)
+    original_decoder = ci.decode_coverage_observation
+
+    def decode(raw, **kwargs):
+        decoded.append(raw)
+        try:
+            return original_decoder(raw, **kwargs)
+        finally:
+            if scenario == "consumer_overrun":
+                clock.value += 0.25
+
+    monkeypatch.setattr(ci, "decode_coverage_observation", decode)
+    code = ci.enforce_preventive_obligations(base, head, cwd=tmp_path)
+    assert code == 0
+    assert len(frozen) == 1 and frozen[0][0] == frozen[0][1]
+    output = capsys.readouterr().out.splitlines()
+    raw = next(
+        line.split("PASS: ", 1)[1].encode()
+        for line in output
+        if line.startswith("[Hunter Preventive Obligations] PASS: ")
+    )
+    receipt = json.loads(raw)
+    metric = json.loads(
+        next(line.split("] ", 1)[1] for line in output if line.startswith("[Hunter Selection Evidence Cost] "))
+    )
+    assert receipt["execution"]["invocations"] == receipt["execution"]["executed_selectors"] == 1
+    assert receipt["trusted_proof"] is False
+    assert metric["coverage_semantic_state"] == "unproven"
+    if scenario == "natural":
+        # Natural timing is genuinely measured; the small fixture is not
+        # required to meet a 2% allowance. No overrun can yield a complete claim.
+        assert metric["overhead_seconds_upper_bound"] >= 0
+        if not metric["budget_met"]:
+            assert metric["coverage_consumer_state"] == "incomplete"
+        elif metric["coverage_consumer_state"] == "execution_witness_complete":
+            assert decoded == [raw]
+        print("natural coverage consumer witness:", json.dumps(metric, sort_keys=True))
+    elif scenario == "valid":
+        assert decoded == [raw]
+        assert metric["receipt_sha256"] == hashlib.sha256(raw).hexdigest()
+        assert metric["coverage_consumer_state"] == "execution_witness_complete"
+        assert metric["budget_met"] is True
+    else:
+        assert metric["coverage_consumer_state"] == "incomplete"
+        if scenario != "missing":
+            assert decoded == [raw]
+        else:
+            assert decoded == []
+        if scenario in ("tampered", "missing", "stale"):
+            assert metric["observation_state"] == "incomplete"
+        if scenario == "consumer_overrun":
+            assert metric["budget_met"] is False
+            assert metric["coverage_consumer_reason"] == "time_budget"
+        if scenario == "unknown":
+            assert receipt["coverage_observation"]["unknown_dependency_count"] > 0

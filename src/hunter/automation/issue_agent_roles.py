@@ -1264,7 +1264,8 @@ def _run_adaptive_executor(
     require_attempt_executor(config.model_argv, isolation, fallback=fallback)
     # The existing Mac Codex attestation pins one exact per-run workroot and
     # one owner-approved device session. Never silently reroute or multiply it.
-    if len(prompts) > 1 and (fallback or _is_codex_exec(config.model_argv)):
+    writer_count = sum(bool(record["write_paths"]) for record in manifest["units"])
+    if writer_count > 1 and (fallback or _is_codex_exec(config.model_argv)):
         raise RoleRefused(
             "EXECUTION_NOT_STARTED",
             "adaptive multi-unit execution needs an independently qualified existing isolation port",
@@ -1287,7 +1288,22 @@ def _run_adaptive_executor(
     start = time.monotonic()
     workspace = base_workspace
     for record, prompt in zip(manifest["units"], prompts, strict=True):
-        if len(prompts) == 1:
+        if not record["write_paths"]:
+            # All prompt bytes, signatures, requirements and scope were verified
+            # before any workspace or provider launch. A read-only unit produces
+            # no authoritative model output; carry the exact accepted tree forward.
+            receipts.append(
+                {
+                    "index": record["index"],
+                    "prompt_sha256": record["prompt_sha256"],
+                    "before_tree": predecessor,
+                    "after_tree": predecessor,
+                    "changed_paths": [],
+                    "execution": "verified_read_only",
+                }
+            )
+            continue
+        if writer_count == 1:
             home = workroot / "home"
         else:
             # Fresh isolated task attachment and worktree for each unit. Only
@@ -1360,6 +1376,7 @@ def _run_adaptive_executor(
                 "before_tree": predecessor,
                 "after_tree": after,
                 "changed_paths": paths,
+                "execution": "model_executed",
             }
         )
         predecessor = after
@@ -1395,7 +1412,7 @@ def _run_adaptive_executor(
     # result, never public prompt content or a second signed authority.
     wrapped = state.canonical_json(
         {
-            "schema_version": "hunter-adaptive-executor-result-v1",
+            "schema_version": "hunter-adaptive-executor-result-v2",
             "manifest": manifest,
             "unit_receipts": receipts,
             "base_tree": base_tree,
@@ -1755,7 +1772,8 @@ def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, 
             not isinstance(wrapped, dict)
             or set(wrapped)
             != {"schema_version", "manifest", "unit_receipts", "base_tree", "final_tree", "result_document"}
-            or wrapped["schema_version"] != "hunter-adaptive-executor-result-v1"
+            or wrapped["schema_version"]
+            not in ("hunter-adaptive-executor-result-v1", "hunter-adaptive-executor-result-v2")
             or state.canonical_json(wrapped) != document
             or not all(
                 isinstance(wrapped[k], str) and _SHA40.fullmatch(wrapped[k]) for k in ("base_tree", "final_tree")
@@ -1766,12 +1784,20 @@ def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, 
         receipts = wrapped["unit_receipts"]
         if not isinstance(receipts, list) or len(receipts) != len(manifest["units"]):
             raise ValueError("adaptive unit receipt inventory")
+        version_two = wrapped["schema_version"] == "hunter-adaptive-executor-result-v2"
+        receipt_fields = {"index", "prompt_sha256", "before_tree", "after_tree", "changed_paths"}
+        if version_two:
+            receipt_fields.add("execution")
         prior = wrapped["base_tree"]
         paths = set()
         for record, receipt in zip(manifest["units"], receipts, strict=True):
             if (
                 not isinstance(receipt, dict)
-                or set(receipt) != {"index", "prompt_sha256", "before_tree", "after_tree", "changed_paths"}
+                or set(receipt) != receipt_fields
+                or (
+                    version_two
+                    and receipt["execution"] != ("model_executed" if record["write_paths"] else "verified_read_only")
+                )
                 or type(receipt["index"]) is not int
                 or receipt["index"] != record["index"]
                 or receipt["prompt_sha256"] != record["prompt_sha256"]

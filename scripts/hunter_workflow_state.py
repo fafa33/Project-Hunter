@@ -92,6 +92,10 @@ def load_preventive_obligations(root: Path | None = None) -> tuple[tuple[dict[st
         return (), f"{REGISTRY_RELATIVE_PATH} is missing"
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return (), f"{REGISTRY_RELATIVE_PATH} is unreadable ({type(exc).__name__}: {exc})"
+    return _validate_preventive_obligations(registry)
+
+
+def _validate_preventive_obligations(registry: Any) -> tuple[tuple[dict[str, Any], ...], str]:
     if not isinstance(registry, dict):
         return (), f"{REGISTRY_RELATIVE_PATH} must be an object"
     families = registry.get("families")
@@ -188,15 +192,19 @@ def load_preventive_obligations_with_derived(
     root: Path | None = None,
 ) -> tuple[tuple[dict[str, Any], ...], str]:
     """Supplement explicit obligations across the declared family applicability."""
-    explicit, error = load_preventive_obligations(root)
-    if error:
-        return (), error
     try:
         registry = json.loads(
             ((root or Path(__file__).resolve().parents[1]) / REGISTRY_RELATIVE_PATH).read_text(encoding="utf-8")
         )
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return (), f"cannot read derived obligations: {exc}"
+    return _registry_obligations_with_derived(registry)
+
+
+def _registry_obligations_with_derived(registry: Any) -> tuple[tuple[dict[str, Any], ...], str]:
+    explicit, error = _validate_preventive_obligations(registry)
+    if error:
+        return (), error
     consumer_selectors = {selector for item in explicit for selector in item["consumer_selectors"]}
     derived: list[dict[str, Any]] = []
     for family in registry["families"]:
@@ -253,6 +261,122 @@ def load_preventive_obligations_with_derived(
             }
         )
     return explicit + tuple(derived), ""
+
+
+def coverage_requirement_inventory(
+    previous: dict[str, Any],
+    current: dict[str, Any],
+    changed_paths: tuple[str, ...],
+    affected_paths: tuple[str, ...],
+) -> dict[str, Any]:
+    """Inventory applicable registry contracts independently of test selection.
+
+    Both revisions matter: a changed or removed contract cannot remove itself
+    from the denominator. The inventory includes recorded families and missing
+    mappings, not merely those the executor already knows how to select.
+    """
+    paths = set(changed_paths) | set(affected_paths)
+    families: list[dict[str, Any]] = []
+    obligations: list[dict[str, Any]] = []
+    for doc in (previous, current):
+        by_family: dict[str, Any] = {}
+        by_obligation: dict[str, Any] = {}
+        for collection, by_id in (("families", by_family), ("preventive_obligations", by_obligation)):
+            entries = doc.get(collection)
+            if not isinstance(entries, list):
+                raise ValueError(f"invalid coverage {collection} inventory")
+            for item in entries:
+                if not isinstance(item, dict):
+                    raise ValueError(f"invalid coverage {collection} entry")
+                ident = item.get("id")
+                if not isinstance(ident, str) or not ident or ident in by_id:
+                    raise ValueError(f"invalid or duplicate coverage {collection} identity")
+                by_id[ident] = item
+        loaded, error = _registry_obligations_with_derived(doc)
+        if error:
+            raise ValueError(error)
+        # Reuse the canonical mapping definition, but do not use selected
+        # obligations or executed selectors to decide family applicability.
+        # Keep the authored inventory plus derived relations in each revision.
+        for item in loaded:
+            by_obligation[item["id"]] = {
+                key: list(value) if isinstance(value, tuple) else value for key, value in item.items()
+            }
+        families.append(by_family)
+        obligations.append(by_obligation)
+
+    def strings(values: Any) -> set[str]:
+        if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
+            raise ValueError("invalid coverage contract list")
+        return set(values)
+
+    def matches(entries: set[str]) -> bool:
+        return any(path_matches_scope_entry(path, entry) for path in paths for entry in entries)
+
+    def family_contract(record: dict[str, Any]) -> dict[str, Any]:
+        return {
+            key: record.get(key)
+            for key in ("invariant", "lifecycle", "prevention", "applicability", "regression_evidence")
+        }
+
+    result: dict[str, Any] = {}
+    applicable_obligations: dict[str, Any] = {}
+    for ident in sorted(obligations[0].keys() | obligations[1].keys()):
+        before, after = (version.get(ident) for version in obligations)
+        entries = [item for item in (before, after) if item is not None]
+        if before == after and not any(matches(strings(item.get("changed_paths"))) for item in entries):
+            continue
+        members: set[str] = set()
+        selectors: set[str] = set()
+        for item in entries:
+            members.update(strings(item.get("families")))
+            selectors.update(strings(item.get("selectors")))
+            selectors.update(strings(item.get("consumer_selectors", [])))
+        if not members or not selectors or not members <= (families[0].keys() | families[1].keys()):
+            raise ValueError("invalid coverage obligation relation")
+        current_members = strings(after["families"]) if after is not None else set()
+        current_selectors = (
+            strings(after["selectors"]) | strings(after.get("consumer_selectors", [])) if after is not None else set()
+        )
+        applicable_obligations[ident] = {
+            "families": sorted(members),
+            "required_selectors": sorted(selectors),
+            "current_families": sorted(current_members),
+            "current_selectors": sorted(current_selectors),
+            "removed": after is None or not members <= current_members or not selectors <= current_selectors,
+        }
+    obligation_members = {member for item in applicable_obligations.values() for member in item["families"]}
+    for ident in sorted(families[0].keys() | families[1].keys()):
+        before, after = (version.get(ident) for version in families)
+        entries = [item for item in (before, after) if item is not None]
+        relevant = before is None or after is None or family_contract(before) != family_contract(after)
+        for item in entries:
+            applicability = item.get("applicability")
+            if not isinstance(applicability, dict):
+                raise ValueError("invalid coverage family applicability")
+            relevant = relevant or matches(strings(applicability.get("changed_paths")))
+        if not relevant and ident not in obligation_members:
+            continue
+        required = set().union(*(strings(item.get("regression_evidence", [])) for item in entries))
+        mapped: set[str] = set()
+        links = []
+        removed_mapping = False
+        for oid, obligation in applicable_obligations.items():
+            if ident in obligation["families"]:
+                links.append(oid)
+                if ident in obligation["current_families"]:
+                    mapped.update(obligation["current_selectors"])
+                removed_mapping = removed_mapping or obligation["removed"]
+        after_selectors = strings(after.get("regression_evidence", [])) if after is not None else set()
+        before_selectors = strings(before.get("regression_evidence", [])) if before is not None else set()
+        result[ident] = {
+            "required_selectors": sorted(required),
+            "mapped_selectors": sorted(mapped & required),
+            "obligations": links,
+            "removed": after is None or not before_selectors <= after_selectors or removed_mapping,
+            "lifecycle": after.get("lifecycle") if after is not None else None,
+        }
+    return {"families": result, "obligations": applicable_obligations}
 
 
 def preventive_selector_requirements(

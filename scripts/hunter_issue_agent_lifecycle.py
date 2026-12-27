@@ -594,7 +594,6 @@ def native_learning_target(
     archive_reader: Callable[[int], bytes] | None = None,
 ) -> NativeLearningTarget:
     """Authenticate an existing Reader/Knowledge completion; the artifact is a wake, never write proof."""
-    import hunter_canonicalization_candidate_pr as canonical
     import hunter_readiness_handoff as handoff
 
     def refuse(message: str) -> LifecycleRefused:
@@ -751,7 +750,7 @@ def native_learning_target(
     else:
         try:
             archive = archive_reader(aid)
-        except canonical.CanonicalizationCandidatePrError as error:
+        except handoff.CanonicalizationCandidatePrError as error:
             raise refuse("native artifact unavailable before verified intake") from error
     if not isinstance(archive, bytes):
         raise refuse("native artifact is not bytes")
@@ -764,8 +763,8 @@ def native_learning_target(
             with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
                 if sum(member.file_size for member in bundle.infolist()) > control.MAX_ARTIFACT_BYTES:
                     raise refuse("canonical Reader expanded artifact exceeds existing transport budget")
-            manifest, values, _ = canonical._verify_handoff(aid, dict(meta), archive, dict(run))
-        except (canonical.CanonicalizationCandidatePrError, OSError, zipfile.BadZipFile) as error:
+            manifest, values, _ = handoff._verify_handoff(aid, dict(meta), archive, dict(run))
+        except (handoff.CanonicalizationCandidatePrError, OSError, zipfile.BadZipFile) as error:
             raise refuse("canonical Reader handoff invalid") from error
         plan = manifest["plan"]
         if plan["state"] == "DEFERRED":
@@ -803,7 +802,7 @@ def native_learning_target(
                     or sum(m.file_size for m in members) > control.MAX_ARTIFACT_BYTES
                 ):
                     raise refuse("native artifact layout invalid")
-                doc = canonical._object(
+                doc = handoff._object(
                     bundle.read("readiness-handoff.json" if purpose == "resolve" else "learning-source.json")
                 )
                 if purpose == "resolve":
@@ -841,13 +840,13 @@ def native_learning_target(
                     ):
                         raise refuse("Reader source manifest invalid")
                     number, head, base = doc["pr"], doc["head"], doc["base"]
-                    observations = tuple(canonical._observations(raw))
+                    observations = tuple(handoff._observations(raw))
         except (
             OSError,
             ValueError,
             RuntimeError,
             zipfile.BadZipFile,
-            canonical.CanonicalizationCandidatePrError,
+            handoff.CanonicalizationCandidatePrError,
         ) as error:
             raise refuse("native learning artifact could not be decoded") from error
     if (
