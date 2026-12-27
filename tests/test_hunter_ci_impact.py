@@ -2708,7 +2708,12 @@ def test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic(tmp
     assert failed in log and "pending" in log
 
 
-def _environment_fixture_repo(tmp_path, *, marker='os.environ.get("HUNTER_RUN_REAL_SAMPLE_E2E") != "1"'):
+def _environment_fixture_repo(
+    tmp_path,
+    *,
+    marker='os.environ.get("HUNTER_RUN_REAL_SAMPLE_E2E") != "1"',
+    owner_condition="github.actor == github.repository_owner",
+):
     """An actual immutable base with an owner-restricted opt-in proof lane."""
     import subprocess
 
@@ -2724,7 +2729,7 @@ def _environment_fixture_repo(tmp_path, *, marker='os.environ.get("HUNTER_RUN_RE
     workflows.mkdir(parents=True)
     (workflows / "canary.yml").write_text(
         "name: existing canary\non: workflow_dispatch\njobs:\n"
-        "  canary:\n    if: github.actor == github.repository_owner\n"
+        f"  canary:\n    if: {owner_condition}\n"
         "    runs-on: ubuntu-latest\n    steps:\n"
         "      - env:\n          HUNTER_RUN_REAL_SAMPLE_E2E: '1'\n"
         "        run: python -m pytest -q tests/test_environment.py\n"
@@ -2927,3 +2932,58 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     assert [row["selector"] for row in ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)] == [
         broker
     ]
+
+
+@pytest.mark.parametrize(
+    "condition,allowed",
+    [
+        ("github.actor == github.repository_owner || true", False),
+        ("(github.actor == github.repository_owner && x) || y", False),
+        ("!(github.actor == github.repository_owner)", False),
+        ("(github.actor == github.repository_owner && x) || (y && github.actor == github.repository_owner)", True),
+    ],
+)
+def test_532_environment_owner_gate_must_hold_on_every_branch(tmp_path, condition, allowed):
+    import hunter_ci_impact as ci
+
+    head, _path = _environment_fixture_repo(tmp_path, owner_condition=condition)
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    node = "tests/test_environment.py::test_environment"
+    rows = ci._environment_deferred_focus(tmp_path, (), (), (node,), trace)
+    assert bool(rows) is allowed
+    if allowed:
+        assert rows[0]["proof_state"] == "unproven"
+        assert rows[0]["route_authority"] == "declaration_only"
+
+
+@pytest.mark.parametrize(
+    "command,allowed",
+    [
+        ("echo python scripts/hunter_pr_preflight.py", False),
+        ("python scripts/hunter_pr_preflight.py --mode normal", True),
+    ],
+)
+def test_532_native_environment_route_is_declaration_not_collection(tmp_path, monkeypatch, command, allowed):
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_linux.py").write_text(
+        'import sys\nimport pytest\n@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux")\ndef test_native(): pass\n'
+    )
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "hunter-pre-pr-preflight.yml").write_text(
+        f"jobs:\n  native:\n    runs-on: ubuntu-latest\n    steps:\n      - run: {command}\n"
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    monkeypatch.setattr(ci.sys, "platform", "darwin")
+    rows = ci._environment_deferred_focus(tmp_path, (), (), ("tests/test_linux.py::test_native",), trace)
+    assert bool(rows) is allowed
+    if allowed:
+        assert rows[0]["route_authority"] == "declaration_only"
+        assert rows[0]["proof_state"] == "unproven"
+        assert rows[0]["state"] == "not_executed"

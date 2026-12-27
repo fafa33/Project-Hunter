@@ -1268,6 +1268,27 @@ def _environment_deferred_focus(
         immutable_bytes[path] = original
         return original
 
+    def owner_required(condition: str) -> bool:
+        """Prove the owner comparison is necessary in every disjunct; never eval."""
+        expression = condition.strip()
+        if expression.startswith("${{") and expression.endswith("}}"):
+            expression = expression[3:-2].strip()
+        try:
+            body = ast.parse("(" + expression.replace("&&", " and ").replace("||", " or ") + ")", mode="eval").body
+        except SyntaxError:
+            return False
+        owner = ast.dump(ast.parse("github.actor == github.repository_owner", mode="eval").body)
+
+        def requires(node: ast.AST) -> bool:
+            if ast.dump(node) == owner:
+                return True
+            if isinstance(node, ast.BoolOp):
+                verdicts = (requires(child) for child in node.values)
+                return any(verdicts) if isinstance(node.op, ast.And) else all(verdicts)
+            return False
+
+        return requires(body)
+
     # Only existing owner-restricted workflow declarations, never an ambient
     # flag alone, may establish an opt-in canary as a different execution lane.
     def canary(flag: str, path: str, selector: str) -> tuple[str, str] | None:
@@ -1280,7 +1301,7 @@ def _environment_deferred_focus(
                 raw = immutable(workflow)
                 doc = yaml.safe_load(raw)
                 for job in doc.get("jobs", {}).values():
-                    if "github.actor == github.repository_owner" not in str(job.get("if", "")):
+                    if not owner_required(str(job.get("if", ""))):
                         continue
                     for step in job.get("steps", []):
                         if step.get("env", {}).get(flag) != "1":
@@ -1313,10 +1334,16 @@ def _environment_deferred_focus(
             raw = immutable(path)
             doc = yaml.safe_load(raw)
             for job in doc.get("jobs", {}).values():
-                if str(job.get("runs-on", "")).startswith("ubuntu-") and any(
-                    "python scripts/hunter_pr_preflight.py" in str(step.get("run", "")) for step in job.get("steps", [])
-                ):
-                    return path, hashlib.sha256(raw).hexdigest()
+                if not str(job.get("runs-on", "")).startswith("ubuntu-"):
+                    continue
+                for step in job.get("steps", []):
+                    for line in str(step.get("run", "")).splitlines():
+                        argv = shlex.split(line)
+                        if argv[:2] in (
+                            ["python", "scripts/hunter_pr_preflight.py"],
+                            ["python3", "scripts/hunter_pr_preflight.py"],
+                        ):
+                            return path, hashlib.sha256(raw).hexdigest()
         except (OSError, ValueError, TypeError, AttributeError, subprocess.CalledProcessError, yaml.YAMLError):
             pass
         return None
@@ -1411,6 +1438,10 @@ def _environment_deferred_focus(
                     "selector": selector,
                     "state": "not_executed",
                     "reason": "separate_environment_lane",
+                    # A protected declaration makes a distinct route plausible,
+                    # not a collection, authorization, execution or coverage witness.
+                    "route_authority": "declaration_only",
+                    "proof_state": "unproven",
                     "base": base,
                     "head": head,
                     "test_sha256": hashlib.sha256(raw).hexdigest(),
