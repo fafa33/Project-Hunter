@@ -2706,3 +2706,224 @@ def test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic(tmp
     assert inputs[pending]["error"] == "not run after definitive refusal"
     log = capsys.readouterr().out
     assert failed in log and "pending" in log
+
+
+def _environment_fixture_repo(tmp_path, *, marker='os.environ.get("HUNTER_RUN_REAL_SAMPLE_E2E") != "1"'):
+    """An actual immutable base with an owner-restricted opt-in proof lane."""
+    import subprocess
+
+    (tmp_path / "tests").mkdir()
+    path = tmp_path / "tests/test_environment.py"
+    path.write_text(
+        "import os\nimport pytest\nimport sys\n"
+        "def test_local(): pass\n"
+        f"@pytest.mark.skipif({marker}, reason='environment-specific proof')\n"
+        "def test_environment():\n    raise AssertionError('must never run in local lane')\n"
+    )
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "canary.yml").write_text(
+        "name: existing canary\non: workflow_dispatch\njobs:\n"
+        "  canary:\n    if: github.actor == github.repository_owner\n"
+        "    runs-on: ubuntu-latest\n    steps:\n"
+        "      - env:\n          HUNTER_RUN_REAL_SAMPLE_E2E: '1'\n"
+        "        run: python -m pytest -q tests/test_environment.py\n"
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(("git", "rev-parse", "HEAD"), cwd=tmp_path, text=True).strip()
+    return head, path
+
+
+def test_532_environment_specific_focus_is_retained_without_local_dispatch(tmp_path, monkeypatch):
+    import hunter_ci_impact as ci
+
+    head, _path = _environment_fixture_repo(tmp_path)
+    # A caller flag cannot authorize the distinct live proof lane.
+    monkeypatch.setenv("HUNTER_RUN_REAL_SAMPLE_E2E", "1")
+    local = "tests/test_environment.py::test_local"
+    special = "tests/test_environment.py::test_environment"
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    record, code = ci.execute_obligations(
+        tmp_path,
+        ({"id": "PO-LOCAL", "selectors": (local,)},),
+        focused_nodes=(local, special),
+        trace=trace,
+    )
+    assert code == 0, record
+    assert record["execution"]["invocations"] == 1
+    assert record["execution"]["batches"][0]["tests"] == 1
+    deferred = record["execution"]["environment_deferred"]
+    assert [row["selector"] for row in deferred] == [special]
+    assert deferred[0]["state"] == "not_executed"
+    assert deferred[0]["base"] == deferred[0]["head"] == head
+    assert record["trusted_proof"] is False
+    assert [r["selector"] for r in record["test_inputs"]] == [local]
+
+
+def test_532_mixed_focused_skip_is_not_covered_by_another_green_case(tmp_path):
+    import hunter_ci_impact as ci
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_mixed.py").write_text(
+        "import pytest\ndef test_ok(): pass\ndef test_missing(): pytest.skip('required proof missing')\n"
+    )
+    _init_obligation_repo(tmp_path)
+    record, code = ci.execute_obligations(
+        tmp_path, (), focused_nodes=("tests/test_mixed.py::test_ok", "tests/test_mixed.py::test_missing")
+    )
+    assert code == 2, record
+    assert not record["execution"]["batches"][0]["focused_file_passed"]
+
+
+@pytest.mark.parametrize(
+    "scenario", ["registered", "changed_marker", "changed_workflow", "foreign_head", "unknown_guard", "missing_lane"]
+)
+def test_532_environment_deferral_refuses_untrusted_or_mandatory_evidence(tmp_path, monkeypatch, scenario):
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    marker = (
+        'not os.environ.get("REQUIRED_ASSET")'
+        if scenario == "unknown_guard"
+        else 'os.environ.get("HUNTER_RUN_REAL_SAMPLE_E2E") != "1"'
+    )
+    base, path = _environment_fixture_repo(tmp_path, marker=marker)
+    head = base
+    workflow = tmp_path / ".github/workflows/canary.yml"
+    if scenario == "changed_marker":
+        path.write_text(path.read_text().replace("environment-specific proof", "changed by candidate"))
+    if scenario == "changed_workflow":
+        workflow.write_text(workflow.read_text().replace("github.repository_owner", "'anyone'"))
+    if scenario == "missing_lane":
+        workflow.unlink()
+    if scenario in {"changed_marker", "changed_workflow", "missing_lane"}:
+        subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "delta",
+            ],
+            cwd=tmp_path,
+            check=True,
+        )
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    if scenario == "foreign_head":
+        head = "b" * 40
+    monkeypatch.delenv("REQUIRED_ASSET", raising=False)
+    monkeypatch.setenv("HUNTER_RUN_REAL_SAMPLE_E2E", "1")
+    local = "tests/test_environment.py::test_local"
+    special = "tests/test_environment.py::test_environment"
+    assert "HUNTER_RUN_REAL_SAMPLE_E2E" not in ci.preventive_environment()
+    mandatory = (local, special) if scenario == "registered" else (local,)
+    trace = ci.SelectionTrace(base, head, started=0, clock=lambda: 10.0)
+    record, code = ci.execute_obligations(
+        tmp_path,
+        ({"id": "PO-LOCAL", "selectors": mandatory},),
+        focused_nodes=(local, special),
+        trace=trace,
+    )
+    assert code == 2, record
+    assert not record["execution"].get("environment_deferred")
+    assert record["execution"]["batches"][0]["failed_cases"][0]["status"] == "skipped"
+    assert record["trusted_proof"] is False
+
+
+def test_532_environment_deferral_keeps_coverage_incomplete_at_decoder(tmp_path, capsys):
+    import hashlib
+    import json
+
+    import hunter_ci_impact as ci
+
+    head, _path = _environment_fixture_repo(tmp_path)
+    local = "tests/test_environment.py::test_local"
+    special = "tests/test_environment.py::test_environment"
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    trace.coverage_inventory = {
+        "base": head,
+        "head": head,
+        "registry_sha256": {},
+        "scope_sha256": "test-inventory",
+        "families": {
+            "DFF-A": {
+                "required_selectors": [local],
+                "mapped_selectors": [local],
+                "removed": False,
+                "lifecycle": "regression-tested",
+            }
+        },
+        "obligations": {"PO-LOCAL": {"required_selectors": [local], "current_selectors": [local], "removed": False}},
+    }
+    trace.register({"id": "PO-LOCAL", "families": ["DFF-A"], "selectors": (local,)}, "explicit_obligation")
+    trace.event("focused_changed", special, "tests/test_environment.py")
+    record, code = ci.execute_obligations(
+        tmp_path,
+        ({"id": "PO-LOCAL", "selectors": (local,)},),
+        focused_nodes=(local, special),
+        trace=trace,
+    )
+    assert code == 0
+    assert record["coverage_observation"]["state"] == "incomplete"
+    raw = json.dumps(record, sort_keys=True).encode()
+    observed = ci.decode_coverage_observation(
+        raw,
+        expected_digest=record["evidence_digest"],
+        expected_receipt_sha256=hashlib.sha256(raw).hexdigest(),
+        expected_budget_met=True,
+        expected_inventory=trace.coverage_inventory,
+        expected_unknown_paths=(),
+        base=head,
+        head=head,
+        content_identity=record["content_identity"],
+        workspace=tmp_path,
+    )
+    assert observed["state"] == "incomplete" and observed["semantic_coverage"] == "unproven"
+    assert record["execution"]["environment_deferred"][0]["selector"] == special
+    ci._emit_preventive_record(record, code, trace=trace, workspace=tmp_path)
+    assert "coverage_consumer_state" in capsys.readouterr().out
+
+
+def test_532_protected_environment_declarations_cover_module_and_platform(tmp_path, monkeypatch):
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_module_canary.py").write_text(
+        'import os\nimport pytest\npytestmark = pytest.mark.skipif(os.environ.get("HUNTER_RUN_REAL_BROKER_E2E") != "1", reason="broker")\ndef test_broker(): pass\n'
+    )
+    (tmp_path / "tests/test_platform.py").write_text(
+        'import sys\nimport pytest\n@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux")\ndef test_linux(): pass\n'
+    )
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "broker.yml").write_text(
+        "jobs:\n  canary:\n    if: github.actor == github.repository_owner\n    steps:\n"
+        "      - env:\n          HUNTER_RUN_REAL_BROKER_E2E: '1'\n        run: python -m pytest -q tests/test_module_canary.py\n"
+    )
+    (workflows / "hunter-pre-pr-preflight.yml").write_text(
+        "jobs:\n  native:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: python scripts/hunter_pr_preflight.py --mode normal\n"
+    )
+    _init_obligation_repo(tmp_path)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
+    broker = "tests/test_module_canary.py::test_broker"
+    linux = "tests/test_platform.py::test_linux"
+    monkeypatch.setattr(ci.sys, "platform", "darwin")
+    rows = ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)
+    assert {row["selector"] for row in rows} == {broker, linux}
+    assert all(row["state"] == "not_executed" for row in rows)
+    # Platform-native execution remains due in its actual environment.
+    monkeypatch.setattr(ci.sys, "platform", "linux")
+    assert [row["selector"] for row in ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)] == [
+        broker
+    ]
