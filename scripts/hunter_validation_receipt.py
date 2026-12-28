@@ -448,6 +448,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "store_preventive_checkpoint": {
                     "91be0530f7870fe61d9e5a8ba3acb629a189c50ea51f83dd7babe243a8e61446",
                     "73d639e4cc3fd18b0ecea55552af03ca3b2550351f0f9b195786b2cef93299b9",
+                    "89c0fa2c36858133c851c6f47638da6d820bc38b0fa503a7bad1d12dc18d6432",
                 },
             }
             for node in tree.body:
@@ -1394,6 +1395,11 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
             result = envelope(zlib.compress(data))
             if len(result) > _PREVENTIVE_WIRE_LIMIT:
                 result = envelope(lzma.compress(data, format=lzma.FORMAT_XZ, preset=3))
+            if len(result) > _PREVENTIVE_WIRE_LIMIT:
+                # The normal XZ profile remains within the existing 16 MiB
+                # decoder memory bound. Use it only when the fast profile
+                # cannot carry the complete signed evidence under the wire cap.
+                result = envelope(lzma.compress(data, format=lzma.FORMAT_XZ, preset=6))
             return result
 
         envelope = encode(data)

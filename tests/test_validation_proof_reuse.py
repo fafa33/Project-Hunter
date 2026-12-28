@@ -1781,6 +1781,15 @@ def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bou
     path.write_text(json.dumps(envelope))
     assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
     path.write_bytes(original)
+    # The actual multi-generation package crossed the fast XZ profile's
+    # wire budget while still fitting with the bounded normal profile.
+    tight = len(base64.b64encode(lzma.compress(data, preset=6))) + 1024
+    assert tight < len(base64.b64encode(lzma.compress(data, preset=3)))
+    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", tight)
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    original = path.read_bytes()
+    assert len(original) <= tight
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
     monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
     assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
     assert not receipts.store_preventive_checkpoint(tmp_path, document, signer)
