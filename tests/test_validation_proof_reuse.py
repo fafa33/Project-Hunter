@@ -1767,33 +1767,75 @@ def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bou
         "plans": {"prior": {"inventory": inventory}},
     }
     data = receipts._preventive_bytes(document)
-    limit = len(base64.b64encode(lzma.compress(data, preset=3))) + 1024
-    assert len(base64.b64encode(zlib.compress(data))) > limit
-    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", limit)
-    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    fast = len(base64.b64encode(lzma.compress(data, preset=3)))
+    tight = len(base64.b64encode(lzma.compress(data, preset=6))) + 1024
+    assert len(base64.b64encode(zlib.compress(data))) > fast > tight
+    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", tight)
     path = receipts.preventive_checkpoint_path(tmp_path)
-    original = path.read_bytes()
+    path.parent.mkdir(parents=True)
+    # Authentic legacy XZ evidence remains readable, including the bounded
+    # fallback used before the structurally growing signed root.
+    legacy = receipts._preventive_bytes(
+        {
+            "payload": base64.b64encode(lzma.compress(data, preset=6)).decode(),
+            "signature": base64.b64encode(signer.sign(data)).decode(),
+        }
+    )
+    path.write_bytes(legacy)
     assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
-    envelope = json.loads(original)
+    envelope = json.loads(legacy)
     encoded = base64.b64decode(envelope["payload"])
-    assert encoded.startswith(b"\xfd7zXZ\x00")
     envelope["payload"] = base64.b64encode(encoded + lzma.compress(b"extra")).decode()
     path.write_text(json.dumps(envelope))
     assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
-    path.write_bytes(original)
-    # The actual multi-generation package crossed the fast XZ profile's
-    # wire budget while still fitting with the bounded normal profile.
-    tight = len(base64.b64encode(lzma.compress(data, preset=6))) + 1024
-    assert tight < len(base64.b64encode(lzma.compress(data, preset=3)))
-    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", tight)
+    path.write_bytes(legacy)
+    with monkeypatch.context() as legacy_bound:
+        legacy_bound.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
+        assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
     assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
-    original = path.read_bytes()
-    assert len(original) <= tight
-    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    legacy_digest = hashlib.sha256(legacy).hexdigest()
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, legacy_digest) == (
+        document,
+        None,
+    )
+    generation = path.read_bytes()
+    generation_digest = hashlib.sha256(generation).hexdigest()
+    # Natural growth beyond both whole-document bounds is allowed; each
+    # content-addressed page and signed root is independently bounded.
     monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
+    grown = {
+        **document,
+        "plans": {str(i): {"inventory": inventory[i:] + inventory[:i]} for i in range(7)},
+    }
+    assert len(receipts._preventive_bytes(grown)) > receipts._PREVENTIVE_RAW_LIMIT
+    assert receipts.store_preventive_checkpoint(tmp_path, grown, signer)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, generation_digest) == (document, legacy_digest)
+    current = path.read_bytes()
+    raw_root = receipts._preventive_decode_envelope(current, signer)
+    objects = path.parent / "preventive.objects"
+    assert len(current) <= tight and all(item.stat().st_size <= tight for item in objects.iterdir())
+    page = objects / raw_root["root"]
+    original = page.read_bytes()
+    page.write_bytes(original + b"bad")
     assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
-    assert not receipts.store_preventive_checkpoint(tmp_path, document, signer)
-    assert path.read_bytes() == original
+    page.write_bytes(original)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    page.unlink()
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    page.symlink_to(path)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    page.unlink()
+    page.write_bytes(original)
+    path.write_text("{}")
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, generation_digest) == (document, legacy_digest)
+    path.write_bytes(current)
+    # Independent recovery and atomic refusal preserve every earlier root.
+    too_large = {**grown, "oversized_individual_value": "x" * (tight + 1)}
+    assert not receipts.store_preventive_checkpoint(tmp_path, too_large, signer)
+    assert path.read_bytes() == current
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
 
 
 def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, monkeypatch):
@@ -1838,9 +1880,17 @@ def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, mon
     bound = max(len(packed), len(receipts._preventive_bytes(document["current"]["plan"]))) + 100
     assert len(expanded) > bound
     monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", bound)
-    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    # Preserve the old packed signed transport as an independent recovery
+    # generation while exercising the same hostile legacy reader.
     path = receipts.preventive_checkpoint_path(tmp_path)
-    original = path.read_bytes()
+    path.parent.mkdir(parents=True)
+    original = receipts._preventive_bytes(
+        {
+            "payload": base64.b64encode(lzma.compress(packed)).decode(),
+            "signature": base64.b64encode(signer.sign(packed)).decode(),
+        }
+    )
+    path.write_bytes(original)
     assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
     forged = json.loads(packed)
     forged["document"]["current"]["plan"]["order"] = len(forged["pool"])
@@ -1857,6 +1907,13 @@ def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, mon
     assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
     path.write_bytes(original)
     assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    digest = hashlib.sha256(original).hexdigest()
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, digest) == (
+        document,
+        None,
+    )
 
 
 def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(tmp_path):

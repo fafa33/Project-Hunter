@@ -2924,7 +2924,9 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
         'import os\nimport pytest\npytestmark = pytest.mark.skipif(os.environ.get("HUNTER_RUN_REAL_BROKER_E2E") != "1", reason="broker")\ndef test_broker(): pass\n'
     )
     (tmp_path / "tests/test_platform.py").write_text(
-        'import sys\nimport pytest\n@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux")\ndef test_linux(): pass\n'
+        "import sys\nimport pytest\ndef test_local(): pass\n"
+        '@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux")\n'
+        'def test_linux(): raise AssertionError("Linux-only proof must not dispatch in the Mac lane")\n'
     )
     workflows = tmp_path / ".github/workflows"
     workflows.mkdir(parents=True)
@@ -2933,7 +2935,9 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
         "      - env:\n          HUNTER_RUN_REAL_BROKER_E2E: '1'\n        run: python -m pytest -q tests/test_module_canary.py\n"
     )
     (workflows / "hunter-pre-pr-preflight.yml").write_text(
-        "jobs:\n  native:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "jobs:\n  other:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: |\n          python -m pip install " + chr(92) + "\n            pytest\n"
+        "  native:\n    runs-on: ubuntu-latest\n    steps:\n"
         "      - run: python scripts/hunter_pr_preflight.py --mode normal\n"
     )
     _init_obligation_repo(tmp_path)
@@ -2945,6 +2949,18 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     rows = ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)
     assert {row["selector"] for row in rows} == {broker, linux}
     assert all(row["state"] == "not_executed" for row in rows)
+    # Native collection of an automatically selected entire file keeps
+    # every case in the inventory, but executes only the applicable local
+    # cases; a protected environment declaration is not a PASS.
+    record, code = ci.execute_obligations(
+        tmp_path, (), focused_files=("tests/test_platform.py", "tests/test_module_canary.py"), trace=trace
+    )
+    assert code == 0, record
+    assert {row["selector"] for row in record["execution"]["environment_deferred"]} == {broker, linux}
+    assert record["execution"]["invocations"] == 1
+    assert record["execution"]["batches"][0]["tests"] == 1
+    assert record["trusted_proof"] is False
+    assert not ci._environment_deferred_focus(tmp_path, ("tests/test_platform.py",), (), (linux,), trace)
     # Platform-native execution remains due in its actual environment.
     monkeypatch.setattr(ci.sys, "platform", "linux")
     assert [row["selector"] for row in ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)] == [

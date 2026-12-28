@@ -316,6 +316,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         # All other producer statements, including actual JUnit extraction
         # and status/durable signing, must compare exactly.
         additive_guards = {
+            "execute_obligations": {"bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868"},
             "__init__": {
                 "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
                 "dac94d4d01a459ffc238212aa44b6b120a815bb92a0d2c4f60c75182ec52cea2",
@@ -415,6 +416,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             # again against the current exact native collection; arbitrary
             # future parser edits fail the definition migration comparison.
             identity_repairs = {
+                "_environment_deferred_focus": {
+                    "7cf95db31c4c94abf7aaa4dfc27378bcefecaa67405d4c7806ef1d58f5a68417",
+                    "bb862df0b835f465cc41700d8b4de9d1d78b6367cd0d41fabfe322f582604d70",
+                },
                 "_junit_case_identity": {
                     "e659a03e3f692e34b8eb7f06a1493a4109adc71279f1c5c145c0c426f976b434",
                     "57230e69902a49e3c9026f41f5648871240063e70aa1696c95f26b6b9cd19a74",
@@ -444,13 +449,31 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "load_preventive_checkpoint": {
                     "a0a150a5474f760ff15a97b50f11ef55457b4366a7c0fc2c9c66cb52ef3f56d4",
                     "bb8b01c407d5bfd835464021813083851f4d7c4839ba4307d01d4321f88114ae",
+                    "c5244e3e7519c4c69e15819636123fc99c51005ad0c12e7ae527fce68e364e18",
                 },
                 "store_preventive_checkpoint": {
                     "91be0530f7870fe61d9e5a8ba3acb629a189c50ea51f83dd7babe243a8e61446",
                     "73d639e4cc3fd18b0ecea55552af03ca3b2550351f0f9b195786b2cef93299b9",
                     "89c0fa2c36858133c851c6f47638da6d820bc38b0fa503a7bad1d12dc18d6432",
+                    "aa67feebc1415f82401f460d0f20c7229bbf0156d469df28e0a27d80482b5272",
                 },
             }
+            storage_additions = {
+                "_preventive_decode_envelope": "ff9416be282a4782599c8c3e6be589d81a844d0d5d42c0460bdb6e990100ce4c",
+                "_preventive_get_object": "696a3571c5569a0db564d95f29e7abde5d681ccac323ca8010d46ee3b31a9a0d",
+                "_preventive_object_path": "3059ad6ed6c7de313bb435d87eb9ebccfc09246710ad15eb3dc803641557b397",
+                "_preventive_page_tree": "6dc0710e02aff64b3119f5433a1e3753940b8b4f2b58847c8dfcaee362268b59",
+                "_preventive_put_object": "c82247a4012efd48401b008ca8c0d16e44c84bd0112e176ec1e9d35101f31a12",
+                "_preventive_read_bounded": "00d30aae2fb955853a16111467890781e8d7a114b5b8cdbc4b5dc1b87283e8e9",
+                "_preventive_restore_envelope": "19f9028d6c04915d4df741035d440e044c10b87b377da264385afd063c4d8c38",
+                "_preventive_restore_tree": "49d1a48c2832a3a3d41fd94186bbc64119579336237a8e1dc289c5f381375a97",
+                "recover_preventive_checkpoint": "45a4c20308fd968cfbbed4d9a085ca569a80cbd2e055844802ef40e4c00c7138",
+            }
+            tree.body = [
+                node
+                for node in tree.body
+                if not (isinstance(node, ast.FunctionDef) and storage_additions.get(node.name) == fingerprint(node))
+            ]
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and fingerprint(node) in storage_repairs.get(node.name, set()):
                     node.body = [ast.Pass()]
@@ -1307,44 +1330,194 @@ def _unpack_preventive_document(packed: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
+def _preventive_read_bounded(path: Path) -> bytes:
+    """Read one regular object with the existing security limit, never a link."""
+    import stat
+
+    if not _checkpoint_path_safe(path):
+        raise ValueError("unsafe checkpoint object")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+        item = os.fstat(handle.fileno())
+        if not stat.S_ISREG(item.st_mode) or item.st_size > _PREVENTIVE_WIRE_LIMIT:
+            raise ValueError("invalid bounded checkpoint object")
+        data = handle.read(_PREVENTIVE_WIRE_LIMIT + 1)
+    if len(data) > _PREVENTIVE_WIRE_LIMIT:
+        raise ValueError("checkpoint object exceeds wire bound")
+    return data
+
+
+def _preventive_object_path(path: Path, digest: str) -> Path:
+    if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise ValueError("invalid checkpoint object digest")
+    directory = path.parent / "preventive.objects"
+    target = directory / digest
+    if not _checkpoint_path_safe(path.parent) or not _checkpoint_path_safe(target):
+        raise ValueError("unsafe checkpoint object directory")
+    return target
+
+
+def _preventive_get_object(path: Path, digest: str) -> bytes:
+    data = _preventive_read_bounded(_preventive_object_path(path, digest))
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("checkpoint object digest mismatch")
+    return data
+
+
+def _preventive_put_object(path: Path, data: bytes, stored: set[str]) -> str:
+    """Write immutable exact bytes; existing objects must match before reuse."""
+    if len(data) > _PREVENTIVE_WIRE_LIMIT:
+        raise ValueError("checkpoint object exceeds wire bound")
+    digest = hashlib.sha256(data).hexdigest()
+    if digest in stored:
+        return digest
+    target = _preventive_object_path(path, digest)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not _checkpoint_path_safe(target):
+        raise ValueError("unsafe checkpoint object directory")
+    try:
+        if _preventive_read_bounded(target) != data:
+            raise ValueError("checkpoint object changed")
+    except FileNotFoundError:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                # A concurrent creation cannot replace an immutable object.
+                os.link(temporary, target)
+            except FileExistsError:
+                if _preventive_read_bounded(target) != data:
+                    raise ValueError("checkpoint object changed") from None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+    stored.add(digest)
+    return digest
+
+
+def _preventive_page_tree(path: Path, value: Any, stored: set[str]) -> str:
+    """Content-addressed canonical pages; growth adds pages, not a larger cap."""
+    limit = min(_PREVENTIVE_WIRE_LIMIT, _PREVENTIVE_RAW_LIMIT)
+    data = _preventive_bytes(["v", value])
+    if len(data) <= limit:
+        return _preventive_put_object(path, data, stored)
+    if isinstance(value, dict) and value:
+        keys = sorted(value)
+        if len(keys) == 1:
+            key = keys[0]
+            node = ["e", key, _preventive_page_tree(path, value[key], stored)]
+        else:
+            midpoint = len(keys) // 2
+            node = [
+                "d",
+                _preventive_page_tree(path, {key: value[key] for key in keys[:midpoint]}, stored),
+                _preventive_page_tree(path, {key: value[key] for key in keys[midpoint:]}, stored),
+            ]
+    elif isinstance(value, (list, tuple)) and value:
+        if len(value) == 1:
+            node = ["i", _preventive_page_tree(path, value[0], stored)]
+        else:
+            midpoint = len(value) // 2
+            node = [
+                "l",
+                _preventive_page_tree(path, value[:midpoint], stored),
+                _preventive_page_tree(path, value[midpoint:], stored),
+            ]
+    else:
+        raise ValueError("individual checkpoint value exceeds security bound")
+    page = _preventive_bytes(node)
+    if len(page) > limit:
+        raise ValueError("checkpoint page index exceeds security bound")
+    return _preventive_put_object(path, page, stored)
+
+
+def _preventive_restore_tree(path: Path, digest: str, active: set[str]) -> Any:
+    """Authenticate each bounded page by its signed-root hash chain."""
+    if digest in active:
+        raise ValueError("cyclic checkpoint object")
+    active.add(digest)
+    try:
+        raw = _preventive_get_object(path, digest)
+        if len(raw) > _PREVENTIVE_RAW_LIMIT:
+            raise ValueError("checkpoint page exceeds raw bound")
+        row = json.loads(raw)
+        if not isinstance(row, list) or not row or _preventive_bytes(row) != raw:
+            raise ValueError("noncanonical checkpoint page")
+        if row[0] == "v" and len(row) == 2:
+            return row[1]
+        if row[0] == "e" and len(row) == 3 and isinstance(row[1], str):
+            return {row[1]: _preventive_restore_tree(path, row[2], active)}
+        if row[0] == "i" and len(row) == 2:
+            return [_preventive_restore_tree(path, row[1], active)]
+        if row[0] in ("d", "l") and len(row) == 3:
+            left = _preventive_restore_tree(path, row[1], active)
+            right = _preventive_restore_tree(path, row[2], active)
+            if row[0] == "d" and isinstance(left, dict) and isinstance(right, dict) and not left.keys() & right.keys():
+                return {**left, **right}
+            if row[0] == "l" and isinstance(left, list) and isinstance(right, list):
+                return left + right
+        raise ValueError("invalid checkpoint page")
+    finally:
+        active.remove(digest)
+
+
+def _preventive_decode_envelope(raw: bytes, signer: PreventiveSigner) -> dict[str, Any]:
+    """Authenticate the existing signed envelope before interpreting its schema."""
+    envelope = json.loads(raw)
+    if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
+        raise ValueError("invalid checkpoint envelope")
+    encoded = base64.b64decode(envelope["payload"], validate=True)
+    if encoded.startswith(_PREVENTIVE_XZ_MAGIC):
+        xz = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_PREVENTIVE_XZ_MEMORY_LIMIT)
+        data = xz.decompress(encoded, max_length=_PREVENTIVE_RAW_LIMIT + 1)
+        if len(data) > _PREVENTIVE_RAW_LIMIT or not xz.eof or xz.unused_data:
+            raise ValueError("invalid bounded XZ checkpoint")
+    else:
+        decoder = zlib.decompressobj()
+        data = decoder.decompress(encoded, _PREVENTIVE_RAW_LIMIT + 1)
+        if len(data) > _PREVENTIVE_RAW_LIMIT or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            raise ValueError("invalid bounded checkpoint compression")
+    if not signer.verify(data, base64.b64decode(envelope["signature"], validate=True)):
+        raise ValueError("checkpoint signature invalid")
+    document = json.loads(data)
+    if not isinstance(document, dict) or _preventive_bytes(document) != data:
+        raise ValueError("noncanonical checkpoint")
+    return document
+
+
+def _preventive_restore_envelope(path: Path, raw: bytes, signer: PreventiveSigner) -> tuple[dict[str, Any], str | None]:
+    document = _preventive_decode_envelope(raw, signer)
+    previous = None
+    if document.get("schema") == "hunter.preventive-checkpoint-index/1":
+        if set(document) != {"schema", "root", "previous"}:
+            raise ValueError("invalid checkpoint root")
+        previous = document["previous"]
+        if previous is not None:
+            # One bounded independent archive link; deeper history is loaded
+            # only on explicit recovery, not on the hot Resume path.
+            _preventive_get_object(path, previous)
+        document = _preventive_restore_tree(path, document["root"], set())
+    elif document.get("schema") == "hunter.preventive-checkpoint-packed/1":
+        document = _unpack_preventive_document(document)
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
+        or document.get("trusted_proof") is not False
+        or not isinstance(document.get("units"), dict)
+    ):
+        raise ValueError("invalid checkpoint logical document")
+    return document, previous
+
+
 def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str, Any] | None:
-    """Verify one bounded signed package instead of authenticating every unit."""
+    """Verify one signed root and its bounded immutable pages, including legacy."""
     path = preventive_checkpoint_path(root)
     try:
-        if not _checkpoint_path_safe(path) or not path.is_file() or path.stat().st_size > _PREVENTIVE_WIRE_LIMIT:
-            return None
-        envelope = json.loads(path.read_bytes())
-        if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
-            return None
-        encoded = base64.b64decode(envelope["payload"], validate=True)
-        # Legacy zlib receipts remain byte-for-byte authenticated. A larger
-        # dictionary is needed for repeated native plans beyond its 32KiB
-        # window; both codecs retain the same raw/wire security bounds.
-        if encoded.startswith(_PREVENTIVE_XZ_MAGIC):
-            xz = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_PREVENTIVE_XZ_MEMORY_LIMIT)
-            data = xz.decompress(encoded, max_length=_PREVENTIVE_RAW_LIMIT + 1)
-            if len(data) > _PREVENTIVE_RAW_LIMIT or not xz.eof or xz.unused_data:
-                return None
-        else:
-            decoder = zlib.decompressobj()
-            data = decoder.decompress(encoded, _PREVENTIVE_RAW_LIMIT + 1)
-            if len(data) > _PREVENTIVE_RAW_LIMIT or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-                return None
-        signature = base64.b64decode(envelope["signature"], validate=True)
-        if not signer.verify(data, signature):
-            return None
-        document = json.loads(data)
-        if not isinstance(document, dict) or _preventive_bytes(document) != data:
-            return None
-        if document.get("schema") == "hunter.preventive-checkpoint-packed/1":
-            document = _unpack_preventive_document(document)
-        if (
-            document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
-            or document.get("trusted_proof") is not False
-            or not isinstance(document.get("units"), dict)
-        ):
-            return None
-        return document
+        return _preventive_restore_envelope(path, _preventive_read_bounded(path), signer)[0]
     except (
         OSError,
         ValueError,
@@ -1352,6 +1525,35 @@ def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str
         KeyError,
         AttributeError,
         IndexError,
+        RecursionError,
+        zlib.error,
+        lzma.LZMAError,
+        subprocess.SubprocessError,
+    ):
+        return None
+
+
+def recover_preventive_checkpoint(
+    root: Path, signer: PreventiveSigner, generation: str
+) -> tuple[dict[str, Any], str | None] | None:
+    """Independently recover exact signed generation and its predecessor by digest."""
+    path = preventive_checkpoint_path(root)
+    try:
+        try:
+            raw = _preventive_get_object(path, generation)
+        except FileNotFoundError:
+            raw = _preventive_read_bounded(path)
+            if hashlib.sha256(raw).hexdigest() != generation:
+                return None
+        return _preventive_restore_envelope(path, raw, signer)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+        RecursionError,
         zlib.error,
         lzma.LZMAError,
         subprocess.SubprocessError,
@@ -1360,11 +1562,7 @@ def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str
 
 
 def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: PreventiveSigner) -> bool:
-    """One signed, atomically replaced durable checkpoint after a successful batch.
-
-    A crash cannot promote partial bytes. Failed signing or size overflow leaves
-    the existing verified checkpoint intact and grants no new reuse.
-    """
+    """Atomically advance one signed root; preserve exact prior signed generations."""
     path = preventive_checkpoint_path(root)
     temporary: str | None = None
     try:
@@ -1372,46 +1570,55 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
             not _checkpoint_path_safe(path)
             or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
             or document.get("trusted_proof") is not False
+            or not isinstance(document.get("units"), dict)
         ):
             return False
-        # Multiple live historical plans share native inventory arrays. Keep
-        # the same wire/raw bounds and avoid serializing repeated full plans.
-        packed = len(document.get("plans", {})) >= 2
-        data = _pack_preventive_document(document) if packed else _preventive_bytes(document)
-        if len(data) > _PREVENTIVE_RAW_LIMIT and not packed:
-            data = _pack_preventive_document(document)
-            packed = True
+        stored: set[str] = set()
+        previous = None
+        prior = None
+        if path.exists():
+            prior = _preventive_read_bounded(path)
+            old_root = _preventive_decode_envelope(prior, signer)
+            if old_root.get("schema") not in {
+                PREVENTIVE_CHECKPOINT_SCHEMA,
+                "hunter.preventive-checkpoint-packed/1",
+                "hunter.preventive-checkpoint-index/1",
+            }:
+                return False
+            previous = _preventive_put_object(path, prior, stored)
+        tree = _preventive_page_tree(path, document, stored)
+        data = _preventive_bytes(
+            {
+                "schema": "hunter.preventive-checkpoint-index/1",
+                "root": tree,
+                "previous": previous,
+            }
+        )
         if len(data) > _PREVENTIVE_RAW_LIMIT:
             return False
-
-        def encode(data: bytes) -> bytes:
-            signature = signer.sign(data)
-
-            def envelope(payload: bytes) -> bytes:
-                return _preventive_bytes(
-                    {"payload": base64.b64encode(payload).decode(), "signature": base64.b64encode(signature).decode()}
-                )
-
-            result = envelope(zlib.compress(data))
-            if len(result) > _PREVENTIVE_WIRE_LIMIT:
-                result = envelope(lzma.compress(data, format=lzma.FORMAT_XZ, preset=3))
-            if len(result) > _PREVENTIVE_WIRE_LIMIT:
-                # The normal XZ profile remains within the existing 16 MiB
-                # decoder memory bound. Use it only when the fast profile
-                # cannot carry the complete signed evidence under the wire cap.
-                result = envelope(lzma.compress(data, format=lzma.FORMAT_XZ, preset=6))
-            return result
-
-        envelope = encode(data)
-        if len(envelope) > _PREVENTIVE_WIRE_LIMIT and not packed:
-            data = _pack_preventive_document(document)
-            if len(data) > _PREVENTIVE_RAW_LIMIT:
-                return False
-            envelope = encode(data)
+        signature = signer.sign(data)
+        envelope = _preventive_bytes(
+            {
+                "payload": base64.b64encode(zlib.compress(data)).decode(),
+                "signature": base64.b64encode(signature).decode(),
+            }
+        )
         if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
             return False
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Children and prior signed root are durable before the signed head.
+        directory = _preventive_object_path(path, tree).parent
+        descriptor = os.open(directory, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
         if not _checkpoint_path_safe(path):
+            return False
+        # The existing single writer must not overwrite a different root
+        # published while preparing this generation.
+        if (path.exists() and (prior is None or _preventive_read_bounded(path) != prior)) or (
+            not path.exists() and prior is not None
+        ):
             return False
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
             temporary = handle.name
@@ -1420,7 +1627,7 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
             os.fsync(handle.fileno())
         os.replace(temporary, path)
         temporary = None
-        descriptor = os.open(path.parent, os.O_RDONLY)
+        descriptor = os.open(path.parent, os.O_RDONLY | os.O_NOFOLLOW)
         try:
             os.fsync(descriptor)
         finally:
@@ -1433,6 +1640,8 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
         KeyError,
         AttributeError,
         IndexError,
+        RecursionError,
+        zlib.error,
         lzma.LZMAError,
         subprocess.SubprocessError,
     ):

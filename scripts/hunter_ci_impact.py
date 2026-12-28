@@ -1358,6 +1358,10 @@ def _environment_deferred_focus(
                     continue
                 for step in job.get("steps", []):
                     for line in str(step.get("run", "")).splitlines():
+                        # Unrelated shell continuations in other jobs cannot
+                        # negate an independently protected direct invocation.
+                        if not re.match(r"^\s*python(?:3)?\s+scripts/hunter_pr_preflight\.py(?:\s|$)", line):
+                            continue
                         argv = shlex.split(line)
                         if argv[:2] in (
                             ["python", "scripts/hunter_pr_preflight.py"],
@@ -3350,6 +3354,30 @@ def execute_obligations(
             collection["identity_changed"] = True
         execution["collection"] = collection
         print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
+    if collection is not None and collection["state"] == "collectable_not_executed" and focused_files:
+        # A graph-selected whole file is not a registered whole-file contract.
+        # Only the exact native inventory and unchanged protected declaration
+        # can split such a supplemental file into local and other-lane cases.
+        automatic = set(focused_files) - {_selector_file(selector) for selector in selectors}
+        native_nodes = tuple(node for path in sorted(automatic) for node in collection_nodes.get(path, ()))
+        other_lane = _environment_deferred_focus(workspace, selectors, (), native_nodes, trace)
+        if other_lane:
+            omitted = {row["selector"] for row in other_lane}
+            split_files = {_selector_file(node) for node in omitted}
+            focused_files = tuple(path for path in focused_files if path not in split_files)
+            local_nodes = tuple(node for node in local_nodes if _selector_file(node) not in split_files)
+            for path in sorted(split_files):
+                remaining = tuple(node for node in collection_nodes[path] if node not in omitted)
+                if remaining:
+                    collection_nodes[path] = remaining
+                    collected_sizes[path] = len(remaining)
+                    local_nodes += remaining
+                else:
+                    collection_nodes.pop(path)
+                    collected_sizes.pop(path)
+            deferred.extend(other_lane)
+            execution["environment_deferred"] = deferred
+            print("[Hunter Preventive Environment] " + json.dumps(other_lane, sort_keys=True), flush=True)
     if prerequisites_blocked or (collection is not None and collection["state"] == "blocked"):
         test_inputs = tuple(
             {
