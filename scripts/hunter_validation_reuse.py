@@ -1743,6 +1743,7 @@ class LocalPreventiveRun:
         self.environment_issue = ""
         self.sources: dict[str, str | None] = {}
         self.delta_resolver: Callable[[str], tuple[frozenset[str], bool]] | None = None
+        self.package_delta_resolver: Callable[[str, Mapping[str, Any]], bool] | None = None
         self.delta_cache: dict[str, tuple[frozenset[str], bool]] = {}
         self.current: dict[str, dict[str, Any]] = {}
         self.package_sha256 = ""
@@ -1820,8 +1821,17 @@ class LocalPreventiveRun:
         if not manifests or set(manifests) != set(inputs) or set(manifests) != set(contracts):
             return False
         table = sorted({entry for members in inputs.values() for entry in members})
-        if len({path for path, _ in table}) != len(table):
+        raw_inputs = [(path, value) for path, value in table if not value.startswith("functional-python ")]
+        if len({path for path, _ in raw_inputs}) != len(raw_inputs):
             return False
+        for key, members in inputs.items():
+            projected = [(path, value) for path, value in members if value.startswith("functional-python ")]
+            manifest = manifests[key]
+            if projected and (
+                len(projected) != 1
+                or projected[0] != (manifest.get("test_file"), f"functional-python {manifest.get('source_projection')}")
+            ):
+                return False
         table_index = {entry: i for i, entry in enumerate(table)}
         packages = {}
         for path, manifest in sorted(manifests.items()):
@@ -1847,7 +1857,7 @@ class LocalPreventiveRun:
                 for item in obligations
             ]
             identity = {
-                "test_file": path,
+                "test_file": manifest.get("test_file", path),
                 "functional_contracts": responsibility,
                 "argv": manifest["argv"],
                 "tests": manifest["collection"],
@@ -1974,8 +1984,11 @@ class LocalPreventiveRun:
                 if source not in self.delta_cache:
                     self.delta_cache[source] = self.delta_resolver(source)
                 affected, unknown = self.delta_cache[source]
-                if unknown or path in affected:
+                if unknown:
                     return None
+                if path in affected or manifest.get("test_file", path) in affected:
+                    if self.package_delta_resolver is None or not self.package_delta_resolver(source, manifest):
+                        return None
             return prior
         finally:
             self.authentication_seconds += time.monotonic() - began

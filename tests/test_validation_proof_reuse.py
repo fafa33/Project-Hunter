@@ -1826,3 +1826,95 @@ def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(
     receipts.preventive_checkpoint_path(repo).write_text("{}")
     with pytest.raises(receipts.ValidationEvidenceUnavailable):
         reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+
+
+def test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    file = "tests/test_contract.py"
+    journal = tmp_path / "body-log"
+    (repo / file).write_text(
+        "from pathlib import Path\n"
+        f"LOG = Path({str(journal)!r})\n"
+        "def test_a():\n    with LOG.open('a') as f: f.write('a\\n')\n"
+        "def test_b():\n    with LOG.open('a') as f: f.write('b\\n')\n"
+    )
+    key = tmp_path / "package-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed split candidate")
+    head = git("rev-parse", "HEAD")
+    run = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    nodes = (f"{file}::test_a", f"{file}::test_b")
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": [node], "consumer_selectors": []}
+        for name, node in zip(("A", "B"), nodes, strict=True)
+    ]
+    snapshot = _capture_dependency_snapshot(repo)
+    manifests = impact._local_preventive_manifests(
+        repo, (snapshot, _prepared_graph(snapshot)), run, nodes, (), (), {file: nodes}, obligations
+    )
+    assert len(manifests) == 2 and not journal.exists()
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert signed["current"]["state"] == "planned"
+    assert {v["test_file"] for v in signed["current"]["plan"]["packages"].values()} == {file}
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        impact.preventive_environment(),
+        collection_nodes={file: nodes},
+        incremental=run,
+        manifests=manifests,
+    )
+    assert len(batches) == 2 and all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["selector"] for row in inputs if row["outcome"] == "executed"} == set(nodes)
+    assert sorted(journal.read_text().splitlines()) == ["a", "b"]
+    assert run.seal("passed")
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert set(signed["current"]["units"]) == set(signed["current"]["plan"]["packages"])
+    # Limited correction to the B body changes the file blob, not A's
+    # proven independent functional source and actual execution inputs.
+    path = repo / file
+    path.write_text(path.read_text().replace("f.write('b\\n')", "f.write('b\\n'); assert 2 == 2"))
+    git("add", file)
+    git("commit", "-m", "signed limited B correction")
+    corrected = git("rev-parse", "HEAD")
+    assert corrected != head
+    resumed = reuse.LocalPreventiveRun(repo, head, corrected, signer, "definition", "environment")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    manifests = impact._local_preventive_manifests(repo, prepared, resumed, nodes, (), (), {file: nodes}, obligations)
+    resumed.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, corrected)
+    resumed.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+        repo, prepared, source, corrected, manifest
+    )
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        impact.preventive_environment(),
+        collection_nodes={file: nodes},
+        incremental=resumed,
+        manifests=manifests,
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert sorted(journal.read_text().splitlines()) == ["a", "b", "b"]
+    assert resumed.seal("passed")

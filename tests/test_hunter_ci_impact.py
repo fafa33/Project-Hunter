@@ -3215,3 +3215,86 @@ def test_532_lifecycle_loader_contract_selected_and_runs_before_broad_batch(tmp_
         assert witness.read_text().splitlines() == ["broad"] * 4
         assert len(batches) == 2
         assert batches[1]["tests"] == 4
+
+
+def test_532_functional_package_partition_preserves_contract_and_parameter_overlap():
+    import hunter_ci_impact as impact
+
+    file = "tests/test_contract.py"
+    nodes = tuple(f"{file}::{name}" for name in ("test_a[1]", "test_a[2]", "test_b", "test_c", "test_unregistered"))
+    obligations = (
+        {"id": "PO-A", "families": ["DFF-A"], "selectors": [f"{file}::test_a"], "consumer_selectors": []},
+        {
+            "id": "PO-B",
+            "families": ["DFF-B"],
+            "selectors": [f"{file}::test_b"],
+            "consumer_selectors": [f"{file}::test_a[2]"],
+        },
+        {"id": "PO-C", "families": ["DFF-C"], "selectors": [f"{file}::test_c"], "consumer_selectors": []},
+    )
+    plan = impact._functional_package_partition(file, nodes, obligations)
+    assert {node for package in plan for node in package["collection"]} == set(nodes)
+    assert sum(len(package["collection"]) for package in plan) == len(nodes)
+    families = {tuple(package["contract_ids"]): tuple(package["collection"]) for package in plan}
+    assert families[("PO-A", "PO-B")] == nodes[:3]
+    assert families[("PO-C",)] == (nodes[3],)
+    assert families[()] == (nodes[4],)
+    assert plan == impact._functional_package_partition(file, tuple(reversed(nodes)), tuple(reversed(obligations)))
+    partial = impact._functional_package_partition(file, nodes, (obligations[1],))
+    group = next(v for v in partial if v["contract_ids"] == ["PO-B"])
+    assert tuple(group["collection"]) == nodes[:3]
+    assert all(nodes[-1] not in v["collection"] for v in partial if v["contract_ids"])
+    import pytest
+
+    with pytest.raises(impact.receipts.ValidationEvidenceUnavailable):
+        impact._functional_package_partition(file, nodes, ({"id": "missing", "selectors": [f"{file}::test_absent"]},))
+
+
+def test_532_functional_package_fixture_isolation_is_explicit(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot
+
+    (tmp_path / "tests").mkdir()
+    file = "tests/test_contract.py"
+    conftest = "tests/conftest.py"
+    (tmp_path / file).write_text(
+        "import pytest\n@pytest.fixture\ndef local(): return 1\n"
+        "def test_a(local): assert local\ndef test_b(): assert True\n"
+    )
+    (tmp_path / conftest).write_text("import pytest\n@pytest.fixture(autouse=True)\ndef clean(): yield\n")
+    snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+    assert impact._functional_fixture_independence(snap, file, {file, conftest})
+    (tmp_path / conftest).write_text(
+        "import pytest\n@pytest.fixture(scope='module', autouse=True)\ndef shared(): yield\n"
+    )
+    snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+    assert not impact._functional_fixture_independence(snap, file, {file, conftest})
+    (tmp_path / conftest).write_text("import pytest\n@pytest.fixture(scope=get_scope())\ndef unknown(): yield\n")
+    snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+    assert not impact._functional_fixture_independence(snap, file, {file, conftest})
+
+
+def test_532_functional_source_projection_keeps_only_proved_independent_test_bodies():
+    import hunter_ci_impact as impact
+
+    file = "tests/test_contract.py"
+    source = "def shared(): return 1\ndef test_a(): assert shared()\ndef test_b(): assert False\n"
+    nodes = (f"{file}::test_a",)
+    original = impact._functional_test_source_projection(file, source, nodes)
+    assert original
+    assert (
+        impact._functional_test_source_projection(file, source.replace("assert False", "assert True"), nodes)
+        == original
+    )
+    assert impact._functional_test_source_projection(file, source.replace("return 1", "return 2"), nodes) != original
+    called = source.replace("assert shared()", "test_b()")
+    assert impact._functional_test_source_projection(file, called, nodes) != impact._functional_test_source_projection(
+        file, called.replace("assert False", "assert True"), nodes
+    )
+    assert (
+        impact._functional_test_source_projection(
+            file, source.replace("assert shared()", "assert open(__file__).read()"), nodes
+        )
+        is None
+    )

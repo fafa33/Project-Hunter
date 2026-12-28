@@ -1475,6 +1475,7 @@ def _execute_selector_batch(
     *,
     focused_file: str | None = None,
     focused_nodes: Sequence[str] = (),
+    invoked_nodes: Sequence[str] | None = None,
 ) -> tuple[tuple[dict[str, Any], ...], dict[str, Any]]:
     """Execute one deterministic pytest batch and attribute evidence per selector.
 
@@ -1484,10 +1485,17 @@ def _execute_selector_batch(
     cover a skipped, failed or uncollected one.
     """
     ordered = tuple(selectors)
-    invoked = _batch_arguments(ordered, focused_file, focused_nodes)
+    invoked = _batch_arguments(ordered, focused_file, focused_nodes) if invoked_nodes is None else tuple(invoked_nodes)
     selector_file = focused_file or (_selector_file(invoked[0]) if invoked else "")
     started = time.monotonic()
-    if any(selector.startswith("-") for selector in invoked):
+    if any(selector.startswith("-") for selector in invoked) or (
+        invoked_nodes is not None
+        and (
+            not invoked
+            or len(set(invoked)) != len(invoked)
+            or any(_selector_file(node) != selector_file for node in invoked)
+        )
+    ):
         rejected = tuple(
             {
                 "selector": selector,
@@ -1642,6 +1650,228 @@ def _selector_groups(
     for path in focus:
         groups.setdefault(path, [])
     return groups, focus, node_groups
+
+
+def _functional_test_source_projection(path: str, source: str, nodes: Sequence[str]) -> str | None:
+    """Bind the selected test definitions and all shared module code.
+
+    Only provably unreferenced top-level test bodies are excluded; their
+    import-time declarations remain. Dynamic/source-introspective readers,
+    whole-tree fixtures and class tests retain the full file input. This
+    projection is a local package input, never a proof of semantic equivalence
+    of an arbitrary text edit or of independent Hosted validation.
+    """
+    try:
+        tree = ast.parse(source)
+    except (ValueError, SyntaxError):
+        return None
+    selected: set[str] = set()
+    for node in nodes:
+        parts = node.split("::")
+        if len(parts) != 2 or parts[0] != path:
+            return None
+        selected.add(parts[1].split("[", 1)[0])
+    tests = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+    }
+    if not selected or not selected <= tests.keys():
+        return None
+    dangerous = {
+        "__file__",
+        "__code__",
+        "co_firstlineno",
+        "globals",
+        "locals",
+        "vars",
+        "eval",
+        "exec",
+        "getattr",
+        "setattr",
+    }
+    introspection = {"getsource", "getfile", "getsourcelines", "copytree", "rglob", "glob", "iterdir", "walk"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in dangerous:
+            return None
+        if isinstance(node, ast.Attribute) and node.attr in introspection:
+            return None
+        if isinstance(node, ast.Import) and any(
+            alias.name in {"inspect", "importlib"} or alias.name.startswith("importlib.") for alias in node.names
+        ):
+            return None
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".", 1)[0] in {"inspect", "importlib"}:
+            return None
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (path in node.value or Path(path).name == node.value or node.value == "ls-files")
+        ):
+            return None
+    referenced = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    for name in sorted(tests.keys() - selected - referenced):
+        test = tests[name]
+        # Unknown decorators can execute the test body during initialization.
+        if any(not ast.unparse(d).startswith("pytest.mark.") for d in test.decorator_list):
+            continue
+        test.body = [ast.Pass()]
+    return receipts.preventive_unit_digest(
+        {"schema": "hunter.functional-test-source.v1", "ast": ast.dump(tree, include_attributes=False)}
+    )
+
+
+def _functional_fixture_independence(snapshot: Any, path: str, dependencies: set[str]) -> bool:
+    """Only separate existing contract groups where static fixture scope is local.
+
+    Fresh native subprocesses isolate runtime state. Explicit shared fixture,
+    import/plugin/order contracts and unresolved test sources retain one file
+    unit. The actual isolated package must still execute successfully; this
+    predicate never retroactively grants independent execution proof.
+    """
+    sources = dict(snapshot.sources)
+    related = {path, *(p for p in dependencies if p.startswith("tests/") and p.endswith(".py"))}
+    related.update(
+        (parent / "conftest.py").as_posix()
+        for parent in Path(path).parents
+        if (parent / "conftest.py").as_posix() in snapshot.paths
+    )
+    for name in related:
+        source = sources.get(name)
+        if source is None:
+            return False
+        try:
+            tree = ast.parse(source)
+        except (ValueError, SyntaxError):
+            return False
+        fixture_names = {"fixture"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "pytest":
+                fixture_names.update(a.asname or a.name for a in node.names if a.name == "fixture")
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in {
+                    "setup_module",
+                    "teardown_module",
+                    "setup_class",
+                    "teardown_class",
+                    "pytest_generate_tests",
+                    "pytest_collection_modifyitems",
+                    "setUpClass",
+                    "tearDownClass",
+                }:
+                    return False
+                for dec in node.decorator_list:
+                    target = dec.func if isinstance(dec, ast.Call) else dec
+                    if ast.unparse(target).endswith((".mark.order", ".mark.dependency", ".mark.xdist_group")):
+                        return False
+                    label = getattr(target, "attr", getattr(target, "id", ""))
+                    if label in fixture_names:
+                        if isinstance(dec, ast.Call):
+                            if dec.args or any(k.arg is None for k in dec.keywords):
+                                return False
+                            for kw in dec.keywords:
+                                if kw.arg == "scope" and (
+                                    not isinstance(kw.value, ast.Constant) or kw.value.value != "function"
+                                ):
+                                    return False
+            elif (
+                isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Store)
+                and node.id in {"pytest_plugins", "pytestmark"}
+            ):
+                return False
+            elif isinstance(node, ast.Global) and Path(name).name != "conftest.py":
+                return False
+    return True
+
+
+def _functional_package_partition(
+    path: str, collected: Sequence[str], obligations: Sequence[Mapping[str, Any]]
+) -> tuple[dict[str, Any], ...]:
+    """Partition exact native collection by connected real DPM contract membership.
+
+    Every concrete case occurs once. Shared contract/parameter coverage joins
+    packages rather than allowing duplicated bodies or partial contract proof.
+    Unregistered structural focus remains explicit, not an invented family.
+    This is partition planning only: fixture independence must separately be
+    established before choosing distinct native invocations.
+    """
+    nodes = tuple(sorted(set(collected)))
+    if len(nodes) != len(collected) or not nodes or any(_selector_file(node) != path for node in nodes):
+        raise receipts.ValidationEvidenceUnavailable("invalid native package inventory")
+    identities = {node: _junit_selector_identity(node) for node in nodes}
+    if any(identity is None for identity in identities.values()):
+        raise receipts.ValidationEvidenceUnavailable("native package node cannot be identified")
+    parents = {node: node for node in nodes}
+    membership: dict[str, set[str]] = {node: set() for node in nodes}
+
+    def find(node: str) -> str:
+        while parents[node] != node:
+            parents[node] = parents[parents[node]]
+            node = parents[node]
+        return node
+
+    def union(first: str, second: str) -> None:
+        a, b = find(first), find(second)
+        if a != b:
+            parents[max(a, b)] = min(a, b)
+
+    for obligation in obligations:
+        ident = str(obligation["id"])
+        selected = set()
+        for selector in (*obligation.get("selectors", ()), *obligation.get("consumer_selectors", ())):
+            if _selector_file(selector) != path:
+                continue
+            identity = _junit_selector_identity(selector)
+            if identity is None:
+                raise receipts.ValidationEvidenceUnavailable("unbound functional contract selector")
+            module, name = identity
+            matched = False
+            for node, case in identities.items():
+                if (
+                    case is not None
+                    and case[0] == module
+                    and (
+                        case[1] == name
+                        or ("[" not in name and case[1].startswith(name + "[") and case[1].endswith("]"))
+                    )
+                ):
+                    matched = True
+                    selected.add(node)
+                    membership[node].add(ident)
+            if not matched:
+                raise receipts.ValidationEvidenceUnavailable(
+                    "required functional contract selector absent from collection"
+                )
+        if selected:
+            first = min(selected)
+            for node in selected:
+                union(first, node)
+    # All concrete cases of an unparameterized test form one unit even if a
+    # specific parameter is selected by a second contract.
+    parameterized: dict[tuple[str, str], list[str]] = {}
+    for node, case in identities.items():
+        assert case is not None
+        parameterized.setdefault((case[0], case[1].split("[", 1)[0]), []).append(node)
+    for members in parameterized.values():
+        for node in members[1:]:
+            union(members[0], node)
+    registered_roots = {find(node) for node in nodes if membership[node]}
+    unregistered = [node for node in nodes if find(node) not in registered_roots]
+    if unregistered:
+        for node in unregistered[1:]:
+            union(unregistered[0], node)
+    groups: dict[str, list[str]] = {}
+    for node in nodes:
+        groups.setdefault(find(node), []).append(node)
+    return tuple(
+        {
+            "test_file": path,
+            "contract_ids": sorted({key for node in members for key in membership[node]}),
+            "collection": members,
+        }
+        for _, members in sorted(groups.items())
+    )
 
 
 def _workspace_history_availability(workspace: Path, env: dict[str, str]) -> dict[str, Any]:
@@ -1851,6 +2081,61 @@ def _local_preventive_delta(
         return frozenset(), True
 
 
+def _local_functional_package_delta(
+    workspace: Path, prepared: tuple[Any, Any], source: str, head: str, manifest: Mapping[str, Any]
+) -> bool:
+    """Only prove an unchanged functional slice for an exact internal test edit.
+
+    All other manifest fields must already agree. Shared input, opaque source,
+    broader delta or dynamic consumer ambiguity retains the normal invalidation.
+    The original signed unit and exact source tree remain independently checked.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
+
+    path, projection = manifest.get("test_file"), manifest.get("source_projection")
+    if (
+        not isinstance(path, str)
+        or not path.startswith("tests/")
+        or ".." in Path(path).parts
+        or not isinstance(projection, str)
+        or not receipts.is_object_sha(source)
+        or not receipts.is_object_sha(head)
+    ):
+        return False
+    snapshot, graph = prepared
+    try:
+        if snapshot.revision != head or snapshot.inventory_error or graph.unreadable:
+            return False
+        raw = receipts._run_preventive_git(
+            workspace, "diff", "--raw", "-z", "-M", "--abbrev=40", "--no-color", source, head, "--"
+        )
+        changes = review.parse_raw_diff(raw)
+        paths = {q for change in review.target_changes(changes) for q in change.affected_paths()}
+        if paths != {path}:
+            return False
+        if graph.uncertain and path in _dependency_query(snapshot, graph, tuple(graph.uncertain)).affected_paths:
+            return False
+        current = dict(snapshot.sources).get(path)
+        if current is None or _functional_test_source_projection(path, current, manifest["collection"]) != projection:
+            return False
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        prior = subprocess.check_output(
+            ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"), cwd=workspace, env=env
+        ).decode("utf-8")
+        return _functional_test_source_projection(path, prior, manifest["collection"]) == projection
+    except (
+        OSError,
+        ValueError,
+        UnicodeError,
+        KeyError,
+        subprocess.SubprocessError,
+        receipts.ValidationEvidenceUnavailable,
+        review.GitEvidenceUnavailable,
+    ):
+        return False
+
+
 def _local_preventive_manifests(
     workspace: Path,
     prepared: tuple[Any, Any],
@@ -1944,9 +2229,7 @@ def _local_preventive_manifests(
             consumers = tuple(node for node in item.get("consumer_selectors", ()) if _selector_file(str(node)) == path)
             if primary or consumers:
                 unit_contract.append({**item, "selectors": primary, "consumer_selectors": consumers})
-        inputs[path] = known
-        contracts[path] = unit_contract
-        result[path] = {
+        manifest = {
             "qualified": bool(complete and incremental.environment and nodes and dependencies <= entries.keys()),
             "definition": incremental.definition,
             "environment": incremental.environment,
@@ -1955,6 +2238,72 @@ def _local_preventive_manifests(
             "argv": list(_batch_arguments(groups[path], path if path in focus else None, node_groups.get(path, ()))),
             "collection": list(nodes),
         }
+        local_contracts = [
+            {
+                **item,
+                "selectors": tuple(node for node in item["selectors"] if node in groups[path]),
+                "consumer_selectors": tuple(node for node in item["consumer_selectors"] if node in groups[path]),
+            }
+            for item in unit_contract
+        ]
+        partitions = _functional_package_partition(path, nodes, local_contracts) if nodes else ()
+        if (
+            len(partitions) > 1
+            and manifest["qualified"]
+            and _functional_fixture_independence(snapshot, path, dependencies)
+        ):
+            for part in partitions:
+                member_nodes = tuple(part["collection"])
+                outcomes = [
+                    {"module": identity[0], "name": identity[1], "status": "passed"}
+                    for node in member_nodes
+                    if (identity := _junit_selector_identity(node)) is not None
+                ]
+                required = [node for node in groups[path] if _selector_case_outcomes(node, outcomes)]
+                focused = [node for node in node_groups.get(path, ()) if _selector_case_outcomes(node, outcomes)]
+                responsibility = [
+                    {
+                        **item,
+                        "selectors": tuple(node for node in item["selectors"] if node in required),
+                        "consumer_selectors": tuple(node for node in item["consumer_selectors"] if node in required),
+                    }
+                    for item in unit_contract
+                    if item["id"] in part["contract_ids"]
+                ]
+                package_key = (
+                    path
+                    + "#"
+                    + receipts.preventive_unit_digest({"contracts": part["contract_ids"], "collection": member_nodes})
+                )
+                source = dict(snapshot.sources).get(path)
+                projection = (
+                    _functional_test_source_projection(path, source, member_nodes) if source is not None else None
+                )
+                package_inputs = [
+                    (dep, f"functional-python {projection}" if dep == path and projection is not None else value)
+                    for dep, value in known
+                ]
+                inputs[package_key] = package_inputs
+                contracts[package_key] = responsibility
+                result[package_key] = {
+                    **manifest,
+                    **({"source_projection": projection} if projection is not None else {}),
+                    "dependency_manifest": {
+                        "count": len(package_inputs),
+                        "sha256": receipts.preventive_unit_digest({"inputs": package_inputs}),
+                    },
+                    "test_file": path,
+                    "selected_selectors": required,
+                    "focused_nodes": focused,
+                    "focused": path in focus,
+                    "contracts": receipts.preventive_unit_digest({"applicable": responsibility}),
+                    "argv": list(member_nodes),
+                    "collection": list(member_nodes),
+                }
+        else:
+            inputs[path] = known
+            contracts[path] = unit_contract
+            result[path] = manifest
     # Freeze all packages (including pending ones) before any test body.
     # This is one authenticated inventory in the existing checkpoint, not
     # a post-failure grouping or additional validation authority.
@@ -2017,21 +2366,48 @@ def _execute_selectors(
             path,
         ),
     )
+    physical_files = {path: path for path in groups}
     if incremental is not None:
         planned_order = incremental.package_plan["order"]
-        if len(planned_order) != len(groups) or set(planned_order) != set(groups):
+        if manifests is None or len(planned_order) != len(manifests) or set(planned_order) != set(manifests):
             raise receipts.ValidationEvidenceUnavailable("frozen package order differs from exact required inventory")
+        package_groups: dict[str, list[str]] = {}
+        package_focus: set[str] = set()
+        package_nodes: dict[str, list[str]] = {}
+        covered: dict[str, list[str]] = {}
+        for package_key, planned in manifests.items():
+            path = planned.get("test_file", package_key)
+            if path not in groups:
+                raise receipts.ValidationEvidenceUnavailable("package outside required file inventory")
+            physical_files[package_key] = path
+            package_groups[package_key] = list(planned.get("selected_selectors", groups[path]))
+            focused = list(planned.get("focused_nodes", node_groups.get(path, ())))
+            if focused:
+                package_nodes[package_key] = focused
+            if path in focus:
+                package_focus.add(package_key)
+            covered.setdefault(path, []).extend(planned["collection"])
+        if any(
+            sorted(covered.get(path, ())) != sorted((collection_nodes or {}).get(path, ()))
+            or len(covered.get(path, ())) != len(set(covered.get(path, ())))
+            for path in groups
+        ) or sorted(node for nodes in package_groups.values() for node in nodes) != sorted(selectors):
+            raise receipts.ValidationEvidenceUnavailable(
+                "functional partition loses or duplicates required test inventory"
+            )
+        groups, focus, node_groups = package_groups, package_focus, package_nodes
         ordered_files = planned_order
-    for index, selector_file in enumerate(ordered_files):
-        manifest = (manifests or {}).get(selector_file)
-        collected = (collection_nodes or {}).get(selector_file, ())
-        prior = incremental.reuse(selector_file, manifest) if incremental is not None and manifest else None
+    for index, package_key in enumerate(ordered_files):
+        selector_file = physical_files[package_key]
+        manifest = (manifests or {}).get(package_key)
+        collected = tuple(manifest["collection"]) if manifest else (collection_nodes or {}).get(selector_file, ())
+        prior = incremental.reuse(package_key, manifest) if incremental is not None and manifest else None
         results: tuple[dict[str, Any], ...]
         if prior is not None and _checkpoint_matches_collection(prior["cases"], collected):
             outcomes = [{"module": module, "name": name, "status": "passed"} for module, name in prior["cases"]]
             witnessed = [
                 junit_selector_verdict(node, outcomes)
-                for node in (*groups[selector_file], *node_groups.get(selector_file, ()))
+                for node in (*groups[package_key], *node_groups.get(package_key, ()))
             ]
             if not all(item[0] for item in witnessed):
                 prior = None
@@ -2048,31 +2424,32 @@ def _execute_selectors(
                     "unit_digest": prior["unit_digest"],
                     **witnessed[i][2],
                 }
-                for i, selector in enumerate(groups[selector_file])
+                for i, selector in enumerate(groups[package_key])
             )
             batch = {
                 "selector_file": selector_file,
                 "selectors": len(results),
                 "pytest_returncode": 0,
                 "tests": len(prior["cases"]),
-                "focused_file": bool(selector_file in focus or selector_file in node_groups),
-                "focused_file_passed": bool(selector_file in focus or selector_file in node_groups),
-                "focused_nodes": len(node_groups.get(selector_file, ())),
+                "focused_file": bool(package_key in focus or package_key in node_groups),
+                "focused_file_passed": bool(package_key in focus or package_key in node_groups),
+                "focused_nodes": len(node_groups.get(package_key, ())),
                 "duration_seconds": 0.0,
                 "reused": True,
                 "source_head": prior["source_head"],
                 "unit_digest": prior["unit_digest"],
             }
-            incremental.remember_reuse(selector_file, prior)
+            incremental.remember_reuse(package_key, prior)
             incremental.reused_units += 1
             incremental.reused_cases += len(prior["cases"])
         else:
             results, batch = _execute_selector_batch(
                 workspace,
-                tuple(groups[selector_file]),
+                tuple(groups[package_key]),
                 env,
-                focused_file=selector_file if selector_file in focus else None,
-                focused_nodes=tuple(node_groups.get(selector_file, ())),
+                focused_file=selector_file if package_key in focus else None,
+                focused_nodes=tuple(node_groups.get(package_key, ())),
+                **({"invoked_nodes": collected} if manifest and "test_file" in manifest else {}),
             )
             cases = batch.pop("_checkpoint_cases", [])
             if incremental is not None and manifest is not None:
@@ -2083,9 +2460,11 @@ def _execute_selectors(
                     and all(result["outcome"] == "executed" for result in results)
                     and (not batch.get("focused_file") or batch.get("focused_file_passed"))
                 )
-                durable = incremental.remember(selector_file, manifest, cases, passed=bool(passed))
+                durable = incremental.remember(package_key, manifest, cases, passed=bool(passed))
                 if not durable:
                     batch["checkpoint_refused"] = True
+        if package_key != selector_file:
+            batch["package_key"] = package_key
         batches.append(batch)
         # Expose bounded per-file progress and measured cost without raw
         # test output. Only the completed exact-tree record is proof.
@@ -2387,6 +2766,9 @@ def execute_obligations(
                 incremental.head,
                 definition_gate=incremental.definition_compatible_source,
             )
+            incremental.package_delta_resolver = lambda source, manifest: _local_functional_package_delta(
+                workspace, preventive_snapshot, source, incremental.head, manifest
+            )
         test_inputs, batches = _execute_selectors(
             workspace,
             selectors,
@@ -2411,8 +2793,16 @@ def execute_obligations(
     execution["focused_nodes"] = len(set(focused_nodes))
     requested_focus = {*focused_files, *(_selector_file(node) for node in local_nodes)}
     completed_focus = {batch["selector_file"] for batch in batches if batch.get("focused_file")}
+    if incremental is not None and getattr(incremental, "package_plan", None):
+        complete_keys = {batch.get("package_key", batch["selector_file"]) for batch in batches}
+        for path in requested_focus:
+            required = {
+                key for key, package in incremental.package_plan["packages"].items() if package["test_file"] == path
+            }
+            if required and not required <= complete_keys:
+                completed_focus.discard(path)
     pending_focus = sorted(requested_focus - completed_focus)
-    execution["focused_files_passed"] = len(completed_focus) - len(failed_focus)
+    execution["focused_files_passed"] = len(completed_focus - set(failed_focus))
     execution["pending_focused_files"] = pending_focus
     blocked = [item for item in test_inputs if item["outcome"] not in {"executed", "reused"}]
     error = ""
