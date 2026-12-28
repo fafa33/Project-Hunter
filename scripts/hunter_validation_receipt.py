@@ -362,7 +362,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                                 and digest == "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28"
                             ):
                                 additions.add(
-                                    node.name + ":bf7e6d53892ae3760b3d89029dd88c23f5c10e2ec7ad2ee5cbe54b8b11868"
+                                    node.name + ":bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868"
                                 )
                         elif (
                             node.name == "seal"
