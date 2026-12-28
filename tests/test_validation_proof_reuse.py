@@ -1836,6 +1836,50 @@ def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bou
     assert not receipts.store_preventive_checkpoint(tmp_path, too_large, signer)
     assert path.read_bytes() == current
     assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    # Native writer authenticates once and updates just changed records and
+    # bounded reference pages; unchanged large prior generations never serialize again.
+    before, writer = receipts.open_preventive_checkpoint(tmp_path, signer)
+    assert before == grown
+    one = {
+        **grown,
+        "units": {"a": {"result": "passed"}},
+        "current": {**grown["current"], "units": {"a": {"outcome": "executed"}}},
+    }
+    assert receipts.store_preventive_checkpoint(tmp_path, one, signer, writer, {"a"}, {"a"}, False)
+    first_root = hashlib.sha256(path.read_bytes()).hexdigest()
+    two = {
+        **one,
+        "units": {**one["units"], "b": {"result": "passed"}},
+        "current": {**one["current"], "units": {**one["current"]["units"], "b": {"outcome": "executed"}}},
+    }
+    canonical = receipts._preventive_bytes
+    observed = []
+
+    def measured(value):
+        data = canonical(value)
+        observed.append(len(data))
+        return data
+
+    with monkeypatch.context() as hot:
+        hot.setattr(receipts, "_preventive_bytes", measured)
+        assert receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, {"b"}, {"b"}, False)
+    assert sum(observed) < len(data)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == two
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, first_root)[0] == one
+    # Terminal validation cannot rely on stale in-memory index trust or a
+    # forgotten dirty key; old signed root remains independently recoverable.
+    terminal_root = path.read_bytes()
+    omitted = {**two, "units": {**two["units"], "c": {"result": "passed"}}}
+    assert not receipts.store_preventive_checkpoint(tmp_path, omitted, signer, writer, set(), set(), True)
+    assert path.read_bytes() == terminal_root
+    immutable = objects / writer.fields["plans"]
+    valid_page = immutable.read_bytes()
+    immutable.write_bytes(valid_page + b"bad")
+    assert not receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, set(), set(), True)
+    assert path.read_bytes() == terminal_root
+    immutable.write_bytes(valid_page)
+    assert receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, set(), set(), True)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == two
 
 
 def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, monkeypatch):

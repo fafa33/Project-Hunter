@@ -316,7 +316,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         # All other producer statements, including actual JUnit extraction
         # and status/durable signing, must compare exactly.
         additive_guards = {
-            "execute_obligations": {"bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868"},
+            "execute_obligations": {
+                "bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868",
+                "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28",
+            },
             "__init__": {
                 "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
                 "dac94d4d01a459ffc238212aa44b6b120a815bb92a0d2c4f60c75182ec52cea2",
@@ -418,6 +421,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             identity_repairs = {
                 "_environment_deferred_focus": {
                     "7cf95db31c4c94abf7aaa4dfc27378bcefecaa67405d4c7806ef1d58f5a68417",
+                    "85ec3e8f4eb3b0d2d6c564e86769614eaf00b9cb5c72303b2272f91293bc64b8",
                     "bb862df0b835f465cc41700d8b4de9d1d78b6367cd0d41fabfe322f582604d70",
                 },
                 "_junit_case_identity": {
@@ -432,6 +436,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and fingerprint(node) in identity_repairs.get(node.name, set()):
                     node.body = [ast.Pass()]
+                    if node.name == "_environment_deferred_focus":
+                        if node.args.args[-1].arg == "independent":
+                            node.args.args.pop()
+                            node.args.defaults.pop()
             tree.body = normalize(
                 tree.body,
                 selection_only,
@@ -456,27 +464,68 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "73d639e4cc3fd18b0ecea55552af03ca3b2550351f0f9b195786b2cef93299b9",
                     "89c0fa2c36858133c851c6f47638da6d820bc38b0fa503a7bad1d12dc18d6432",
                     "aa67feebc1415f82401f460d0f20c7229bbf0156d469df28e0a27d80482b5272",
+                    "432de7846fcd4c55e9d04348ada18d0f12ad427fd23a751819d10d4a93a94c9c",
                 },
             }
             storage_additions = {
-                "_preventive_decode_envelope": "ff9416be282a4782599c8c3e6be589d81a844d0d5d42c0460bdb6e990100ce4c",
-                "_preventive_get_object": "696a3571c5569a0db564d95f29e7abde5d681ccac323ca8010d46ee3b31a9a0d",
-                "_preventive_object_path": "3059ad6ed6c7de313bb435d87eb9ebccfc09246710ad15eb3dc803641557b397",
-                "_preventive_page_tree": "6dc0710e02aff64b3119f5433a1e3753940b8b4f2b58847c8dfcaee362268b59",
-                "_preventive_put_object": "c82247a4012efd48401b008ca8c0d16e44c84bd0112e176ec1e9d35101f31a12",
-                "_preventive_read_bounded": "00d30aae2fb955853a16111467890781e8d7a114b5b8cdbc4b5dc1b87283e8e9",
-                "_preventive_restore_envelope": "19f9028d6c04915d4df741035d440e044c10b87b377da264385afd063c4d8c38",
-                "_preventive_restore_tree": "49d1a48c2832a3a3d41fd94186bbc64119579336237a8e1dc289c5f381375a97",
-                "recover_preventive_checkpoint": "45a4c20308fd968cfbbed4d9a085ca569a80cbd2e055844802ef40e4c00c7138",
+                "PreventiveCheckpointWriter": {
+                    "18d14b48146ea71f326715bb0df2c9d4a4019595b8da379ebc4bf4a0b020ddf0",
+                },
+                "_preventive_decode_envelope": {
+                    "ff9416be282a4782599c8c3e6be589d81a844d0d5d42c0460bdb6e990100ce4c",
+                },
+                "_preventive_get_object": {
+                    "696a3571c5569a0db564d95f29e7abde5d681ccac323ca8010d46ee3b31a9a0d",
+                },
+                "_preventive_object_path": {
+                    "3059ad6ed6c7de313bb435d87eb9ebccfc09246710ad15eb3dc803641557b397",
+                },
+                "_preventive_page_tree": {
+                    "6dc0710e02aff64b3119f5433a1e3753940b8b4f2b58847c8dfcaee362268b59",
+                },
+                "_preventive_put_object": {
+                    "c82247a4012efd48401b008ca8c0d16e44c84bd0112e176ec1e9d35101f31a12",
+                },
+                "_preventive_read_bounded": {
+                    "00d30aae2fb955853a16111467890781e8d7a114b5b8cdbc4b5dc1b87283e8e9",
+                },
+                "_preventive_restore_envelope": {
+                    "19f9028d6c04915d4df741035d440e044c10b87b377da264385afd063c4d8c38",
+                    "5ed5a4cf9ab6c4f3fb66567a1f3c06c339cde161d66e053c32611a6cabbf5a5b",
+                },
+                "_preventive_restore_tree": {
+                    "49d1a48c2832a3a3d41fd94186bbc64119579336237a8e1dc289c5f381375a97",
+                    "ac65b04df15321661cd28b7e32651d9254222b7bf42f2a3f65080d4800be19e0",
+                },
+                "authenticated_preventive_observation": {
+                    "cbece80986b52c97fd0cb9f0669f3192813cbeee362d80f55aae86184b1bdc85",
+                },
+                "open_preventive_checkpoint": {
+                    "eb70d6c1dcc46c0da44caf65d0bff1e7a28cfcfa669c24308a41049ea5f2b44d",
+                },
+                "recover_preventive_checkpoint": {
+                    "45a4c20308fd968cfbbed4d9a085ca569a80cbd2e055844802ef40e4c00c7138",
+                },
             }
             tree.body = [
                 node
                 for node in tree.body
-                if not (isinstance(node, ast.FunctionDef) and storage_additions.get(node.name) == fingerprint(node))
+                if not (
+                    isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                    and fingerprint(node) in storage_additions.get(node.name, set())
+                )
             ]
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and fingerprint(node) in storage_repairs.get(node.name, set()):
                     node.body = [ast.Pass()]
+                    if node.name == "store_preventive_checkpoint":
+                        # Only the exact admitted transport versions may
+                        # normalize the optional writer-session parameters.
+                        old_signature = ast.parse(
+                            "def f(root: Path, document: dict[str, Any], signer: PreventiveSigner) -> bool: pass"
+                        ).body[0]
+                        assert isinstance(old_signature, ast.FunctionDef)
+                        node.args = old_signature.args
             tree.body = normalize(
                 tree.body,
                 set(),
@@ -488,8 +537,44 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 },
             )
         elif path == "scripts/hunter_validation_reuse.py":
+            # Exact transport-only session/dirty-record revisions; old
+            # immutable unit fields, signature/source checks and admission
+            # criteria are retained. Anything outside the reviewed ASTs fails.
+            checkpoint_transport = {
+                "__init__": {
+                    "71b24892259e166bbc3421052efe3cb836aa5a1a94b6b86c9defc5561eaf0f7b",
+                    "b0856ce1c95166763e153d9174fc2aad81362ae09493ff80e2e0b34e8ac9c72d",
+                },
+                "remember": {
+                    "0be34ef58bf85a35bf89e832c5026f1c7c369ecaebb3ed1bf059b6d36a038966",
+                    "30fcbe778d23df0f36a8a67abf43e3ae811c1de911f36c7bb3c37a83ce5dbdb5",
+                },
+                "remember_reuse": {
+                    "0a31fafbc880630cc63a5c7dec37fdac6b22b91e44b18c70ffd41049e1eb0e9a",
+                    "de94b1a3a07026881d03b550b10eefdace0cffa7a96c7b7af9ee5950c957414f",
+                },
+                "seal": {
+                    "6aa63716616ebb2492dd7b2e1d3280a80f052442173d0e52be8c5d2a8c882184",
+                    "a8f07be29866f5070d22a0d4bc42e6026123fd39823e397a03ed592ccdd610b1",
+                },
+            }
             for node in tree.body:
                 if isinstance(node, ast.ClassDef) and node.name == "LocalPreventiveRun":
+                    node.body = [
+                        member
+                        for member in node.body
+                        if not (
+                            isinstance(member, ast.FunctionDef)
+                            and member.name == "_adjust_plan_reference"
+                            and fingerprint(member)
+                            == "88f4ab438decffc01475a0a99f81dc637b322db71c5d1f858d6720247a4a4ed1"
+                        )
+                    ]
+                    for member in node.body:
+                        if isinstance(member, ast.FunctionDef) and fingerprint(member) in checkpoint_transport.get(
+                            member.name, set()
+                        ):
+                            member.body = [ast.Pass()]
                     node.body = normalize(
                         node.body,
                         {"reuse"},
@@ -1435,7 +1520,14 @@ def _preventive_page_tree(path: Path, value: Any, stored: set[str]) -> str:
     return _preventive_put_object(path, page, stored)
 
 
-def _preventive_restore_tree(path: Path, digest: str, active: set[str]) -> Any:
+def _preventive_restore_tree(
+    path: Path,
+    digest: str,
+    active: set[str],
+    index: dict[str, list[Any]] | None = None,
+    verified: set[str] | None = None,
+    prefix: str | None = None,
+) -> Any:
     """Authenticate each bounded page by its signed-root hash chain."""
     if digest in active:
         raise ValueError("cyclic checkpoint object")
@@ -1447,15 +1539,53 @@ def _preventive_restore_tree(path: Path, digest: str, active: set[str]) -> Any:
         row = json.loads(raw)
         if not isinstance(row, list) or not row or _preventive_bytes(row) != raw:
             raise ValueError("noncanonical checkpoint page")
+        if verified is not None:
+            verified.add(digest)
+
+        def restore(child: str, expected: str | None = None) -> Any:
+            return _preventive_restore_tree(path, child, active, index, verified, expected)
+
+        if row[0] in ("m", "b"):
+            if (
+                len(row) != 3
+                or not isinstance(row[1], str)
+                or re.fullmatch(r"[0-9a-f]{0,64}", row[1]) is None
+                or row[1] != (prefix or "")
+                or not isinstance(row[2], list)
+                or not all(isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str) for pair in row[2])
+                or [pair[0] for pair in row[2]] != sorted({pair[0] for pair in row[2]})
+            ):
+                raise ValueError("invalid bounded checkpoint map")
+            result: dict[str, Any] = {}
+            if row[0] == "m":
+                for key, child in row[2]:
+                    if not hashlib.sha256(key.encode()).hexdigest().startswith(row[1]):
+                        raise ValueError("checkpoint map key outside prefix")
+                    result[key] = restore(child)
+            else:
+                if len(row[1]) >= 64 or not row[2]:
+                    raise ValueError("invalid checkpoint map branch")
+                for digit, child in row[2]:
+                    if re.fullmatch(r"[0-9a-f]", digit) is None:
+                        raise ValueError("invalid checkpoint map branch digit")
+                    part = restore(child, row[1] + digit)
+                    if not isinstance(part, dict) or result.keys() & part.keys():
+                        raise ValueError("overlapping checkpoint map branch")
+                    result.update(part)
+            if index is not None:
+                index[digest] = row
+            return result
+        if prefix is not None:
+            raise ValueError("checkpoint map branch is not an index")
         if row[0] == "v" and len(row) == 2:
             return row[1]
         if row[0] == "e" and len(row) == 3 and isinstance(row[1], str):
-            return {row[1]: _preventive_restore_tree(path, row[2], active)}
+            return {row[1]: restore(row[2])}
         if row[0] == "i" and len(row) == 2:
-            return [_preventive_restore_tree(path, row[1], active)]
+            return [restore(row[1])]
         if row[0] in ("d", "l") and len(row) == 3:
-            left = _preventive_restore_tree(path, row[1], active)
-            right = _preventive_restore_tree(path, row[2], active)
+            left = restore(row[1])
+            right = restore(row[2])
             if row[0] == "d" and isinstance(left, dict) and isinstance(right, dict) and not left.keys() & right.keys():
                 return {**left, **right}
             if row[0] == "l" and isinstance(left, list) and isinstance(right, list):
@@ -1489,10 +1619,12 @@ def _preventive_decode_envelope(raw: bytes, signer: PreventiveSigner) -> dict[st
     return document
 
 
-def _preventive_restore_envelope(path: Path, raw: bytes, signer: PreventiveSigner) -> tuple[dict[str, Any], str | None]:
+def _preventive_restore_envelope(
+    path: Path, raw: bytes, signer: PreventiveSigner, state: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], str | None]:
     document = _preventive_decode_envelope(raw, signer)
     previous = None
-    if document.get("schema") == "hunter.preventive-checkpoint-index/1":
+    if document.get("schema") in {"hunter.preventive-checkpoint-index/1", "hunter.preventive-checkpoint-index/2"}:
         if set(document) != {"schema", "root", "previous"}:
             raise ValueError("invalid checkpoint root")
         previous = document["previous"]
@@ -1500,7 +1632,11 @@ def _preventive_restore_envelope(path: Path, raw: bytes, signer: PreventiveSigne
             # One bounded independent archive link; deeper history is loaded
             # only on explicit recovery, not on the hot Resume path.
             _preventive_get_object(path, previous)
-        document = _preventive_restore_tree(path, document["root"], set())
+        if state is not None and document["schema"] == "hunter.preventive-checkpoint-index/2":
+            state["root"] = document["root"]
+            document = _preventive_restore_tree(path, document["root"], set(), state["index"], state["verified"])
+        else:
+            document = _preventive_restore_tree(path, document["root"], set())
     elif document.get("schema") == "hunter.preventive-checkpoint-packed/1":
         document = _unpack_preventive_document(document)
     if (
@@ -1561,78 +1697,334 @@ def recover_preventive_checkpoint(
         return None
 
 
-def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: PreventiveSigner) -> bool:
-    """Atomically advance one signed root; preserve exact prior signed generations."""
-    path = preventive_checkpoint_path(root)
-    temporary: str | None = None
+def authenticated_preventive_observation(
+    root: Path, signer: PreventiveSigner, digest: str, envelope: Any
+) -> dict[str, Any] | None:
+    """Verify an independent environment observation, never admission/Hosted proof."""
     try:
+        if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
+            return None
+        if hashlib.sha256(_preventive_bytes(envelope)).hexdigest() != digest:
+            return None
+        data = base64.b64decode(envelope["payload"], validate=True)
+        if len(data) > _PREVENTIVE_RAW_LIMIT or not signer.verify(
+            data, base64.b64decode(envelope["signature"], validate=True)
+        ):
+            return None
+        row = json.loads(data)
         if (
-            not _checkpoint_path_safe(path)
-            or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
-            or document.get("trusted_proof") is not False
-            or not isinstance(document.get("units"), dict)
+            not isinstance(row, dict)
+            or _preventive_bytes(row) != data
+            or row.get("schema") != "hunter.independent-local-probe-observation/1"
+            or row.get("trusted_proof") is not False
+            or row.get("admission_authority") is not False
+            or row.get("result") != "passed"
+            or not is_object_sha(row.get("head"))
+            or not is_object_sha(row.get("tree"))
+            or not isinstance(row.get("test_path"), str)
+            or not re.fullmatch(r"tests/[A-Za-z0-9_./-]+\.py", row["test_path"])
+            or ".." in Path(row["test_path"]).parts
+            or not is_object_sha(row.get("test_blob"))
+            or not isinstance(row.get("cases"), list)
+            or not row["cases"]
+            or not all(isinstance(case, str) and case.startswith("test_") for case in row["cases"])
+            or len(set(row["cases"])) != len(row["cases"])
+            or not isinstance(row.get("runtime_image"), str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", row["runtime_image"])
+            or not isinstance(row.get("runtime_binary_sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", row["runtime_binary_sha256"])
+            or not isinstance(row.get("log_sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", row["log_sha256"])
+            or not isinstance(row.get("runtime_version"), str)
         ):
-            return False
-        stored: set[str] = set()
-        previous = None
-        prior = None
-        if path.exists():
-            prior = _preventive_read_bounded(path)
-            old_root = _preventive_decode_envelope(prior, signer)
-            if old_root.get("schema") not in {
-                PREVENTIVE_CHECKPOINT_SCHEMA,
-                "hunter.preventive-checkpoint-packed/1",
-                "hunter.preventive-checkpoint-index/1",
-            }:
+            return None
+        source = row["head"]
+        _run_preventive_git(
+            root,
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            "gpg.ssh.program=/usr/bin/ssh-keygen",
+            "-c",
+            f"gpg.ssh.allowedSignersFile={signer.signers}",
+            "verify-commit",
+            source,
+        )
+        if (
+            _run_preventive_git(root, "merge-base", source, "HEAD") != source
+            or _run_preventive_git(root, "rev-parse", f"{source}^{{tree}}") != row["tree"]
+            or _run_preventive_git(root, "rev-parse", f"{source}:{row['test_path']}") != row["test_blob"]
+        ):
+            return None
+        return row
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        ValidationEvidenceUnavailable,
+        subprocess.SubprocessError,
+    ):
+        return None
+
+
+class PreventiveCheckpointWriter:
+    """One existing receipt writer session, reusing authenticated immutable index pages.
+
+    Signed roots and the legacy readers remain the only evidence authority.
+    Partial writes advance only changed record leaves and bounded map paths;
+    terminal sealing independently verifies the entire new root once.
+    """
+
+    def __init__(
+        self,
+        path: Path,
+        signer: PreventiveSigner,
+        raw: bytes | None,
+        state: dict[str, Any],
+        prior: dict[str, Any] | None,
+    ):
+        self.path, self.signer, self.raw = path, signer, raw
+        self.index: dict[str, list[Any]] = state["index"]
+        self.verified: set[str] = state["verified"]
+        self.root: str | None = state.get("root")
+        self.first = True
+        self.fields = self._entries(self.root)
+        self.current_fields = self._entries(self.fields.get("current"))
+        self.plan_refs = self._entries(self.fields.get("plans"))
+        if prior is not None and isinstance(current := prior.get("current"), dict):
+            if isinstance(digest := current.get("plan_sha256"), str) and "plan" in self.current_fields:
+                self.plan_refs[digest] = self.current_fields["plan"]
+        self.static: dict[tuple[str, str], tuple[Any, str]] = {}
+        self.last_digest = hashlib.sha256(raw).hexdigest() if raw is not None else ""
+
+    def reset_inputs(self) -> None:
+        """A different workspace/base must never borrow logical record maps."""
+        self.fields = {}
+        self.current_fields = {}
+        self.plan_refs = {}
+        self.static = {}
+        self.first = True
+
+    def retain_plans(self, validated: set[str]) -> None:
+        # The existing LocalPreventiveRun already rederived every source-plan
+        # digest once. Reuse its exact adjudication rather than hashing again.
+        self.plan_refs = {key: value for key, value in self.plan_refs.items() if key in validated}
+
+    def _node(self, row: list[Any]) -> str:
+        data = _preventive_bytes(row)
+        if len(data) > min(_PREVENTIVE_RAW_LIMIT, _PREVENTIVE_WIRE_LIMIT):
+            raise ValueError("checkpoint map page exceeds security bound")
+        digest = _preventive_put_object(self.path, data, self.verified)
+        self.index[digest] = row
+        return digest
+
+    def _entries(self, digest: str | None) -> dict[str, str]:
+        if digest is None or digest not in self.index:
+            return {}
+        row = self.index[digest]
+        if row[0] == "m":
+            return dict(row[2])
+        result: dict[str, str] = {}
+        for _, child in row[2]:
+            result.update(self._entries(child))
+        return result
+
+    def _map(self, entries: dict[str, str], prefix: str = "") -> str:
+        row = ["m", prefix, sorted(entries.items())]
+        # Small reference buckets are split, never given a growing capacity.
+        # The threshold is an internal layout choice, not an aggregate limit.
+        if len(_preventive_bytes(row)) <= min(32_768, _PREVENTIVE_RAW_LIMIT, _PREVENTIVE_WIRE_LIMIT):
+            return self._node(row)
+        if len(prefix) >= 64:
+            raise ValueError("checkpoint map digest collision")
+        branches: dict[str, dict[str, str]] = {}
+        for key, digest in entries.items():
+            digit = hashlib.sha256(key.encode()).hexdigest()[len(prefix)]
+            branches.setdefault(digit, {})[key] = digest
+        return self._node(
+            ["b", prefix, [(digit, self._map(branches[digit], prefix + digit)) for digit in sorted(branches)]]
+        )
+
+    def _update(self, root: str, key: str, value: str | None, prefix: str = "") -> str:
+        row = self.index[root]
+        if row[1] != prefix:
+            raise ValueError("invalid retained map prefix")
+        entries = dict(row[2])
+        if row[0] == "m":
+            if value is None:
+                entries.pop(key, None)
+            else:
+                entries[key] = value
+            return self._map(entries, prefix)
+        digit = hashlib.sha256(key.encode()).hexdigest()[len(prefix)]
+        if digit in entries:
+            entries[digit] = self._update(entries[digit], key, value, prefix + digit)
+        elif value is not None:
+            entries[digit] = self._map({key: value}, prefix + digit)
+        return self._node(["b", prefix, sorted(entries.items())])
+
+    def _value(self, value: Any) -> str:
+        return _preventive_page_tree(self.path, value, self.verified)
+
+    def _record_map(self, old: str | None, values: Mapping[str, Any], dirty: set[str] | None) -> str:
+        if old is None or dirty is None:
+            return self._map({key: self._value(value) for key, value in values.items()})
+        result = old
+        for key in sorted(dirty):
+            result = self._update(result, key, self._value(values[key]) if key in values else None)
+        return result
+
+    def store(
+        self,
+        document: dict[str, Any],
+        dirty_units: set[str] | None,
+        dirty_current: set[str] | None,
+        terminal: bool,
+    ) -> bool:
+        temporary: str | None = None
+        try:
+            if (
+                not _checkpoint_path_safe(self.path)
+                or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
+                or document.get("trusted_proof") is not False
+                or not isinstance(document.get("units"), dict)
+            ):
                 return False
-            previous = _preventive_put_object(path, prior, stored)
-        tree = _preventive_page_tree(path, document, stored)
-        data = _preventive_bytes(
-            {
-                "schema": "hunter.preventive-checkpoint-index/1",
-                "root": tree,
-                "previous": previous,
-            }
-        )
-        if len(data) > _PREVENTIVE_RAW_LIMIT:
-            return False
-        signature = signer.sign(data)
-        envelope = _preventive_bytes(
-            {
-                "payload": base64.b64encode(zlib.compress(data)).decode(),
-                "signature": base64.b64encode(signature).decode(),
-            }
-        )
-        if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
-            return False
-        # Children and prior signed root are durable before the signed head.
-        directory = _preventive_object_path(path, tree).parent
-        descriptor = os.open(directory, os.O_RDONLY | os.O_NOFOLLOW)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-        if not _checkpoint_path_safe(path):
-            return False
-        # The existing single writer must not overwrite a different root
-        # published while preparing this generation.
-        if (path.exists() and (prior is None or _preventive_read_bounded(path) != prior)) or (
-            not path.exists() and prior is not None
+            native = dirty_units is not None and dirty_current is not None
+            previous = _preventive_put_object(self.path, self.raw, self.verified) if self.raw is not None else None
+            fields: dict[str, str] = {}
+            current_fields: dict[str, str] = {}
+            plan_refs = dict(self.plan_refs) if native else {}
+            static = dict(self.static) if native else {}
+            for key, value in document.items():
+                if key == "units":
+                    fields[key] = self._record_map(self.fields.get(key) if native else None, value, dirty_units)
+                elif key == "plans" and isinstance(value, dict):
+                    old_plans = self._entries(self.fields.get(key)) if native else {}
+                    desired = {plan_id: plan_refs.get(plan_id) or self._value(plan) for plan_id, plan in value.items()}
+                    plan_refs.update(desired)
+                    old_root = self.fields.get(key) if native else None
+                    if old_root is None:
+                        fields[key] = self._map(desired)
+                    else:
+                        changed = {
+                            plan_id
+                            for plan_id in old_plans.keys() | desired.keys()
+                            if old_plans.get(plan_id) != desired.get(plan_id)
+                        }
+                        for plan_id in sorted(changed):
+                            old_root = self._update(old_root, plan_id, desired.get(plan_id))
+                        fields[key] = old_root
+                elif key == "current" and isinstance(value, dict):
+                    for name, member in value.items():
+                        if name == "units" and isinstance(member, dict):
+                            old = None if self.first or not native else self.current_fields.get(name)
+                            current_fields[name] = self._record_map(old, member, dirty_current)
+                        elif name == "plan" and native and isinstance(plan_id := value.get("plan_sha256"), str):
+                            current_fields[name] = plan_refs.get(plan_id) or self._value(member)
+                            plan_refs[plan_id] = current_fields[name]
+                        else:
+                            static_key = ("current", name)
+                            cached = static.get(static_key)
+                            if cached is not None and cached[0] is member:
+                                current_fields[name] = cached[1]
+                            else:
+                                current_fields[name] = self._value(member)
+                                static[static_key] = (member, current_fields[name])
+                    fields[key] = self._map(current_fields)
+                else:
+                    # Immutable run identity and environment snapshot are
+                    # stable objects in LocalPreventiveRun; only encode once.
+                    static_key = ("top", key)
+                    cached = static.get(static_key)
+                    if cached is not None and cached[0] is value:
+                        fields[key] = cached[1]
+                    else:
+                        fields[key] = self._value(value)
+                        static[static_key] = (value, fields[key])
+            tree = self._map(fields)
+            data = _preventive_bytes(
+                {"schema": "hunter.preventive-checkpoint-index/2", "root": tree, "previous": previous}
+            )
+            if len(data) > _PREVENTIVE_RAW_LIMIT:
+                return False
+            envelope = _preventive_bytes(
+                {
+                    "payload": base64.b64encode(zlib.compress(data)).decode(),
+                    "signature": base64.b64encode(self.signer.sign(data)).decode(),
+                }
+            )
+            if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
+                return False
+            digest = _preventive_put_object(self.path, envelope, self.verified)
+            directory = _preventive_object_path(self.path, tree).parent
+            descriptor = os.open(directory, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+            # A terminal receipt is authenticated as a whole independently of
+            # the writer's retained index; no partial cached claim grants proof.
+            if terminal and _preventive_bytes(
+                _preventive_restore_envelope(self.path, envelope, self.signer)[0]
+            ) != _preventive_bytes(document):
+                return False
+            if (
+                not _checkpoint_path_safe(self.path)
+                or (self.path.exists() and (self.raw is None or _preventive_read_bounded(self.path) != self.raw))
+                or (not self.path.exists() and self.raw is not None)
+            ):
+                return False
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as handle:
+                temporary = handle.name
+                handle.write(envelope)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, self.path)
+            temporary = None
+            descriptor = os.open(self.path.parent, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+            self.raw, self.root, self.last_digest = envelope, tree, digest
+            self.fields, self.current_fields, self.plan_refs, self.static = fields, current_fields, plan_refs, static
+            self.first = False
+            return True
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            IndexError,
+            RecursionError,
+            zlib.error,
+            lzma.LZMAError,
+            subprocess.SubprocessError,
         ):
             return False
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-            temporary = handle.name
-            handle.write(envelope)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-        temporary = None
-        descriptor = os.open(path.parent, os.O_RDONLY | os.O_NOFOLLOW)
-        try:
-            os.fsync(descriptor)
         finally:
-            os.close(descriptor)
-        return True
+            if temporary is not None:
+                Path(temporary).unlink(missing_ok=True)
+
+
+def open_preventive_checkpoint(
+    root: Path, signer: PreventiveSigner
+) -> tuple[dict[str, Any] | None, PreventiveCheckpointWriter]:
+    """Authenticate once and carry the verified immutable index into the writer."""
+    path = preventive_checkpoint_path(root)
+    state: dict[str, Any] = {"index": {}, "verified": set()}
+    raw = None
+    try:
+        try:
+            raw = _preventive_read_bounded(path)
+        except FileNotFoundError:
+            return None, PreventiveCheckpointWriter(path, signer, None, state, None)
+        prior = _preventive_restore_envelope(path, raw, signer, state)[0]
+        return prior, PreventiveCheckpointWriter(path, signer, raw, state, prior)
     except (
         OSError,
         ValueError,
@@ -1644,8 +2036,37 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
         zlib.error,
         lzma.LZMAError,
         subprocess.SubprocessError,
+    ) as exc:
+        raise ValidationEvidenceUnavailable("existing signed checkpoint failed authentication") from exc
+
+
+def store_preventive_checkpoint(
+    root: Path,
+    document: dict[str, Any],
+    signer: PreventiveSigner,
+    writer: PreventiveCheckpointWriter | None = None,
+    dirty_units: set[str] | None = None,
+    dirty_current: set[str] | None = None,
+    terminal: bool = True,
+) -> bool:
+    """Existing checkpoint authority; native callers retain one verified writer."""
+    try:
+        if writer is None:
+            _, writer = open_preventive_checkpoint(root, signer)
+        if writer.path != preventive_checkpoint_path(root) or writer.signer != signer:
+            return False
+        return writer.store(document, dirty_units, dirty_current, terminal)
+    except (
+        OSError,
+        ValidationEvidenceUnavailable,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+        RecursionError,
+        zlib.error,
+        lzma.LZMAError,
+        subprocess.SubprocessError,
     ):
         return False
-    finally:
-        if temporary is not None:
-            Path(temporary).unlink(missing_ok=True)

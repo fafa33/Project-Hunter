@@ -1715,13 +1715,20 @@ class LocalPreventiveRun:
         self.workspace = hashlib.sha256(
             (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
         ).hexdigest()
-        prior = receipts.load_preventive_checkpoint(root, signer)
+        prior, self.checkpoint_writer = receipts.open_preventive_checkpoint(root, signer)
         if prior is None and (
             receipts.preventive_checkpoint_path(root).exists() or receipts.preventive_checkpoint_path(root).is_symlink()
         ):
             raise receipts.ValidationEvidenceUnavailable("existing signed checkpoint failed authentication")
         prior_valid = prior is not None and prior.get("base") == base and prior.get("workspace") == self.workspace
         self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
+        if not prior_valid:
+            self.checkpoint_writer.reset_inputs()
+        self._dirty_units: set[str] = set()
+        self._dirty_current: set[str] = set()
+        self._plan_ref_counts: dict[str, int] = {}
+        for row in self.units.values():
+            self._adjust_plan_reference(row, 1)
         plans = prior.get("plans", {}) if prior_valid and prior is not None else {}
         self.source_plans: dict[str, Any] = (
             {
@@ -1746,6 +1753,18 @@ class LocalPreventiveRun:
                 and receipts.preventive_unit_digest(current_plan) == current_digest
             ):
                 self.source_plans[current_digest] = current_plan
+        self.checkpoint_writer.retain_plans(set(self.source_plans))
+        self.independent_observations: dict[str, Any] = (
+            dict(prior["independent_observations"])
+            if prior_valid and prior is not None and isinstance(prior.get("independent_observations"), dict)
+            else {}
+        )
+        self.verified_independent_observations = {
+            digest: row
+            for digest, envelope in self.independent_observations.items()
+            if isinstance(digest, str)
+            and (row := receipts.authenticated_preventive_observation(root, signer, digest, envelope)) is not None
+        }
         self.environment_state: dict[str, str] = (
             dict(prior["environment_state"])
             if prior_valid and prior is not None and isinstance(prior.get("environment_state"), dict)
@@ -2100,6 +2119,14 @@ class LocalPreventiveRun:
         finally:
             self.authentication_seconds += time.monotonic() - began
 
+    def _adjust_plan_reference(self, row: Any, delta: int) -> None:
+        if isinstance(row, dict) and isinstance(digest := row.get("source_plan_sha256"), str):
+            count = self._plan_ref_counts.get(digest, 0) + delta
+            if count > 0:
+                self._plan_ref_counts[digest] = count
+            else:
+                self._plan_ref_counts.pop(digest, None)
+
     def remember(
         self,
         path: str,
@@ -2114,6 +2141,7 @@ class LocalPreventiveRun:
             return False
         previous = self.units.get(path)
         previous_current = self.current.get(path)
+        adjusted = False
         try:
             previous = self.units.get(path, {})
             self.units[path] = {
@@ -2135,12 +2163,20 @@ class LocalPreventiveRun:
                 "source_head": self.head,
                 "unit_digest": self.units[path]["unit_digest"],
             }
+            self._adjust_plan_reference(previous, -1)
+            self._adjust_plan_reference(self.units[path], 1)
+            adjusted = True
+            self._dirty_units.add(path)
+            self._dirty_current.add(path)
             if self.seal("partial"):
                 return True
         except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
             self.checkpoint_failures += 1
         # A refused write cannot later turn into a newly signed successful
         # unit merely because a different checkpoint write succeeds.
+        if adjusted:
+            self._adjust_plan_reference(self.units.get(path), -1)
+            self._adjust_plan_reference(previous, 1)
         if previous:
             self.units[path] = previous
         else:
@@ -2157,6 +2193,7 @@ class LocalPreventiveRun:
             "source_head": prior["source_head"],
             "unit_digest": prior["unit_digest"],
         }
+        self._dirty_current.add(path)
 
     def seal(self, state: str) -> bool:
         began = time.monotonic()
@@ -2192,27 +2229,33 @@ class LocalPreventiveRun:
                 "environment_state": self.environment_state,
                 "current": {"head": self.head, "tree": self.content, "state": state, "units": self.current},
             }
+            if self.independent_observations:
+                document["independent_observations"] = self.independent_observations
             if plan is not None:
                 document["current"]["plan"] = plan
                 document["current"]["plan_sha256"] = self.package_plan_sha256
                 self.source_plans[self.package_plan_sha256] = plan
             if self.source_plans:
-                active = {
-                    row["source_plan_sha256"]
-                    for row in self.units.values()
-                    if isinstance(row, dict) and isinstance(row.get("source_plan_sha256"), str)
-                }
+                active = set(self._plan_ref_counts)
                 if plan is not None:
                     active.discard(self.package_plan_sha256)
                 # Retain exactly the source plans needed by held evidence.
                 # The current plan is already authenticated in current.plan.
                 document["plans"] = {key: value for key, value in self.source_plans.items() if key in active}
-            if not receipts.store_preventive_checkpoint(self.root, document, self.signer):
+            if not receipts.store_preventive_checkpoint(
+                self.root,
+                document,
+                self.signer,
+                self.checkpoint_writer,
+                self._dirty_units,
+                self._dirty_current,
+                state in {"planned", "passed", "blocked"},
+            ):
                 self.checkpoint_failures += 1
                 return False
-            self.package_sha256 = hashlib.sha256(
-                receipts.preventive_checkpoint_path(self.root).read_bytes()
-            ).hexdigest()
+            self._dirty_units.clear()
+            self._dirty_current.clear()
+            self.package_sha256 = self.checkpoint_writer.last_digest
             self.checkpoint_writes += 1
             return True
         except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):

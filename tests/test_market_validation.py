@@ -146,7 +146,13 @@ def test_market_validation_boundaries() -> None:
     assert "investment validity" not in market_validation_source.lower()
 
 
-def test_missing_upstream_records_cause_abstention_and_no_champion() -> None:
+def test_missing_upstream_records_cause_abstention_and_no_champion(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The canonical runtime must neither execute nor depend on the
+    # experimental Plugin lifecycle, even if that lifecycle would fail.
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("canonical Market Validation must not load experimental plugins")
+
+    monkeypatch.setattr("hunter.plugins.manager.PluginManager.load", forbidden)
     run = MarketValidationRunner(load_market_validation_config()).run()
 
     assert run.no_qualified_candidate is True

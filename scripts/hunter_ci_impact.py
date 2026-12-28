@@ -1253,6 +1253,7 @@ def _environment_deferred_focus(
     focused_files: Sequence[str],
     focused_nodes: Sequence[str],
     trace: SelectionTrace | None,
+    independent: Mapping[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
     """Retain supplemental environment proof without claiming it ran here.
 
@@ -1445,12 +1446,80 @@ def _environment_deferred_focus(
             "not sys.platform.startswith('linux')",
             "sys.platform != 'linux'",
         } and not sys.platform.startswith("linux")
-        if not opt_in and not linux_only:
+        pinned = predicate == "not os.environ.get('HUNTER_TEST_OPENCODE_EXECUTABLE')" or (
+            predicate == "not _PINNED"
+            and any(
+                isinstance(statement, ast.Assign)
+                and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+                and statement.targets[0].id == "_PINNED"
+                and ast.unparse(statement.value) == "os.environ.get('HUNTER_TEST_OPENCODE_EXECUTABLE', '')"
+                for statement in module.body
+            )
+        )
+        if not opt_in and not linux_only and not pinned:
             continue
         try:
             if immutable(path) != raw:
                 continue
         except (OSError, ValueError, subprocess.CalledProcessError):
+            continue
+        if pinned:
+            # Existing independently reviewed pinned Linux image and exact
+            # signed observation are required; absence of a caller flag alone
+            # never authorizes a deferral or a local/Hosted PASS.
+            try:
+                contract_path = "docs/WORKSPACE_AUTHORITY_575.md"
+                contract = immutable(contract_path)
+                installer = immutable("scripts/install_opencode_runtime.py")
+                dockerfile = immutable("docker/macos-opencode/Dockerfile")
+                version = next(
+                    statement.value.value
+                    for statement in ast.parse(installer).body
+                    if isinstance(statement, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name) and target.id == "OPENCODE_VERSION" for target in statement.targets
+                    )
+                    and isinstance(statement.value, ast.Constant)
+                )
+                for digest, observation in (independent or {}).items():
+                    if (
+                        observation.get("test_path") != path
+                        or selector.split("::", 1)[-1] not in observation.get("cases", ())
+                        or observation.get("test_blob") != git("rev-parse", f"{head}:{path}").decode().strip()
+                        or observation.get("runtime_version") != version
+                        or observation["runtime_image"].encode() not in contract
+                    ):
+                        continue
+                    result.append(
+                        {
+                            "selector": selector,
+                            "state": "not_executed",
+                            "reason": "separate_environment_lane",
+                            "route_authority": "authenticated_independent_observation",
+                            "proof_state": "unproven",
+                            "base": base,
+                            "head": head,
+                            "test_sha256": hashlib.sha256(raw).hexdigest(),
+                            "predicate": predicate,
+                            "route_contract": contract_path,
+                            "route_contract_sha256": hashlib.sha256(contract + installer + dockerfile).hexdigest(),
+                            "observation_sha256": digest,
+                            "observed_source_head": observation["head"],
+                        }
+                    )
+                    break
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+                TypeError,
+                AttributeError,
+                StopIteration,
+                SyntaxError,
+                subprocess.CalledProcessError,
+            ):
+                pass
             continue
         key = (opt_in.group(1), path, selector) if opt_in else ("native-linux", "", "")
         if key not in lanes:
@@ -3360,7 +3429,14 @@ def execute_obligations(
         # can split such a supplemental file into local and other-lane cases.
         automatic = set(focused_files) - {_selector_file(selector) for selector in selectors}
         native_nodes = tuple(node for path in sorted(automatic) for node in collection_nodes.get(path, ()))
-        other_lane = _environment_deferred_focus(workspace, selectors, (), native_nodes, trace)
+        other_lane = _environment_deferred_focus(
+            workspace,
+            selectors,
+            (),
+            native_nodes,
+            trace,
+            incremental.verified_independent_observations if incremental is not None else None,
+        )
         if other_lane:
             omitted = {row["selector"] for row in other_lane}
             split_files = {_selector_file(node) for node in omitted}

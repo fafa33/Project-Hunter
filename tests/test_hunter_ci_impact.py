@@ -2928,6 +2928,18 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
         '@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="linux")\n'
         'def test_linux(): raise AssertionError("Linux-only proof must not dispatch in the Mac lane")\n'
     )
+    pinned_path = "tests/test_pinned.py"
+    (tmp_path / pinned_path).write_text(
+        'import os\nimport pytest\n_PINNED = os.environ.get("HUNTER_TEST_OPENCODE_EXECUTABLE", "")\n'
+        '@pytest.mark.skipif(not _PINNED, reason="pinned runtime")\ndef test_pinned(): pass\n'
+    )
+    image = "sha256:" + "a" * 64
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/WORKSPACE_AUTHORITY_575.md").write_text("Reviewed pinned image " + image)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/install_opencode_runtime.py").write_text('OPENCODE_VERSION = "1.18.30"\n')
+    (tmp_path / "docker/macos-opencode").mkdir(parents=True)
+    (tmp_path / "docker/macos-opencode/Dockerfile").write_text("FROM reviewed\n")
     workflows = tmp_path / ".github/workflows"
     workflows.mkdir(parents=True)
     (workflows / "broker.yml").write_text(
@@ -2949,6 +2961,24 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     rows = ci._environment_deferred_focus(tmp_path, (), (), (broker, linux), trace)
     assert {row["selector"] for row in rows} == {broker, linux}
     assert all(row["state"] == "not_executed" for row in rows)
+    pinned = pinned_path + "::test_pinned"
+    blob = subprocess.check_output(["git", "rev-parse", f"{head}:{pinned_path}"], cwd=tmp_path, text=True).strip()
+    observation = {
+        "a"
+        * 64: {
+            "test_path": pinned_path,
+            "cases": ["test_pinned"],
+            "test_blob": blob,
+            "runtime_version": "1.18.30",
+            "runtime_image": image,
+            "head": head,
+        }
+    }
+    assert not ci._environment_deferred_focus(tmp_path, (), (), (pinned,), trace)
+    witnessed = ci._environment_deferred_focus(tmp_path, (), (), (pinned,), trace, observation)
+    assert len(witnessed) == 1 and witnessed[0]["state"] == "not_executed" and witnessed[0]["proof_state"] == "unproven"
+    assert witnessed[0]["observation_sha256"] == "a" * 64
+    assert not ci._environment_deferred_focus(tmp_path, (pinned,), (), (pinned,), trace, observation)
     # Native collection of an automatically selected entire file keeps
     # every case in the inventory, but executes only the applicable local
     # cases; a protected environment declaration is not a PASS.
@@ -3369,6 +3399,17 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
     registry = "docs/DEFECT_REGISTRY.json"
     assert graph.facades[automation]["AutomationScheduler"] == "hunter.automation.scheduler"
     assert graph.facades[evidence]["SmartPromptMachine"] == "hunter.evidence_intelligence.smart_prompt_routing"
+    plugins = "src/hunter/plugins/__init__.py"
+    plugin_contracts = "src/hunter/plugins/contracts.py"
+    plugin_manager = "src/hunter/plugins/manager.py"
+    plugin_discovery = "src/hunter/plugins/discovery.py"
+    assert graph.facades[plugins] == {
+        "PipelineContext": "hunter.plugins.contracts",
+        "Plugin": "hunter.plugins.contracts",
+        "PluginMetadata": "hunter.plugins.contracts",
+        "PluginManager": "hunter.plugins.manager",
+        "PluginRegistry": "hunter.plugins.registry",
+    }
     consumer = "tests/test_acquisition_engine_sources.py"
 
     def deps(source):
@@ -3384,6 +3425,11 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
     assert handoff in deps("import hunter.automation.issue_agent_state\nhunter.automation.N8nPromptAutomationWorker\n")
     assert handoff in deps("import hunter.automation.issue_agent_state\ngetattr(hunter.automation, name)\n")
     assert handoff in deps("from hunter.automation import *\n")
+    assert {plugins, plugin_contracts} <= deps("from hunter.plugins.contracts import PipelineContext\n")
+    assert plugin_manager not in deps("from hunter.plugins.contracts import PipelineContext\n")
+    assert plugin_manager not in deps("from hunter.plugins import PipelineContext\n")
+    assert {plugins, plugin_manager} <= deps("from hunter.plugins import PluginManager\n")
+    assert plugin_manager in deps("from hunter.plugins import *\n")
     # The actual shared package source must qualify, arbitrary executable
     # initialization must not be interpreted as a lazy export facade.
     raw = dict(snapshot.sources)[automation]
@@ -3406,6 +3452,35 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
 
     assert not {eca, registry} & effective(consumer)
     assert {eca, registry} <= effective("tests/test_agent_fallback_runtime.py")
+    # Real independent experimental consumers retain the dynamic Plugin route.
+    # The owner-approved canonical ADR amendment removes only the unused call.
+    assert plugin_discovery in effective(plugin_manager)
+    assert plugin_discovery in effective("src/hunter/pipeline.py")
+    assert plugin_discovery in effective("src/hunter/automation/execution.py")
+    assert plugin_discovery not in effective("src/hunter/market_validation/runner.py")
+    import os
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from hunter.plugins.contracts import PipelineContext, Plugin, PluginMetadata; "
+            "from hunter.plugins.registry import PluginRegistry; "
+            "assert 'hunter.plugins.discovery' not in sys.modules; "
+            "assert 'hunter.plugins.manager' not in sys.modules; "
+            "import hunter.plugins as p; from hunter.plugins import PluginManager; "
+            "from hunter.plugins.manager import PluginManager as actual; "
+            "assert (p.PipelineContext, p.Plugin, p.PluginMetadata, p.PluginRegistry, p.PluginManager) "
+            "== (PipelineContext, Plugin, PluginMetadata, PluginRegistry, actual); "
+            "assert 'hunter.plugins.discovery' in sys.modules; "
+            "assert all(name in dir(p) for name in p.__all__)",
+        ],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        check=True,
+    )
 
 
 def test_532_canonicalization_transport_has_actual_independent_dependency_boundary():
