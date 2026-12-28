@@ -317,6 +317,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         additive_guards = {
             "__init__": {
                 "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
+                "dac94d4d01a459ffc238212aa44b6b120a815bb92a0d2c4f60c75182ec52cea2",
                 "d21a5ab7beb7ba12c20e0ba770e27e175d3c84eb054ed37e8c920e4d696d6ce5",
             },
             "_execute_selectors": {

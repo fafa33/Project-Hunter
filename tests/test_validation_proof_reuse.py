@@ -1817,3 +1817,12 @@ def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(
     assert signed["plans"][source_plan] == plan
     assert signed["current"]["plan"]["order"] == ["tests/test_b.py", "tests/test_a.py"]
     assert set(signed["current"]["units"]) == set(manifests)
+    # Even an outer signed record cannot substitute a different source plan.
+    signed["plans"][source_plan]["packages"]["tests/test_a.py"]["package_id"] = "0" * 64
+    assert receipts.store_preventive_checkpoint(repo, signed, signer)
+    forged = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    assert forged.reuse("tests/test_a.py", manifests["tests/test_a.py"]) is None
+    # Invalid signature is not equivalent to absent history: refuse before bodies.
+    receipts.preventive_checkpoint_path(repo).write_text("{}")
+    with pytest.raises(receipts.ValidationEvidenceUnavailable):
+        reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")

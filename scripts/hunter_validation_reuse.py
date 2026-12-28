@@ -1716,6 +1716,10 @@ class LocalPreventiveRun:
             (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
         ).hexdigest()
         prior = receipts.load_preventive_checkpoint(root, signer)
+        if prior is None and (
+            receipts.preventive_checkpoint_path(root).exists() or receipts.preventive_checkpoint_path(root).is_symlink()
+        ):
+            raise receipts.ValidationEvidenceUnavailable("existing signed checkpoint failed authentication")
         prior_valid = prior is not None and prior.get("base") == base and prior.get("workspace") == self.workspace
         self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
         plans = prior.get("plans", {}) if prior_valid and prior is not None else {}
