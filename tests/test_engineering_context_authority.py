@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -15,6 +16,8 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     PromptTaskCompilationResult,
     PromptTaskUnreadyError,
     SmartPromptMachine,
+    VerifiedRuntimeCapacity,
+    runtime_engineering_profile,
 )
 from hunter.task_scope import TaskScopeContract
 
@@ -1223,11 +1226,32 @@ def test_registered_scope_capacity_from_live_registry() -> None:
     )
 
 
+def _fixture_runtime_capacity(now: datetime) -> VerifiedRuntimeCapacity:
+    """Explicit synthetic runtime fact, never a production capacity attestation."""
+    return VerifiedRuntimeCapacity(
+        model_identity="fixture-only/model@1",
+        runtime_identity="fixture-only/runtime@1",
+        tokenizer_identity="fixture-only/byte-tokenizer@1",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256="2" * 64,
+        observed_at=(now - timedelta(minutes=1)).isoformat(),
+        valid_until=(now + timedelta(minutes=1)).isoformat(),
+    )
+
+
 def _capacity_machine(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, authority: EngineeringContextAuthority
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    authority: EngineeringContextAuthority,
+    *,
+    runtime_capacity: VerifiedRuntimeCapacity | None = None,
 ) -> SmartPromptMachine:
     """Use real canonical compiler, source-handling authority and signed envelope."""
-    from datetime import datetime
 
     from evidence_pre_model_source_handling_fixture import source_handling_authority
     from test_smart_prompt_machine_phase_a_integration import NOW, _document, _span
@@ -1251,7 +1275,8 @@ def _capacity_machine(
     repository = EvidenceIntelligenceRepository(tmp_path / "capacity.sqlite")
     repository.save_document(_document())
     repository.save_span(_span("span-a", "governed context", 0))
-    profiles = PromptMachineProfileRegistry((ENGINEERING_IMPLEMENT_PROFILE,))
+    profile = runtime_engineering_profile(runtime_capacity) if runtime_capacity else ENGINEERING_IMPLEMENT_PROFILE
+    profiles = PromptMachineProfileRegistry((profile,))
     routes = PromptTaskRouteRegistry((ENGINEERING_IMPLEMENT_ROUTE,), profiles=profiles)
     return SmartPromptMachine(
         repository=repository,
@@ -1262,11 +1287,12 @@ def _capacity_machine(
         ),
         engineering_context_authority=authority,
         clock=Clock(),
+        runtime_capacity=runtime_capacity,
     )
 
 
 def _capacity_prompt(
-    machine: SmartPromptMachine, scope: TaskScopeContract, task: str
+    machine: SmartPromptMachine, scope: TaskScopeContract, task: str, *, expected_budget: int = 28_672
 ) -> tuple[PromptTaskCompilationResult, dict[str, Any]]:
     import hashlib
 
@@ -1284,7 +1310,8 @@ def _capacity_prompt(
     artifact = result.compilation.orchestration.build_result.prompt_artifact
     assert artifact is not None
     content = artifact.content
-    assert len(content.encode("utf-8")) == artifact.measured_size_bytes <= 28_672
+    assert result.compilation.orchestration.build_result.allocation.available_input_bytes == expected_budget
+    assert len(content.encode("utf-8")) == artifact.measured_size_bytes <= expected_budget
     assert hashlib.sha256(content.encode("utf-8")).hexdigest() == artifact.content_hash
     result.envelope.verify_issuer_signature(PromptAutomationVerifier.from_environment())
     assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
@@ -1337,10 +1364,17 @@ def test_step2a_real_scope_invariants_reach_actual_agent_prompt(
     )
     mandatory = EngineeringContextAuthority._mandatory_family_ids(registry, paths)
     assert len(mandatory) >= 17
-    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority())
-    _, context = _capacity_prompt(
-        machine, scope, 'Preserve publisher "identity", exact HEAD/Base, دانسته‌ها\n and budget.'
+    from test_smart_prompt_machine_phase_a_integration import NOW
+
+    capacity = _fixture_runtime_capacity(NOW)
+    machine = _capacity_machine(monkeypatch, tmp_path, EngineeringContextAuthority(), runtime_capacity=capacity)
+    result, context = _capacity_prompt(
+        machine,
+        scope,
+        'Preserve publisher "identity", exact HEAD/Base, دانسته‌ها\n and budget.',
+        expected_budget=capacity.maximum_prompt_bytes,
     )
+    assert result.envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
     rendered = {item["id"]: item for item in context["applicable_defect_families"]}
     for family in registry["families"]:
         if family["id"] in mandatory:
@@ -1741,6 +1775,25 @@ def test_adaptive_combined_trusted_scope_issuer_preserves_signed_lineage(
     body = "Preserve exact Trusted/Admission invariants and all governed scope boundaries."
     document = wire._authorization_document(body=body)
     deployment = wire.Deployment(tmp_path, body=body)
+    # Exercise the historical signed issuer fixture with the same explicit
+    # runtime-bound profile as the authorized composition, not the fixed
+    # historical ceiling or a production attestation.
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        ENGINEERING_IMPLEMENT_ROUTE,
+        ENGINEERING_REVIEW_FIX_PROFILE,
+        ENGINEERING_REVIEW_FIX_ROUTE,
+        PromptMachineProfileRegistry,
+        PromptTaskRouteRegistry,
+    )
+
+    capacity = _fixture_runtime_capacity(deployment.clock.now())
+    profiles = PromptMachineProfileRegistry((ENGINEERING_REVIEW_FIX_PROFILE, runtime_engineering_profile(capacity)))
+    routes = PromptTaskRouteRegistry((ENGINEERING_REVIEW_FIX_ROUTE, ENGINEERING_IMPLEMENT_ROUTE), profiles=profiles)
+    monkeypatch.setattr(wire, "ISSUE_AGENT_PROFILE_REGISTRY", profiles)
+    monkeypatch.setattr(wire, "ISSUE_AGENT_ROUTE_REGISTRY", routes)
+    monkeypatch.setattr(
+        wire, "SmartPromptMachine", lambda **kwargs: SmartPromptMachine(**kwargs, runtime_capacity=capacity)
+    )
     signed = wire.SignedIssueAgentAuthorization.from_json(document)
     evidence = wire._compiled_lineage_evidence(deployment, document)
     services = deployment.services(lineage_binding=wire._binding_for_evidence(evidence))
