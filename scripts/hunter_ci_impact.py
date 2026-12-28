@@ -1984,6 +1984,42 @@ def _functional_module_source(source: str, symbols: Sequence[str]) -> ast.Module
     return tree
 
 
+def _local_facade_projections(graph: Any, inputs: set[str]) -> dict[str, dict[str, Any]]:
+    """Bind only requested exports of a positively verified deferred facade.
+
+    A submodule import still binds the shared initializer contract. A caller
+    that can access the whole module binds the full raw facade instead. Shared
+    DPM/SPM resolution and native execution remain the sole authorities.
+    """
+    if inputs & (graph.uncertain | graph.unreadable):
+        return {}
+    requested: dict[str, set[str] | None] = {path: set() for path in inputs & graph.facades.keys()}
+    for consumer in inputs:
+        for path, names in graph.facade_requests.get(consumer, {}).items():
+            if path not in requested or requested[path] is None:
+                continue
+            if names is None:
+                requested[path] = None
+            else:
+                previous = requested[path]
+                assert previous is not None
+                previous.update(names)
+    return {
+        path: {
+            "kind": "facade-surface",
+            "symbols": sorted(names),
+            "sha256": receipts.preventive_unit_digest(
+                {
+                    "schema": "hunter.lazy-export-surface.v1",
+                    "exports": {name: graph.facades[path][name] for name in sorted(names)},
+                }
+            ),
+        }
+        for path, names in requested.items()
+        if names is not None
+    }
+
+
 def _local_effective_package_inputs(
     graph: Any,
     path: str,
@@ -2576,7 +2612,7 @@ def _local_functional_package_delta(
                 mode = descriptor.get("kind") if isinstance(descriptor, dict) else None
                 if mode is None and name == manifest.get("test_file") and isinstance(legacy_projection, str):
                     mode = "legacy-selected-test"
-                if mode not in {"selected-test", "module-surface", "legacy-selected-test"}:
+                if mode not in {"selected-test", "module-surface", "facade-surface", "legacy-selected-test"}:
                     return False
                 key = (source, name)
                 if key not in cache:
@@ -2594,6 +2630,21 @@ def _local_functional_package_delta(
                             "schema": "hunter.functional-selected-source.v2",
                             "ast": ast.dump(tree, include_attributes=False),
                             "fixed_mutations": mutations,
+                        }
+                    )
+                elif mode == "facade-surface":
+                    from hunter.evidence_intelligence.engineering_context_authority import _lazy_export_contract
+
+                    symbols = descriptor.get("symbols")
+                    if not isinstance(symbols, list) or not all(isinstance(s, str) for s in symbols):
+                        return False
+                    exports = _lazy_export_contract(name, original)
+                    if exports is None or not set(symbols) <= exports.keys():
+                        return False
+                    digest = receipts.preventive_unit_digest(
+                        {
+                            "schema": "hunter.lazy-export-surface.v1",
+                            "exports": {name: exports[name] for name in symbols},
                         }
                     )
                 elif mode == "module-surface":
@@ -2814,6 +2865,7 @@ def _local_preventive_manifests(
                 effective, effective_projections = _local_effective_package_inputs(
                     graph, path, member_nodes, dependencies, source_map, forward, fixture_safe
                 )
+                effective_projections.update(_local_facade_projections(graph, effective))
                 projection = (
                     _functional_test_source_projection(path, source, member_nodes)
                     if source is not None and not effective_projections
@@ -2857,6 +2909,8 @@ def _local_preventive_manifests(
             )
             if effective_projections and not _functional_fixture_independence(snapshot, path, dependencies):
                 effective, effective_projections = dependencies, {}
+            if manifest["qualified"]:
+                effective_projections.update(_local_facade_projections(graph, effective))
             if effective_projections:
                 known = [
                     (

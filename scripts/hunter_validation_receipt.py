@@ -430,10 +430,39 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             tree.body = normalize(
                 tree.body,
                 selection_only,
-                {"_selected_test_source", "_functional_module_source", "_local_effective_package_inputs"},
+                {
+                    "_selected_test_source",
+                    "_functional_module_source",
+                    "_local_effective_package_inputs",
+                    "_local_facade_projections",
+                },
             )
         elif path == "scripts/hunter_validation_receipt.py":
-            tree.body = normalize(tree.body, set(), {"local_preventive_definition_compatible"})
+            # Exact lossless transport migration; the prior signed logical
+            # evidence, verifier identity, bounds and atomic writes remain.
+            storage_repairs = {
+                "load_preventive_checkpoint": {
+                    "a0a150a5474f760ff15a97b50f11ef55457b4366a7c0fc2c9c66cb52ef3f56d4",
+                    "bb8b01c407d5bfd835464021813083851f4d7c4839ba4307d01d4321f88114ae",
+                },
+                "store_preventive_checkpoint": {
+                    "91be0530f7870fe61d9e5a8ba3acb629a189c50ea51f83dd7babe243a8e61446",
+                    "73d639e4cc3fd18b0ecea55552af03ca3b2550351f0f9b195786b2cef93299b9",
+                },
+            }
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and fingerprint(node) in storage_repairs.get(node.name, set()):
+                    node.body = [ast.Pass()]
+            tree.body = normalize(
+                tree.body,
+                set(),
+                {
+                    "local_preventive_definition_compatible",
+                    "_preventive_map_large_arrays",
+                    "_pack_preventive_document",
+                    "_unpack_preventive_document",
+                },
+            )
         elif path == "scripts/hunter_validation_reuse.py":
             for node in tree.body:
                 if isinstance(node, ast.ClassDef) and node.name == "LocalPreventiveRun":
@@ -1167,6 +1196,116 @@ def _checkpoint_path_safe(path: Path) -> bool:
     return not any(p.is_symlink() for p in (path, path.parent, path.parent.parent))
 
 
+def _preventive_map_large_arrays(document: dict[str, Any], section_mapper: Any) -> dict[str, Any]:
+    """Map only the fixed receipt arrays, without a recursive reference codec."""
+    result = dict(document)
+
+    def fields(row: dict[str, Any], names: tuple[str, ...], transform: Any) -> dict[str, Any]:
+        mapped = dict(row)
+        for name in names:
+            if name in row:
+                mapped[name] = transform(row[name])
+        return mapped
+
+    def plan(row: dict[str, Any]) -> dict[str, Any]:
+        transform = section_mapper(row)
+        mapped = fields(row, ("input_table", "order"), transform)
+        if "packages" in row:
+            mapped["packages"] = {
+                key: fields(value, ("argv", "tests", "functional_contracts", "input_indices"), transform)
+                for key, value in sorted(row["packages"].items())
+            }
+        return mapped
+
+    if "current" in document:
+        result["current"] = dict(document["current"])
+        if "plan" in document["current"]:
+            result["current"]["plan"] = plan(document["current"]["plan"])
+    if "plans" in document:
+        result["plans"] = {key: plan(value) for key, value in sorted(document["plans"].items())}
+    mapped_units = {}
+    for key, row in sorted(document["units"].items()):
+        transform = section_mapper(row)
+        mapped = fields(row, ("cases",), transform)
+        if "manifest" in row:
+            mapped["manifest"] = fields(row["manifest"], ("argv", "collection"), transform)
+        mapped_units[key] = mapped
+    result["units"] = mapped_units
+    return result
+
+
+def _pack_preventive_document(document: dict[str, Any]) -> bytes:
+    """Lossless interning across independently signed source-plan generations.
+
+    The same original plan/unit hashes are recovered; only repeated exact
+    arrays are stored once. No logical proof/knowledge or security cap is lost.
+    """
+    pool: list[list[Any]] = []
+    by_bytes: dict[bytes, int] = {}
+    by_identity: dict[int, int] = {}
+
+    def section(row: dict[str, Any]) -> Any:
+        if not isinstance(row, dict) or len(_preventive_bytes(row)) > _PREVENTIVE_RAW_LIMIT:
+            raise ValueError("individual checkpoint section exceeds bound")
+
+        def intern(value: Any) -> int:
+            if not isinstance(value, list):
+                raise ValueError("checkpoint array expected")
+            if id(value) not in by_identity:
+                data = _preventive_bytes(value)
+                if data not in by_bytes:
+                    by_bytes[data] = len(pool)
+                    pool.append(value)
+                by_identity[id(value)] = by_bytes[data]
+            return by_identity[id(value)]
+
+        return intern
+
+    packed = _preventive_map_large_arrays(document, section)
+    return _preventive_bytes({"schema": "hunter.preventive-checkpoint-packed/1", "document": packed, "pool": pool})
+
+
+def _unpack_preventive_document(packed: dict[str, Any]) -> dict[str, Any]:
+    """Restore signed single-level references with bounded per-section expansion.
+
+    Authenticate the canonical packed bytes before calling this function.
+    Array entries are ordinary JSON, never nested reference expressions, and
+    shared arrays are not copied/exponentially expanded during restoration.
+    """
+    if (
+        set(packed) != {"schema", "document", "pool"}
+        or not isinstance(packed["document"], dict)
+        or not isinstance(packed["pool"], list)
+        or not all(isinstance(v, list) for v in packed["pool"])
+    ):
+        raise ValueError("invalid packed checkpoint")
+    pool = packed["pool"]
+    sizes = [len(_preventive_bytes(v)) for v in pool]
+    used: set[int] = set()
+
+    def section(row: dict[str, Any]) -> Any:
+        if not isinstance(row, dict):
+            raise ValueError("invalid packed checkpoint section")
+        extent = len(_preventive_bytes(row))
+
+        def restore(index: Any) -> list[Any]:
+            nonlocal extent
+            if type(index) is not int or not 0 <= index < len(pool):
+                raise ValueError("packed checkpoint reference out of bounds")
+            extent += sizes[index] - len(str(index))
+            if extent > _PREVENTIVE_RAW_LIMIT:
+                raise ValueError("individual checkpoint section expansion exceeds bound")
+            used.add(index)
+            return pool[index]
+
+        return restore
+
+    document = _preventive_map_large_arrays(packed["document"], section)
+    if len(used) != len(pool):
+        raise ValueError("unused packed checkpoint entries")
+    return document
+
+
 def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str, Any] | None:
     """Verify one bounded signed package instead of authenticating every unit."""
     path = preventive_checkpoint_path(root)
@@ -1194,16 +1333,28 @@ def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str
         if not signer.verify(data, signature):
             return None
         document = json.loads(data)
+        if not isinstance(document, dict) or _preventive_bytes(document) != data:
+            return None
+        if document.get("schema") == "hunter.preventive-checkpoint-packed/1":
+            document = _unpack_preventive_document(document)
         if (
-            not isinstance(document, dict)
-            or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
+            document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
             or document.get("trusted_proof") is not False
             or not isinstance(document.get("units"), dict)
-            or _preventive_bytes(document) != data
         ):
             return None
         return document
-    except (OSError, ValueError, TypeError, KeyError, zlib.error, lzma.LZMAError, subprocess.SubprocessError):
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+        zlib.error,
+        lzma.LZMAError,
+        subprocess.SubprocessError,
+    ):
         return None
 
 
@@ -1222,19 +1373,35 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
             or document.get("trusted_proof") is not False
         ):
             return False
-        data = _preventive_bytes(document)
+        # Multiple live historical plans share native inventory arrays. Keep
+        # the same wire/raw bounds and avoid serializing repeated full plans.
+        packed = len(document.get("plans", {})) >= 2
+        data = _pack_preventive_document(document) if packed else _preventive_bytes(document)
+        if len(data) > _PREVENTIVE_RAW_LIMIT and not packed:
+            data = _pack_preventive_document(document)
+            packed = True
         if len(data) > _PREVENTIVE_RAW_LIMIT:
             return False
-        signature = signer.sign(data)
 
-        def encode(payload: bytes) -> bytes:
-            return _preventive_bytes(
-                {"payload": base64.b64encode(payload).decode(), "signature": base64.b64encode(signature).decode()}
-            )
+        def encode(data: bytes) -> bytes:
+            signature = signer.sign(data)
 
-        envelope = encode(zlib.compress(data))
-        if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
-            envelope = encode(lzma.compress(data, format=lzma.FORMAT_XZ, preset=3))
+            def envelope(payload: bytes) -> bytes:
+                return _preventive_bytes(
+                    {"payload": base64.b64encode(payload).decode(), "signature": base64.b64encode(signature).decode()}
+                )
+
+            result = envelope(zlib.compress(data))
+            if len(result) > _PREVENTIVE_WIRE_LIMIT:
+                result = envelope(lzma.compress(data, format=lzma.FORMAT_XZ, preset=3))
+            return result
+
+        envelope = encode(data)
+        if len(envelope) > _PREVENTIVE_WIRE_LIMIT and not packed:
+            data = _pack_preventive_document(document)
+            if len(data) > _PREVENTIVE_RAW_LIMIT:
+                return False
+            envelope = encode(data)
         if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
             return False
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1253,7 +1420,16 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
         finally:
             os.close(descriptor)
         return True
-    except (OSError, ValueError, TypeError, lzma.LZMAError, subprocess.SubprocessError):
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+        lzma.LZMAError,
+        subprocess.SubprocessError,
+    ):
         return False
     finally:
         if temporary is not None:

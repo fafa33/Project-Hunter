@@ -416,6 +416,8 @@ class _DependencyGraph:
     indexed: int
     modules: Mapping[str, set[str]]
     basenames: Mapping[str, set[str]]
+    facades: Mapping[str, Mapping[str, str]]
+    facade_requests: Mapping[str, Mapping[str, frozenset[str] | None]]
 
 
 _graph_lock = RLock()
@@ -481,6 +483,215 @@ def _dependency_source_inputs(
     return deps - {name}
 
 
+def _lazy_export_contract(path: str, source: str) -> dict[str, str] | None:
+    """Recognize a finite explicit package export contract, not dynamic Python.
+
+    The normal shared graph remains conservative for every other initializer.
+    Type-checking imports and dormant export branches are not import-time
+    producer dependencies. Exact static export targets remain actual inputs.
+    """
+    if not path.endswith("/__init__.py"):
+        return None
+    try:
+        tree = ast.parse(source)
+        body = list(tree.body)
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            body.pop(0)
+        if len(body) != 6:
+            return None
+        future, typing_import, type_block, all_decl, getter, directory = body
+        if (
+            ast.unparse(future) != "from __future__ import annotations"
+            or not isinstance(typing_import, ast.ImportFrom)
+            or typing_import.module != "typing"
+            or typing_import.level
+            or {(a.name, a.asname) for a in typing_import.names} != {("TYPE_CHECKING", None), ("Any", None)}
+            or not isinstance(type_block, ast.If)
+            or ast.unparse(type_block.test) != "TYPE_CHECKING"
+            or type_block.orelse
+            or not isinstance(all_decl, ast.Assign)
+            or len(all_decl.targets) != 1
+            or ast.unparse(all_decl.targets[0]) != "__all__"
+            or not isinstance(getter, ast.FunctionDef)
+            or getter.name != "__getattr__"
+            or not isinstance(directory, ast.FunctionDef)
+            or directory.name != "__dir__"
+        ):
+            return None
+        exported = ast.literal_eval(all_decl.value)
+        if (
+            not isinstance(exported, list)
+            or not all(isinstance(n, str) and n.isidentifier() for n in exported)
+            or len(set(exported)) != len(exported)
+        ):
+            return None
+        mapping: dict[str, str] = {}
+        branches: list[str] = []
+        for index, statement in enumerate(type_block.body):
+            if (
+                not isinstance(statement, ast.ImportFrom)
+                or statement.level
+                or not statement.module
+                or not all(part.isidentifier() for part in statement.module.split("."))
+            ):
+                return None
+            names = tuple(a.name for a in statement.names)
+            if not names or any(
+                a.asname is not None or not a.name.isidentifier() or a.name in mapping for a in statement.names
+            ):
+                return None
+            mapping.update({name: statement.module for name in names})
+            branches.append(
+                f"    if name in {names!r}:\n        import {statement.module} as component_{index}\n        return getattr(component_{index}, name)\n"
+            )
+        if set(mapping) != set(exported):
+            return None
+        expected_getter = ast.parse(
+            "def __getattr__(name: str) -> Any:\n"
+            + "".join(branches)
+            + '    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")\n'
+        ).body[0]
+        expected_dir = ast.parse(
+            "def __dir__() -> list[str]:\n    return sorted(set(globals()) | set(__all__))\n"
+        ).body[0]
+        if ast.dump(getter, include_attributes=False) != ast.dump(
+            expected_getter, include_attributes=False
+        ) or ast.dump(directory, include_attributes=False) != ast.dump(expected_dir, include_attributes=False):
+            return None
+        return mapping
+    except (SyntaxError, ValueError, TypeError):
+        return None
+
+
+def _facade_source_requests(
+    name: str,
+    source: str,
+    deps: set[str],
+    facades: Mapping[str, Mapping[str, str]],
+    modules: Mapping[str, set[str]],
+    safe_paths: set[str] | frozenset[str],
+) -> dict[str, frozenset[str] | None]:
+    """Resolve explicit export imports; opaque whole-module access retains all.
+
+    Parent package initialization is a real contract, separate from requesting
+    any export. Unknown attributes, star and dynamic whole-module access remain
+    conservative. None means every export, not an empty dependency.
+    """
+    requests: dict[str, frozenset[str] | None] = {}
+
+    def record(path: str, names: frozenset[str] | None) -> None:
+        if path not in requests:
+            requests[path] = names
+        elif requests[path] is not None:
+            requests[path] = None if names is None else requests[path] | names
+
+    # An imported submodule executes a parent initializer, not every export.
+    for dep in {name, *deps}:
+        if dep.startswith("src/"):
+            for parent in Path(dep).parents:
+                facade = (parent / "__init__.py").as_posix()
+                if facade in facades and facade != name and facade != dep:
+                    record(facade, frozenset())
+    direct = set(deps) & facades.keys()
+    facade_modules = {
+        path.removeprefix("src/").removesuffix("/__init__.py").replace("/", "."): path for path in facades
+    }
+    if not direct and not requests and not any(module in source for module in facade_modules):
+        return requests
+    tree = ast.parse(source)
+    observed: set[str] = set()
+    literal_paths = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                for facade in _dependency_targets(alias.name, name, modules, safe_paths) & facades.keys():
+                    observed.add(facade)
+                    record(facade, None)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+                if node.level > len(parts) + 1:
+                    continue
+                module = ".".join((*parts[: len(parts) - node.level + 1], module)).strip(".")
+            base = _dependency_targets(module, name, modules, safe_paths) & facades.keys()
+            for facade in base:
+                observed.add(facade)
+                for alias in node.names:
+                    if alias.name in facades[facade]:
+                        record(facade, frozenset({alias.name}))
+                    elif alias.name == "*" or not (
+                        _dependency_targets(f"{module}.{alias.name}", name, modules, safe_paths) - {facade}
+                    ):
+                        record(facade, None)
+                    else:
+                        record(facade, frozenset())
+            for alias in node.names:
+                for facade in (
+                    _dependency_targets(f"{module}.{alias.name}", name, modules, safe_paths) & facades.keys()
+                ) - base:
+                    observed.add(facade)
+                    record(facade, None)
+
+    def dotted(node: ast.AST) -> str:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            prefix = dotted(node.value)
+            return f"{prefix}.{node.attr}" if prefix else ""
+        return ""
+
+    nested_attributes = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    for node in ast.walk(tree):
+        # Importing a dotted submodule also binds its root. Explicit later
+        # access to a package export (or the package object itself) must not
+        # be hidden by an initializer-only import.
+        if isinstance(node, ast.Attribute) and id(node) not in nested_attributes:
+            coordinate = dotted(node)
+            for module, facade in facade_modules.items():
+                if coordinate == module:
+                    record(facade, None)
+                elif coordinate.startswith(module + "."):
+                    member = coordinate[len(module) + 1 :].split(".", 1)[0]
+                    if member in facades[facade]:
+                        record(facade, frozenset({member}))
+                    elif not (_dependency_targets(f"{module}.{member}", name, modules, safe_paths) - {facade}):
+                        record(facade, None)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"getattr", "hasattr", "setattr", "delattr", "vars", "dir"}
+            and node.args
+        ):
+            coordinate = dotted(node.args[0])
+            for module, facade in facade_modules.items():
+                if coordinate and (coordinate == module or module.startswith(coordinate + ".")):
+                    record(facade, None)
+    for module, facade in facade_modules.items():
+        if (facade in direct and facade not in observed) or facade in literal_paths or module in literal_paths:
+            record(facade, None)
+    return requests
+
+
+def _facade_targets(
+    requests: Mapping[str, frozenset[str] | None],
+    facades: Mapping[str, Mapping[str, str]],
+    modules: Mapping[str, set[str]],
+    safe_paths: frozenset[str] | set[str],
+) -> set[str]:
+    result: set[str] = set(requests)
+    for path, names in requests.items():
+        exports = facades[path]
+        for name in exports if names is None else names:
+            result.update(_dependency_targets(exports[name], path, modules, safe_paths))
+    return result
+
+
 @lru_cache(maxsize=4)
 def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
     """Parse and build once per exact content snapshot; never execute source."""
@@ -508,6 +719,16 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         for alias in aliases:
             modules[alias].add(name)
 
+    facades: dict[str, Mapping[str, str]] = {}
+    for name, source in snapshot.sources:
+        if (
+            source is not None
+            and (contract := _lazy_export_contract(name, source)) is not None
+            and all(len(_dependency_targets(target, name, modules, safe_paths)) == 1 for target in contract.values())
+        ):
+            facades[name] = MappingProxyType(contract)
+    requests_by_source: dict[str, Mapping[str, frozenset[str] | None]] = {}
+
     for name, source in snapshot.sources:
         try:
             if source is None:
@@ -517,7 +738,17 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
             unreadable.add(name)
             continue
         indexed += 1
-        deps = _dependency_source_inputs(name, imports, literals, relative, fixed_loads, modules, basenames, safe_paths)
+        deps = (
+            set()
+            if name in facades
+            else _dependency_source_inputs(
+                name, imports, literals, relative, fixed_loads, modules, basenames, safe_paths
+            )
+        )
+        requests = _facade_source_requests(name, source, deps, facades, modules, safe_paths)
+        if requests:
+            requests_by_source[name] = MappingProxyType(requests)
+            deps.update(_facade_targets(requests, facades, modules, safe_paths))
         if dynamic or not set(fixed_loads) <= safe_paths:
             uncertain.add(name)
         for dep in deps - {name}:
@@ -531,6 +762,8 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         indexed,
         MappingProxyType(modules),
         MappingProxyType(basenames),
+        MappingProxyType(facades),
+        MappingProxyType(requests_by_source),
     )
 
 
@@ -539,6 +772,10 @@ def _projected_dependency_inputs(graph: _DependencyGraph, path: str, source: str
     inputs = _dependency_source_inputs(
         path, imports, literals, relative, fixed_loads, graph.modules, graph.basenames, graph.safe_paths
     )
+    if path in graph.facades:
+        inputs = set()
+    requests = _facade_source_requests(path, source, inputs, graph.facades, graph.modules, graph.safe_paths)
+    inputs.update(_facade_targets(requests, graph.facades, graph.modules, graph.safe_paths))
     return frozenset(inputs), dynamic or not set(fixed_loads) <= graph.safe_paths
 
 

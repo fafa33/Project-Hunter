@@ -222,6 +222,37 @@ def test_532_cli_import_does_not_initialize_unrelated_components() -> None:
         check=False,
     )
     assert witness.returncode == 0, witness.stderr
+    for submodule, export_module, export, direct in (
+        (
+            "hunter.automation.issue_agent_state",
+            "hunter.automation",
+            "AutomationScheduler",
+            "hunter.automation.scheduler",
+        ),
+        (
+            "hunter.evidence_intelligence.repository",
+            "hunter.evidence_intelligence",
+            "SmartPromptMachine",
+            "hunter.evidence_intelligence.smart_prompt_routing",
+        ),
+    ):
+        witness = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import importlib,sys; "
+                f"importlib.import_module({submodule!r}); "
+                "assert 'hunter.evidence_intelligence.engineering_context_authority' not in sys.modules; "
+                "assert 'hunter.automation.n8n_handoff' not in sys.modules; "
+                f"package=importlib.import_module({export_module!r}); "
+                f"assert {export!r} in package.__all__ and {export!r} in dir(package); "
+                f"assert getattr(package,{export!r}) is getattr(importlib.import_module({direct!r}),{export!r})",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert witness.returncode == 0, witness.stderr
 
 
 def test_acquisition_configuration_and_cli_commands_execute() -> None:

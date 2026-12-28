@@ -1787,6 +1787,69 @@ def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bou
     assert path.read_bytes() == original
 
 
+def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import json
+    import lzma
+
+    key = tmp_path / "fixture-packed-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    native = [
+        "tests/test_native.py::test_case[" + hashlib.sha256(str(i).encode()).hexdigest() + "]" for i in range(100)
+    ]
+
+    def plan(head):
+        return {
+            "head": head,
+            "input_table": [["src/a.py", "100644 blob " + "a" * 40]],
+            "order": ["package"],
+            "packages": {
+                "package": {
+                    "tests": list(native),
+                    "argv": list(native),
+                    "functional_contracts": [],
+                    "input_indices": [0],
+                }
+            },
+        }
+
+    document = {
+        "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "units": {},
+        "current": {"plan": plan("new")},
+        "plans": {"one": plan("one"), "two": plan("two")},
+    }
+    packed = receipts._pack_preventive_document(document)
+    expanded = receipts._preventive_bytes(document)
+    bound = max(len(packed), len(receipts._preventive_bytes(document["current"]["plan"]))) + 100
+    assert len(expanded) > bound
+    monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", bound)
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    path = receipts.preventive_checkpoint_path(tmp_path)
+    original = path.read_bytes()
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    forged = json.loads(packed)
+    forged["document"]["current"]["plan"]["order"] = len(forged["pool"])
+    payload = receipts._preventive_bytes(forged)
+    signature = signer.sign(payload)
+    path.write_bytes(
+        receipts._preventive_bytes(
+            {
+                "payload": base64.b64encode(lzma.compress(payload)).decode(),
+                "signature": base64.b64encode(signature).decode(),
+            }
+        )
+    )
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    path.write_bytes(original)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+
+
 def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

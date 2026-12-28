@@ -3331,6 +3331,67 @@ def test_532_functional_source_projection_keeps_only_proved_independent_test_bod
     assert impact._functional_test_source_projection(file, dynamic, nodes) is None
 
 
+def test_532_lazy_package_exports_preserve_actual_component_dependency_contract():
+    from pathlib import Path
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _lazy_export_contract,
+        _prepared_graph,
+        _projected_dependency_inputs,
+    )
+
+    root = Path(__file__).resolve().parents[1]
+    snapshot = _capture_dependency_snapshot(root)
+    graph = _prepared_graph(snapshot)
+    automation = "src/hunter/automation/__init__.py"
+    evidence = "src/hunter/evidence_intelligence/__init__.py"
+    scheduler = "src/hunter/automation/scheduler.py"
+    handoff = "src/hunter/automation/n8n_handoff.py"
+    state = "src/hunter/automation/issue_agent_state.py"
+    eca = "src/hunter/evidence_intelligence/engineering_context_authority.py"
+    registry = "docs/DEFECT_REGISTRY.json"
+    assert graph.facades[automation]["AutomationScheduler"] == "hunter.automation.scheduler"
+    assert graph.facades[evidence]["SmartPromptMachine"] == "hunter.evidence_intelligence.smart_prompt_routing"
+    consumer = "tests/test_acquisition_engine_sources.py"
+
+    def deps(source):
+        result, opaque = _projected_dependency_inputs(graph, consumer, source)
+        assert not opaque
+        return set(result)
+
+    assert {automation, scheduler} <= deps("from hunter.automation import AutomationScheduler\n")
+    assert handoff not in deps("from hunter.automation import AutomationScheduler\n")
+    assert {automation, state} <= deps("from hunter.automation.issue_agent_state import canonical_json\n")
+    assert handoff not in deps("from hunter.automation.issue_agent_state import canonical_json\n")
+    assert {automation, scheduler, handoff} <= deps("import hunter.automation\n")
+    assert handoff in deps("import hunter.automation.issue_agent_state\nhunter.automation.N8nPromptAutomationWorker\n")
+    assert handoff in deps("import hunter.automation.issue_agent_state\ngetattr(hunter.automation, name)\n")
+    assert handoff in deps("from hunter.automation import *\n")
+    # The actual shared package source must qualify, arbitrary executable
+    # initialization must not be interpreted as a lazy export facade.
+    raw = dict(snapshot.sources)[automation]
+    assert _lazy_export_contract(automation, raw) is not None
+    assert _lazy_export_contract(automation, raw + "\nprint('side effect')\n") is None
+    forward = {}
+    for producer, consumers in graph.reverse.items():
+        for path in consumers:
+            forward.setdefault(path, set()).add(producer)
+
+    def effective(path):
+        seen, pending = {path}, [path]
+        while pending:
+            current = pending.pop()
+            for dep in forward.get(current, ()):
+                if dep not in seen:
+                    seen.add(dep)
+                    pending.append(dep)
+        return seen
+
+    assert not {eca, registry} & effective(consumer)
+    assert {eca, registry} <= effective("tests/test_agent_fallback_runtime.py")
+
+
 def test_532_canonicalization_transport_has_actual_independent_dependency_boundary():
     import json
     from pathlib import Path

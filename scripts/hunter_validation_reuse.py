@@ -1854,7 +1854,7 @@ class LocalPreventiveRun:
                             and (set(descriptor) != {"kind", "sha256"} or name != manifest.get("test_file", key))
                         )
                         or (
-                            descriptor.get("kind") == "module-surface"
+                            descriptor.get("kind") in {"module-surface", "facade-surface"}
                             and (
                                 set(descriptor) != {"kind", "sha256", "symbols"}
                                 or not isinstance(descriptor.get("symbols"), list)
@@ -1862,7 +1862,7 @@ class LocalPreventiveRun:
                                 or descriptor["symbols"] != sorted(set(descriptor["symbols"]))
                             )
                         )
-                        or descriptor.get("kind") not in {"selected-test", "module-surface"}
+                        or descriptor.get("kind") not in {"selected-test", "module-surface", "facade-surface"}
                         for name, descriptor in projections.items()
                     )
                     or sorted(projected)
