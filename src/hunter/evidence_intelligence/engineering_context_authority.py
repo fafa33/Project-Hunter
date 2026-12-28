@@ -137,13 +137,133 @@ class DependencyImpact:
 
 
 @lru_cache(maxsize=2048)
-def _python_references(source: str) -> tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[int, str], ...], bool]:
+def _python_references(
+    source: str, source_path: str
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[int, str], ...], bool, tuple[str, ...]]:
     """Parse inert text only. Cache syntax facts by content, never test results."""
     tree = ast.parse(source)
     imports: set[str] = set()
     literals: set[str] = set()
     relative: set[tuple[int, str]] = set()
     dynamic = False
+    fixed_loads: set[str] = set()
+    # Discharge only module-initialization loaders whose path/name are
+    # syntactically fixed. Other call sites remain explicitly uncertain.
+    # No execution, repository-specific path list or guessed runtime target.
+    stores: dict[str, int] = defaultdict(int)
+    for value in ast.walk(tree):
+        if isinstance(value, ast.Name) and isinstance(value.ctx, (ast.Store, ast.Del)):
+            stores[value.id] += 1
+        elif isinstance(value, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            stores[value.name] += 1
+        elif isinstance(value, ast.arg):
+            stores[value.arg] += 1
+        elif isinstance(value, (ast.Import, ast.ImportFrom)):
+            for alias in value.names:
+                canonical_path = (
+                    isinstance(value, ast.ImportFrom)
+                    and value in tree.body
+                    and value.level == 0
+                    and value.module == "pathlib"
+                    and alias.name == "Path"
+                    and alias.asname is None
+                )
+                canonical_loader = (
+                    isinstance(value, ast.Import)
+                    and value in tree.body
+                    and alias.name == "importlib.util"
+                    and alias.asname is None
+                )
+                if not canonical_path and not canonical_loader:
+                    stores[alias.asname or alias.name.split(".", 1)[0]] += 1
+        elif isinstance(value, (ast.Global, ast.Nonlocal)):
+            for binding in value.names:
+                stores[binding] += 1
+        elif isinstance(value, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and value.name:
+            stores[value.name] += 1
+    path_imported = (
+        any(
+            isinstance(stmt, ast.ImportFrom)
+            and stmt.level == 0
+            and stmt.module == "pathlib"
+            and any(alias.name == "Path" and alias.asname is None for alias in stmt.names)
+            for stmt in tree.body
+        )
+        and stores["Path"] == 0
+    )
+    importlib_imported = (
+        any(
+            isinstance(stmt, ast.Import)
+            and any(alias.name == "importlib.util" and alias.asname is None for alias in stmt.names)
+            for stmt in tree.body
+        )
+        and stores["importlib"] == 0
+    )
+    fixed_names: dict[str, Path | str] = {}
+    top_level_loads: dict[int, str] = {}
+
+    def constant(expr: ast.AST) -> Path | str | None:
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            return expr.value
+        if isinstance(expr, ast.Name):
+            return fixed_names.get(expr.id)
+        if isinstance(expr, ast.Call) and path_imported and isinstance(expr.func, ast.Name) and expr.func.id == "Path":
+            if len(expr.args) != 1 or expr.keywords:
+                return None
+            arg = expr.args[0]
+            if isinstance(arg, ast.Name) and arg.id == "__file__" and stores["__file__"] == 0:
+                return Path(source_path)
+            value = constant(arg)
+            # Native test collection/execution has a fixed repository cwd.
+            if isinstance(value, str) and source_path.startswith("tests/"):
+                return Path(value)
+        if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) and expr.func.attr == "resolve":
+            if not expr.args and not expr.keywords:
+                value = constant(expr.func.value)
+                if isinstance(value, Path):
+                    return value
+        if isinstance(expr, ast.Attribute) and expr.attr == "parent":
+            value = constant(expr.value)
+            if isinstance(value, Path):
+                return value.parent
+        if (
+            isinstance(expr, ast.Subscript)
+            and isinstance(expr.value, ast.Attribute)
+            and expr.value.attr == "parents"
+            and isinstance(expr.slice, ast.Constant)
+            and isinstance(expr.slice.value, int)
+            and not isinstance(expr.slice.value, bool)
+        ):
+            value = constant(expr.value.value)
+            if isinstance(value, Path) and 0 <= expr.slice.value < len(value.parents):
+                return value.parents[expr.slice.value]
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Div):
+            base, part = constant(expr.left), constant(expr.right)
+            if isinstance(base, Path) and isinstance(part, str):
+                candidate = base / part
+                if not candidate.is_absolute() and ".." not in candidate.parts:
+                    return candidate
+        return None
+
+    for stmt in tree.body:
+        expr = stmt.value if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.Expr)) else None
+        if (
+            isinstance(expr, ast.Call)
+            and importlib_imported
+            and ast.unparse(expr.func) == "importlib.util.spec_from_file_location"
+        ):
+            if len(expr.args) == 2 and not expr.keywords:
+                name, target = constant(expr.args[0]), constant(expr.args[1])
+                if isinstance(name, str) and isinstance(target, (Path, str)):
+                    path = Path(target)
+                    if not path.is_absolute() and ".." not in path.parts and path.suffix == ".py":
+                        top_level_loads[id(expr)] = path.as_posix()
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            name = stmt.targets[0].id
+            if stores[name] == 1:
+                value = constant(stmt.value)
+                if value is not None:
+                    fixed_names[name] = value
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imports.update(alias.name for alias in node.names)
@@ -162,11 +282,13 @@ def _python_references(source: str) -> tuple[tuple[str, ...], tuple[str, ...], t
         elif isinstance(node, ast.Call):
             name = getattr(node.func, "attr", getattr(node.func, "id", ""))
             if name in {"import_module", "__import__", "spec_from_file_location", "run_path"}:
-                if not node.args or not all(isinstance(arg, ast.Constant) for arg in node.args):
+                if id(node) in top_level_loads:
+                    fixed_loads.add(top_level_loads[id(node)])
+                elif not node.args or not all(isinstance(arg, ast.Constant) for arg in node.args):
                     dynamic = True
                 if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     imports.add(node.args[0].value)
-    return tuple(sorted(imports)), tuple(sorted(literals)), tuple(sorted(relative)), dynamic
+    return tuple(sorted(imports)), tuple(sorted(literals)), tuple(sorted(relative)), dynamic, tuple(sorted(fixed_loads))
 
 
 def _tracked_dependency_paths(root: Path) -> tuple[str, ...]:
@@ -337,7 +459,7 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         try:
             if source is None:
                 raise ValueError("unindexable source")
-            imports, literals, relative, dynamic = _python_references(source)
+            imports, literals, relative, dynamic, fixed_loads = _python_references(source, name)
         except (SyntaxError, ValueError):
             unreadable.add(name)
             continue
@@ -363,7 +485,8 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
                 fixture = (parent / "conftest.py").as_posix()
                 if fixture in safe_paths:
                     deps.add(fixture)
-        if dynamic:
+        deps.update(set(fixed_loads) & safe_paths)
+        if dynamic or not set(fixed_loads) <= safe_paths:
             uncertain.add(name)
         for dep in deps - {name}:
             reverse[dep].add(name)

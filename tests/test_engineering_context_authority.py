@@ -2012,3 +2012,28 @@ def test_unified_capacity_advisory_uses_real_remaining_space(monkeypatch: pytest
         artifact = result.compilation.orchestration.build_result.prompt_artifact
         assert artifact is not None and artifact.measured_size_bytes <= 28672
         print(f"growth {count}: {artifact.measured_size_bytes} bytes with advisory")
+
+
+def test_532_fixed_loader_dependency_is_not_an_unbounded_dynamic_input(tmp_path: Path) -> None:
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "scripts/producer.py").write_text("value = 1\n")
+    fixed = (
+        "import importlib.util\nfrom pathlib import Path\n"
+        "SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'producer.py'\n"
+        "spec = importlib.util.spec_from_file_location('fixed', SCRIPT)\n"
+    )
+    (tmp_path / "tests/test_fixed.py").write_text(fixed)
+    (tmp_path / "tests/test_rebound.py").write_text(fixed.replace("spec =", "SCRIPT = choose_path()\nspec ="))
+    (tmp_path / "tests/test_shadowed.py").write_text(
+        fixed.replace("from pathlib import Path", "from pathlib import Path\nfrom unknown import Path")
+    )
+    paths = ("scripts/producer.py", "tests/test_fixed.py", "tests/test_rebound.py", "tests/test_shadowed.py")
+    actual = dependency_impact(tmp_path, ("scripts/producer.py",), tracked_paths=paths)
+    assert "tests/test_fixed.py" in actual.affected_paths
+    assert "tests/test_fixed.py" not in actual.unknown_paths
+    # The unproven rebind cannot be deemed fixed just because a literal exists.
+    assert "tests/test_rebound.py" in actual.unknown_paths
+    assert "tests/test_shadowed.py" in actual.unknown_paths

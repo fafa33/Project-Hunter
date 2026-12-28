@@ -1786,6 +1786,8 @@ def _local_preventive_delta(
     prepared: tuple[Any, Any],
     source: str,
     head: str,
+    *,
+    definition_gate: Callable[[str], bool] | None = None,
 ) -> tuple[frozenset[str], bool]:
     """The existing DPM delta is the local checkpoint invalidation authority.
 
@@ -1809,12 +1811,25 @@ def _local_preventive_delta(
         paths = tuple(sorted({path for change in review.target_changes(changes) for path in change.affected_paths()}))
         if not paths:
             return frozenset(), False
-        if any(receipts.is_definition_path(path) for path in paths):
+        if any(receipts.is_definition_path(path) for path in paths) and (
+            definition_gate is None or not definition_gate(source)
+        ):
             return frozenset(), True
-        closure = _dependency_query(*prepared, paths)
+        snapshot, graph = prepared
+        closure = _dependency_query(snapshot, graph, paths)
         affected = set(closure.affected_paths)
-        if closure.unknown_paths:
+        # Inventory/parse/unmapped inputs cannot be localized. A known dynamic
+        # input, however, has a concrete owner and reverse consumer closure:
+        # only packages that could execute that input are unproven. Include
+        # even otherwise-unreached dynamic owners, since they might load a
+        # changed producer at runtime. Hosted's full_required is unchanged.
+        if set(closure.unknown_paths) - graph.uncertain:
             return frozenset(affected), True
+        if graph.uncertain:
+            dynamic_scope = _dependency_query(snapshot, graph, tuple(graph.uncertain))
+            if set(dynamic_scope.unknown_paths) - graph.uncertain:
+                return frozenset(affected), True
+            affected.update(dynamic_scope.affected_paths)
         if "docs/DEFECT_REGISTRY.json" in paths:
             # The existing delta contract selector retains old/new obligations,
             # including removals; do not blanket-invalidate unchanged contracts.
@@ -1894,10 +1909,18 @@ def _local_preventive_manifests(
     for producer, consumers in graph.reverse.items():
         for consumer in consumers:
             forward.setdefault(consumer, set()).add(producer)
-    fixtures = {path for path in entries if Path(path).name == "conftest.py"}
     result = {}
+    inputs: dict[str, list[tuple[str, str]]] = {}
+    contracts: dict[str, list[dict[str, Any]]] = {}
     for path in groups:
         nodes = collection.get(path, ())
+        # Only ancestor pytest fixtures are part of this package, not every
+        # nested fixture in unrelated test directories.
+        fixtures = {
+            (parent / "conftest.py").as_posix()
+            for parent in Path(path).parents
+            if (parent / "conftest.py").as_posix() in entries
+        }
         dependencies = {path, *fixtures}
         pending = list(dependencies)
         while pending:
@@ -1921,6 +1944,8 @@ def _local_preventive_manifests(
             consumers = tuple(node for node in item.get("consumer_selectors", ()) if _selector_file(str(node)) == path)
             if primary or consumers:
                 unit_contract.append({**item, "selectors": primary, "consumer_selectors": consumers})
+        inputs[path] = known
+        contracts[path] = unit_contract
         result[path] = {
             "qualified": bool(complete and incremental.environment and nodes and dependencies <= entries.keys()),
             "definition": incremental.definition,
@@ -1930,6 +1955,10 @@ def _local_preventive_manifests(
             "argv": list(_batch_arguments(groups[path], path if path in focus else None, node_groups.get(path, ()))),
             "collection": list(nodes),
         }
+    # Freeze all packages (including pending ones) before any test body.
+    # This is one authenticated inventory in the existing checkpoint, not
+    # a post-failure grouping or additional validation authority.
+    incremental.freeze_plan(result, inputs, contracts)
     return result
 
 
@@ -1952,6 +1981,27 @@ def _execute_selectors(
     interpreter boot and collection cost of one process per selector.
     """
     groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
+    if incremental is not None and (
+        getattr(incremental, "plan_refused", False) or not getattr(incremental, "package_plan", None)
+    ):
+        return (
+            tuple(
+                {
+                    "selector": selector,
+                    "exists": True,
+                    "pytest_returncode": None,
+                    "outcome": "blocked",
+                    "tests": 0,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0,
+                    "cases": [],
+                    "error": "did not execute: signed independent package plan unavailable",
+                }
+                for selector in selectors
+            ),
+            [],
+        )
     by_selector: dict[str, dict[str, Any]] = {}
     batches: list[dict[str, Any]] = []
     # Reuse the already observed case counts to run smaller batches before
@@ -1967,6 +2017,11 @@ def _execute_selectors(
             path,
         ),
     )
+    if incremental is not None:
+        planned_order = incremental.package_plan["order"]
+        if len(planned_order) != len(groups) or set(planned_order) != set(groups):
+            raise receipts.ValidationEvidenceUnavailable("frozen package order differs from exact required inventory")
+        ordered_files = planned_order
     for index, selector_file in enumerate(ordered_files):
         manifest = (manifests or {}).get(selector_file)
         collected = (collection_nodes or {}).get(selector_file, ())
@@ -2326,7 +2381,11 @@ def execute_obligations(
         )
         if incremental is not None and preventive_snapshot is not None:
             incremental.delta_resolver = lambda source: _local_preventive_delta(
-                workspace, preventive_snapshot, source, incremental.head
+                workspace,
+                preventive_snapshot,
+                source,
+                incremental.head,
+                definition_gate=incremental.definition_compatible_source,
             )
         test_inputs, batches = _execute_selectors(
             workspace,

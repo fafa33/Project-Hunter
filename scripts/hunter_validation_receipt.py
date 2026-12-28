@@ -258,6 +258,199 @@ def definition_identity(root: Path) -> str:
     return _digest(parts)
 
 
+def local_preventive_definition_compatible(root: Path, source: str, head: str, source_definition: str) -> bool:
+    """Prove a local selection-only definition migration against exact Git bytes.
+
+    This does NOT change full/Hosted definition identity. Only the existing
+    local planning/manifest comparison functions may differ; commands, actual
+    executor, evidence production, imports, configurations and other code
+    must remain identical. The caller separately verifies the signed source,
+    ancestry, unit manifest/digest, environment, new collection and DPM delta.
+    """
+    import ast
+
+    import hunter_pr_preflight as preflight
+
+    if not is_object_sha(source) or not is_object_sha(head):
+        return False
+
+    def git_bytes(*args: str) -> bytes:
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        return subprocess.check_output(("git", "--no-replace-objects", *args), cwd=root, env=env)
+
+    def entries(commit: str) -> dict[str, tuple[str, str]]:
+        result = {}
+        for row in git_bytes("ls-tree", "-r", "-z", commit).split(b"\0"):
+            if not row:
+                continue
+            meta, name = row.split(b"\t", 1)
+            path = os.fsdecode(name)
+            if is_definition_path(path):
+                mode, kind, oid = meta.decode("ascii").split(" ")
+                if mode not in {"100644", "100755"} or kind != "blob" or not is_object_sha(oid):
+                    raise ValueError("unavailable immutable definition blob")
+                result[path] = (mode, oid)
+        return result
+
+    # Exact, auditable structural boundary. The excluded functions select
+    # local evidence; none runs test bodies or attests completed execution.
+    # A new or changed execution/producer/security function refuses migration.
+    selection_only = {"_local_preventive_delta", "_local_preventive_manifests"}
+    editable = {
+        "scripts/hunter_ci_impact.py",
+        "scripts/hunter_validation_receipt.py",
+        "scripts/hunter_validation_reuse.py",
+    }
+
+    def execution_structure(path: str, payload: bytes) -> tuple[str, set[str]]:
+        tree = ast.parse(payload)
+        additions: set[str] = set()
+
+        def fingerprint(node: ast.AST) -> str:
+            return hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+
+        # Exact additive pre-plan guards in the existing receipt producer.
+        # These can only refuse execution or add authenticated plan metadata.
+        # All other producer statements, including actual JUnit extraction
+        # and status/durable signing, must compare exactly.
+        additive_guards = {
+            "__init__": {
+                "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
+                "d21a5ab7beb7ba12c20e0ba770e27e175d3c84eb054ed37e8c920e4d696d6ce5",
+            },
+            "_execute_selectors": {
+                "93a73ed5608f94d6d3db16f0b884d23307cc9d3db6b29e50ed5e3e4b774bb3c4",
+                "e48d58213fe8ed224749cb3a097877e12fe9cc1dfafb2d0a42493baa7b54a831",
+            },
+            "remember": {
+                "e2ce6285cfb8ef9b9ef82b7371ae19f9ff114530ed231e7c2ca581390b10a86a",
+                "4a76aacd4c87aebcde62c3fe49686c0b785d00f39804bed9893170cb67a665d8",
+                "6c7ae1f0764611e0f91eed00c396d1ba7c7b1379b62cd75f81ac425577477ce3",
+            },
+            "seal": {
+                "4a76aacd4c87aebcde62c3fe49686c0b785d00f39804bed9893170cb67a665d8",
+                "ed6b42b8919ba7386a14d6c01eb539c818675b960a944676c9476bfb834cc8aa",
+                "6842cbec9898a4fa89959748bc96f394e1902cdb7f778ccdfc37c76e37e58354",
+                "e17dcbb772c300e567ebd5dc4f4b9d08ebc594d86afe20a71f35e31aa39acb28",
+            },
+        }
+
+        def normalize_additions(node: ast.FunctionDef) -> None:
+            allowed = additive_guards.get(node.name, set())
+            if allowed:
+                bodies = [node.body]
+                if node.name in {"remember", "seal"}:
+                    bodies.extend(stmt.body for stmt in node.body if isinstance(stmt, ast.Try))
+                for body in bodies:
+                    filtered = []
+                    for stmt in body:
+                        digest = fingerprint(stmt)
+                        if digest in allowed:
+                            additions.add(node.name + ":" + digest)
+                        elif (
+                            node.name == "seal"
+                            and isinstance(stmt, ast.AnnAssign)
+                            and digest == "6856ec6b29b748ba5e0e850d52490a909d5ca5e949f6526c38c3f46ae1a491eb"
+                            and stmt.value is not None
+                        ):
+                            filtered.append(ast.Assign(targets=[stmt.target], value=stmt.value))
+                        else:
+                            filtered.append(stmt)
+                    body[:] = filtered
+            if node.name == "execute_obligations":
+                for call in ast.walk(node):
+                    if (
+                        isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Name)
+                        and call.func.id == "_local_preventive_delta"
+                    ):
+                        for keyword in tuple(call.keywords):
+                            if (
+                                keyword.arg == "definition_gate"
+                                and ast.unparse(keyword.value) == "incremental.definition_compatible_source"
+                            ):
+                                additions.add("authenticated-definition-gate")
+                                call.keywords.remove(keyword)
+
+        postponed = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "__future__"
+            and any(alias.name == "annotations" for alias in node.names)
+            for node in tree.body
+        )
+
+        def normalize(body: list[ast.stmt], allowed: set[str], introduced: set[str]) -> list[ast.stmt]:
+            result = []
+            seen = set()
+            for node in body:
+                if isinstance(node, ast.FunctionDef):
+                    normalize_additions(node)
+                if isinstance(node, ast.FunctionDef) and node.name in allowed | introduced:
+                    if node.name in seen or node.decorator_list:
+                        raise ValueError("ambiguous or executable definition metadata")
+                    seen.add(node.name)
+                    if node.name in introduced:
+                        if not postponed or node.args.defaults or any(v is not None for v in node.args.kw_defaults):
+                            raise ValueError("introduced helper has unproven initialization")
+                        additions.add("helper:" + node.name)
+                        continue
+                    if node.name == "_local_preventive_delta" and node.args.kwonlyargs:
+                        if node.args.kwonlyargs[-1].arg == "definition_gate":
+                            default = node.args.kw_defaults[-1]
+                            if not postponed or not isinstance(default, ast.Constant) or default.value is not None:
+                                raise ValueError("unproven definition gate default")
+                            additions.add("optional-definition-gate")
+                            node.args.kwonlyargs.pop()
+                            node.args.kw_defaults.pop()
+                    node.body = [ast.Pass()]
+                result.append(node)
+            return result
+
+        if path == "scripts/hunter_ci_impact.py":
+            tree.body = normalize(tree.body, selection_only, set())
+        elif path == "scripts/hunter_validation_receipt.py":
+            tree.body = normalize(tree.body, set(), {"local_preventive_definition_compatible"})
+        elif path == "scripts/hunter_validation_reuse.py":
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef) and node.name == "LocalPreventiveRun":
+                    node.body = normalize(
+                        node.body,
+                        {"reuse"},
+                        {"definition_compatible_source", "freeze_plan", "_planned_manifest", "_source_plan_valid"},
+                    )
+        return ast.dump(tree, include_attributes=False), additions
+
+    try:
+        # The source definition is independently reconstructed, never simply
+        # accepted from the package or guessed from an unchanged current HEAD.
+        old, new = entries(source), entries(head)
+        if old.keys() != new.keys() or not set(DEFINITION_PATHS) <= old.keys():
+            return False
+        parts = [RECEIPT_SCHEMA, FULL_LANE]
+        for name, command in preflight.NORMAL_QUALITY_GATES:
+            parts.append(f"gate:{name}:{' '.join(command)}")
+        for path, (old_mode, old_oid) in sorted(old.items()):
+            new_mode, new_oid = new[path]
+            if new_mode != old_mode:
+                return False
+            payload = (root / path).read_bytes()
+            if hashlib.sha1(f"blob {len(payload)}\0".encode() + payload, usedforsecurity=False).hexdigest() != new_oid:
+                return False
+            source_payload = payload if old_oid == new_oid else git_bytes("cat-file", "blob", f"{source}:{path}")
+            if old_oid != new_oid:
+                if path not in editable:
+                    return False
+                before_structure, before_additions = execution_structure(path, source_payload)
+                after_structure, after_additions = execution_structure(path, payload)
+                if before_structure != after_structure or not before_additions <= after_additions:
+                    return False
+            parts.append(f"file:{path}:{hashlib.sha256(source_payload).hexdigest()}")
+        return _digest(parts) == source_definition
+    except (OSError, ValueError, UnicodeError, SyntaxError, subprocess.SubprocessError, ValidationEvidenceUnavailable):
+        return False
+
+
 def normalize_ruleset(ruleset_detail: Mapping[str, Any]) -> dict[str, Any]:
     """Normalize a GitHub Ruleset object keeping only security-relevant fields."""
     return {

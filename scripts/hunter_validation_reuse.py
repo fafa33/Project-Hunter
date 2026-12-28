@@ -1718,6 +1718,18 @@ class LocalPreventiveRun:
         prior = receipts.load_preventive_checkpoint(root, signer)
         prior_valid = prior is not None and prior.get("base") == base and prior.get("workspace") == self.workspace
         self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
+        plans = prior.get("plans", {}) if prior_valid and prior is not None else {}
+        self.source_plans: dict[str, Any] = (
+            {
+                digest: plan
+                for digest, plan in plans.items()
+                if isinstance(digest, str)
+                and isinstance(plan, dict)
+                and receipts.preventive_unit_digest(plan) == digest
+            }
+            if isinstance(plans, dict)
+            else {}
+        )
         self.environment_state: dict[str, str] = (
             dict(prior["environment_state"])
             if prior_valid and prior is not None and isinstance(prior.get("environment_state"), dict)
@@ -1791,13 +1803,164 @@ class LocalPreventiveRun:
         except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
             return False
 
+    def freeze_plan(
+        self,
+        manifests: Mapping[str, Mapping[str, Any]],
+        inputs: Mapping[str, Sequence[tuple[str, str]]],
+        contracts: Mapping[str, Sequence[Mapping[str, Any]]],
+    ) -> bool:
+        """Freeze DPM's complete pre-body functional contract inventory, in the same receipt."""
+        if self.current or getattr(self, "package_plan", None) is not None:
+            return False
+        self.plan_refused = True
+        if not manifests or set(manifests) != set(inputs) or set(manifests) != set(contracts):
+            return False
+        table = sorted({entry for members in inputs.values() for entry in members})
+        if len({path for path, _ in table}) != len(table):
+            return False
+        table_index = {entry: i for i, entry in enumerate(table)}
+        packages = {}
+        for path, manifest in sorted(manifests.items()):
+            known = list(inputs[path])
+            obligations = list(contracts[path])
+            if (
+                len(set(known)) != len(known)
+                or manifest.get("dependency_manifest")
+                != {"count": len(known), "sha256": receipts.preventive_unit_digest({"inputs": known})}
+                or manifest.get("contracts") != receipts.preventive_unit_digest({"applicable": obligations})
+                or not isinstance(manifest.get("argv"), list)
+                or not isinstance(manifest.get("collection"), list)
+                or not manifest["collection"]
+            ):
+                return False
+            responsibility = [
+                {
+                    "id": item["id"],
+                    "families": list(item.get("families", ())),
+                    "selectors": list(item.get("selectors", ())),
+                    "consumer_selectors": list(item.get("consumer_selectors", ())),
+                }
+                for item in obligations
+            ]
+            identity = {
+                "test_file": path,
+                "functional_contracts": responsibility,
+                "argv": manifest["argv"],
+                "tests": manifest["collection"],
+            }
+            packages[path] = {
+                **identity,
+                "package_id": receipts.preventive_unit_digest(identity),
+                "manifest_sha256": receipts.preventive_unit_digest(manifest),
+                "input_indices": [table_index[entry] for entry in known],
+                "qualified_for_reuse": manifest.get("qualified") is True,
+            }
+        # Known failing package first, then the native inventory size proxy.
+        order: list[str] = sorted(
+            packages,
+            key=lambda path: (
+                self.units.get(path, {}).get("result") != "failed",
+                len(packages[path]["tests"]),
+                path,
+            ),
+        )
+        self.package_plan = {
+            "schema": "hunter.preventive-package-plan.v1",
+            "base": self.base,
+            "head": self.head,
+            "tree": self.content,
+            "definition": self.definition,
+            "environment": self.environment,
+            "input_table": table,
+            "acceptance": {
+                "pytest_returncode": 0,
+                "exact_native_collection": True,
+                "complete_selected_contract_evidence": True,
+                "all_cases_passed_without_skip": True,
+            },
+            "packages": packages,
+            "order": order,
+        }
+        self.package_plan_sha256 = receipts.preventive_unit_digest(self.package_plan)
+        self.plan_refused = False
+        if not self.seal("planned"):
+            self.plan_refused = True
+            return False
+        return True
+
+    def _planned_manifest(self, path: str, manifest: Mapping[str, Any]) -> bool:
+        if getattr(self, "plan_refused", False):
+            return False
+        plan = getattr(self, "package_plan", None)
+        if plan is None:
+            # Legacy evidence readers and lower-level tests may inspect prior
+            # units, but native signed DPM requires freeze_plan before bodies.
+            return True
+        package = plan["packages"].get(path)
+        return bool(package and package["manifest_sha256"] == receipts.preventive_unit_digest(manifest))
+
+    def _source_plan_valid(self, path: str, row: Mapping[str, Any]) -> bool:
+        digest = row.get("source_plan_sha256")
+        if digest is None:
+            # Authentic historical units predate the aggregate pre-plan.
+            # They remain eligible only through ordinary source/manifest and
+            # strict execution-definition migration verification.
+            return "source_package_id" not in row
+        if not isinstance(digest, str):
+            return False
+        plan = self.source_plans.get(digest)
+        if not isinstance(plan, dict) or not isinstance(plan.get("packages"), dict):
+            return False
+        package = plan["packages"].get(path)
+        return bool(
+            isinstance(package, dict)
+            and plan.get("head") == row.get("source_head")
+            and plan.get("tree") == row.get("source_tree")
+            and plan.get("base") == self.base
+            and package.get("manifest_sha256") == row.get("unit_digest")
+            and package.get("package_id") == row.get("source_package_id")
+        )
+
+    def definition_compatible_source(self, source: str) -> bool:
+        # Source is already independently verified by reuse() before this
+        # capability is used. Cache one exact-source adjudication per run.
+        cache: dict[str, bool] = getattr(self, "_definition_compatibility", {})
+        self._definition_compatibility = cache
+        if source not in cache:
+            definitions = {
+                row["manifest"].get("definition")
+                for row in self.units.values()
+                if isinstance(row, dict)
+                and row.get("source_head") == source
+                and isinstance(row.get("manifest"), dict)
+                and isinstance(row["manifest"].get("definition"), str)
+            }
+            cache[source] = len(definitions) == 1 and receipts.local_preventive_definition_compatible(
+                self.root, source, self.head, next(iter(definitions))
+            )
+        return cache[source]
+
     def reuse(self, path: str, manifest: Mapping[str, Any]) -> dict[str, Any] | None:
         row = self.units.get(path)
-        if not isinstance(row, dict):
+        if not self._planned_manifest(path, manifest) or not isinstance(row, dict):
             return None
         began = time.monotonic()
         try:
-            prior = reusable_preventive_unit(manifest, row, base=self.base, source_verified=self._source_valid(row))
+            source_verified = self._source_valid(row) and self._source_plan_valid(path, row)
+            old_manifest = row.get("manifest")
+            admitted_manifest = manifest
+            if (
+                source_verified
+                and isinstance(old_manifest, dict)
+                and isinstance(old_manifest.get("definition"), str)
+                and manifest.get("definition") == self.definition
+                and old_manifest["definition"] != self.definition
+                and self.definition_compatible_source(row["source_head"])
+            ):
+                # Keep the original signed definition and unit digest intact.
+                # All other current manifest fields must still match exactly.
+                admitted_manifest = {**manifest, "definition": old_manifest["definition"]}
+            prior = reusable_preventive_unit(admitted_manifest, row, base=self.base, source_verified=source_verified)
             if prior is None:
                 return None
             source = prior["source_head"]
@@ -1823,6 +1986,8 @@ class LocalPreventiveRun:
     ) -> bool:
         # Capture even successful but non-qualified units for history; they are
         # never eligible for reuse. Every completed batch is atomically durable.
+        if not self._planned_manifest(path, manifest):
+            return False
         previous = self.units.get(path)
         previous_current = self.current.get(path)
         try:
@@ -1837,6 +2002,10 @@ class LocalPreventiveRun:
                 "cases": cases,
                 "result": "passed" if passed else "failed",
             }
+            plan = getattr(self, "package_plan", None)
+            if plan is not None:
+                self.units[path]["source_plan_sha256"] = self.package_plan_sha256
+                self.units[path]["source_package_id"] = plan["packages"][path]["package_id"]
             self.current[path] = {
                 "outcome": "executed" if passed else "failed",
                 "source_head": self.head,
@@ -1868,6 +2037,17 @@ class LocalPreventiveRun:
     def seal(self, state: str) -> bool:
         began = time.monotonic()
         try:
+            plan = getattr(self, "package_plan", None)
+            if getattr(self, "plan_refused", False) or (
+                plan is not None
+                and state == "passed"
+                and (
+                    set(self.current) != set(plan["packages"])
+                    or any(row["outcome"] not in {"executed", "reused"} for row in self.current.values())
+                )
+            ):
+                self.checkpoint_failures += 1
+                return False
             if (
                 receipts._run_preventive_git(self.root, "rev-parse", "HEAD") != self.head
                 or receipts.preventive_content_identity(self.root) != self.content
@@ -1879,7 +2059,7 @@ class LocalPreventiveRun:
                 if stamp != self.environment_state.get("stat"):
                     self.checkpoint_failures += 1
                     return False
-            document = {
+            document: dict[str, Any] = {
                 "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
                 "trusted_proof": False,
                 "base": self.base,
@@ -1888,6 +2068,21 @@ class LocalPreventiveRun:
                 "environment_state": self.environment_state,
                 "current": {"head": self.head, "tree": self.content, "state": state, "units": self.current},
             }
+            if plan is not None:
+                document["current"]["plan"] = plan
+                document["current"]["plan_sha256"] = self.package_plan_sha256
+                self.source_plans[self.package_plan_sha256] = plan
+            if self.source_plans:
+                active = {
+                    row["source_plan_sha256"]
+                    for row in self.units.values()
+                    if isinstance(row, dict) and isinstance(row.get("source_plan_sha256"), str)
+                }
+                if plan is not None:
+                    active.add(self.package_plan_sha256)
+                # Retain exactly the source plans needed by held evidence.
+                # All are authenticated once in the same bounded envelope.
+                document["plans"] = {key: value for key, value in self.source_plans.items() if key in active}
             if not receipts.store_preventive_checkpoint(self.root, document, self.signer):
                 self.checkpoint_failures += 1
                 return False
