@@ -1839,10 +1839,44 @@ class LocalPreventiveRun:
         for key, members in inputs.items():
             projected = [(path, value) for path, value in members if value.startswith("functional-python ")]
             manifest = manifests[key]
-            if projected and (
+            projections = manifest.get("source_projections")
+            if projections is not None:
+                if (
+                    not isinstance(projections, dict)
+                    or any(
+                        not isinstance(name, str)
+                        or not isinstance(descriptor, dict)
+                        or not isinstance(descriptor.get("sha256"), str)
+                        or len(descriptor["sha256"]) != 64
+                        or any(ch not in "0123456789abcdef" for ch in descriptor["sha256"])
+                        or (
+                            descriptor.get("kind") == "selected-test"
+                            and (set(descriptor) != {"kind", "sha256"} or name != manifest.get("test_file", key))
+                        )
+                        or (
+                            descriptor.get("kind") == "module-surface"
+                            and (
+                                set(descriptor) != {"kind", "sha256", "symbols"}
+                                or not isinstance(descriptor.get("symbols"), list)
+                                or not all(isinstance(s, str) and s for s in descriptor["symbols"])
+                                or descriptor["symbols"] != sorted(set(descriptor["symbols"]))
+                            )
+                        )
+                        or descriptor.get("kind") not in {"selected-test", "module-surface"}
+                        for name, descriptor in projections.items()
+                    )
+                    or sorted(projected)
+                    != sorted(
+                        (name, f"functional-python {descriptor['sha256']}") for name, descriptor in projections.items()
+                    )
+                ):
+                    return False
+            elif projected and (
                 len(projected) != 1
                 or projected[0] != (manifest.get("test_file"), f"functional-python {manifest.get('source_projection')}")
             ):
+                return False
+            if len({name for name, _ in members}) != len(members):
                 return False
         table_index = {entry: i for i, entry in enumerate(table)}
         packages = {}
@@ -1966,6 +2000,28 @@ class LocalPreventiveRun:
             )
         return cache[source]
 
+    def _plan_inputs(self, plan: Mapping[str, Any], path: str, manifest: Mapping[str, Any]) -> dict[str, str] | None:
+        """Recover exact dependency inputs from the authenticated frozen plan."""
+        try:
+            package = plan["packages"][path]
+            table = plan["input_table"]
+            entries = []
+            for index in package["input_indices"]:
+                if type(index) is not int or not 0 <= index < len(table):
+                    return None
+                name, value = table[index]
+                if not isinstance(name, str) or not isinstance(value, str):
+                    return None
+                entries.append((name, value))
+            if len(dict(entries)) != len(entries) or manifest.get("dependency_manifest") != {
+                "count": len(entries),
+                "sha256": receipts.preventive_unit_digest({"inputs": entries}),
+            }:
+                return None
+            return dict(entries)
+        except (KeyError, ValueError, TypeError, IndexError):
+            return None
+
     def reuse(self, path: str, manifest: Mapping[str, Any]) -> dict[str, Any] | None:
         row = self.units.get(path)
         if not self._planned_manifest(path, manifest) or not isinstance(row, dict):
@@ -1987,9 +2043,48 @@ class LocalPreventiveRun:
                 # All other current manifest fields must still match exactly.
                 admitted_manifest = {**manifest, "definition": old_manifest["definition"]}
             prior = reusable_preventive_unit(admitted_manifest, row, base=self.base, source_verified=source_verified)
+            source = row.get("source_head")
+            if not isinstance(source, str):
+                return None
+            # A newly proved effective surface may differ from the old full
+            # inventory. Never rewrite its original receipt/digest. For exact
+            # native invocation and contract equality, independently compare
+            # both authenticated pre-body input tables and source bytes.
+            proof_manifest: Mapping[str, Any] = manifest
+            migrated = False
+            source_plan_digest = row.get("source_plan_sha256")
+            old_plan = self.source_plans.get(source_plan_digest) if isinstance(source_plan_digest, str) else None
+            current_plan = getattr(self, "package_plan", None)
+            if (
+                source_verified
+                and isinstance(old_manifest, dict)
+                and isinstance(old_plan, dict)
+                and isinstance(current_plan, dict)
+                and source != self.head
+            ):
+                excluded = {"dependency_manifest", "source_projection", "source_projections", "test_file"}
+                same_contract = {k: v for k, v in admitted_manifest.items() if k not in excluded} == {
+                    k: v for k, v in old_manifest.items() if k not in excluded
+                }
+                same_file = manifest.get("test_file", path) == old_manifest.get("test_file", path)
+                if same_contract and same_file:
+                    old_inputs = self._plan_inputs(old_plan, path, old_manifest)
+                    new_inputs = self._plan_inputs(current_plan, path, manifest)
+                    if old_inputs is not None and new_inputs is not None:
+                        proof_manifest = {
+                            **manifest,
+                            "_prior_inputs": old_inputs,
+                            "_current_inputs": new_inputs,
+                            "_prior_manifest": old_manifest,
+                            "_projection_cache": self.__dict__.setdefault("_package_projection_cache", {}),
+                        }
+                        if prior is None:
+                            prior = reusable_preventive_unit(
+                                old_manifest, row, base=self.base, source_verified=source_verified
+                            )
+                            migrated = prior is not None
             if prior is None:
                 return None
-            source = prior["source_head"]
             if source != self.head:
                 if self.delta_resolver is None:
                     return None
@@ -1998,8 +2093,8 @@ class LocalPreventiveRun:
                 affected, unknown = self.delta_cache[source]
                 if unknown:
                     return None
-                if path in affected or manifest.get("test_file", path) in affected:
-                    if self.package_delta_resolver is None or not self.package_delta_resolver(source, manifest):
+                if migrated or path in affected or manifest.get("test_file", path) in affected:
+                    if self.package_delta_resolver is None or not self.package_delta_resolver(source, proof_manifest):
                         return None
             return prior
         finally:

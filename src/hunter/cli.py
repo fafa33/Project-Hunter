@@ -5,189 +5,58 @@ import json
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from hunter.acquisition import (
-    AcquisitionConfig,
-    FileAcquisitionRepository,
-    InMemoryAcquisitionRepository,
-    ProviderConfig,
-    ProviderRegistry,
-    load_acquisition_config,
-)
-from hunter.acquisition.exceptions import ProviderUnavailableError
-from hunter.acquisition.models import AcquisitionRequest, NormalizedEvidence, RawEvidence
-from hunter.acquisition.pipeline import AcquisitionPipeline
-from hunter.acquisition.project_identifiers import (
-    GitHubRepositoryResolution,
-    ProjectIdentifierResolution,
-    coingecko_sync_ids,
-    coingecko_target_map,
-    defillama_sync_ids,
-    defillama_target_map,
-    github_sync_ids,
-    github_target_map,
-    load_project_identifiers,
-    resolve_configured_identifiers,
-    resolve_defillama_identifiers,
-    resolve_github_identifiers,
-)
-from hunter.acquisition.providers import (
-    CoinGeckoEvidenceNormalizer,
-    CoinGeckoProvider,
-    CoinGeckoProviderConfig,
-    DefiLlamaEvidenceNormalizer,
-    DefiLlamaProvider,
-    DefiLlamaProviderConfig,
-    GitHubEvidenceNormalizer,
-    GitHubProvider,
-    GitHubProviderConfig,
-)
-from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
-from hunter.acquisition.providers.defillama import DefiLlamaHTTPError
-from hunter.acquisition.providers.github import GitHubHTTPError
-from hunter.acquisition.validator import EvidenceAcquisitionValidator
-from hunter.auth import AuthRegistry, load_auth_config
-from hunter.auth.providers import provider_capabilities
-from hunter.automation import AutomationJobRunner, AutomationScheduler, load_automation_config
-from hunter.backtest import BacktestingCalibrationEngine, BacktestRepository, compare_backtests
-from hunter.committee import (
-    InvestmentCommitteeEngine,
-    load_investment_committee_config,
-)
-from hunter.committee.ranking import rank_investment_committee
-from hunter.competitive import (
-    CompetitiveAutomationManager,
-    CompetitiveReportContext,
-    CompetitiveReporter,
-    CompetitiveRepository,
-)
-from hunter.dashboard import DashboardDataProvider, HtmlDashboardRenderer, load_dashboard_config
-from hunter.dashboard.exceptions import DashboardPersistenceError
-from hunter.dashboard_api import build_dashboard_api, render_dashboard_api
-from hunter.data_ops import (
-    DATA_OPS_JOB_IDS,
-    ReadOnlyDiscoveryExecutor,
-    data_ops_failures,
-    data_ops_history,
-    data_ops_status,
-    install_data_ops_jobs,
-    run_data_ops_now,
-)
-from hunter.discovery import (
-    CandidateDiscoveryEngine,
-    CandidateIdentityResolutionEngine,
-    CandidateRecord,
-    CandidateRegistryRepository,
-    candidate_for_report,
-    discovery_automation_status,
-    install_discovery_jobs,
-    load_discovery_config,
-    require_discovery_automation,
-)
-from hunter.economic import EconomicDependencyGraphEngine, EconomicGraphRepository
-from hunter.economic.engine import economic_path
-from hunter.evidence_intelligence import (
-    EvidenceIntelligenceAutomationManager,
-    EvidenceIntelligenceReporter,
-    EvidenceIntelligenceRepository,
-    ReportContext,
-)
-from hunter.explainability import DecisionAuditRenderer, DecisionExplainabilityEngine
-from hunter.graph import TechnologyDependencyGraphEngine, TechnologyGraphRepository
-from hunter.graph.engine import dependency_path
-from hunter.historical import (
-    HistoricalPointInTimeValidationEngine,
-    HistoricalValidationRenderer,
-    HistoricalValidationRepository,
-    load_historical_validation_config,
-)
-from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
-from hunter.historical_acquisition import (
-    CoinGeckoHistoricalProvider,
-    DefiLlamaHistoricalProvider,
-    GitHubHistoricalActivityProvider,
-    GovernanceArchiveProvider,
-    HistoricalAcquisitionPipeline,
-    HistoricalEvidenceRepository,
-    HistoricalRSSAnnouncementsProvider,
-    InternetArchiveSnapshotProvider,
-    ReconstructedHistoricalEvidenceProvider,
-    future_provider_metadata,
-)
-from hunter.macro import MacroIntelligenceEvidenceEngine, MacroProviderRegistry, MacroRepository, load_macro_config
-from hunter.macro.engine import REQUIRED_MACRO_METRICS
-from hunter.market_validation import (
-    MarketValidationRenderer,
-    MarketValidationRunner,
-    compare_runs,
-    load_market_validation_config,
-)
-from hunter.market_validation.acquisition_sources import (
-    acquisition_engine_sources,
-    count_strict_known_timing_projects,
-    engine_coverage,
-)
-from hunter.market_validation.evidence import EvidenceCoverageAnalyzer, EvidenceReportRenderer, engine_classification
-from hunter.market_validation.models import EngineValidationSource, MarketValidationRun
-from hunter.market_validation.repositories import InMemoryMarketValidationRunRepository
-from hunter.market_validation.runner import EvidenceBackedProjectExecutor
-from hunter.narrative import (
-    NarrativeEvidenceNormalizer,
-    NarrativeEvidenceValidator,
-    NarrativeProvider,
-    load_narrative_config,
-    narrative_statistics,
-)
-from hunter.narrative.configuration import FUTURE_NARRATIVE_PROVIDERS, SUPPORTED_NARRATIVE_PROVIDERS
-from hunter.narrative.discovery import (
-    NarrativeSourceDiscoveryEngine,
-    NarrativeSourceDiscoveryRepository,
-    configured_project_ids,
-    source_coverage,
-)
-from hunter.narrative.provider import NarrativeProviderConfig
-from hunter.necessity import TechnologyNecessityEngine, TechnologyNecessityInputSet, load_technology_graph_config
-from hunter.necessity.ranking import rank_necessity_assessments
-from hunter.onchain import (
-    CapitalFlowEngine,
-    OnChainAutomationManager,
-    OnChainRepository,
-    SurfaceRegistry,
-    load_onchain_config,
-)
-from hunter.onchain.automation import worker_startup_command
-from hunter.operational_status import build_status, exit_code, render_json, render_text
-from hunter.opportunity.ranking import rank_opportunities
-from hunter.patterns.ranking import rank_pattern_assessments
-from hunter.persistence.records import EvidenceRecord, SnapshotRecord
-from hunter.persistence.sql import SessionFactory, UnitOfWork, create_schema, create_sqlite_engine
-from hunter.probability.ranking import rank_probability_assessments
-from hunter.scenario import ScenarioRepository, ScenarioSimulationEngine, compare_scenarios
-from hunter.store_readiness import CLI_STORE_NAMES, StoreName, bootstrap_store, inspect_store
-from hunter.sufficiency import (
-    DataSufficiencyAutomationManager,
-    DataSufficiencyReporter,
-    DataSufficiencyRepository,
-    SufficiencyReportContext,
-)
-from hunter.timing import (
-    OpportunityTimingEvidenceEngine,
-    TimingAssessment,
-    TimingRepository,
-    current_timing_dependencies,
-)
-from hunter.weights import WeightEngine, WeightReportRenderer, load_weight_config, recommend_weight_adjustments
-from hunter.whale import (
-    REQUIRED_WHALE_METRICS,
-    WhaleIntelligenceEvidenceEngine,
-    WhaleProviderRegistry,
-    WhaleRepository,
-    load_whale_config,
-)
+# Feature imports are resolved inside their existing command handlers. Only
+# static type references stay here; importing this CLI must not initialize
+# unrelated engines. Preserve the three existing constructor substitution
+# seams used by signed CLI contract tests without eagerly loading them.
+if TYPE_CHECKING:
+    from hunter.acquisition import (
+        AcquisitionConfig,
+        FileAcquisitionRepository,
+        ProviderConfig,
+    )
+    from hunter.acquisition.models import NormalizedEvidence
+    from hunter.acquisition.project_identifiers import (
+        GitHubRepositoryResolution,
+        ProjectIdentifierResolution,
+    )
+    from hunter.acquisition.providers import (
+        CoinGeckoProviderConfig,
+        DefiLlamaProviderConfig,
+        GitHubProviderConfig,
+    )
+    from hunter.automation import AutomationScheduler
+    from hunter.discovery import CandidateRecord
+    from hunter.historical import HistoricalValidationRepository
+    from hunter.historical_acquisition import HistoricalEvidenceRepository
+    from hunter.macro import MacroRepository
+    from hunter.market_validation.models import EngineValidationSource
+    from hunter.persistence.records import EvidenceRecord, SnapshotRecord
+    from hunter.timing import TimingAssessment, TimingRepository
+    from hunter.whale import WhaleRepository
+else:
+
+    def AutomationScheduler(*args: Any, **kwargs: Any) -> Any:
+        from hunter.automation import AutomationScheduler as scheduler
+
+        return scheduler(*args, **kwargs)
+
+    def HistoricalValidationRepository(*args: Any, **kwargs: Any) -> Any:
+        from hunter.historical import HistoricalValidationRepository as repository
+
+        return repository(*args, **kwargs)
+
+    def TimingRepository(*args: Any, **kwargs: Any) -> Any:
+        from hunter.timing import TimingRepository as repository
+
+        return repository(*args, **kwargs)
 
 
 def main(argv: list[str] | None = None) -> int:
+    from hunter.store_readiness import CLI_STORE_NAMES
+
     parser = argparse.ArgumentParser(prog="hunter")
     parser.add_argument("--config", default="configs/automation.yaml")
     sub = parser.add_subparsers(dest="command")
@@ -251,7 +120,14 @@ def main(argv: list[str] | None = None) -> int:
     discovery_sync = discovery_sub.add_parser("sync")
     discovery_sync.add_argument(
         "--provider",
-        choices=("seed", "coingecko", "defillama", "geckoterminal", "dexscreener", "all"),
+        choices=(
+            "seed",
+            "coingecko",
+            "defillama",
+            "geckoterminal",
+            "dexscreener",
+            "all",
+        ),
         default="seed",
     )
     discovery_sync.add_argument("--limit", type=int)
@@ -335,7 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     evidence_sub.add_parser("missing")
     evidence_intelligence = sub.add_parser("evidence-intelligence")
     evidence_intelligence.add_argument(
-        "--db", default="data/evidence_intelligence/runtime/evidence_intelligence.sqlite"
+        "--db",
+        default="data/evidence_intelligence/runtime/evidence_intelligence.sqlite",
     )
     evidence_intelligence.add_argument("--cutoff")
     evidence_intelligence.add_argument("--strict-known", action="store_true")
@@ -720,28 +597,60 @@ def main(argv: list[str] | None = None) -> int:
         default="opportunity",
     )
     args = parser.parse_args(argv)
-    if args.command in {"analyze", "discover", "validate", "whales", "reports", "backtesting", "alerts"}:
+    if args.command in {
+        "analyze",
+        "discover",
+        "validate",
+        "whales",
+        "reports",
+        "backtesting",
+        "alerts",
+    }:
         print(f"{args.command} validation command ready for {getattr(args, 'project_slug', None) or 'all projects'}")
         return 0
     if args.command == "rank":
-        if args.sort in {"committee", "committee-confidence", "evidence-robustness", "thesis-fragility"}:
+        if args.sort in {
+            "committee",
+            "committee-confidence",
+            "evidence-robustness",
+            "thesis-fragility",
+        }:
+            from hunter.committee.ranking import rank_investment_committee
+
             rank_investment_committee((), sort=args.sort)
         elif args.sort in {"probability", "robustness", "consensus"}:
+            from hunter.probability.ranking import rank_probability_assessments
+
             rank_probability_assessments((), sort=args.sort)
         elif args.sort in {"similarity", "historical", "pattern"}:
+            from hunter.patterns.ranking import rank_pattern_assessments
+
             rank_pattern_assessments((), sort=args.sort)
         elif args.sort in {"necessity", "gap", "rotation", "dependency"}:
+            from hunter.necessity.ranking import rank_necessity_assessments
+
             rank_necessity_assessments((), sort=args.sort)
         else:
+            from hunter.opportunity.ranking import rank_opportunities
+
             rank_opportunities((), sort=args.sort)
         return 0
     if args.command == "status":
+        from hunter.operational_status import (
+            build_status,
+            exit_code,
+            render_json,
+            render_text,
+        )
+
         status_payload = build_status(config_path=Path(args.config))
         print(render_json(status_payload) if args.json else render_text(status_payload))
         return exit_code(status_payload)
     if args.command == "analytical-store":
         return _analytical_store(args)
     if args.command == "dashboard-api":
+        from hunter.dashboard_api import build_dashboard_api, render_dashboard_api
+
         print(
             render_dashboard_api(
                 build_dashboard_api(config_path=Path(args.config)),
@@ -826,6 +735,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "automation":
         parser.print_help()
         return 1
+    from hunter.automation import AutomationJobRunner, load_automation_config
+    from hunter.data_ops import ReadOnlyDiscoveryExecutor
+    from hunter.discovery import require_discovery_automation
+
     config = load_automation_config(Path(args.config))
     runner = AutomationJobRunner(pipeline_executor=ReadOnlyDiscoveryExecutor())
     scheduler = AutomationScheduler(config.jobs, runner, polling_interval_seconds=config.polling_interval_seconds)
@@ -863,11 +776,17 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _analytical_store(args: object) -> int:
+    from hunter.store_readiness import StoreName
+
     store = cast(StoreName, str(args.store).replace("-", "_"))
     command = getattr(args, "analytical_store_command", None)
     if command == "status":
+        from hunter.store_readiness import inspect_store
+
         result = inspect_store(store, getattr(args, "path", None))
     elif command == "bootstrap":
+        from hunter.store_readiness import bootstrap_store
+
         result = bootstrap_store(store, args.path)
     else:
         print("analytical-store command required")
@@ -877,6 +796,12 @@ def _analytical_store(args: object) -> int:
 
 
 def _evidence_intelligence(args: object) -> int:
+    from hunter.evidence_intelligence import (
+        EvidenceIntelligenceReporter,
+        EvidenceIntelligenceRepository,
+        ReportContext,
+    )
+
     repository = EvidenceIntelligenceRepository(args.db)
     reporter = EvidenceIntelligenceReporter(repository)
     context = ReportContext(
@@ -911,6 +836,12 @@ def _evidence_intelligence(args: object) -> int:
 
 
 def _sufficiency(args: object) -> int:
+    from hunter.sufficiency import (
+        DataSufficiencyReporter,
+        DataSufficiencyRepository,
+        SufficiencyReportContext,
+    )
+
     repository = DataSufficiencyRepository(args.db)
     reporter = DataSufficiencyReporter(repository)
     context = SufficiencyReportContext(
@@ -926,13 +857,34 @@ def _sufficiency(args: object) -> int:
         print(json.dumps(reporter.requirements(context), indent=2, sort_keys=True, default=str))
         return 0
     if command == "assess":
-        print(json.dumps(reporter.assess(str(args.candidate), context), indent=2, sort_keys=True, default=str))
+        print(
+            json.dumps(
+                reporter.assess(str(args.candidate), context),
+                indent=2,
+                sort_keys=True,
+                default=str,
+            )
+        )
         return 0
     if command == "missing":
-        print(json.dumps(reporter.missing(str(args.candidate), context), indent=2, sort_keys=True, default=str))
+        print(
+            json.dumps(
+                reporter.missing(str(args.candidate), context),
+                indent=2,
+                sort_keys=True,
+                default=str,
+            )
+        )
         return 0
     if command == "disagreements":
-        print(json.dumps(reporter.disagreement_report(context), indent=2, sort_keys=True, default=str))
+        print(
+            json.dumps(
+                reporter.disagreement_report(context),
+                indent=2,
+                sort_keys=True,
+                default=str,
+            )
+        )
         return 0
     if command == "report":
         print(json.dumps(reporter.report(context), indent=2, sort_keys=True, default=str))
@@ -944,6 +896,8 @@ def _sufficiency(args: object) -> int:
 
 
 def _sufficiency_automation(args: object) -> int:
+    from hunter.sufficiency import DataSufficiencyAutomationManager
+
     manager = DataSufficiencyAutomationManager(getattr(args, "automation_config", "configs/automation.yaml"))
     command = getattr(args, "sufficiency_automation_command", None)
     if command == "install":
@@ -958,6 +912,8 @@ def _sufficiency_automation(args: object) -> int:
 
 
 def _evidence_intelligence_automation(args: object) -> int:
+    from hunter.evidence_intelligence import EvidenceIntelligenceAutomationManager
+
     manager = EvidenceIntelligenceAutomationManager()
     command = getattr(args, "evidence_intelligence_automation_command", None)
     if command == "install":
@@ -985,6 +941,12 @@ def _evidence_intelligence_automation(args: object) -> int:
 
 
 def _competitive(args: object) -> int:
+    from hunter.competitive import (
+        CompetitiveReportContext,
+        CompetitiveReporter,
+        CompetitiveRepository,
+    )
+
     repository = CompetitiveRepository(args.db)
     reporter = CompetitiveReporter(repository)
     context = CompetitiveReportContext(
@@ -998,7 +960,10 @@ def _competitive(args: object) -> int:
     if command == "report":
         return _print_rows(reporter.report(context), empty="peer_sets=0")
     if command == "peers":
-        return _print_rows(reporter.peers(str(args.candidate), context), empty=f"candidate={args.candidate} peers=0")
+        return _print_rows(
+            reporter.peers(str(args.candidate), context),
+            empty=f"candidate={args.candidate} peers=0",
+        )
     if command == "competitors":
         return _print_rows(
             reporter.competitors(str(args.candidate), context),
@@ -1018,6 +983,8 @@ def _competitive(args: object) -> int:
 
 
 def _competitive_automation(args: object) -> int:
+    from hunter.competitive import CompetitiveAutomationManager
+
     manager = CompetitiveAutomationManager(getattr(args, "automation_config", "configs/automation.yaml"))
     command = getattr(args, "competitive_automation_command", None)
     if command == "install":
@@ -1067,6 +1034,19 @@ def _print_rows(rows: tuple[dict[str, str], ...], *, empty: str) -> int:
 
 
 def _dashboard(args: object) -> int:
+    from hunter.dashboard import (
+        DashboardDataProvider,
+        HtmlDashboardRenderer,
+        load_dashboard_config,
+    )
+    from hunter.dashboard.exceptions import DashboardPersistenceError
+    from hunter.persistence.sql import (
+        SessionFactory,
+        UnitOfWork,
+        create_schema,
+        create_sqlite_engine,
+    )
+
     config = load_dashboard_config(Path(args.dashboard_config))
     sqlite_path = args.sqlite_path or config.sqlite_path
     if sqlite_path is None:
@@ -1088,10 +1068,14 @@ def _data_ops(args: object) -> int:
     command = getattr(args, "data_ops_command", None)
     config_path = Path(args.automation_config)
     if command == "install":
+        from hunter.data_ops import install_data_ops_jobs
+
         jobs = install_data_ops_jobs(config_path)
         print(f"installed={len(jobs)} jobs={','.join(jobs)}")
         return 0
     if command == "run-now":
+        from hunter.data_ops import run_data_ops_now
+
         before = _data_ops_coverage_line()
         runs = run_data_ops_now(config_path)
         after = _data_ops_coverage_line()
@@ -1102,6 +1086,8 @@ def _data_ops(args: object) -> int:
         )
         return 0 if counts["failed"] == 0 and counts["blocked"] == 0 else 2
     if command == "status":
+        from hunter.data_ops import DATA_OPS_JOB_IDS, data_ops_status
+
         status = data_ops_status(config_path)
         latest = status["latest_by_job"]
         print(f"jobs={status['jobs']} automation_runs={status['runs']} detail_runs={len(status['details'])}")
@@ -1110,6 +1096,8 @@ def _data_ops(args: object) -> int:
             print(f"{job_id}\t{run.status if run else 'never'}")
         return 0
     if command == "history":
+        from hunter.data_ops import data_ops_history
+
         for run in data_ops_history():
             print(
                 f"{run.finished_at.isoformat()}\t{run.job_id}\t{run.status}\tduration={run.duration_seconds}"
@@ -1117,6 +1105,8 @@ def _data_ops(args: object) -> int:
             )
         return 0
     if command == "failures":
+        from hunter.data_ops import data_ops_failures
+
         failures = data_ops_failures()
         for run in failures:
             print(f"{run.finished_at.isoformat()}\t{run.job_id}\t{run.status}\t{run.error}")
@@ -1128,6 +1118,12 @@ def _data_ops(args: object) -> int:
 
 
 def _discovery(args: object) -> int:
+    from hunter.discovery import (
+        CandidateDiscoveryEngine,
+        CandidateRegistryRepository,
+        load_discovery_config,
+    )
+
     command = getattr(args, "discovery_command", None)
     config = load_discovery_config(Path(args.discovery_config))
     repository = CandidateRegistryRepository(config.registry_path)
@@ -1160,6 +1156,9 @@ def _discovery(args: object) -> int:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
         return 0 if result["status"] in {"succeeded", "unsupported"} else 2
     if command == "coverage":
+        from hunter.discovery import discovery_automation_status
+        from hunter.market_validation import load_market_validation_config
+
         stats = repository.stats()
         expected = len(load_market_validation_config(Path(config.market_validation_config)).project_universe)
         registry_coverage = (stats.configured_candidates / expected) if expected else 0.0
@@ -1272,8 +1271,16 @@ def _discovery(args: object) -> int:
         print(f"candidates={stats.total_candidates} configured={stats.configured_candidates}")
         return 0 if stats.configured_candidates >= 50 else 2
     if command in {"registry", "candidates"}:
+        from hunter.discovery import candidate_for_report
+
         candidates = repository.list_candidates(limit=int(getattr(args, "limit", 25)))
-        print(json.dumps([candidate_for_report(candidate) for candidate in candidates], indent=2, sort_keys=True))
+        print(
+            json.dumps(
+                [candidate_for_report(candidate) for candidate in candidates],
+                indent=2,
+                sort_keys=True,
+            )
+        )
         return 0
     if command == "screen":
         results = engine.screen_candidates(limit=int(getattr(args, "batch_size", 1000)))
@@ -1330,11 +1337,16 @@ def _discovery(args: object) -> int:
     if command == "conflicts":
         print(
             json.dumps(
-                [conflict.__dict__ for conflict in repository.conflicts()], indent=2, sort_keys=True, default=str
+                [conflict.__dict__ for conflict in repository.conflicts()],
+                indent=2,
+                sort_keys=True,
+                default=str,
             )
         )
         return 0
     if command == "identity":
+        from hunter.discovery import CandidateIdentityResolutionEngine
+
         identity_command = getattr(args, "identity_command", None)
         identity_engine = CandidateIdentityResolutionEngine(repository)
         if identity_command == "resolve":
@@ -1374,16 +1386,33 @@ def _discovery(args: object) -> int:
             conflicts = [
                 conflict for conflict in repository.conflicts() if conflict.conflict_type.startswith("identity_")
             ]
-            print(json.dumps([conflict.__dict__ for conflict in conflicts], indent=2, sort_keys=True, default=str))
+            print(
+                json.dumps(
+                    [conflict.__dict__ for conflict in conflicts],
+                    indent=2,
+                    sort_keys=True,
+                    default=str,
+                )
+            )
             return 0
     if command == "automation":
         automation_command = getattr(args, "discovery_automation_command", None)
         if automation_command == "install":
+            from hunter.discovery import install_discovery_jobs
+
             jobs = install_discovery_jobs(Path(args.config))
             print(f"installed={len(jobs)} jobs={','.join(jobs)}")
             return 0
         if automation_command == "status":
-            print(json.dumps(discovery_automation_status(Path(args.config)), indent=2, sort_keys=True))
+            from hunter.discovery import discovery_automation_status
+
+            print(
+                json.dumps(
+                    discovery_automation_status(Path(args.config)),
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
             return 0
         if automation_command == "run-now":
             result = engine.run_market_discovery(limit=250)
@@ -1392,6 +1421,8 @@ def _discovery(args: object) -> int:
         print("discovery automation command required")
         return 1
     if command == "report":
+        from hunter.discovery import candidate_for_report
+
         candidates = repository.list_candidates(limit=int(args.limit))
         queue = repository.queue_entries(limit=int(args.limit))
         candidates_by_id = {candidate.candidate_id: candidate for candidate in repository.list_candidates(limit=1000)}
@@ -1421,13 +1452,20 @@ def _discovery(args: object) -> int:
         print(json.dumps(payload, indent=2, sort_keys=True, default=str))
         return 0
     if command == "candidate":
+        from hunter.discovery import candidate_for_report
+
         candidate = repository.get_by_slug(str(args.candidate)) or repository.get(str(args.candidate))
         if candidate is None:
             print("candidate not found")
             return 2
         payload = candidate_for_report(candidate)
         payload["identifiers"] = [
-            {"namespace": item.namespace, "value": item.value, "source": item.source, "confidence": item.confidence}
+            {
+                "namespace": item.namespace,
+                "value": item.value,
+                "source": item.source,
+                "confidence": item.confidence,
+            }
             for item in candidate.identifiers
         ]
         payload["sources"] = [
@@ -1446,7 +1484,9 @@ def _discovery(args: object) -> int:
     return 1
 
 
-def _discovery_market_metrics(candidates: tuple[CandidateRecord, ...]) -> dict[str, object]:
+def _discovery_market_metrics(
+    candidates: tuple[CandidateRecord, ...],
+) -> dict[str, object]:
     assets_by_provider = Counter(source.provider for candidate in candidates for source in candidate.sources)
     assets_by_ecosystem = Counter(
         str(candidate.metadata.get("ecosystem") or candidate.primary_chain)
@@ -1489,6 +1529,15 @@ def _has_official_link(candidate: CandidateRecord) -> bool:
 
 
 def _data_ops_coverage_line() -> str:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.market_validation import (
+        MarketValidationRunner,
+        load_market_validation_config,
+    )
+    from hunter.market_validation.acquisition_sources import acquisition_engine_sources
+    from hunter.market_validation.evidence import EvidenceCoverageAnalyzer
+    from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+
     config = load_market_validation_config(Path("configs/market_validation.yaml"))
     repository = FileAcquisitionRepository()
     executor = EvidenceBackedProjectExecutor(
@@ -1501,6 +1550,8 @@ def _data_ops_coverage_line() -> str:
 
 
 def _committee(args: object) -> int:
+    from hunter.committee import load_investment_committee_config
+
     load_investment_committee_config(Path(args.committee_config))
     command = getattr(args, "committee_command", None)
     project = getattr(args, "project_slug", None)
@@ -1516,10 +1567,14 @@ def _committee(args: object) -> int:
         print("No persisted committee assessment available")
         return 0
     if command == "ranking":
+        from hunter.committee import InvestmentCommitteeEngine
+
         InvestmentCommitteeEngine().select_champion(())
         print("No qualified candidate")
         return 0
     if command == "champion":
+        from hunter.committee import InvestmentCommitteeEngine
+
         snapshot, _ = InvestmentCommitteeEngine().select_champion(())
         print(snapshot.no_selection_reason or snapshot.selection_reason)
         return 0
@@ -1531,6 +1586,19 @@ def _committee(args: object) -> int:
 
 
 def _market_validation(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.market_validation import (
+        MarketValidationRenderer,
+        MarketValidationRunner,
+        load_market_validation_config,
+    )
+    from hunter.market_validation.acquisition_sources import acquisition_engine_sources
+    from hunter.market_validation.models import MarketValidationRun
+    from hunter.market_validation.repositories import (
+        InMemoryMarketValidationRunRepository,
+    )
+    from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+
     command = getattr(args, "market_validation_command", None)
     if command == "shadow":
         from hunter.market_validation.shadow_runtime import run_contract_shadow_command
@@ -1569,6 +1637,8 @@ def _market_validation(args: object) -> int:
         print(renderer.render_markdown(run))
         return 0
     if command == "compare":
+        from hunter.market_validation import compare_runs
+
         try:
             left = run_validation()
             right = run_validation()
@@ -1590,6 +1660,18 @@ def _market_validation(args: object) -> int:
 
 
 def _evidence(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.market_validation import (
+        MarketValidationRunner,
+        load_market_validation_config,
+    )
+    from hunter.market_validation.acquisition_sources import acquisition_engine_sources
+    from hunter.market_validation.evidence import (
+        EvidenceCoverageAnalyzer,
+        EvidenceReportRenderer,
+    )
+    from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+
     config = load_market_validation_config(Path(args.market_validation_config))
     repository = FileAcquisitionRepository()
     executor = EvidenceBackedProjectExecutor(
@@ -1620,6 +1702,15 @@ def _evidence(args: object) -> int:
 
 
 def _engines(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.market_validation import (
+        MarketValidationRunner,
+        load_market_validation_config,
+    )
+    from hunter.market_validation.acquisition_sources import acquisition_engine_sources
+    from hunter.market_validation.evidence import EvidenceCoverageAnalyzer
+    from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+
     config = load_market_validation_config(Path(args.market_validation_config))
     repository = FileAcquisitionRepository()
     sources = acquisition_engine_sources(repository, as_of=config.effective_at)
@@ -1635,6 +1726,9 @@ def _engines(args: object) -> int:
         )
         return 0
     if command == "coverage":
+        from hunter.market_validation.acquisition_sources import engine_coverage
+        from hunter.market_validation.evidence import engine_classification
+
         project_ids = tuple(project.project_id for project in config.project_universe)
         rows = engine_coverage(
             sources,
@@ -1650,6 +1744,8 @@ def _engines(args: object) -> int:
             print("no analytical acquisition evidence available")
         return 0
     if command == "validate":
+        from hunter.market_validation.evidence import EvidenceReportRenderer
+
         print(EvidenceReportRenderer().render_validate(report))
         return 0
     print("engines command required")
@@ -1657,11 +1753,15 @@ def _engines(args: object) -> int:
 
 
 def _macro(args: object) -> int:
+    from hunter.macro import MacroRepository, load_macro_config
+
     command = getattr(args, "macro_command", None)
     config = load_macro_config(Path(args.macro_config))
     repository = MacroRepository()
     snapshot = repository.latest_snapshot()
     if command == "status":
+        from hunter.macro.engine import REQUIRED_MACRO_METRICS
+
         print(
             f"enabled={config.enabled} providers={len(config.providers)} snapshots={len(repository.snapshots())} "
             f"latest={snapshot.snapshot_id if snapshot else '-'}"
@@ -1671,12 +1771,17 @@ def _macro(args: object) -> int:
             print(f"{metric}\t{statuses[metric]}")
         return 0
     if command == "providers":
+        from hunter.macro import MacroProviderRegistry
+
         active = {provider.name for provider in MacroProviderRegistry(config.providers).providers()}
         for provider in config.providers:
             state = "enabled" if provider.name in active else "disabled"
             print(f"{provider.name}\t{state}\tmetrics={','.join(provider.metrics)}")
         return 0
     if command == "sync":
+        from hunter.macro import MacroIntelligenceEvidenceEngine
+        from hunter.macro.engine import REQUIRED_MACRO_METRICS
+
         snapshot = MacroIntelligenceEvidenceEngine(config=config, repository=repository).sync()
         print(
             f"{snapshot.snapshot_id}\tmetrics={len(snapshot.evidence)}\tcoverage="
@@ -1690,6 +1795,8 @@ def _macro(args: object) -> int:
         print(f"evidence={len(evidence)} valid={len(evidence) - len(invalid)} invalid={len(invalid)}")
         return 0 if not invalid else 2
     if command == "coverage":
+        from hunter.macro.engine import REQUIRED_MACRO_METRICS
+
         available = len({item.metric.name for item in repository.evidence() if item.validation_status == "VALID"})
         coverage = round((available / len(REQUIRED_MACRO_METRICS)) * 100, 2)
         print(f"required={len(REQUIRED_MACRO_METRICS)} available={available} coverage={coverage:.2f}")
@@ -1743,6 +1850,8 @@ def _macro(args: object) -> int:
 
 
 def _macro_metric_status(repository: MacroRepository, config: Any) -> dict[str, str]:
+    from hunter.macro.engine import REQUIRED_MACRO_METRICS
+
     evidence = repository.evidence()
     available = {item.metric.name for item in evidence if item.validation_status == "VALID"}
     latest_evidence: dict[str, Any] = {}
@@ -1764,7 +1873,10 @@ def _macro_metric_status(repository: MacroRepository, config: Any) -> dict[str, 
             statuses[metric] = failed[metric]
         elif metric in latest_evidence and "future_timestamp" in latest_evidence[metric].validation_errors:
             statuses[metric] = "SCHEMA_MISMATCH"
-        elif metric in disabled and metric in {"bitcoin_etf_net_flows", "ethereum_etf_net_flows"}:
+        elif metric in disabled and metric in {
+            "bitcoin_etf_net_flows",
+            "ethereum_etf_net_flows",
+        }:
             statuses[metric] = "NO_PUBLIC_SOURCE"
         elif metric in disabled and metric not in enabled:
             statuses[metric] = "AUTH_REQUIRED"
@@ -1821,11 +1933,15 @@ def _macro_snapshot_report(snapshot: Any) -> str:
 
 
 def _whale(args: object) -> int:
+    from hunter.whale import WhaleRepository, load_whale_config
+
     command = getattr(args, "whale_command", None)
     config = load_whale_config(Path(args.whale_config))
     repository = WhaleRepository()
     snapshot = repository.latest_snapshot()
     if command == "status":
+        from hunter.whale import REQUIRED_WHALE_METRICS
+
         print(
             f"enabled={config.enabled} providers={len(config.providers)} snapshots={len(repository.snapshots())} "
             f"latest={snapshot.snapshot_id if snapshot else '-'}"
@@ -1835,12 +1951,16 @@ def _whale(args: object) -> int:
             print(f"{metric}\t{statuses[metric]}")
         return 0
     if command == "providers":
+        from hunter.whale import WhaleProviderRegistry
+
         active = {provider.name for provider in WhaleProviderRegistry(config.providers).providers()}
         for provider in config.providers:
             state = "enabled" if provider.name in active else "disabled"
             print(f"{provider.name}\t{state}\tmetrics={','.join(provider.metrics)}")
         return 0
     if command == "sync":
+        from hunter.whale import REQUIRED_WHALE_METRICS, WhaleIntelligenceEvidenceEngine
+
         snapshot = WhaleIntelligenceEvidenceEngine(config=config, repository=repository).sync()
         print(
             f"{snapshot.snapshot_id}\tmetrics={len(snapshot.evidence)}\tcoverage="
@@ -1854,6 +1974,8 @@ def _whale(args: object) -> int:
         print(f"evidence={len(evidence)} valid={len(evidence) - len(invalid)} invalid={len(invalid)}")
         return 0 if not invalid else 2
     if command == "coverage":
+        from hunter.whale import REQUIRED_WHALE_METRICS
+
         available = len({item.metric.name for item in repository.evidence() if item.validation_status == "VALID"})
         coverage = round((available / len(REQUIRED_WHALE_METRICS)) * 100, 2)
         print(f"required={len(REQUIRED_WHALE_METRICS)} available={available} coverage={coverage:.2f}")
@@ -1902,6 +2024,8 @@ def _whale(args: object) -> int:
 
 
 def _whale_metric_status(repository: WhaleRepository, config: Any) -> dict[str, str]:
+    from hunter.whale import REQUIRED_WHALE_METRICS
+
     evidence = repository.evidence()
     available = {item.metric.name for item in evidence if item.validation_status == "VALID"}
     stale = {item.metric.name for item in evidence if item.validation_status == "STALE"}
@@ -1971,6 +2095,9 @@ def _whale_snapshot_report(snapshot: Any) -> str:
 
 
 def _narrative(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository, load_acquisition_config
+    from hunter.narrative import load_narrative_config, narrative_statistics
+
     acquisition_config = load_acquisition_config(Path(args.acquisition_config))
     narrative_config = load_narrative_config(Path(args.narrative_config))
     repository = FileAcquisitionRepository()
@@ -1984,6 +2111,11 @@ def _narrative(args: object) -> int:
         )
         return 0
     if command == "providers":
+        from hunter.narrative.configuration import (
+            FUTURE_NARRATIVE_PROVIDERS,
+            SUPPORTED_NARRATIVE_PROVIDERS,
+        )
+
         for provider in SUPPORTED_NARRATIVE_PROVIDERS:
             configured = sum(1 for source in narrative_config.sources if source.provider == provider and source.enabled)
             print(f"{provider}\tsupported\tconfigured={configured}")
@@ -1991,6 +2123,8 @@ def _narrative(args: object) -> int:
             print(f"{provider}\tfuture\tconfigured=0")
         return 0
     if command == "validate":
+        from hunter.narrative.configuration import SUPPORTED_NARRATIVE_PROVIDERS
+
         unknown = tuple(
             source
             for source in narrative_config.sources
@@ -2065,7 +2199,8 @@ def _narrative(args: object) -> int:
         return 0
     if command == "sources":
         for source in sorted(
-            narrative_config.sources, key=lambda item: (item.project_id, item.provider, item.source_id)
+            narrative_config.sources,
+            key=lambda item: (item.project_id, item.provider, item.source_id),
         ):
             print(
                 f"{source.project_id}\t{source.provider}\t{source.source_id}\t{source.url}"
@@ -2073,6 +2208,15 @@ def _narrative(args: object) -> int:
             )
         return 0
     if command in {"sync", "resume"}:
+        from hunter.acquisition.models import AcquisitionRequest
+        from hunter.acquisition.pipeline import AcquisitionPipeline
+        from hunter.narrative import (
+            NarrativeEvidenceNormalizer,
+            NarrativeEvidenceValidator,
+            NarrativeProvider,
+        )
+        from hunter.narrative.provider import NarrativeProviderConfig
+
         if not narrative_config.enabled:
             print("narrative provider not enabled")
             return 0
@@ -2107,11 +2251,18 @@ def _narrative(args: object) -> int:
 
 
 def _sources(args: object) -> int:
+    from hunter.narrative.discovery import (
+        NarrativeSourceDiscoveryRepository,
+        configured_project_ids,
+    )
+
     project_ids = configured_project_ids(Path(args.market_validation_config))
     repository = NarrativeSourceDiscoveryRepository()
     sources = repository.sources()
     command = getattr(args, "sources_command", None)
     if command == "discover":
+        from hunter.narrative.discovery import NarrativeSourceDiscoveryEngine
+
         run = NarrativeSourceDiscoveryEngine().discover(project_ids)
         print(
             f"{run.run_id}\tprojects={run.configured_projects}\tdiscovered={run.discovered_sources} "
@@ -2131,6 +2282,8 @@ def _sources(args: object) -> int:
         print(f"projects={len(project_ids)} sources={len(sources)} runs={len(runs)} latest_run={latest}")
         return 0
     if command == "coverage":
+        from hunter.narrative.discovery import source_coverage
+
         coverage = source_coverage(sources, project_ids=project_ids)
         runs = repository.runs()
         latest = runs[-1] if runs else None
@@ -2144,12 +2297,16 @@ def _sources(args: object) -> int:
         )
         return 0
     if command == "unresolved":
+        from hunter.narrative.discovery import source_coverage
+
         coverage = source_coverage(sources, project_ids=project_ids)
         for project_id, missing in coverage.missing_by_project.items():
             if len(missing) == 16:
                 print(f"{project_id}\tUNRESOLVED\tmissing={','.join(missing)}")
         return 0
     if command == "report":
+        from hunter.narrative.discovery import source_coverage
+
         coverage = source_coverage(sources, project_ids=project_ids)
         by_project: dict[str, set[str]] = {}
         for source in sources:
@@ -2160,7 +2317,10 @@ def _sources(args: object) -> int:
             status = "RESOLVED" if not missing else "PARTIAL" if found else "UNRESOLVED"
             project_sources = tuple(source for source in sources if source.project_id == project_id)
             trust = (
-                round(sum(source.trust_score for source in project_sources) / len(project_sources), 4)
+                round(
+                    sum(source.trust_score for source in project_sources) / len(project_sources),
+                    4,
+                )
                 if project_sources
                 else 0.0
             )
@@ -2199,9 +2359,13 @@ def _sources(args: object) -> int:
 
 
 def _graph(args: object) -> int:
+    from hunter.graph import TechnologyGraphRepository
+
     command = getattr(args, "graph_command", None)
     repository = TechnologyGraphRepository()
     if command == "build":
+        from hunter.graph import TechnologyDependencyGraphEngine
+
         graph, run = TechnologyDependencyGraphEngine(graph_repository=repository).build()
         print(
             f"{run.run_id}\tprojects={run.projects_analyzed}\tnodes={run.nodes}\tedges={run.edges} "
@@ -2270,6 +2434,8 @@ def _graph(args: object) -> int:
             )
         return 0
     if command == "path":
+        from hunter.graph.engine import dependency_path
+
         path = dependency_path(graph, str(args.project_a), str(args.project_b))
         print("->".join(path) if path else "UNAVAILABLE")
         return 0
@@ -2280,7 +2446,11 @@ def _graph(args: object) -> int:
             )
         return 0
     if command == "critical":
-        for metric in sorted(graph.metrics, key=lambda item: item.single_point_of_failure_risk, reverse=True):
+        for metric in sorted(
+            graph.metrics,
+            key=lambda item: item.single_point_of_failure_risk,
+            reverse=True,
+        ):
             print(
                 f"{metric.project_id}\tspof_risk={metric.single_point_of_failure_risk:.4f}"
                 f"\tinfrastructure={metric.infrastructure_centrality:.4f}"
@@ -2291,9 +2461,13 @@ def _graph(args: object) -> int:
 
 
 def _economic(args: object) -> int:
+    from hunter.economic import EconomicGraphRepository
+
     command = getattr(args, "economic_command", None)
     repository = EconomicGraphRepository()
     if command == "build":
+        from hunter.economic import EconomicDependencyGraphEngine
+
         graph, run = EconomicDependencyGraphEngine(graph_repository=repository).build()
         print(
             f"{run.run_id}\tprojects={run.projects_analyzed}\tnodes={run.nodes}\tedges={run.edges} "
@@ -2375,12 +2549,16 @@ def _economic(args: object) -> int:
             )
         return 0
     if command == "path":
+        from hunter.economic.engine import economic_path
+
         path = economic_path(graph, str(args.project_a), str(args.project_b))
         print("->".join(path) if path else "UNAVAILABLE")
         return 0
     if command == "centrality":
         for metric in sorted(
-            graph.metrics, key=lambda item: item.capital_centrality + item.revenue_centrality, reverse=True
+            graph.metrics,
+            key=lambda item: item.capital_centrality + item.revenue_centrality,
+            reverse=True,
         ):
             print(
                 f"{metric.project_id}\tcapital={metric.capital_centrality:.4f}"
@@ -2399,9 +2577,13 @@ def _economic(args: object) -> int:
 
 
 def _scenario(args: object) -> int:
+    from hunter.scenario import ScenarioRepository
+
     command = getattr(args, "scenario_command", None)
     repository = ScenarioRepository()
     if command == "run":
+        from hunter.scenario import ScenarioSimulationEngine
+
         results, run = ScenarioSimulationEngine(scenario_repository=repository).run()
         print(
             f"{run.run_id}\tprojects={run.projects_analyzed}\tscenarios={run.scenarios}"
@@ -2479,6 +2661,8 @@ def _scenario(args: object) -> int:
                 )
         return 0
     if command == "compare":
+        from hunter.scenario import compare_scenarios
+
         if len(results) < 2:
             print("scenario comparison requires at least two persisted scenarios")
             return 2
@@ -2494,9 +2678,13 @@ def _scenario(args: object) -> int:
 
 
 def _backtest(args: object) -> int:
+    from hunter.backtest import BacktestRepository
+
     command = getattr(args, "backtest_command", None)
     repository = BacktestRepository()
     if command == "run":
+        from hunter.backtest import BacktestingCalibrationEngine
+
         run = BacktestingCalibrationEngine(backtest_repository=repository).run()
         print(
             f"{run.run_id}\thistorical_runs={run.historical_runs}\tprojects={run.projects_evaluated}"
@@ -2530,6 +2718,8 @@ def _backtest(args: object) -> int:
             )
         return 0
     if command == "compare":
+        from hunter.backtest import compare_backtests
+
         if len(runs) < 2:
             print("backtest comparison requires at least two persisted runs")
             return 2
@@ -2546,8 +2736,12 @@ def _backtest(args: object) -> int:
 
 
 def _calibration(args: object) -> int:
+    from hunter.backtest import BacktestRepository
+
     command = getattr(args, "calibration_command", None)
     if command is None:
+        from hunter.historical import HistoricalValidationRenderer
+
         try:
             run = _run_historical_replay(append_snapshots=False)
         except ValueError:
@@ -2589,6 +2783,8 @@ def _calibration(args: object) -> int:
 
 
 def _replay(args: object) -> int:
+    from hunter.historical import HistoricalValidationRenderer
+
     command = getattr(args, "replay_command", None)
     renderer = HistoricalValidationRenderer()
     if command in {None, "report", "explain"}:
@@ -2634,6 +2830,8 @@ def _replay(args: object) -> int:
 
 
 def _benchmark(args: object) -> int:
+    from hunter.historical import HistoricalValidationRenderer
+
     run = _run_historical_replay(
         config_path=Path(getattr(args, "historical_config", "configs/historical_validation.yaml")),
         append_snapshots=False,
@@ -2647,6 +2845,13 @@ def _run_historical_replay(
     config_path: Path = Path("configs/historical_validation.yaml"),
     append_snapshots: bool,
 ):
+    from hunter.historical import (
+        HistoricalPointInTimeValidationEngine,
+        load_historical_validation_config,
+    )
+    from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
+    from hunter.historical_acquisition import HistoricalEvidenceRepository
+
     config = load_historical_validation_config(config_path)
     historical_repository = HistoricalEvidenceRepository()
     return HistoricalPointInTimeValidationEngine(
@@ -2661,6 +2866,8 @@ def _run_historical_replay(
 
 
 def _weights(args: object) -> int:
+    from hunter.weights import WeightReportRenderer, load_weight_config
+
     command = getattr(args, "weights_command", None)
     config = load_weight_config(Path(args.weights_config))
     renderer = WeightReportRenderer()
@@ -2671,6 +2878,17 @@ def _weights(args: object) -> int:
         print(renderer.render_validate(config))
         return 0
     if command == "report":
+        from hunter.acquisition import FileAcquisitionRepository
+        from hunter.market_validation import (
+            MarketValidationRunner,
+            load_market_validation_config,
+        )
+        from hunter.market_validation.acquisition_sources import (
+            acquisition_engine_sources,
+        )
+        from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+        from hunter.weights import WeightEngine
+
         market_config = load_market_validation_config(Path("configs/market_validation.yaml"))
         sources = acquisition_engine_sources(FileAcquisitionRepository(), as_of=market_config.effective_at)
         run = MarketValidationRunner(
@@ -2681,6 +2899,9 @@ def _weights(args: object) -> int:
         print(renderer.render_report(config, WeightEngine(config).score(sample)))
         return 0
     if command == "recommend":
+        from hunter.backtest import BacktestRepository
+        from hunter.weights import recommend_weight_adjustments
+
         runs = BacktestRepository().runs()
         recommendation = recommend_weight_adjustments(config, runs[-1] if runs else None)
         print(renderer.render_recommendation(recommendation))
@@ -2696,6 +2917,10 @@ def _timing(args: object) -> int:
     command = getattr(args, "timing_command", None)
     repository = TimingRepository()
     if command == "status":
+        from hunter.market_validation.acquisition_sources import (
+            count_strict_known_timing_projects,
+        )
+
         assessments = repository.assessments()
         latest = repository.latest_by_project()
         available = tuple(item for item in latest.values() if item.classification != "INSUFFICIENT_EVIDENCE")
@@ -2722,12 +2947,16 @@ def _timing(args: object) -> int:
         )
         return 0 if not invalid and not status.is_stale else 2
     if command == "report":
+        from hunter.timing import OpportunityTimingEvidenceEngine
+
         OpportunityTimingEvidenceEngine(repository=repository).sync()
         latest = repository.latest_by_project()
         for item in sorted(latest.values(), key=lambda row: row.project_id):
             print(_timing_report_line(item))
         return 0
     if command == "coverage":
+        from hunter.market_validation import load_market_validation_config
+
         cached = repository.latest_by_project()
         project_count = len(load_market_validation_config().project_universe)
         cached_available = sum(1 for item in cached.values() if item.classification != "INSUFFICIENT_EVIDENCE")
@@ -2746,6 +2975,8 @@ def _timing(args: object) -> int:
         )
         return 0
     if command == "sync":
+        from hunter.timing import OpportunityTimingEvidenceEngine
+
         assessments = OpportunityTimingEvidenceEngine(repository=repository).sync()
         available = sum(1 for item in assessments if item.classification != "INSUFFICIENT_EVIDENCE")
         print(
@@ -2806,6 +3037,8 @@ def _timing(args: object) -> int:
 
 
 def _timing_latest_or_sync(repository: TimingRepository) -> dict[str, TimingAssessment]:
+    from hunter.timing import OpportunityTimingEvidenceEngine
+
     latest = repository.latest_by_project()
     status = _timing_rebuild_status(repository)
     if latest and not status.is_stale:
@@ -2815,6 +3048,8 @@ def _timing_latest_or_sync(repository: TimingRepository) -> dict[str, TimingAsse
 
 
 def _timing_rebuild_status(repository: TimingRepository):
+    from hunter.timing import current_timing_dependencies
+
     return repository.rebuild_status(current_timing_dependencies())
 
 
@@ -2826,6 +3061,8 @@ def _stale_timing_message(repository: TimingRepository) -> str | None:
 
 
 def _timing_freshness_line(repository: TimingRepository) -> str:
+    from hunter.timing import current_timing_dependencies
+
     current = current_timing_dependencies()
     status = repository.rebuild_status(current)
     saved = repository.latest_dependencies()
@@ -2843,6 +3080,8 @@ def _timing_freshness_line(repository: TimingRepository) -> str:
 
 
 def _timing_dependencies_report(repository: TimingRepository) -> str:
+    from hunter.timing import current_timing_dependencies
+
     current = current_timing_dependencies()
     saved = repository.latest_dependencies()
     lines = [_timing_freshness_line(repository)]
@@ -2890,6 +3129,9 @@ def _timing_explain_line(item: TimingAssessment) -> str:
 
 
 def _historical(args: object) -> int:
+    from hunter.historical import load_historical_validation_config
+    from hunter.historical_acquisition import HistoricalEvidenceRepository
+
     command = getattr(args, "historical_command", None)
     config = load_historical_validation_config(Path(args.historical_config))
     repository = HistoricalValidationRepository()
@@ -2902,6 +3144,17 @@ def _historical(args: object) -> int:
             )
         return 0
     if command == "sync":
+        from hunter.acquisition.project_identifiers import load_project_identifiers
+        from hunter.historical_acquisition import (
+            CoinGeckoHistoricalProvider,
+            DefiLlamaHistoricalProvider,
+            GitHubHistoricalActivityProvider,
+            GovernanceArchiveProvider,
+            HistoricalAcquisitionPipeline,
+            HistoricalRSSAnnouncementsProvider,
+            InternetArchiveSnapshotProvider,
+        )
+
         coverage_before = repository.runs()[-1]["historical_coverage"] if repository.runs() else 0.0
         identifiers = load_project_identifiers()
         acquisition_runs = []
@@ -2918,6 +3171,9 @@ def _historical(args: object) -> int:
             acquisition_runs.append(pipeline.sync(provider, tuple(config.challenge_cases)))
         new_valid = sum(run.valid_count for run in acquisition_runs)
         if new_valid:
+            from hunter.historical import HistoricalPointInTimeValidationEngine
+            from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
+
             replay = HistoricalPointInTimeValidationEngine(
                 config=config,
                 repository=repository,
@@ -2945,19 +3201,36 @@ def _historical(args: object) -> int:
         )
         return 0
     if command == "expand":
+        from hunter.acquisition.project_identifiers import load_project_identifiers
+        from hunter.historical_acquisition import (
+            CoinGeckoHistoricalProvider,
+            DefiLlamaHistoricalProvider,
+            GitHubHistoricalActivityProvider,
+            GovernanceArchiveProvider,
+            HistoricalAcquisitionPipeline,
+            HistoricalRSSAnnouncementsProvider,
+            InternetArchiveSnapshotProvider,
+        )
+
         coverage_before = float(repository.runs()[-1]["historical_coverage"]) if repository.runs() else 0.0
         identifiers = load_project_identifiers()
         expansion_cases = _historical_expansion_cases(config)
         pipeline = HistoricalAcquisitionPipeline(historical_repository)
         providers = (
             CoinGeckoHistoricalProvider(
-                id_map=_historical_coingecko_map(identifiers), months_before=12, months_after=24
+                id_map=_historical_coingecko_map(identifiers),
+                months_before=12,
+                months_after=24,
             ),
             DefiLlamaHistoricalProvider(
-                slug_map=_historical_defillama_map(identifiers), months_before=12, months_after=24
+                slug_map=_historical_defillama_map(identifiers),
+                months_before=12,
+                months_after=24,
             ),
             GitHubHistoricalActivityProvider(
-                repository_map=_historical_github_map(identifiers), months_before=6, months_after=0
+                repository_map=_historical_github_map(identifiers),
+                months_before=6,
+                months_after=0,
             ),
             HistoricalRSSAnnouncementsProvider(),
             GovernanceArchiveProvider(space_map=_historical_governance_map()),
@@ -2966,6 +3239,9 @@ def _historical(args: object) -> int:
         acquisition_runs = [pipeline.sync(provider, expansion_cases) for provider in providers]
         new_valid = sum(run.valid_count for run in acquisition_runs)
         if new_valid:
+            from hunter.historical import HistoricalPointInTimeValidationEngine
+            from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
+
             replay = HistoricalPointInTimeValidationEngine(
                 config=config,
                 repository=repository,
@@ -2993,6 +3269,17 @@ def _historical(args: object) -> int:
         )
         return 0
     if command == "complete":
+        from hunter.acquisition.project_identifiers import load_project_identifiers
+        from hunter.historical_acquisition import (
+            CoinGeckoHistoricalProvider,
+            DefiLlamaHistoricalProvider,
+            GitHubHistoricalActivityProvider,
+            GovernanceArchiveProvider,
+            HistoricalAcquisitionPipeline,
+            HistoricalRSSAnnouncementsProvider,
+            InternetArchiveSnapshotProvider,
+        )
+
         coverage_before = float(repository.runs()[-1]["historical_coverage"]) if repository.runs() else 0.0
         identifiers = load_project_identifiers()
         completion_cases = tuple(config.challenge_cases) + _historical_benchmark_cases(config)
@@ -3029,6 +3316,9 @@ def _historical(args: object) -> int:
         acquisition_runs = [pipeline.sync(provider, completion_cases) for provider in providers]
         new_valid = sum(run.valid_count for run in acquisition_runs)
         if new_valid:
+            from hunter.historical import HistoricalPointInTimeValidationEngine
+            from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
+
             replay = HistoricalPointInTimeValidationEngine(
                 config=config,
                 repository=repository,
@@ -3039,6 +3329,9 @@ def _historical(args: object) -> int:
             coverage_after = replay.historical_coverage
             completed, incomplete = _historical_challenge_counts(replay.challenge_results)
         else:
+            from hunter.historical import HistoricalPointInTimeValidationEngine
+            from hunter.historical.snapshot_builder import HistoricalSnapshotBuilder
+
             replay = HistoricalPointInTimeValidationEngine(
                 config=config,
                 repository=repository,
@@ -3082,6 +3375,16 @@ def _historical(args: object) -> int:
         )
         return 0 if invalid == 0 else 2
     if command == "providers":
+        from hunter.historical_acquisition import (
+            CoinGeckoHistoricalProvider,
+            DefiLlamaHistoricalProvider,
+            GitHubHistoricalActivityProvider,
+            GovernanceArchiveProvider,
+            HistoricalRSSAnnouncementsProvider,
+            InternetArchiveSnapshotProvider,
+            future_provider_metadata,
+        )
+
         providers = (
             CoinGeckoHistoricalProvider(id_map={}),
             DefiLlamaHistoricalProvider(slug_map={}),
@@ -3152,6 +3455,11 @@ def _historical(args: object) -> int:
         )
         return 0
     if command in {"build", "replay", "evaluate"}:
+        from hunter.historical import (
+            HistoricalPointInTimeValidationEngine,
+            HistoricalValidationRenderer,
+        )
+
         selected = getattr(args, "project", None) if command == "build" else getattr(args, "case_id", None)
         try:
             run = HistoricalPointInTimeValidationEngine(config=config, repository=repository).run(case_id=selected)
@@ -3250,6 +3558,9 @@ def _historical(args: object) -> int:
 
 
 def _historical_acquisition(args: object) -> int:
+    from hunter.historical import load_historical_validation_config
+    from hunter.historical_acquisition import HistoricalEvidenceRepository
+
     command = getattr(args, "historical_acquisition_command", None)
     config = load_historical_validation_config(Path(args.historical_config))
     repository = HistoricalEvidenceRepository()
@@ -3288,6 +3599,18 @@ def _historical_acquisition(args: object) -> int:
 
 
 def _historical_acquisition_sync(config: Any, repository: HistoricalEvidenceRepository):
+    from hunter.acquisition.project_identifiers import load_project_identifiers
+    from hunter.historical_acquisition import (
+        CoinGeckoHistoricalProvider,
+        DefiLlamaHistoricalProvider,
+        GitHubHistoricalActivityProvider,
+        GovernanceArchiveProvider,
+        HistoricalAcquisitionPipeline,
+        HistoricalRSSAnnouncementsProvider,
+        InternetArchiveSnapshotProvider,
+        ReconstructedHistoricalEvidenceProvider,
+    )
+
     identifiers = load_project_identifiers()
     pipeline = HistoricalAcquisitionPipeline(repository)
     providers = (
@@ -3382,7 +3705,9 @@ def _historical_acquisition_explain(
     return "\n".join(lines)
 
 
-def _historical_acquisition_violations(repository: HistoricalEvidenceRepository) -> tuple[str, ...]:
+def _historical_acquisition_violations(
+    repository: HistoricalEvidenceRepository,
+) -> tuple[str, ...]:
     violations = []
     seen: set[str] = set()
     for snapshot in repository.snapshots():
@@ -3434,7 +3759,9 @@ def _historical_github_map(identifiers: dict[str, Any]) -> dict[str, tuple[str, 
     }
 
 
-def _historical_governance_map(path: str | Path = "configs/governance_spaces.yaml") -> dict[str, str]:
+def _historical_governance_map(
+    path: str | Path = "configs/governance_spaces.yaml",
+) -> dict[str, str]:
     import yaml
 
     location = Path(path)
@@ -3444,7 +3771,9 @@ def _historical_governance_map(path: str | Path = "configs/governance_spaces.yam
     return {str(project_id): str(space) for project_id, space in data.items() if space}
 
 
-def _historical_domain_map(path: str | Path = "configs/project_domains.yaml") -> dict[str, str]:
+def _historical_domain_map(
+    path: str | Path = "configs/project_domains.yaml",
+) -> dict[str, str]:
     import yaml
 
     location = Path(path)
@@ -3461,6 +3790,8 @@ def _historical_challenge_counts(challenges: object) -> tuple[int, int]:
 
 
 def _historical_expansion_cases(config: Any) -> tuple[Any, ...]:
+    from hunter.market_validation import load_market_validation_config
+
     challenge_cases = tuple(config.challenge_cases)
     existing = {case.project_id for case in challenge_cases}
     market_config = load_market_validation_config()
@@ -3549,7 +3880,10 @@ def _historical_outcome_benchmark_coverage() -> tuple[float, float]:
         else 0.0
     )
     benchmark_coverage = (
-        round((sum(1 for row in benchmarks if row.get("excess_return") is not None) / len(benchmarks)) * 100.0, 2)
+        round(
+            (sum(1 for row in benchmarks if row.get("excess_return") is not None) / len(benchmarks)) * 100.0,
+            2,
+        )
         if benchmarks
         else 0.0
     )
@@ -3557,6 +3891,8 @@ def _historical_outcome_benchmark_coverage() -> tuple[float, float]:
 
 
 def _historical_gap_rows(config: Any) -> tuple[dict[str, str], ...]:
+    from hunter.historical_acquisition import HistoricalEvidenceRepository
+
     validation_repository = HistoricalValidationRepository()
     acquisition_repository = HistoricalEvidenceRepository()
     latest_snapshots = _latest_snapshots_by_case(validation_repository)
@@ -3656,6 +3992,12 @@ def _blocked_reason(
 
 
 def _acquisition(args: object) -> int:
+    from hunter.acquisition import (
+        InMemoryAcquisitionRepository,
+        ProviderRegistry,
+        load_acquisition_config,
+    )
+
     config = load_acquisition_config(Path(args.acquisition_config))
     registry = ProviderRegistry()
     repository = InMemoryAcquisitionRepository()
@@ -3689,6 +4031,8 @@ def _acquisition(args: object) -> int:
 
 
 def _auth(args: object) -> int:
+    from hunter.auth import AuthRegistry, load_auth_config
+
     config = load_auth_config(Path(args.providers_config))
     registry = AuthRegistry(config)
     command = getattr(args, "auth_command", None)
@@ -3706,6 +4050,8 @@ def _auth(args: object) -> int:
             print(f"{provider.name}\t{state.credential_status}\t{state.message}")
         return 0 if invalid == 0 else 2
     if command == "providers":
+        from hunter.auth.providers import provider_capabilities
+
         for provider in registry.providers():
             print(f"{provider.name}\t{','.join(provider_capabilities(provider))}")
         return 0
@@ -3732,10 +4078,14 @@ def _auth(args: object) -> int:
 
 
 def _coingecko(args: object) -> int:
+    from hunter.acquisition import load_acquisition_config
+
     config = load_acquisition_config(Path(args.acquisition_config))
     provider_config = next((item for item in config.providers if item.name == "coingecko"), None)
     command = getattr(args, "coingecko_command", None)
     if command == "status":
+        from hunter.acquisition import FileAcquisitionRepository
+
         state = "enabled" if provider_config and provider_config.enabled else "disabled"
         repository = FileAcquisitionRepository()
         valid_ids = {evidence_id for evidence_id, item in repository.validations.items() if item.status == "valid"}
@@ -3746,6 +4096,8 @@ def _coingecko(args: object) -> int:
         )
         return 0
     if command == "health":
+        from hunter.acquisition import FileAcquisitionRepository
+
         state = "enabled" if provider_config and provider_config.enabled else "disabled"
         stats = _coingecko_persistent_statistics(
             FileAcquisitionRepository(),
@@ -3757,6 +4109,8 @@ def _coingecko(args: object) -> int:
         )
         return 0
     if command == "statistics":
+        from hunter.acquisition import FileAcquisitionRepository
+
         stats = _coingecko_persistent_statistics(
             FileAcquisitionRepository(),
             universe_targets=_coingecko_universe_targets(args),
@@ -3770,6 +4124,8 @@ def _coingecko(args: object) -> int:
         )
         return 0
     if command == "pending":
+        from hunter.acquisition import FileAcquisitionRepository
+
         stats = _coingecko_persistent_statistics(
             FileAcquisitionRepository(),
             universe_targets=_coingecko_universe_targets(args),
@@ -3777,6 +4133,8 @@ def _coingecko(args: object) -> int:
         print(f"pending_detail_enrichment={stats['pending']} targets={stats['pending_targets']}")
         return 0
     if command in {"universe", "unresolved", "resolve"}:
+        from hunter.acquisition import FileAcquisitionRepository
+
         if provider_config is None:
             print("coingecko provider not configured")
             return 0
@@ -3808,6 +4166,19 @@ def _coingecko(args: object) -> int:
         print("coingecko configuration valid")
         return 0
     if command in {"sync", "resume"}:
+        from hunter.acquisition import FileAcquisitionRepository
+        from hunter.acquisition.models import AcquisitionRequest
+        from hunter.acquisition.pipeline import AcquisitionPipeline
+        from hunter.acquisition.project_identifiers import (
+            coingecko_sync_ids,
+            coingecko_target_map,
+        )
+        from hunter.acquisition.providers import (
+            CoinGeckoEvidenceNormalizer,
+            CoinGeckoProvider,
+        )
+        from hunter.acquisition.validator import EvidenceAcquisitionValidator
+
         if provider_config is None or not provider_config.enabled:
             print("coingecko provider not enabled")
             return 0
@@ -3840,7 +4211,11 @@ def _coingecko(args: object) -> int:
                 target_id="configured-projects",
                 requested_at=requested_at,
                 mode="resume" if command == "resume" else "incremental",
-                parameters={"project_ids": project_ids, "target_map": target_map, "detail_cache": detail_cache},
+                parameters={
+                    "project_ids": project_ids,
+                    "target_map": target_map,
+                    "detail_cache": detail_cache,
+                },
             ),
         )
         print(
@@ -3864,6 +4239,8 @@ def _coingecko(args: object) -> int:
 
 
 def _defillama(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository, load_acquisition_config
+
     config = load_acquisition_config(Path(args.acquisition_config))
     provider_config = next((item for item in config.providers if item.name == "defillama"), None)
     command = getattr(args, "defillama_command", None)
@@ -3905,6 +4282,18 @@ def _defillama(args: object) -> int:
             print(f"{row.project_id}\t{row.coingecko_id or '-'}\t{row.status}\t{row.reason}")
         return 0
     if command == "sync":
+        from hunter.acquisition.models import AcquisitionRequest
+        from hunter.acquisition.pipeline import AcquisitionPipeline
+        from hunter.acquisition.project_identifiers import (
+            defillama_sync_ids,
+            defillama_target_map,
+        )
+        from hunter.acquisition.providers import (
+            DefiLlamaEvidenceNormalizer,
+            DefiLlamaProvider,
+        )
+        from hunter.acquisition.validator import EvidenceAcquisitionValidator
+
         if provider_config is None or not provider_config.enabled:
             print("defillama provider not enabled")
             return 0
@@ -3952,6 +4341,8 @@ def _protocol(args: object) -> int:
         args.defillama_command = "sync"
         return _defillama(args)
     if command == "validate":
+        from hunter.acquisition import FileAcquisitionRepository
+
         args.defillama_command = "validate"
         result = _defillama(args)
         repository = FileAcquisitionRepository()
@@ -3965,6 +4356,11 @@ def _protocol(args: object) -> int:
         print(f"protocol_records={len(latest)} invalid={len(invalid)}")
         return result if result != 0 else 0 if not invalid else 2
     if command in {"coverage", "report", "explain"}:
+        from hunter.acquisition import (
+            FileAcquisitionRepository,
+            load_acquisition_config,
+        )
+
         config = load_acquisition_config(Path(args.acquisition_config))
         provider_config = next((item for item in config.providers if item.name == "defillama"), None)
         repository = FileAcquisitionRepository()
@@ -3994,7 +4390,10 @@ def _protocol(args: object) -> int:
     return 1
 
 
-def _latest_protocol_evidence(repository: FileAcquisitionRepository) -> dict[str, NormalizedEvidence]:
+def _latest_protocol_evidence(
+    repository: FileAcquisitionRepository,
+) -> dict[str, NormalizedEvidence]:
+
     valid_ids = {item.evidence_id for item in repository.validations.values() if item.status == "valid"}
     latest: dict[str, NormalizedEvidence] = {}
     for evidence in repository.normalized.values():
@@ -4031,8 +4430,8 @@ def _protocol_audit_rows(
                     payload.get("revenue") is not None or payload.get("daily_revenue") is not None
                 ).lower(),
                 "fees_available": str(payload.get("fees") is not None or payload.get("daily_fees") is not None).lower(),
-                "freshness": f"{evidence.freshness:.4f}" if evidence is not None else "0.0000",
-                "validation": "valid" if evidence is not None else resolution.status.lower(),
+                "freshness": (f"{evidence.freshness:.4f}" if evidence is not None else "0.0000"),
+                "validation": ("valid" if evidence is not None else resolution.status.lower()),
             }
         )
     return tuple(rows)
@@ -4061,6 +4460,8 @@ def _protocol_reason(resolution: ProjectIdentifierResolution, evidence: Normaliz
 
 
 def _github(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository, load_acquisition_config
+
     config = load_acquisition_config(Path(args.acquisition_config))
     provider_config = next((item for item in config.providers if item.name == "github"), None)
     command = getattr(args, "github_command", None)
@@ -4113,6 +4514,18 @@ def _github(args: object) -> int:
             print(f"{row.project_id}\t{row.repository or '-'}\t{row.status}\t{row.reason}")
         return 0
     if command == "sync":
+        from hunter.acquisition.models import AcquisitionRequest
+        from hunter.acquisition.pipeline import AcquisitionPipeline
+        from hunter.acquisition.project_identifiers import (
+            github_sync_ids,
+            github_target_map,
+        )
+        from hunter.acquisition.providers import (
+            GitHubEvidenceNormalizer,
+            GitHubProvider,
+        )
+        from hunter.acquisition.validator import EvidenceAcquisitionValidator
+
         if provider_config is None or not provider_config.enabled:
             print("github provider not enabled")
             return 0
@@ -4161,6 +4574,9 @@ def _github(args: object) -> int:
 
 
 def _developer(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.acquisition.project_identifiers import load_project_identifiers
+
     command = getattr(args, "developer_command", None)
     if command == "sync":
         args.github_command = "sync"
@@ -4216,6 +4632,8 @@ def _developer(args: object) -> int:
 
 
 def _onchain(args: object) -> int:
+    from hunter.onchain import SurfaceRegistry, load_onchain_config
+
     config = load_onchain_config(Path(args.onchain_config))
     registry = SurfaceRegistry(config)
     command = getattr(args, "onchain_command", None)
@@ -4237,6 +4655,8 @@ def _onchain(args: object) -> int:
             )
             return 0
     if command == "sync":
+        from hunter.onchain import CapitalFlowEngine
+
         snapshots = CapitalFlowEngine(config).sync(getattr(args, "project", None))
         live = sum(1 for item in snapshots if item.status == "live")
         unavailable = len(snapshots) - live
@@ -4259,6 +4679,8 @@ def _onchain(args: object) -> int:
 
 
 def _capital_flow(args: object) -> int:
+    from hunter.onchain import load_onchain_config
+
     config = load_onchain_config(Path(args.onchain_config))
     command = getattr(args, "capital_flow_command", None)
     if command == "coverage":
@@ -4272,6 +4694,8 @@ def _capital_flow(args: object) -> int:
 
 
 def _onchain_providers(args: object, config: object) -> int:
+    from hunter.onchain import CapitalFlowEngine, OnChainRepository
+
     repository = OnChainRepository(str(config.retention.get("runtime_root", "data/onchain/runtime")))  # type: ignore[attr-defined]
     engine = CapitalFlowEngine(config, repository=repository)  # type: ignore[arg-type]
     command = getattr(args, "onchain_providers_command", None)
@@ -4304,6 +4728,8 @@ def _onchain_providers(args: object, config: object) -> int:
 
 
 def _onchain_automation(args: object, config: object) -> int:
+    from hunter.onchain import OnChainAutomationManager
+
     manager = OnChainAutomationManager(config)  # type: ignore[arg-type]
     command = getattr(args, "onchain_automation_command", None)
     if command == "install":
@@ -4311,6 +4737,8 @@ def _onchain_automation(args: object, config: object) -> int:
         print(f"installed={result.installed} created={result.created} jobs={','.join(result.jobs)}")
         return 0
     if command == "status":
+        from hunter.onchain.automation import worker_startup_command
+
         rows = manager.status()
         print(f"jobs={len(rows)} worker_startup='{worker_startup_command()}'")
         for row in rows:
@@ -4348,6 +4776,8 @@ def _onchain_automation(args: object, config: object) -> int:
 
 
 def _capital_flow_coverage(config: object) -> int:
+    from hunter.onchain import CapitalFlowEngine
+
     engine = CapitalFlowEngine(config)  # type: ignore[arg-type]
     coverage = engine.coverage()
     coverage_value = float(coverage["coverage"])
@@ -4362,6 +4792,8 @@ def _capital_flow_coverage(config: object) -> int:
 
 
 def _capital_flow_report(config: object, project: str | None) -> int:
+    from hunter.onchain import OnChainRepository
+
     snapshots = OnChainRepository(str(config.retention.get("runtime_root", "data/onchain/runtime"))).snapshots()  # type: ignore[attr-defined]
     surfaces = {surface.project: surface for surface in config.surfaces}  # type: ignore[attr-defined]
     projects = _market_project_ids(_ArgsWithMarketConfig())
@@ -4398,6 +4830,8 @@ def _capital_flow_explain(config: object, project: str) -> int:
 
 
 def _capital_flow_snapshots(config: object, project: str) -> int:
+    from hunter.onchain import OnChainRepository
+
     snapshots = OnChainRepository(str(config.retention.get("runtime_root", "data/onchain/runtime"))).snapshots()  # type: ignore[attr-defined]
     found = False
     for snapshot in snapshots:
@@ -4431,6 +4865,8 @@ def _technology(args: object) -> int:
 
 
 def _necessity(args: object) -> int:
+    from hunter.market_validation import load_market_validation_config
+
     command = getattr(args, "necessity_command", None)
     if command != "coverage":
         print("necessity command required")
@@ -4447,7 +4883,10 @@ def _necessity(args: object) -> int:
     return 0
 
 
-def _latest_github_evidence(repository: FileAcquisitionRepository) -> dict[str, NormalizedEvidence]:
+def _latest_github_evidence(
+    repository: FileAcquisitionRepository,
+) -> dict[str, NormalizedEvidence]:
+
     valid_ids = {evidence_id for evidence_id, item in repository.validations.items() if item.status == "valid"}
     latest: dict[str, NormalizedEvidence] = {}
     for evidence in repository.normalized.values():
@@ -4500,6 +4939,15 @@ def _repository_owner(repositories: tuple[str, ...]) -> str:
 
 
 def _persisted_necessity_assessments():
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.graph import TechnologyGraphRepository
+    from hunter.market_validation import load_market_validation_config
+    from hunter.necessity import (
+        TechnologyNecessityEngine,
+        TechnologyNecessityInputSet,
+        load_technology_graph_config,
+    )
+
     graph = TechnologyGraphRepository().graph()
     graph_metrics = {item.project_id: item for item in graph.metrics}
     acquisition_repository = FileAcquisitionRepository()
@@ -4536,6 +4984,8 @@ def _persisted_necessity_assessments():
 
 
 def _evidence_record(evidence: NormalizedEvidence) -> EvidenceRecord:
+    from hunter.persistence.records import EvidenceRecord
+
     return EvidenceRecord(
         id=evidence.evidence_id,
         created_at=evidence.normalized_at,
@@ -4551,6 +5001,8 @@ def _evidence_record(evidence: NormalizedEvidence) -> EvidenceRecord:
 
 
 def _necessity_snapshot(project_id: str, evidence: NormalizedEvidence, metric: Any) -> SnapshotRecord:
+    from hunter.persistence.records import SnapshotRecord
+
     return SnapshotRecord(
         id=f"technology-necessity-snapshot-{project_id}-{evidence.evidence_id}",
         created_at=evidence.normalized_at,
@@ -4568,7 +5020,11 @@ def _necessity_snapshot(project_id: str, evidence: NormalizedEvidence, metric: A
     )
 
 
-def _coingecko_sources(repository: FileAcquisitionRepository) -> dict[str, tuple[EngineValidationSource, ...]]:
+def _coingecko_sources(
+    repository: FileAcquisitionRepository,
+) -> dict[str, tuple[EngineValidationSource, ...]]:
+    from hunter.market_validation.models import EngineValidationSource
+
     sources: dict[str, list[EngineValidationSource]] = {}
     valid_ids = {evidence_id for evidence_id, item in repository.validations.items() if item.status == "valid"}
     latest: dict[str, NormalizedEvidence] = {}
@@ -4655,7 +5111,10 @@ def _coingecko_persistent_statistics(
     pending_targets = sorted(
         {item.target_id for item in raw if item.metric == "coingecko_pending_detail_enrichment"} - detail_targets
     )
-    universe = max(len(tuple(universe_targets or ())) or len(market_targets | detail_targets | set(pending_targets)), 1)
+    universe = max(
+        len(tuple(universe_targets or ())) or len(market_targets | detail_targets | set(pending_targets)),
+        1,
+    )
     return {
         "raw": len(raw),
         "normalized": len(normalized),
@@ -4678,11 +5137,14 @@ def _coingecko_persistent_statistics(
 
 
 def _coingecko_provider_config(provider_config: ProviderConfig, config: AcquisitionConfig) -> CoinGeckoProviderConfig:
+    from hunter.acquisition.providers import CoinGeckoProviderConfig
+    from hunter.auth import AuthRegistry, load_auth_config
+
     settings = provider_config.settings or {}
     credential = AuthRegistry(load_auth_config()).credential("coingecko", "api_key")
     return CoinGeckoProviderConfig(
         base_url=str(settings.get("base_url", "https://api.coingecko.com/api/v3")),
-        api_key=str(settings["api_key"]) if settings.get("api_key") else (credential.value if credential else None),
+        api_key=(str(settings["api_key"]) if settings.get("api_key") else (credential.value if credential else None)),
         per_page=int(settings.get("per_page", 250)),
         max_pages=int(settings.get("max_pages", 20)),
         max_attempts=int(settings.get("max_attempts", config.retry.max_attempts)),
@@ -4701,6 +5163,14 @@ def _coingecko_identifier_resolutions(
     provider_config: ProviderConfig,
     config: AcquisitionConfig,
 ) -> tuple[ProjectIdentifierResolution, ...]:
+    from hunter.acquisition.exceptions import ProviderUnavailableError
+    from hunter.acquisition.project_identifiers import (
+        load_project_identifiers,
+        resolve_configured_identifiers,
+    )
+    from hunter.acquisition.providers import CoinGeckoProvider
+    from hunter.acquisition.providers.coingecko import CoinGeckoHTTPError
+
     project_ids = _coingecko_universe_targets(args)
     identifiers = load_project_identifiers(Path(args.project_identifiers_config))
     configured_ids = tuple(
@@ -4722,6 +5192,8 @@ def _coingecko_identifier_resolutions(
 
 
 def _coingecko_universe_targets(args: object) -> tuple[str, ...]:
+    from hunter.market_validation import load_market_validation_config
+
     try:
         market_config = load_market_validation_config(Path(args.market_validation_config))
     except Exception:  # noqa: BLE001
@@ -4730,6 +5202,8 @@ def _coingecko_universe_targets(args: object) -> tuple[str, ...]:
 
 
 def _configured_project_count(args: object) -> int:
+    from hunter.market_validation import load_market_validation_config
+
     try:
         market_config = load_market_validation_config(Path(args.market_validation_config))
     except Exception:  # noqa: BLE001
@@ -4738,6 +5212,8 @@ def _configured_project_count(args: object) -> int:
 
 
 def _market_project_ids(args: object) -> tuple[str, ...]:
+    from hunter.market_validation import load_market_validation_config
+
     try:
         market_config = load_market_validation_config(Path(args.market_validation_config))
     except Exception:  # noqa: BLE001
@@ -4745,7 +5221,10 @@ def _market_project_ids(args: object) -> tuple[str, ...]:
     return tuple(project.project_id for project in market_config.project_universe)
 
 
-def _valid_narrative_evidence(repository: FileAcquisitionRepository) -> dict[str, tuple[NormalizedEvidence, ...]]:
+def _valid_narrative_evidence(
+    repository: FileAcquisitionRepository,
+) -> dict[str, tuple[NormalizedEvidence, ...]]:
+
     rows: dict[str, list[NormalizedEvidence]] = {}
     for evidence in repository.normalized.values():
         validation = repository.validations.get(evidence.evidence_id)
@@ -4755,12 +5234,20 @@ def _valid_narrative_evidence(repository: FileAcquisitionRepository) -> dict[str
             continue
         rows.setdefault(evidence.target_id, []).append(evidence)
     return {
-        project_id: tuple(sorted(items, key=lambda item: (item.retrieved_at, item.evidence_id), reverse=True))
+        project_id: tuple(
+            sorted(
+                items,
+                key=lambda item: (item.retrieved_at, item.evidence_id),
+                reverse=True,
+            )
+        )
         for project_id, items in rows.items()
     }
 
 
-def _latest_narrative_evidence(repository: FileAcquisitionRepository) -> dict[str, NormalizedEvidence]:
+def _latest_narrative_evidence(
+    repository: FileAcquisitionRepository,
+) -> dict[str, NormalizedEvidence]:
     return {project_id: items[0] for project_id, items in _valid_narrative_evidence(repository).items() if items}
 
 
@@ -4774,6 +5261,8 @@ def _coingecko_detail_cache(
     ttl_seconds: int,
     as_of: datetime,
 ) -> dict[str, dict[str, object]]:
+    from hunter.acquisition.models import RawEvidence
+
     latest: dict[str, RawEvidence] = {}
     for item in repository.raw.values():
         if item.provider != "coingecko" or item.metric != "coingecko_detail_metadata":
@@ -4792,6 +5281,8 @@ def _coingecko_detail_cache(
 
 
 def _defillama_provider_config(provider_config: ProviderConfig, config: AcquisitionConfig) -> DefiLlamaProviderConfig:
+    from hunter.acquisition.providers import DefiLlamaProviderConfig
+
     settings = provider_config.settings or {}
     return DefiLlamaProviderConfig(
         base_url=str(settings.get("base_url", "https://api.llama.fi")),
@@ -4807,6 +5298,14 @@ def _defillama_identifier_resolutions(
     provider_config: ProviderConfig,
     config: AcquisitionConfig,
 ) -> tuple[ProjectIdentifierResolution, ...]:
+    from hunter.acquisition.exceptions import ProviderUnavailableError
+    from hunter.acquisition.project_identifiers import (
+        load_project_identifiers,
+        resolve_defillama_identifiers,
+    )
+    from hunter.acquisition.providers import DefiLlamaProvider
+    from hunter.acquisition.providers.defillama import DefiLlamaHTTPError
+
     project_ids = _defillama_universe_targets(args)
     identifiers = load_project_identifiers(Path(args.project_identifiers_config))
     configured_slugs = tuple(
@@ -4828,6 +5327,8 @@ def _defillama_identifier_resolutions(
 
 
 def _defillama_universe_targets(args: object) -> tuple[str, ...]:
+    from hunter.market_validation import load_market_validation_config
+
     try:
         market_config = load_market_validation_config(Path(args.market_validation_config))
     except Exception:  # noqa: BLE001
@@ -4874,11 +5375,14 @@ def _defillama_persistent_statistics(
 
 
 def _github_provider_config(provider_config: ProviderConfig, config: AcquisitionConfig) -> GitHubProviderConfig:
+    from hunter.acquisition.providers import GitHubProviderConfig
+    from hunter.auth import AuthRegistry, load_auth_config
+
     settings = provider_config.settings or {}
     credential = AuthRegistry(load_auth_config()).credential("github", "token")
     return GitHubProviderConfig(
         base_url=str(settings.get("base_url", "https://api.github.com")),
-        token=str(settings["token"]) if settings.get("token") else (credential.value if credential else None),
+        token=(str(settings["token"]) if settings.get("token") else (credential.value if credential else None)),
         per_page=int(settings.get("per_page", 100)),
         max_pages=int(settings.get("max_pages", 3)),
         max_attempts=int(settings.get("max_attempts", config.retry.max_attempts)),
@@ -4894,6 +5398,14 @@ def _github_identifier_resolutions(
     provider_config: ProviderConfig,
     config: AcquisitionConfig,
 ) -> tuple[GitHubRepositoryResolution, ...]:
+    from hunter.acquisition.exceptions import ProviderUnavailableError
+    from hunter.acquisition.project_identifiers import (
+        load_project_identifiers,
+        resolve_github_identifiers,
+    )
+    from hunter.acquisition.providers import GitHubProvider
+    from hunter.acquisition.providers.github import GitHubHTTPError
+
     project_ids = _github_universe_targets(args)
     identifiers = load_project_identifiers(Path(args.project_identifiers_config))
     configured_repositories = tuple(
@@ -4917,7 +5429,14 @@ def _github_identifier_resolutions(
     return resolve_github_identifiers(project_ids, identifiers, available)
 
 
-def _github_configured_resolutions(args: object) -> tuple[GitHubRepositoryResolution, ...]:
+def _github_configured_resolutions(
+    args: object,
+) -> tuple[GitHubRepositoryResolution, ...]:
+    from hunter.acquisition.project_identifiers import (
+        load_project_identifiers,
+        resolve_github_identifiers,
+    )
+
     project_ids = _github_universe_targets(args)
     identifiers = load_project_identifiers(Path(args.project_identifiers_config))
     available = {
@@ -4931,6 +5450,8 @@ def _github_configured_resolutions(args: object) -> tuple[GitHubRepositoryResolu
 
 
 def _github_universe_targets(args: object) -> tuple[str, ...]:
+    from hunter.market_validation import load_market_validation_config
+
     try:
         market_config = load_market_validation_config(Path(args.market_validation_config))
     except Exception:  # noqa: BLE001
@@ -4938,7 +5459,11 @@ def _github_universe_targets(args: object) -> tuple[str, ...]:
     return tuple(project.project_id for project in market_config.project_universe)
 
 
-def _github_response_cache(repository: FileAcquisitionRepository) -> dict[str, dict[str, object]]:
+def _github_response_cache(
+    repository: FileAcquisitionRepository,
+) -> dict[str, dict[str, object]]:
+    from hunter.acquisition.models import RawEvidence
+
     latest: dict[str, RawEvidence] = {}
     for item in repository.raw.values():
         if item.provider != "github" or item.metric != "github_repository_profile":
@@ -4987,6 +5512,18 @@ def _github_persistent_statistics(
 
 
 def _explain(args: object) -> int:
+    from hunter.acquisition import FileAcquisitionRepository
+    from hunter.explainability import (
+        DecisionAuditRenderer,
+        DecisionExplainabilityEngine,
+    )
+    from hunter.market_validation import (
+        MarketValidationRunner,
+        load_market_validation_config,
+    )
+    from hunter.market_validation.acquisition_sources import acquisition_engine_sources
+    from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+
     stale = _stale_timing_message(TimingRepository())
     if stale is not None:
         print(stale)

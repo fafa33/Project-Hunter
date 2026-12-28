@@ -414,9 +414,71 @@ class _DependencyGraph:
     uncertain: frozenset[str]
     unreadable: frozenset[str]
     indexed: int
+    modules: Mapping[str, set[str]]
+    basenames: Mapping[str, set[str]]
 
 
 _graph_lock = RLock()
+
+
+def _dependency_targets(
+    module: str, consumer: str, modules: Mapping[str, set[str]], safe_paths: set[str] | frozenset[str]
+) -> set[str]:
+    # A dotted import may name a member rather than a module. Native
+    # pytest's prepend mode also resolves bare test helper imports from
+    # the consumer's own directory, not arbitrary matching basenames.
+    coordinates = (module, module.rsplit(".", 1)[0]) if "." in module else (module,)
+    matches = set(modules.get(coordinates[0], ()))
+    if not matches and len(coordinates) > 1:
+        matches.update(modules.get(coordinates[1], ()))
+    if consumer.startswith("tests/"):
+        directory = Path(consumer).parent
+        for coordinate in coordinates:
+            relative = coordinate.replace(".", "/")
+            local = (directory / (relative + ".py")).as_posix()
+            package = (directory / relative / "__init__.py").as_posix()
+            for candidate in (local, package):
+                if candidate in safe_paths:
+                    matches.add(candidate)
+            if local in safe_paths or package in safe_paths:
+                break
+    return matches
+
+
+def _dependency_source_inputs(
+    name: str,
+    imports: Sequence[str],
+    literals: Sequence[str],
+    relative: Sequence[tuple[int, str]],
+    fixed_loads: Sequence[str],
+    modules: Mapping[str, set[str]],
+    basenames: Mapping[str, set[str]],
+    safe_paths: set[str] | frozenset[str],
+) -> set[str]:
+    """Use the same canonical edge rules for whole and projected source."""
+    deps: set[str] = set()
+    for module in imports:
+        deps.update(_dependency_targets(module, name, modules, safe_paths))
+    module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+    for level, relative_module in relative:
+        if level <= len(module_parts) + 1:
+            prefix = module_parts[: len(module_parts) - level + 1]
+            deps.update(_dependency_targets(".".join((*prefix, relative_module)), name, modules, safe_paths))
+    for literal in literals:
+        # Exact paths and unique leaf names cover runpy/importlib,
+        # subprocess fixtures and Path(...)/"filename" without guessing.
+        value = literal.removeprefix("./")
+        if value in safe_paths:
+            deps.add(value)
+        elif value in basenames and len(basenames[value]) == 1:
+            deps.update(basenames[value])
+    if name.startswith("tests/"):
+        for parent in Path(name).parents:
+            fixture = (parent / "conftest.py").as_posix()
+            if fixture in safe_paths:
+                deps.add(fixture)
+    deps.update(set(fixed_loads) & safe_paths)
+    return deps - {name}
 
 
 @lru_cache(maxsize=4)
@@ -446,27 +508,6 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         for alias in aliases:
             modules[alias].add(name)
 
-    def targets(module: str, consumer: str) -> set[str]:
-        # A dotted import may name a member rather than a module. Native
-        # pytest's prepend mode also resolves bare test helper imports from
-        # the consumer's own directory, not arbitrary matching basenames.
-        coordinates = (module, module.rsplit(".", 1)[0]) if "." in module else (module,)
-        matches = set(modules.get(coordinates[0], ()))
-        if not matches and len(coordinates) > 1:
-            matches.update(modules.get(coordinates[1], ()))
-        if consumer.startswith("tests/"):
-            directory = Path(consumer).parent
-            for coordinate in coordinates:
-                relative = coordinate.replace(".", "/")
-                local = (directory / (relative + ".py")).as_posix()
-                package = (directory / relative / "__init__.py").as_posix()
-                for candidate in (local, package):
-                    if candidate in safe_paths:
-                        matches.add(candidate)
-                if local in safe_paths or package in safe_paths:
-                    break
-        return matches
-
     for name, source in snapshot.sources:
         try:
             if source is None:
@@ -476,28 +517,7 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
             unreadable.add(name)
             continue
         indexed += 1
-        deps: set[str] = set()
-        for module in imports:
-            deps.update(targets(module, name))
-        module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
-        for level, relative_module in relative:
-            if level <= len(module_parts) + 1:
-                prefix = module_parts[: len(module_parts) - level + 1]
-                deps.update(targets(".".join((*prefix, relative_module)), name))
-        for literal in literals:
-            # Exact paths and unique leaf names cover runpy/importlib,
-            # subprocess fixtures and Path(...)/"filename" without guessing.
-            value = literal.removeprefix("./")
-            if value in safe_paths:
-                deps.add(value)
-            elif value in basenames and len(basenames[value]) == 1:
-                deps.update(basenames[value])
-        if name.startswith("tests/"):
-            for parent in Path(name).parents:
-                fixture = (parent / "conftest.py").as_posix()
-                if fixture in safe_paths:
-                    deps.add(fixture)
-        deps.update(set(fixed_loads) & safe_paths)
+        deps = _dependency_source_inputs(name, imports, literals, relative, fixed_loads, modules, basenames, safe_paths)
         if dynamic or not set(fixed_loads) <= safe_paths:
             uncertain.add(name)
         for dep in deps - {name}:
@@ -509,7 +529,17 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         frozenset(uncertain),
         frozenset(unreadable),
         indexed,
+        MappingProxyType(modules),
+        MappingProxyType(basenames),
     )
+
+
+def _projected_dependency_inputs(graph: _DependencyGraph, path: str, source: str) -> tuple[frozenset[str], bool]:
+    imports, literals, relative, dynamic, fixed_loads = _python_references(source, path)
+    inputs = _dependency_source_inputs(
+        path, imports, literals, relative, fixed_loads, graph.modules, graph.basenames, graph.safe_paths
+    )
+    return frozenset(inputs), dynamic or not set(fixed_loads) <= graph.safe_paths
 
 
 def _prepared_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:

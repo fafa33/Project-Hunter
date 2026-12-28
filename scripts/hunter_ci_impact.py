@@ -1110,7 +1110,7 @@ def _junit_counts(report: Path, selector_file: str = "") -> dict[str, Any]:
 
 
 def _junit_case_identity(case: str) -> tuple[str, str] | None:
-    module, separator, name = case.rpartition("::")
+    module, separator, name = case.partition("::")
     return (module, name) if separator and module and name else None
 
 
@@ -1122,15 +1122,20 @@ def _junit_selector_identity(selector: str) -> tuple[str, str] | None:
     dotted module plus the class, so the class segment must be folded into the
     module identity or a valid class-based selector is rejected as "not run".
     """
-    parts = selector.split("::")
-    if len(parts) < 2 or not parts[-1]:
+    file_part, separator, node = selector.partition("::")
+    if not separator or not file_part or not node:
         return None
-    file_part, name = parts[0], parts[-1]
+    # Pytest parameter IDs are opaque and can themselves contain ``::``.
+    # Only the segments before the parameter bracket can name a class.
+    head, bracket, parameter = node.partition("[")
+    parts = head.split("::")
+    if not all(parts):
+        return None
+    name = parts[-1] + (bracket + parameter if bracket else "")
     module = file_part[:-3] if file_part.endswith(".py") else file_part
     module = module.replace("/", ".").removeprefix("./")
-    class_parts = [segment for segment in parts[1:-1] if segment]
-    if class_parts:
-        module = ".".join([module, *class_parts]) if module else ".".join(class_parts)
+    if parts[:-1]:
+        module = ".".join([module, *parts[:-1]]) if module else ".".join(parts[:-1])
     return (module, name) if module else None
 
 
@@ -1735,6 +1740,409 @@ def _functional_test_source_projection(path: str, source: str, nodes: Sequence[s
     )
 
 
+def _selected_test_source(
+    path: str, source: str, nodes: Sequence[str], *, allow_fixed_mutations: bool
+) -> tuple[ast.Module, tuple[str, ...]] | None:
+    """Retain the native test selection, shared code and import-time declarations.
+
+    Never remove a top-level import simply because its name is unused: native
+    collection actually executes that import. Local imports in provably
+    uncalled test bodies are not package inputs. Unknown source readers and
+    dynamic name access retain the full conservative file.
+    """
+    try:
+        tree = ast.parse(source)
+    except (ValueError, SyntaxError):
+        return None
+    selected: set[str] = set()
+    for node in nodes:
+        parts = node.split("::")
+        if len(parts) != 2 or parts[0] != path:
+            return None
+        selected.add(parts[1].split("[", 1)[0])
+    tests = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")
+    }
+    if not selected or not selected <= tests.keys():
+        return None
+    referenced = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    referenced.update(n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute))
+    for name in sorted(tests.keys() - selected - referenced):
+        test = tests[name]
+        if any(not ast.unparse(d).startswith("pytest.mark.") for d in test.decorator_list):
+            continue
+        # Preserve declaration, defaults, decorators and public docstring.
+        doc = test.body[:1] if ast.get_docstring(test, clean=False) is not None else []
+        test.body = [*doc, ast.Pass()]
+    dangerous = {
+        "__file__",
+        "__code__",
+        "co_firstlineno",
+        "globals",
+        "locals",
+        "vars",
+        "eval",
+        "exec",
+        "getattr",
+        "setattr",
+        "__dict__",
+        "__globals__",
+        "__closure__",
+        "__getattribute__",
+        "__getattr__",
+        "getsource",
+        "getfile",
+        "getsourcelines",
+        "get_type_hints",
+        "copytree",
+        "rglob",
+        "glob",
+        "iterdir",
+        "walk",
+    }
+    fixed: set[str] = set()
+    allowed: set[int] = set()
+    if allow_fixed_mutations:
+        # Only the existing built-in pytest fixture at an explicit dotted
+        # target. The target is retained as a real dependency, never ignored.
+        for test in tests.values():
+            if test.name not in selected or not any(a.arg == "monkeypatch" for a in test.args.args):
+                continue
+            for call in ast.walk(test):
+                if (
+                    isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "setattr"
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == "monkeypatch"
+                    and len(call.args) == 2
+                    and not call.keywords
+                    and isinstance(call.args[0], ast.Constant)
+                    and isinstance(call.args[0].value, str)
+                    and re.fullmatch(r"(?:[A-Za-z_]\w*\.)+[A-Za-z_]\w*", call.args[0].value)
+                ):
+                    fixed.add(call.args[0].value)
+                    allowed.add(id(call.func))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in dangerous:
+            return None
+        if isinstance(node, ast.Attribute) and node.attr in dangerous and id(node) not in allowed:
+            return None
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and (
+            any(a.name == "*" or a.name.split(".", 1)[0] in {"inspect", "importlib"} for a in node.names)
+            or isinstance(node, ast.ImportFrom)
+            and (node.module or "").split(".", 1)[0] in {"inspect", "importlib"}
+        ):
+            return None
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (path in node.value or Path(path).name == node.value or node.value == "ls-files")
+        ):
+            return None
+    return tree, tuple(sorted(fixed))
+
+
+def _functional_module_source(source: str, symbols: Sequence[str]) -> ast.Module | None:
+    """Prove a plain module's shared initialization, not its uncalled body.
+
+    This is deliberately a small positive syntax boundary. Unknown executable
+    declarations, decorators, metaclasses or mutable service registration keep
+    the entire source. No special treatment of any Hunter module name.
+    """
+    try:
+        tree = ast.parse(source)
+    except (ValueError, SyntaxError):
+        return None
+    known = {
+        (a.asname or a.name): (n.module, a.name)
+        for n in tree.body
+        if isinstance(n, ast.ImportFrom) and n.level == 0
+        for a in n.names
+    }
+    bound = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del))}
+    bound.update(n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
+    bound.update(n.arg for n in ast.walk(tree) if isinstance(n, ast.arg))
+    path_constructor = known.get("Path") == ("pathlib", "Path") and "Path" not in bound
+    type_guard = known.get("TYPE_CHECKING") == ("typing", "TYPE_CHECKING") and "TYPE_CHECKING" not in bound
+
+    def literal(node: ast.AST | None) -> bool:
+        try:
+            ast.literal_eval(node)
+            return True
+        except (ValueError, TypeError, SyntaxError):
+            return False
+
+    definitions = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    active = set(symbols)
+    # Any imported binding or declaration used by retained bodies remains a
+    # full real dependency. Never infer a call's returned behavior.
+    checked: set[str] = set()
+    while active & definitions.keys() - checked:
+        name = next(iter(active & definitions.keys() - checked))
+        checked.add(name)
+        active.update(
+            n.id for n in ast.walk(definitions[name]) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+        )
+
+    def function(node: ast.FunctionDef | ast.AsyncFunctionDef, keep: bool) -> bool:
+        if node.name in {"__getattr__", "__dir__"} or node.decorator_list:
+            return False
+        for value in (node.args, node.returns):
+            if value is None:
+                continue
+            for child in ast.walk(value):
+                if isinstance(child, ast.Call) and not (
+                    path_constructor
+                    and isinstance(child.func, ast.Name)
+                    and child.func.id == "Path"
+                    and len(child.args) == 1
+                    and not child.keywords
+                    and isinstance(child.args[0], ast.Constant)
+                    and isinstance(child.args[0].value, str)
+                ):
+                    return False
+                if isinstance(child, (ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom)):
+                    return False
+        doc = node.body[:1] if ast.get_docstring(node, clean=False) is not None else []
+        if not keep:
+            node.body = [*doc, ast.Pass()]
+        return True
+
+    def statements(body: list[ast.stmt], keep_members: bool = False) -> bool:
+        for n in body:
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                if any(a.name == "*" for a in n.names):
+                    return False
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if not function(n, keep_members or n.name in active):
+                    return False
+            elif isinstance(n, ast.Assign):
+                if not all(isinstance(t, ast.Name) for t in n.targets) or not literal(n.value):
+                    return False
+            elif isinstance(n, ast.AnnAssign):
+                if not isinstance(n.target, ast.Name) or not literal(n.value):
+                    return False
+            elif isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+                continue
+            elif isinstance(n, ast.ClassDef):
+                if (
+                    n.bases
+                    or n.keywords
+                    or n.decorator_list
+                    or not statements(n.body, keep_members or n.name in active)
+                ):
+                    return False
+            elif isinstance(n, ast.If) and type_guard and isinstance(n.test, ast.Name) and n.test.id == "TYPE_CHECKING":
+                n.body = [ast.Pass()]
+                if not statements(n.orelse, keep_members):
+                    return False
+            elif isinstance(n, ast.If) and ast.unparse(n.test) == "__name__ == '__main__'" and not n.orelse:
+                n.body = [ast.Pass()]
+            else:
+                return False
+        return True
+
+    if not statements(tree.body):
+        return None
+    dangerous = {
+        "globals",
+        "locals",
+        "vars",
+        "eval",
+        "exec",
+        "getattr",
+        "setattr",
+        "__dict__",
+        "__globals__",
+        "__code__",
+        "__file__",
+        "__getattribute__",
+        "getsource",
+        "getfile",
+        "getsourcelines",
+        "get_type_hints",
+        "copytree",
+        "rglob",
+        "glob",
+        "iterdir",
+        "walk",
+    }
+    # A retained active producer may not use source introspection or arbitrary
+    # dynamic dispatch to make a cold function look irrelevant.
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in dangerous
+            or isinstance(node, ast.Attribute)
+            and node.attr in dangerous
+        ):
+            return None
+    return tree
+
+
+def _local_effective_package_inputs(
+    graph: Any,
+    path: str,
+    nodes: Sequence[str],
+    full_inputs: set[str],
+    sources: Mapping[str, str | None],
+    forward: Mapping[str, set[str]],
+    fixture_safe: dict[str, bool],
+) -> tuple[set[str], dict[str, dict[str, Any]]]:
+    """Use canonical DPM edge resolution on the exact retained test source.
+
+    Existing import-time declarations and all reachable downstream inputs are
+    still bound. No module-specific exclusion, runtime observer, or second
+    graph. A source-reader/opaque dependency reverts to the conservative input.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _dependency_targets,
+        _projected_dependency_inputs,
+    )
+
+    source = sources.get(path)
+    if not source or not nodes:
+        return full_inputs, {}
+    # Do not qualify unknown/custom fixture/plugin behavior as pytest's built-in
+    # monkeypatch. The existing native fixture boundary remains conservative.
+    fixtures = {p for p in full_inputs if p.startswith("tests/") and p.endswith(".py") and p != path}
+    allow_fixed = True
+    for fixture in fixtures | {path}:
+        if fixture not in fixture_safe:
+            text = sources.get(fixture)
+            if text is None:
+                fixture_safe[fixture] = False
+            else:
+                try:
+                    tree = ast.parse(text)
+                    fixture_safe[fixture] = not any(
+                        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and n.name == "monkeypatch"
+                        or isinstance(n, ast.Name)
+                        and n.id == "pytest_plugins"
+                        and isinstance(n.ctx, ast.Store)
+                        for n in ast.walk(tree)
+                    )
+                except (ValueError, SyntaxError):
+                    fixture_safe[fixture] = False
+        if not fixture_safe[fixture]:
+            allow_fixed = False
+            break
+    projected = _selected_test_source(path, source, nodes, allow_fixed_mutations=allow_fixed)
+    if projected is None:
+        return full_inputs, {}
+    tree, mutations = projected
+    try:
+        inputs, opaque = _projected_dependency_inputs(graph, path, ast.unparse(tree))
+        deps = set(inputs)
+        for target in mutations:
+            matches = _dependency_targets(target.rsplit(".", 1)[0], path, graph.modules, graph.safe_paths)
+            if len(matches) != 1:
+                return full_inputs, {}
+            deps.update(matches)
+        if opaque or not deps <= full_inputs:
+            return full_inputs, {}
+        # Exact inactive from-imports retain only the source module's positively
+        # proved load-time contract. Project only if the binding is unused in
+        # this retained source and no other retained consumer reaches it.
+        loads = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        candidates: dict[str, set[str]] = {}
+        used: set[str] = set()
+        for statement in ast.walk(tree):
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    used.update(_dependency_targets(alias.name, path, graph.modules, graph.safe_paths))
+            elif isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module:
+                module = statement.module
+                targets = _dependency_targets(module, path, graph.modules, graph.safe_paths)
+                for alias in statement.names:
+                    member = _dependency_targets(f"{module}.{alias.name}", path, graph.modules, graph.safe_paths)
+                    if (
+                        statement not in tree.body
+                        or alias.name == "*"
+                        or targets != member
+                        or len(targets) != 1
+                        or any(module in v or v == alias.name for v in strings)
+                    ):
+                        used.update(targets | member)
+                    else:
+                        target = next(iter(targets))
+                        selected_symbols = candidates.setdefault(target, set())
+                        if (alias.asname or alias.name) in loads:
+                            selected_symbols.add(alias.name)
+        candidates = {target: names for target, names in candidates.items() if target not in used}
+        init_edges: dict[str, set[str]] = {}
+        projections: dict[str, dict[str, Any]] = {
+            path: {
+                "kind": "selected-test",
+                "sha256": receipts.preventive_unit_digest(
+                    {
+                        "schema": "hunter.functional-selected-source.v2",
+                        "ast": ast.dump(tree, include_attributes=False),
+                        "fixed_mutations": mutations,
+                    }
+                ),
+            }
+        }
+        for candidate in sorted(candidates.keys() & deps):
+            text = sources.get(candidate)
+            symbols = sorted(candidates[candidate])
+            initializer = _functional_module_source(text, symbols) if text is not None else None
+            if initializer is None:
+                continue
+            retained, dynamic = _projected_dependency_inputs(graph, candidate, ast.unparse(initializer))
+            if dynamic or not set(retained) <= forward.get(candidate, set()):
+                continue
+            init_edges[candidate] = set(retained)
+            projections[candidate] = {
+                "kind": "module-surface",
+                "symbols": symbols,
+                "sha256": receipts.preventive_unit_digest(
+                    {"schema": "hunter.functional-module.v1", "ast": ast.dump(initializer, include_attributes=False)}
+                ),
+            }
+        # If any other retained path imports a candidate, upgrade it to full.
+        # The same canonical graph edges are used; a finite monotonic series
+        # of upgrades can only increase the conservative package surface.
+        result = {path, *deps}
+        pending = list(deps - {path})
+        while pending:
+            current = pending.pop()
+            if current in graph.unreadable or (current in graph.uncertain and current not in init_edges):
+                return full_inputs, {}
+            downstream = set(init_edges.get(current, forward.get(current, ())))
+            if current.startswith("src/"):
+                downstream.update(
+                    (parent / "__init__.py").as_posix()
+                    for parent in Path(current).parents
+                    if (parent / "__init__.py").as_posix() in graph.safe_paths
+                )
+            for dep in downstream:
+                if dep not in full_inputs:
+                    return full_inputs, {}
+                if dep in init_edges and current != path and dep != current:
+                    del init_edges[dep]
+                    projections.pop(dep, None)
+                    pending.append(dep)
+                if dep not in result:
+                    result.add(dep)
+                    pending.append(dep)
+        # A narrower source surface matters even if a file remains in the
+        # set: unrelated callable-body changes must not invalidate it.
+        if result == full_inputs and len(projections) == 1:
+            original = ast.parse(source)
+            if ast.dump(original, include_attributes=False) == ast.dump(tree, include_attributes=False):
+                return full_inputs, {}
+        return result, projections
+    except (ValueError, SyntaxError):
+        return full_inputs, {}
+
+
 def _functional_fixture_independence(snapshot: Any, path: str, dependencies: set[str]) -> bool:
     """Only separate existing contract groups where static fixture scope is local.
 
@@ -2129,6 +2537,94 @@ def _local_functional_package_delta(
     """
     from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
 
+    old_inputs, new_inputs = manifest.get("_prior_inputs"), manifest.get("_current_inputs")
+    previous_manifest = manifest.get("_prior_manifest")
+    cache = manifest.get("_projection_cache")
+    if (
+        isinstance(old_inputs, dict)
+        and isinstance(new_inputs, dict)
+        and isinstance(previous_manifest, dict)
+        and isinstance(cache, dict)
+    ):
+        snapshot, graph = prepared
+        if (
+            snapshot.revision != head
+            or snapshot.inventory_error
+            or graph.unreadable
+            or not receipts.is_object_sha(source)
+            or not receipts.is_object_sha(head)
+            or not new_inputs
+            or not set(new_inputs) <= set(old_inputs)
+        ):
+            return False
+        projections = manifest.get("source_projections", {})
+        if not isinstance(projections, dict):
+            return False
+        legacy_projection = manifest.get("source_projection")
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        # All full effective source/data entries must match the signed old
+        # input table exactly. If a body can load an unresolved dynamic input,
+        # this local proof must never bypass the conservative DPM scope.
+        try:
+            for name, value in new_inputs.items():
+                if not value.startswith("functional-python "):
+                    if old_inputs[name] != value or name in graph.uncertain:
+                        return False
+                    continue
+                descriptor = projections.get(name)
+                mode = descriptor.get("kind") if isinstance(descriptor, dict) else None
+                if mode is None and name == manifest.get("test_file") and isinstance(legacy_projection, str):
+                    mode = "legacy-selected-test"
+                if mode not in {"selected-test", "module-surface", "legacy-selected-test"}:
+                    return False
+                key = (source, name)
+                if key not in cache:
+                    cache[key] = subprocess.check_output(
+                        ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{name}"), cwd=workspace, env=env
+                    ).decode("utf-8")
+                original = cache[key]
+                if mode == "selected-test":
+                    active = _selected_test_source(name, original, manifest["collection"], allow_fixed_mutations=True)
+                    if active is None:
+                        return False
+                    tree, mutations = active
+                    digest = receipts.preventive_unit_digest(
+                        {
+                            "schema": "hunter.functional-selected-source.v2",
+                            "ast": ast.dump(tree, include_attributes=False),
+                            "fixed_mutations": mutations,
+                        }
+                    )
+                elif mode == "module-surface":
+                    symbols = descriptor.get("symbols")
+                    if not isinstance(symbols, list) or not all(isinstance(s, str) for s in symbols):
+                        return False
+                    tree = _functional_module_source(original, symbols)
+                    if tree is None:
+                        return False
+                    digest = receipts.preventive_unit_digest(
+                        {"schema": "hunter.functional-module.v1", "ast": ast.dump(tree, include_attributes=False)}
+                    )
+                else:
+                    digest = _functional_test_source_projection(name, original, manifest["collection"])
+                if digest is None or value != f"functional-python {digest}":
+                    return False
+            # A dropped input requires an actual identical selected/module
+            # projection. Otherwise only exact equal inventories can establish
+            # an unaffected package despite a coarse transitive DPM edge.
+            return set(old_inputs) == set(new_inputs) or bool(projections)
+        except (
+            OSError,
+            ValueError,
+            UnicodeError,
+            KeyError,
+            TypeError,
+            subprocess.SubprocessError,
+            receipts.ValidationEvidenceUnavailable,
+        ):
+            return False
+
     path, projection = manifest.get("test_file"), manifest.get("source_projection")
     if (
         not isinstance(path, str)
@@ -2231,6 +2727,8 @@ def _local_preventive_manifests(
     for producer, consumers in graph.reverse.items():
         for consumer in consumers:
             forward.setdefault(consumer, set()).add(producer)
+    source_map = dict(snapshot.sources)
+    fixture_safe: dict[str, bool] = {}
     result = {}
     inputs: dict[str, list[tuple[str, str]]] = {}
     contracts: dict[str, list[dict[str, Any]]] = {}
@@ -2312,19 +2810,33 @@ def _local_preventive_manifests(
                     + "#"
                     + receipts.preventive_unit_digest({"contracts": part["contract_ids"], "collection": member_nodes})
                 )
-                source = dict(snapshot.sources).get(path)
+                source = source_map.get(path)
+                effective, effective_projections = _local_effective_package_inputs(
+                    graph, path, member_nodes, dependencies, source_map, forward, fixture_safe
+                )
                 projection = (
-                    _functional_test_source_projection(path, source, member_nodes) if source is not None else None
+                    _functional_test_source_projection(path, source, member_nodes)
+                    if source is not None and not effective_projections
+                    else None
                 )
                 package_inputs = [
-                    (dep, f"functional-python {projection}" if dep == path and projection is not None else value)
+                    (
+                        dep,
+                        (
+                            f"functional-python {effective_projections[dep]['sha256']}"
+                            if dep in effective_projections
+                            else f"functional-python {projection}" if dep == path and projection is not None else value
+                        ),
+                    )
                     for dep, value in known
+                    if dep in effective
                 ]
                 inputs[package_key] = package_inputs
                 contracts[package_key] = responsibility
                 result[package_key] = {
                     **manifest,
                     **({"source_projection": projection} if projection is not None else {}),
+                    **({"source_projections": effective_projections} if effective_projections else {}),
                     "dependency_manifest": {
                         "count": len(package_inputs),
                         "sha256": receipts.preventive_unit_digest({"inputs": package_inputs}),
@@ -2338,6 +2850,35 @@ def _local_preventive_manifests(
                     "collection": list(member_nodes),
                 }
         else:
+            effective, effective_projections = (
+                _local_effective_package_inputs(graph, path, nodes, dependencies, source_map, forward, fixture_safe)
+                if manifest["qualified"]
+                else (dependencies, {})
+            )
+            if effective_projections and not _functional_fixture_independence(snapshot, path, dependencies):
+                effective, effective_projections = dependencies, {}
+            if effective_projections:
+                known = [
+                    (
+                        dep,
+                        (
+                            f"functional-python {effective_projections[dep]['sha256']}"
+                            if dep in effective_projections
+                            else value
+                        ),
+                    )
+                    for dep, value in known
+                    if dep in effective
+                ]
+                manifest = {
+                    **manifest,
+                    "test_file": path,
+                    "source_projections": effective_projections,
+                    "dependency_manifest": {
+                        "count": len(known),
+                        "sha256": receipts.preventive_unit_digest({"inputs": known}),
+                    },
+                }
             inputs[path] = known
             contracts[path] = unit_contract
             result[path] = manifest

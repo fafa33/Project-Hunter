@@ -1545,6 +1545,17 @@ def test_532_local_preventive_requires_exact_collection():
     assert not impact._checkpoint_matches_collection(
         [["tests.test_unit", "test_a[1]"], ["tests.test_unit", "test_a[1]"]], collected
     )
+    # Actual native receipt false refusal: opaque parameter IDs may contain
+    # colons that are neither class qualifiers nor the JUnit separator.
+    name = r"test_a_code_outside_the_failed_vocabulary_is_never_echoed[EXECUTION_NOT_COMPLETED\n::warning::x]"
+    native = f"tests/test_unit.py::{name}"
+    assert impact._checkpoint_matches_collection([["tests.test_unit", name]], [native])
+    assert impact._junit_case_identity(f"tests.test_unit::{name}") == ("tests.test_unit", name)
+    assert impact._junit_selector_identity(f"tests/test_unit.py::TestContract::{name}") == (
+        "tests.test_unit.TestContract",
+        name,
+    )
+    assert not impact._checkpoint_matches_collection([["tests.test_unit", name + "different"]], [native])
 
 
 def test_532_environment_fast_witness_rejects_restored_mtime(tmp_path, monkeypatch):
@@ -1870,6 +1881,92 @@ def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(
     receipts.preventive_checkpoint_path(repo).write_text("{}")
     with pytest.raises(receipts.ValidationEvidenceUnavailable):
         reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+
+
+def test_532_effective_shared_module_preserves_independent_native_package(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    (repo / "src").mkdir()
+    shared = repo / "src/shared.py"
+    shared.write_text("VERSION = 1\ndef a(): return VERSION\ndef b(): return VERSION + 1\n")
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    (repo / a).write_text("from shared import a\ndef test_a(): assert a() == 1\n")
+    (repo / b).write_text("from shared import b\ndef test_b(): assert b() == 2\n")
+    key = tmp_path / "fixture-effective-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "initial shared component")
+    base = git("rev-parse", "HEAD")
+    nodes = (f"{a}::test_a", f"{b}::test_b")
+    collection = {a: (nodes[0],), b: (nodes[1],)}
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": [node], "consumer_selectors": []}
+        for name, node in zip(("A", "B"), nodes, strict=True)
+    ]
+
+    def prepare(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, prepared, run, nodes, (), (), collection, obligations)
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    env = impact.preventive_environment()
+    env["PYTHONPATH"] = str(repo / "src")
+    run, manifests = prepare(base)
+    assert manifests[a]["source_projections"]["src/shared.py"]["symbols"] == ["a"]
+    assert manifests[b]["source_projections"]["src/shared.py"]["symbols"] == ["b"]
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=run, manifests=manifests
+    )
+    assert all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["outcome"] for row in inputs} == {"executed"}
+    assert run.seal("passed")
+    shared.write_text(shared.read_text().replace("VERSION + 1", "VERSION + 2"))
+    (repo / b).write_text((repo / b).read_text().replace("== 2", "== 3"))
+    git("add", ".")
+    git("commit", "-m", "limited B correction")
+    head = git("rev-parse", "HEAD")
+    resumed, manifests = prepare(head)
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        env,
+        collection_nodes=collection,
+        incremental=resumed,
+        manifests=manifests,
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert resumed.reused_units == 1 and resumed.seal("passed")
+    # The same shared module's initializer is a genuine common contract.
+    shared.write_text(shared.read_text().replace("VERSION = 1", "VERSION = 2"))
+    git("add", ".")
+    git("commit", "-m", "changed shared initializer")
+    changed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert changed.reuse(a, manifests[a]) is None and changed.reuse(b, manifests[b]) is None
 
 
 def test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes(tmp_path):
