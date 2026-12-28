@@ -319,6 +319,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             "execute_obligations": {
                 "bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868",
                 "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28",
+                "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79",
             },
             "__init__": {
                 "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
@@ -357,13 +358,17 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                             # The exact authenticated-observation extension
                             # preserves the previously approved native
                             # post-collection routing when no observation exists.
-                            if (
-                                node.name == "execute_obligations"
-                                and digest == "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28"
-                            ):
+                            if node.name == "execute_obligations" and digest in {
+                                "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28",
+                                "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79",
+                            }:
                                 additions.add(
                                     node.name + ":bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868"
                                 )
+                                if digest == "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79":
+                                    additions.add(
+                                        node.name + ":a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28"
+                                    )
                         elif (
                             node.name == "seal"
                             and isinstance(stmt, ast.AnnAssign)

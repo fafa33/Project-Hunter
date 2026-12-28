@@ -3423,11 +3423,13 @@ def execute_obligations(
             collection["identity_changed"] = True
         execution["collection"] = collection
         print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
-    if collection is not None and collection["state"] == "collectable_not_executed" and focused_files:
-        # A graph-selected whole file is not a registered whole-file contract.
+    if collection is not None and collection["state"] == "collectable_not_executed" and (focused_files or local_nodes):
+        # A supplemental file or node focus is not a registered contract.
         # Only the exact native inventory and unchanged protected declaration
-        # can split such a supplemental file into local and other-lane cases.
-        automatic = set(focused_files) - {_selector_file(selector) for selector in selectors}
+        # can split its concrete cases into local and other-lane proof.
+        automatic = {*focused_files, *(_selector_file(node) for node in local_nodes)} - {
+            _selector_file(selector) for selector in selectors
+        }
         native_nodes = tuple(node for path in sorted(automatic) for node in collection_nodes.get(path, ()))
         other_lane = _environment_deferred_focus(
             workspace,

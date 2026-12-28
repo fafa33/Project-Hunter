@@ -2979,6 +2979,22 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     assert len(witnessed) == 1 and witnessed[0]["state"] == "not_executed" and witnessed[0]["proof_state"] == "unproven"
     assert witnessed[0]["observation_sha256"] == "a" * 64
     assert not ci._environment_deferred_focus(tmp_path, (pinned,), (), (pinned,), trace, observation)
+    # The already authenticated observation only reaches the second,
+    # post-collection call. A node-focused file must not miss that route.
+    original_defer = ci._environment_deferred_focus
+    with monkeypatch.context() as native:
+
+        def observed(*args):
+            return original_defer(*args[:5], observation) if len(args) == 6 else original_defer(*args)
+
+        native.setattr(ci, "_environment_deferred_focus", observed)
+        record, code = ci.execute_obligations(
+            tmp_path, (), focused_nodes=(pinned, "tests/test_platform.py::test_local"), trace=trace
+        )
+        assert code == 0, record
+        assert [row["selector"] for row in record["execution"]["environment_deferred"]] == [pinned]
+        assert record["execution"]["batches"][0]["tests"] == 1
+        assert record["trusted_proof"] is False
     # Native collection of an automatically selected entire file keeps
     # every case in the inventory, but executes only the applicable local
     # cases; a protected environment declaration is not a PASS.
