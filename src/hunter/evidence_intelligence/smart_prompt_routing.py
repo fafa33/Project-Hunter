@@ -1010,6 +1010,7 @@ class SmartPromptMachine:
         route = self._routes.resolve(request.task_key)
         profile = self._profiles.resolve(route.profile_id, route.profile_version)
         task_text = request.task_text
+        governed_context: dict[str, object] | None = None
         if route.route_identity == ENGINEERING_REVIEW_FIX_ROUTE.route_identity:
             if profile.profile_identity != ENGINEERING_REVIEW_FIX_PROFILE.profile_identity:
                 raise PromptTaskAuthorityError("engineering review-fix governed profile identity mismatch")
@@ -1036,17 +1037,34 @@ class SmartPromptMachine:
                     error.measured_bytes <= error.budget_bytes
                 ):
                     raise
-                raise PromptTaskUnreadyError(
-                    task_key=request.task_key,
-                    route_id=route.route_id,
-                    profile_id=profile.profile_id,
-                    outcome="INSUFFICIENT_BUDGET",
-                    prompt_artifact_id=None,
-                    reason_codes=("INSUFFICIENT_BUDGET", error.reason_code),
-                    preflight_size_bytes=error.measured_bytes,
-                    available_input_bytes=error.budget_bytes,
-                ) from error
-            task_text = _engineering_task_text(prevention_context, request.task_text)
+                # Existing adaptive transport already carries governed context
+                # directly in the canonical objective. Reuse that lossless form
+                # to eliminate redundant nested JSON escaping, not any rule.
+                # Small legacy builds retain their exact prior bytes/lineage.
+                try:
+                    governed_context = self._engineering_context_authority.compile(
+                        request.task_key,
+                        scope=implementation_scope,
+                        budget_bytes=profile.capability.available_input_bytes,
+                        context_size=lambda context: _adaptive_prompt_bytes(context, request, profile),
+                    )
+                except EngineeringContextBudgetError as physical_error:
+                    if physical_error.budget_bytes != profile.capability.available_input_bytes or (
+                        physical_error.measured_bytes <= physical_error.budget_bytes
+                    ):
+                        raise
+                    raise PromptTaskUnreadyError(
+                        task_key=request.task_key,
+                        route_id=route.route_id,
+                        profile_id=profile.profile_id,
+                        outcome="INSUFFICIENT_BUDGET",
+                        prompt_artifact_id=None,
+                        reason_codes=("INSUFFICIENT_BUDGET", physical_error.reason_code),
+                        preflight_size_bytes=physical_error.measured_bytes,
+                        available_input_bytes=physical_error.budget_bytes,
+                    ) from physical_error
+            if governed_context is None:
+                task_text = _engineering_task_text(prevention_context, request.task_text)
         build_request = PromptBuildRequest(
             document_id=request.document_id,
             execution_owner_id=request.execution_owner_id,
@@ -1054,7 +1072,7 @@ class SmartPromptMachine:
             profile_version=route.profile_version,
             task_text=task_text,
         )
-        return self._finish_build(request.request_id, route, profile, build_request)
+        return self._finish_build(request.request_id, route, profile, build_request, governed_context=governed_context)
 
     def _finish_build(
         self,

@@ -1289,8 +1289,14 @@ def _capacity_prompt(
     result.envelope.verify_issuer_signature(PromptAutomationVerifier.from_environment())
     assert result.envelope.build_record_id == result.compilation.manifest.build_record_id
     objective = content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0]
-    recovered = json.loads(json.loads(objective)["untrusted_user_task"])
-    assert recovered["untrusted_task"] == task
+    decoded = json.loads(objective)
+    if "governed_prevention_context" in decoded:
+        assert set(decoded) == {"untrusted_user_task", "governed_prevention_context"}
+        assert decoded["untrusted_user_task"] == task
+        recovered = decoded
+    else:
+        recovered = json.loads(decoded["untrusted_user_task"])
+        assert recovered["untrusted_task"] == task
     assert recovered["governed_prevention_context"]["scope_base_sha"] == scope.base_sha
     return result, cast(dict[str, Any], recovered["governed_prevention_context"])
 
