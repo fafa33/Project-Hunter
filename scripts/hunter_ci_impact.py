@@ -695,9 +695,10 @@ def _digest_view(record: dict[str, Any]) -> dict[str, Any]:
     if isinstance(execution, dict):
         execution = dict(execution)
         execution.pop("duration_seconds", None)
-        collection = execution.get("collection")
-        if isinstance(collection, dict):
-            execution["collection"] = {key: value for key, value in collection.items() if key != "duration_seconds"}
+        for key in ("collection", "workspace_history"):
+            observation = execution.get(key)
+            if isinstance(observation, dict):
+                execution[key] = {field: value for field, value in observation.items() if field != "duration_seconds"}
         batches = execution.get("batches")
         if isinstance(batches, list):
             execution["batches"] = [
@@ -1622,6 +1623,56 @@ def _selector_groups(
     return groups, focus, node_groups
 
 
+def _workspace_history_availability(workspace: Path, env: dict[str, str]) -> dict[str, Any]:
+    """Check Git's real reachable object inputs before spending on test bodies.
+
+    Collection does not execute fixtures that read historical blobs. A clean
+    tree and valid commit can still reference missing objects through alternates.
+    Use one native inventory, without fetch, per preventive invocation; this is
+    availability evidence only, not a byte-integrity or test-success claim.
+    """
+    started = time.monotonic()
+    git_env = {**env, "GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1"}
+    result: dict[str, Any] = {"state": "blocked", "reason": "history_unverifiable", "missing_count": None}
+    try:
+        shallow = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository", "HEAD"],
+            cwd=workspace,
+            env=git_env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        identity = shallow.stdout.splitlines()
+        if shallow.returncode == 0 and len(identity) == 2 and re.fullmatch(r"[0-9a-f]{40}", identity[1]):
+            result["head"] = identity[1]
+        if "head" in result and identity[0] == "true":
+            result["reason"] = "shallow_history_unavailable"
+        elif "head" in result and identity[0] == "false":
+            inventory = subprocess.run(
+                ["git", "rev-list", "--objects", "--missing=print", "--no-object-names", result["head"]],
+                cwd=workspace,
+                env=git_env,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            lines = inventory.stdout.splitlines()
+            if inventory.returncode == 0 and lines and all(re.fullmatch(r"\??[0-9a-f]{40}", line) for line in lines):
+                missing = sorted({line[1:] for line in lines if line.startswith("?")})
+                result = {
+                    "head": identity[1],
+                    "state": "blocked" if missing else "available_not_executed",
+                    "reason": "missing_reachable_objects" if missing else "reachable_objects_available",
+                    "missing_count": len(missing),
+                    "missing_digest": hashlib.sha256("\n".join(missing).encode()).hexdigest(),
+                    "missing_sample": missing[:3],
+                }
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        pass
+    return {**result, "duration_seconds": round(time.monotonic() - started, 6)}
+
+
 def _collect_selected_batches(
     workspace: Path,
     selectors: Sequence[str],
@@ -1891,12 +1942,23 @@ def execute_obligations(
     if deferred:
         execution["environment_deferred"] = deferred
         print("[Hunter Preventive Environment] " + json.dumps(deferred, sort_keys=True), flush=True)
-    collection = _collect_selected_batches(
-        workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
+    history = _workspace_history_availability(workspace, env) if selectors or focused_files or local_nodes else None
+    if history is not None:
+        execution["workspace_history"] = history
+        print("[Hunter Preventive Workspace History] " + json.dumps(history, sort_keys=True), flush=True)
+    history_blocked = history is not None and history["state"] == "blocked"
+    collection = (
+        None
+        if history_blocked
+        else _collect_selected_batches(
+            workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
+        )
     )
     if collection is not None:
         try:
-            if receipts.content_identity(workspace) != content_identity:
+            if receipts.content_identity(workspace) != content_identity or (
+                history is not None and receipts.resolve_head_sha(workspace) != history["head"]
+            ):
                 collection["state"] = "blocked"
                 collection["identity_changed"] = True
         except Exception:  # noqa: BLE001 - unverifiable exact content cannot authorize test execution
@@ -1904,7 +1966,7 @@ def execute_obligations(
             collection["identity_changed"] = True
         execution["collection"] = collection
         print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
-    if collection is not None and collection["state"] == "blocked":
+    if history_blocked or (collection is not None and collection["state"] == "blocked"):
         test_inputs = tuple(
             {
                 "selector": selector,
@@ -1916,7 +1978,11 @@ def execute_obligations(
                 "errors": 0,
                 "skipped": 0,
                 "cases": [],
-                "error": "did not execute: selected collection refused before execution",
+                "error": (
+                    "did not execute: historical workspace objects unavailable"
+                    if history_blocked
+                    else "did not execute: selected collection refused before execution"
+                ),
             }
             for selector in selectors
         )
@@ -1956,14 +2022,18 @@ def execute_obligations(
             ("; " if error else "") + "structurally related file failed or did not execute: " + ", ".join(failed_focus)
         )
     try:
-        unchanged = receipts.content_identity(workspace) == content_identity
+        unchanged = receipts.content_identity(workspace) == content_identity and (
+            history is None or receipts.resolve_head_sha(workspace) == history.get("head")
+        )
     except Exception as exc:  # noqa: BLE001 - changed/unreadable content cannot produce proof
         unchanged = False
         error = (error + "; " if error else "") + f"candidate changed during preventive execution: {exc}"
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
     collection_blocked = collection is not None and collection["state"] == "blocked"
-    code = 2 if collection_blocked or blocked or failed_focus or pending_focus or not unchanged else 0
+    code = (
+        2 if history_blocked or collection_blocked or blocked or failed_focus or pending_focus or not unchanged else 0
+    )
     record = _evidence_record(
         obligations=obligations,
         content_identity=content_identity,

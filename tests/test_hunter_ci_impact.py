@@ -3033,3 +3033,70 @@ def test_532_collection_uses_actual_parameterized_batch_and_preserves_execution(
     assert record["execution"]["invocations"] == 2
     assert record["execution"]["executed_selectors"] == 2
     assert all(row["tests"] == 1 for row in record["test_inputs"])
+
+
+@pytest.mark.parametrize("history", ["missing", "available", "shallow"])
+def test_532_workspace_history_availability_precedes_test_bodies(tmp_path, history):
+    """Collection can succeed while a committed historical fixture blob is absent."""
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    fixture = tmp_path / "historical.txt"
+    fixture.write_text("historic fixture\n")
+    _init_obligation_repo(tmp_path)
+    original = git("rev-parse", "HEAD")
+    oid = git("rev-parse", f"{original}:historical.txt")
+    fixture.write_text("current fixture\n")
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    marker = tmp_path.parent / f"history-body-executed-{history}"
+    (tests / "test_a_expensive.py").write_text(
+        f"from pathlib import Path\ndef test_expensive(): Path({str(marker)!r}).touch()\n"
+    )
+    (tests / "test_z_history.py").write_text(
+        "import subprocess\n"
+        "def test_history():\n"
+        f"    assert subprocess.check_output(['git', 'show', {f'{original}:historical.txt'!r}]) == b'historic fixture\\n'\n"
+    )
+    git("add", ".")
+    git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "candidate",
+    )
+    workspace = tmp_path
+    if history == "missing":
+        (tmp_path / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
+    elif history == "shallow":
+        workspace = tmp_path.parent / "shallow-history"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", tmp_path.as_uri(), str(workspace)], check=True)
+    assert git("status", "--porcelain") == ""
+    selectors = ("tests/test_a_expensive.py::test_expensive", "tests/test_z_history.py::test_history")
+    record, code = ci.execute_obligations(workspace, ({"id": "PO-HISTORY", "selectors": selectors},))
+    assert record["execution"]["workspace_history"]["head"] == git("rev-parse", "HEAD")
+    if history != "available":
+        assert code == 2, record
+        assert not marker.exists(), "unavailable historic inputs were discovered only after expensive test execution"
+        assert record["execution"]["invocations"] == 0
+        state = record["execution"]["workspace_history"]
+        assert state["state"] == "blocked"
+        assert state["reason"] == (
+            "missing_reachable_objects" if history == "missing" else "shallow_history_unavailable"
+        )
+        assert state["missing_count"] == (1 if history == "missing" else None)
+        assert record["trusted_proof"] is False
+    else:
+        assert code == 0, record
+        assert marker.exists()
+        assert record["execution"]["workspace_history"]["state"] == "available_not_executed"
+        assert record["execution"]["executed_selectors"] == 2
