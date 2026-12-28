@@ -2030,3 +2030,23 @@ def test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed():
         replace(evidence, overhead_tokens=80_000)
     with pytest.raises(ValueError):
         VerifiedRuntimeCapacity.from_document({**evidence.document(), "untrusted": True})
+
+
+def test_532_legacy_production_composition_refuses_unbound_runtime_before_dispatch(monkeypatch):
+    from types import SimpleNamespace
+
+    from hunter.automation.issue_agent_execution import (
+        GovernedIssueAgentExecutionService,
+        IssueAgentConfigurationError,
+        IssueAgentExecutionConfiguration,
+    )
+
+    monkeypatch.setattr(
+        IssueAgentExecutionConfiguration, "from_environment", lambda *_: SimpleNamespace(runtime_capacity=None)
+    )
+    with pytest.raises(IssueAgentConfigurationError, match="capacity-bound Lifecycle"):
+        GovernedIssueAgentExecutionService.from_environment(
+            provenance_resolver=lambda *_: pytest.fail("must refuse before source handling or provider"),
+            environ={},
+            expected_lineage={"prompt_sha256": "1" * 64, "dpm_context_sha256": "2" * 64},
+        )

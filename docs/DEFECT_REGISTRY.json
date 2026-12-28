@@ -2306,7 +2306,8 @@
           "docs/DEFECT_PREVENTION_LIFECYCLE.json",
           ".github/workflows/hunter-canonicalization-auto.yml",
           "scripts/hunter_canonicalization_candidate_pr.py",
-          "tests/test_hunter_canonicalization_candidate_pr.py"
+          "tests/test_hunter_canonicalization_receipt_transport.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "Admission and push-boundary code is where an evidence model can make a valid commit permanently inadmissible."
       },
@@ -2322,15 +2323,15 @@
       "regression_evidence": [
         "tests/test_issue_412_prevention_gate.py::test_two_commits_pushed_together_cannot_strand_the_first_commit",
         "tests/test_issue_412_prevention_gate.py::test_a_foreign_authenticated_ancestor_push_still_blocks_the_range",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "sources": [
         "Issue #412",
@@ -3715,7 +3716,10 @@
           "src/hunter/evidence_intelligence/engineering_task_ingress.py",
           "src/hunter/automation/issue_agent_execution.py",
           "tests/test_engineering_context_authority.py",
-          "tests/test_issue_agent_execution.py"
+          "tests/test_issue_agent_execution.py",
+          "scripts/hunter_issue_agent_lifecycle.py",
+          "tests/test_issue_agent_lifecycle_authorize_prepare.py",
+          "tests/test_issue_agent_lifecycle_cli_contract.py"
         ],
         "rationale": "engineering_context_authority.py is the sole compiler of governed_prevention_context from the defect registry, and smart_prompt_routing.py is the sole caller that inlines that compiled context into the engineering.implement prompt text the deeper Smart Prompt Machine pipeline measures for budget. Any future change to how registry families are selected, rendered, deduplicated, or bounded for that prompt -- or a change to docs/DEFECT_REGISTRY.json's own family schema that these two modules consume -- can reintroduce or mask this defect."
       },
@@ -3737,7 +3741,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "review",
-        "mechanism": "EngineeringContextAuthority.compile() now takes an explicit budget_bytes parameter (smart_prompt_routing.ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES: a fixed 40% share of the profile's own existing, unchanged ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES -- the overall prompt budget itself is never raised). Applicability filtering is unchanged (a family is selected iff a changed_paths entry structurally intersects scope.allowed_paths, net of scope.prohibited_paths). Selected families are then rendered: a family whose most specific matching changed_paths entry names an exact file gets its full title/invariant/lifecycle/prevention_boundary/guard_reference; one that only matches through a directory root gets a compact {id, title, prevention_boundary} summary -- id remains a durable lookup key into the untouched canonical registry, so nothing is deleted. Families the registry explicitly declares equivalent (same non-empty prevention.equivalence_class, a new optional field) are deduplicated to their single highest-priority representative (most specific match, then most-advanced lifecycle, then id) before rendering. If the rendered set still exceeds the budget, directory-matched entries are omitted (broadest/shortest/lowest-id first, their ids recorded in an elided_family_ids list rather than silently vanishing) and, failing that, file-specific entries are downgraded to compact form, least-specific first; only if even a fully-compact rendering of every applicable family still cannot fit does compile() raise EngineeringContextAuthorityError naming the exact byte overflow and largest contributors, never truncating the JSON itself. Subsequent #532 capacity correction supersedes the fixed 40% route share: existing ECA measures the entire serialized governed prevention context in the real task objective and canonical prompt envelope, including UTF-8/JSON escaping, within the unchanged 32768-byte profile and 4096-byte completion reserve; the former share remains an optional-prose preference only, enlarged just to the necessary mandatory floor, so unrelated advisory families do not expand just because more capacity exists. Mandatory invariant text and identity remain verbatim; explicit direct array budgets remain bounded. The canonical final allocator remains authoritative for actual spans, missingness and refusal before any envelope. The former 12000/13107-byte floor refused the 14450-byte mandatory Step 2a scope; route growth is proved by real prompt artifacts, not references or a raised total limit. Only a measured physical overflow is translated at the SPM route boundary to the existing DFF-018 structured refusal; direct ECA callers retain the original error contract and all integrity errors remain distinct. C1 regression binds full source and unit-level delivery/receipt to existing canonical compiler and native roles. #532/8152346466 direct SPM structural capacity repair: a verified legacy nested-JSON physical overflow retries only the same ECA canonical selection with the existing lossless governed-context objective transport, eliminating redundant escaping, not any invariant, provenance, scope or physical constraint. Under-bound legacy builds preserve bytes and lineage. Actual signed combined Trusted issuer path that failed 28891/28672 passes; real physical overflow remains fail-closed. Targeted/staged delivery for genuinely indivisible writable scopes still requires exact operation authority and independent proof. Existing versioned profile/allocator derives bytes from separately authenticated model-neutral capability, typed tokenizer upper bound, effective context, overhead and response reserve. Signed adaptive manifest and direct sealed handoff bind capability identity; independently configured executor refuses absent, expired, changed or substituted runtime evidence. Actual model qualification still needs provider-verified tokenizer and request-overhead evidence; no fixture or catalog-only READY."
+        "mechanism": "EngineeringContextAuthority.compile() now takes an explicit budget_bytes parameter (smart_prompt_routing.ENGINEERING_IMPLEMENT_PREVENTION_CONTEXT_MAX_BYTES: a fixed 40% share of the profile's own existing, unchanged ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES -- the overall prompt budget itself is never raised). Applicability filtering is unchanged (a family is selected iff a changed_paths entry structurally intersects scope.allowed_paths, net of scope.prohibited_paths). Selected families are then rendered: a family whose most specific matching changed_paths entry names an exact file gets its full title/invariant/lifecycle/prevention_boundary/guard_reference; one that only matches through a directory root gets a compact {id, title, prevention_boundary} summary -- id remains a durable lookup key into the untouched canonical registry, so nothing is deleted. Families the registry explicitly declares equivalent (same non-empty prevention.equivalence_class, a new optional field) are deduplicated to their single highest-priority representative (most specific match, then most-advanced lifecycle, then id) before rendering. If the rendered set still exceeds the budget, directory-matched entries are omitted (broadest/shortest/lowest-id first, their ids recorded in an elided_family_ids list rather than silently vanishing) and, failing that, file-specific entries are downgraded to compact form, least-specific first; only if even a fully-compact rendering of every applicable family still cannot fit does compile() raise EngineeringContextAuthorityError naming the exact byte overflow and largest contributors, never truncating the JSON itself. Subsequent #532 capacity correction supersedes the fixed 40% route share: existing ECA measures the entire serialized governed prevention context in the real task objective and canonical prompt envelope, including UTF-8/JSON escaping, within the unchanged 32768-byte profile and 4096-byte completion reserve; the former share remains an optional-prose preference only, enlarged just to the necessary mandatory floor, so unrelated advisory families do not expand just because more capacity exists. Mandatory invariant text and identity remain verbatim; explicit direct array budgets remain bounded. The canonical final allocator remains authoritative for actual spans, missingness and refusal before any envelope. The former 12000/13107-byte floor refused the 14450-byte mandatory Step 2a scope; route growth is proved by real prompt artifacts, not references or a raised total limit. Only a measured physical overflow is translated at the SPM route boundary to the existing DFF-018 structured refusal; direct ECA callers retain the original error contract and all integrity errors remain distinct. C1 regression binds full source and unit-level delivery/receipt to existing canonical compiler and native roles. #532/8152346466 direct SPM structural capacity repair: a verified legacy nested-JSON physical overflow retries only the same ECA canonical selection with the existing lossless governed-context objective transport, eliminating redundant escaping, not any invariant, provenance, scope or physical constraint. Under-bound legacy builds preserve bytes and lineage. Actual signed combined Trusted issuer path that failed 28891/28672 passes; real physical overflow remains fail-closed. Targeted/staged delivery for genuinely indivisible writable scopes still requires exact operation authority and independent proof. Existing versioned profile/allocator derives bytes from separately authenticated model-neutral capability, typed tokenizer upper bound, effective context, overhead and response reserve. Signed adaptive manifest and direct sealed handoff bind capability identity; independently configured executor refuses absent, expired, changed or substituted runtime evidence. Actual model qualification still needs provider-verified tokenizer and request-overhead evidence; no fixture or catalog-only READY. Existing Lifecycle now loads the exact owner-issuer signed, repository-bound current runtime evidence from its trusted bootstrap and supplies it to Authorizer, primary and fallback Executor; verify canonical signature, validity and exact invocation before release. Missing real provider evidence stays fail-closed; no new signer or provider activation."
       },
       "regression_evidence": [
         "tests/test_engineering_context_authority.py::test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt",
@@ -3764,7 +3768,10 @@
         "tests/test_engineering_context_authority.py::test_c1_structural_exact_source_avoids_nested_json_escaping",
         "tests/test_issue_agent_execution.py::test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed",
         "tests/test_issue_agent_roles.py::test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_execution",
-        "tests/test_issue_agent_authorize.py::test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired"
+        "tests/test_issue_agent_authorize.py::test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired",
+        "tests/test_issue_agent_lifecycle_authorize_prepare.py::test_532_lifecycle_authorizer_accepts_only_current_owner_signed_runtime_evidence",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_execute_selects_the_existing_mac_port_before_reading_the_primary_key",
+        "tests/test_issue_agent_execution.py::test_532_legacy_production_composition_refuses_unbound_runtime_before_dispatch"
       ],
       "sources": [
         "PR #535 exact HEAD 7de343136d7c7bdcd8b0cb6de92698b3aa3032c5, live evidence and read-only causal trace (owner-directed re-diagnosis after an initial, incorrect 'unrelated/pre-existing' characterization was withdrawn): EngineeringContextAuthority.compile() inlined the full title/invariant/lifecycle/prevention_boundary/guard_reference text of every applicable defect family whenever its applicability intersected the broad allowed_paths every Issue Agent test fixture shares (tests/issue_agent_wire.py::issue_body_with_scope: src/, scripts/, tests/, docs/). Measured directly against three real registry revisions with this exact fixture: main/base 156ed2fad (36 applicable families) compiled to ~27,366 bytes against a 28,672-byte budget; PR #535 before this session's own commits, 0553514f (+DFF-040, 37 families) to ~28,244 bytes; this session's own DFF-041/DFF-043 additions (39 families) pushed it to ~30,040 bytes -- over budget, reproducing the hosted INSUFFICIENT_BUDGET failure's own reported preflight size almost exactly. 32 tests across tests/test_issue_agent_execution.py, tests/test_issue_agent_issuer.py, and tests/test_issue_agent_provisioner.py failed identically as a downstream consequence.",
@@ -4147,7 +4154,9 @@
           "tests/test_hunter_gh_toolchain.py",
           "tests/test_hunter_ci_impact.py",
           "scripts/hunter_resolution_reconcile_ingress.py",
-          "scripts/hunter_canonicalization_candidate_pr.py"
+          "scripts/hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_canonicalization_receipt_transport.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "Any future change to this job's Python, Git, or SSH provisioning on the self-hosted fleet can reintroduce an ambient-path or ambient-credential assumption that one runner account happens to satisfy by coincidence and another does not."
       },
@@ -4177,16 +4186,16 @@
         "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "sources": [
         "Issue #551: production evidence across PR #730 (Python hostedtoolcache mkdir: /Users/runner: Permission denied), PR #731 (SSH host-key verification failed on the fallback runner), PR #732 (known_hosts present yet still failed -- ssh's own tilde expansion resolves the account's password-database home, confirmed directly with dscl and ssh -G, not $HOME), and PR #733 (Permission denied (publickey) once host-key verification passed -- the identical defect in ssh's default IdentityFile resolution); verified live on both self-hosted runner accounts after the fix, including the first-ever successful fallback-runner canonicalization runs (workflow runs 43147963574, 43148140320, 43148287464).",
@@ -4210,7 +4219,7 @@
           "src/hunter/automation/issue_agent_knowledge.py",
           "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
           "tests/test_incremental_knowledge_learning.py",
-          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_canonicalization_receipt_transport.py",
           ".github/workflows/hunter-canonicalization-auto.yml",
           "scripts/hunter_canonicalization_candidate_pr.py",
           "src/hunter/automation/issue_agent_state.py",
@@ -4237,7 +4246,8 @@
           "tests/test_issue_agent_resolution_reconcile.py",
           "scripts/hunter_readiness_handoff.py",
           "scripts/hunter_collect_sonar_observations.py",
-          "tests/test_sonar_learning_observations.py"
+          "tests/test_sonar_learning_observations.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "Changes to the knowledge ledger's evidence schemas, the collector's owner-disposition parsing, the knowledge-ingest writer, the merge-readiness consumer, or any other StaticReadinessObservation constructor (admission, workflow-state, or shadow comparison) can silently reopen the gap this family closes: a confirmed, resolved finding reaching merge with no receipt, or a stale/forged/cross-PR status being trusted as one."
       },
@@ -4312,15 +4322,15 @@
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
         "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_refuses_invalid_wire_before_fold",
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_is_insert_only_across_wire_versions",
@@ -4341,11 +4351,11 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_preserves_existing_canonicalization_cli_boundary",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_preserves_existing_canonicalization_cli_boundary",
         "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a1_scoped_signed_receipt_resolves_and_folds_exact_owner_reply",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a1_scoped_owner_reply_rechecked_before_mutation",
@@ -4357,7 +4367,7 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution",
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_ingest_real_signed_v2_and_identity_only_wake",
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_a2_canonical_reader_completed_artifact_drives_exact_closed_target",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_a2_canonical_reader_completed_artifact_drives_exact_closed_target",
         "tests/test_issue_agent_control.py::test_a2_workflow_run_writer_provenance_admits_only_existing_resolve_job",
         "tests/test_hunter_knowledge_learning_workflow.py::test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending",
         "tests/test_knowledge_receipt_adoption_intake.py::test_a2_scoped_profile_preserves_legacy_and_requires_exact_owner_id",
@@ -4589,7 +4599,8 @@
           "tests/test_hunter_canonicalization_candidate_pr.py",
           "tests/test_knowledge_receipt_adoption_intake.py",
           "tests/test_merge_readiness_refresh_contract.py",
-          "tests/test_issue_agent_workflows.py"
+          "tests/test_issue_agent_workflows.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "The resolver's durable-write boundary, its workflow completion event, the trusted privileged reconciler's trigger/scope gate, every default-branch producer that changes readiness inputs (Governance Reconcile and Issue Agent Knowledge), and the readiness consumer are one lifecycle unit. A change to any one can leave a stale BLOCKING_FINDINGS status after resolution or let an untrusted/ambiguous event publish false readiness."
       },
@@ -5566,7 +5577,9 @@
           "scripts/hunter_collect_learning_observations.py",
           "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
           "tests/test_incremental_knowledge_learning.py",
-          ".github/workflows/hunter-canonicalization-auto.yml"
+          ".github/workflows/hunter-canonicalization-auto.yml",
+          "tests/test_hunter_canonicalization_receipt_transport.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "The obligation registry, selector executor and version-adaptive fixtures are one prevention unit. A selector that is registered but cannot execute against a candidate's actual API surface records no evidence and can hide a known defect."
       },
@@ -5616,12 +5629,12 @@
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
         "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_unified_writer_refuses_mismatched_execution_receipt"
       ],
       "sources": [
@@ -5741,12 +5754,13 @@
           "tests/test_workspace_authority_server_575.py",
           "tests/test_workspace_authority_http_575.py",
           "scripts/hunter_canonicalization_candidate_pr.py",
-          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_canonicalization_receipt_transport.py",
           "src/hunter/automation/issue_agent_authorize.py",
           "src/hunter/automation/issue_agent_roles.py",
           "src/hunter/automation/issue_agent_state.py",
           "tests/test_issue_agent_authorize.py",
-          "tests/test_issue_agent_roles.py"
+          "tests/test_issue_agent_roles.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "The signed dispatch, hosted admission and native recovery boundaries are enforced at these entry points."
       },
@@ -5796,7 +5810,7 @@
         "tests/test_workspace_authority_server_575.py::test_b4_wake_bounded_before_network_and_no_type_coercion",
         "tests/test_workspace_authority_server_575.py::test_b4_queue_retains_pending_outcomes_without_false_terminal",
         "tests/test_workspace_authority_http_575.py::test_b4_socket_peer_and_durable_ack",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
         "tests/test_issue_agent_authorize.py::test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger",
         "tests/test_issue_agent_roles.py::test_c1_signed_plan_reaches_real_executor_and_validator",
         "tests/test_issue_agent_roles.py::test_c1_executor_refuses_cross_unit_edit_before_result",
@@ -6338,12 +6352,15 @@
           "src/hunter/evidence_intelligence/smart_prompt_routing.py",
           "scripts/hunter_issue_agent_lifecycle.py",
           "tests/test_workspace_grant_dispatch_activation_575.py",
-          "tests/test_validation_proof_reuse.py"
+          "tests/test_validation_proof_reuse.py",
+          "tests/test_hunter_canonicalization_candidate_pr.py",
+          "tests/test_hunter_canonicalization_receipt_transport.py",
+          "tests/canonicalization_test_support.py"
         ],
         "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
       },
       "prevention": {
-        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip. Package 1B slice A shares an inert, tracked-path reverse dependency index with SPM; explicit and structurally affected contracts are unioned, DPM selection and SPM coverage denominators are reported, and the trusted full Pytest invocation uses ordering-only collection partition and the existing xdist loadfile order option. No result reuse or new gate. Exact named AST declaration deltas narrow automatically discovered direct early tests; an imported module or function in one test never automatically binds unrelated test functions. Indirect registered consumer obligations remain selected from the full transitive file closure, unknown calls stay full-hosted. New executable boundary tests are consumer selectors, not nested primary selectors. Split exact tracked source snapshot capture, one-time graph construction and immutable scope queries. Live instances pin the snapshot across overlay resolution; changed source under identical HEAD fails closed. Register the actual ACK timing witness and snapshot/closure regressions as pre-push selectors, not merely aggregate automatically discovered tests. The real production resolver timing witness is an outer consumer; it asserts zero request-time snapshot reconstructions, two independent exact-content checks and the original ACK deadline. Real Git commits and missing HEAD distinguish revision drift from same-HEAD source drift. Reserve exact invariant, identity and boundary for every directly selected authored obligation; optional context may compact or be explicitly elided, never mandatory. Compute the mandatory floor under unchanged 12000 bytes, fail closed when impossible, retain canonical digest. Registry rendering-content deltas select capacity/coverage witnesses from existing DPM obligations. Package 2A interns exact typed canonical causes before capture/emission caps, uses separate registered/focused identifiers and ordered multiplicity, anchors table and registry blobs to the original evidence digest and revision, and reads /1 and /2 with bounded strict reconstruction. Missing, malformed or capped observation is not coverage proof; keep original selection, order, execution and verdict. Actual natural receipt cost is measured, not inferred from test counts. Coverage First requires witnessed semantic equivalence before any later dedup or fixture retirement; 2A makes no semantic completeness or operational reuse claim. Independent review of fd1daee2 found post-seal timing mutation in both normal and time-budget paths. Timing is deliberately excluded from semantic digest stability, so digest-only tests missed changed receipt bytes and the overlapping elapsed-time charge. Exact real executor/finalizer/emitter/decoder regressions assert immutable snapshots, separate byte SHA, independently obtained emission budget verdict, and rejection on late write or missing measurement. A budget downgrade seals a distinct incomplete payload, leaving ordinary validation unchanged. The existing trace retains the immutable serialized payload and exact wire SHA from finalization; emission uses those bytes and sealed scalar measurements, not mutable record aliases. On an unauthenticated or missing invocation measurement the diagnostic cannot claim budget compliance. Package 2A natural pre-push cf386384: 705/705 receipt witness, but the combined Trusted 21-rule mandatory floor became 12689 bytes vs legacy direct 12000; line 1187 and three nested Canonicalization consumers blocked. Separate implicit direct lineage from physical prompt capacity, preserving exact legacy representation within the old advisory preference and all explicit budget refusals. Beyond that preference return complete mandatory minimum and explicit optional elisions with existing selected-rule digest; use actual profile rendering for prompt only. Direct growth regression crosses 12000 and true prompt capacity; actual combined route verifies full invariants and unchanged physical envelope. Exact signed lineage callers and canonicalization primary/consumer separation remain unchanged. C coverage integration: independent exact registry/closure denominator, real immutable emitted receipt decoded at the existing preventive executor, measured decoder cost within the existing observation budget. Unknown, stale, tampered, missing or over-budget observations remain incomplete, not semantic PASS; do not run nested consumer fixtures as primary selectors. Existing batch executor shares one argv builder with native collect-only; bounded isolated collection of all multi-file batches detects import, stale node and command incompatibility before invoking any test body. Single-file native pytest already collects before executing. A collection-only receipt is diagnostic, not trusted coverage; exact content is rechecked before execution. Permanent owner requirement #532: the existing local preventive file-batch executor atomically persists an authenticated aggregate JUnit checkpoint. One verified package, unchanged definition/environment and per-unit dependency/contract/collection digests retain valid prior units; canonical DPM delta closure from each signed source identifies affected paths, with unknown changes requiring execution. Local mixed evidence never substitutes for independent Hosted proof. Source signer config is isolated; write failures preserve prior evidence and refuse false durability. No runtime observer, additional timing machinery, or parallel gate. Owner architecture repair #532/8152346466: localization of actual dynamic-input owner and reverse consumer scope for local package reuse only; unreadable, missing or unmapped inventory remains global refusal. Fixed canonical top-level loader is resolved from exact static module path/name binding, shadowed/rebound/unproven loads remain uncertain. Exact source/current definition byte identities independently reconstructed; local selection-only migration admits only unchanged execution and evidence-production structure, original signed source manifest/digest retained and all other manifest fields, collection, environment, dependencies and provenance re-derived. Changed execution, decorators, configurations or unverified definition refuse migration. Independent Hosted full proof unchanged. These structural regressions do not establish end-to-end net operational acceptance. Owner 15:19 clarification: calculate full functional contract incidence, exact native collection and dependency input table before executing bodies; sign complete plan in same receipt. Retain source plan references and only required source plans, fail closed on missing plan or incomplete final inventory, order prior failed package first from signed evidence, preserve remaining independent successful units. No new gate or plan authority. Functional native package partition joins overlapping DPM contracts and parameter cases; exact collection, fixture isolation, source/dependency projection and complete signed plan bind each independent native execution. Shared or uncertain inputs invalidate conservatively; prior file evidence cannot certify newly split packages. #532/8152346466 direct SPM structural capacity repair: a verified legacy nested-JSON physical overflow retries only the same ECA canonical selection with the existing lossless governed-context objective transport, eliminating redundant escaping, not any invariant, provenance, scope or physical constraint. Under-bound legacy builds preserve bytes and lineage. Actual signed combined Trusted issuer path that failed 28891/28672 passes; real physical overflow remains fail-closed. Targeted/staged delivery for genuinely indivisible writable scopes still requires exact operation authority and independent proof.",
+        "mechanism": "execute_obligations deduplicates selector identities, groups the remainder by test file and runs one pytest invocation per file while attributing pass/fail/skip/uncollected results per selector from that run's JUnit cases (junit_selector_verdict) and re-verifying candidate content identity after execution. Independent push-safety gates run on a bounded worker pool with dependencies preserved and the report emitted in canonical gate order; the default remains sequential. resolve_governed_base binds to the canonical trusted remote, and check_publish_range refreshes exactly that remote-tracking base ref when it is stale before judging the range against the refreshed tip. Package 1B slice A shares an inert, tracked-path reverse dependency index with SPM; explicit and structurally affected contracts are unioned, DPM selection and SPM coverage denominators are reported, and the trusted full Pytest invocation uses ordering-only collection partition and the existing xdist loadfile order option. No result reuse or new gate. Exact named AST declaration deltas narrow automatically discovered direct early tests; an imported module or function in one test never automatically binds unrelated test functions. Indirect registered consumer obligations remain selected from the full transitive file closure, unknown calls stay full-hosted. New executable boundary tests are consumer selectors, not nested primary selectors. Split exact tracked source snapshot capture, one-time graph construction and immutable scope queries. Live instances pin the snapshot across overlay resolution; changed source under identical HEAD fails closed. Register the actual ACK timing witness and snapshot/closure regressions as pre-push selectors, not merely aggregate automatically discovered tests. The real production resolver timing witness is an outer consumer; it asserts zero request-time snapshot reconstructions, two independent exact-content checks and the original ACK deadline. Real Git commits and missing HEAD distinguish revision drift from same-HEAD source drift. Reserve exact invariant, identity and boundary for every directly selected authored obligation; optional context may compact or be explicitly elided, never mandatory. Compute the mandatory floor under unchanged 12000 bytes, fail closed when impossible, retain canonical digest. Registry rendering-content deltas select capacity/coverage witnesses from existing DPM obligations. Package 2A interns exact typed canonical causes before capture/emission caps, uses separate registered/focused identifiers and ordered multiplicity, anchors table and registry blobs to the original evidence digest and revision, and reads /1 and /2 with bounded strict reconstruction. Missing, malformed or capped observation is not coverage proof; keep original selection, order, execution and verdict. Actual natural receipt cost is measured, not inferred from test counts. Coverage First requires witnessed semantic equivalence before any later dedup or fixture retirement; 2A makes no semantic completeness or operational reuse claim. Independent review of fd1daee2 found post-seal timing mutation in both normal and time-budget paths. Timing is deliberately excluded from semantic digest stability, so digest-only tests missed changed receipt bytes and the overlapping elapsed-time charge. Exact real executor/finalizer/emitter/decoder regressions assert immutable snapshots, separate byte SHA, independently obtained emission budget verdict, and rejection on late write or missing measurement. A budget downgrade seals a distinct incomplete payload, leaving ordinary validation unchanged. The existing trace retains the immutable serialized payload and exact wire SHA from finalization; emission uses those bytes and sealed scalar measurements, not mutable record aliases. On an unauthenticated or missing invocation measurement the diagnostic cannot claim budget compliance. Package 2A natural pre-push cf386384: 705/705 receipt witness, but the combined Trusted 21-rule mandatory floor became 12689 bytes vs legacy direct 12000; line 1187 and three nested Canonicalization consumers blocked. Separate implicit direct lineage from physical prompt capacity, preserving exact legacy representation within the old advisory preference and all explicit budget refusals. Beyond that preference return complete mandatory minimum and explicit optional elisions with existing selected-rule digest; use actual profile rendering for prompt only. Direct growth regression crosses 12000 and true prompt capacity; actual combined route verifies full invariants and unchanged physical envelope. Exact signed lineage callers and canonicalization primary/consumer separation remain unchanged. C coverage integration: independent exact registry/closure denominator, real immutable emitted receipt decoded at the existing preventive executor, measured decoder cost within the existing observation budget. Unknown, stale, tampered, missing or over-budget observations remain incomplete, not semantic PASS; do not run nested consumer fixtures as primary selectors. Existing batch executor shares one argv builder with native collect-only; bounded isolated collection of all multi-file batches detects import, stale node and command incompatibility before invoking any test body. Single-file native pytest already collects before executing. A collection-only receipt is diagnostic, not trusted coverage; exact content is rechecked before execution. Permanent owner requirement #532: the existing local preventive file-batch executor atomically persists an authenticated aggregate JUnit checkpoint. One verified package, unchanged definition/environment and per-unit dependency/contract/collection digests retain valid prior units; canonical DPM delta closure from each signed source identifies affected paths, with unknown changes requiring execution. Local mixed evidence never substitutes for independent Hosted proof. Source signer config is isolated; write failures preserve prior evidence and refuse false durability. No runtime observer, additional timing machinery, or parallel gate. Owner architecture repair #532/8152346466: localization of actual dynamic-input owner and reverse consumer scope for local package reuse only; unreadable, missing or unmapped inventory remains global refusal. Fixed canonical top-level loader is resolved from exact static module path/name binding, shadowed/rebound/unproven loads remain uncertain. Exact source/current definition byte identities independently reconstructed; local selection-only migration admits only unchanged execution and evidence-production structure, original signed source manifest/digest retained and all other manifest fields, collection, environment, dependencies and provenance re-derived. Changed execution, decorators, configurations or unverified definition refuse migration. Independent Hosted full proof unchanged. These structural regressions do not establish end-to-end net operational acceptance. Owner 15:19 clarification: calculate full functional contract incidence, exact native collection and dependency input table before executing bodies; sign complete plan in same receipt. Retain source plan references and only required source plans, fail closed on missing plan or incomplete final inventory, order prior failed package first from signed evidence, preserve remaining independent successful units. No new gate or plan authority. Functional native package partition joins overlapping DPM contracts and parameter cases; exact collection, fixture isolation, source/dependency projection and complete signed plan bind each independent native execution. Shared or uncertain inputs invalidate conservatively; prior file evidence cannot certify newly split packages. #532/8152346466 direct SPM structural capacity repair: a verified legacy nested-JSON physical overflow retries only the same ECA canonical selection with the existing lossless governed-context objective transport, eliminating redundant escaping, not any invariant, provenance, scope or physical constraint. Under-bound legacy builds preserve bytes and lineage. Actual signed combined Trusted issuer path that failed 28891/28672 passes; real physical overflow remains fail-closed. Targeted/staged delivery for genuinely indivisible writable scopes still requires exact operation authority and independent proof. Owner #532 17:53: separate existing canonicalization receipt/Reader/Writer native test module from actual heavy tracked-tree fixture, common inert support remains a real dependency of both; same-directory Python test helper imports are resolved by exact canonical consumer directory, not global basename guesses. Native 61-case denominator and all relocated registered selectors retained; independent graph regression binds actual transport-only and shared support effects.",
         "boundary": "local-pre-push",
         "guard_reference": "scripts/hunter_ci_impact.py::execute_obligations"
       },
@@ -6476,7 +6493,8 @@
         "tests/test_hunter_ci_impact.py::test_532_functional_package_partition_preserves_contract_and_parameter_overlap",
         "tests/test_hunter_ci_impact.py::test_532_functional_package_fixture_isolation_is_explicit",
         "tests/test_hunter_ci_impact.py::test_532_functional_source_projection_keeps_only_proved_independent_test_bodies",
-        "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes"
+        "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes",
+        "tests/test_hunter_ci_impact.py::test_532_canonicalization_transport_has_actual_independent_dependency_boundary"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6988,7 +7006,8 @@
         "tests/test_workspace_authority_server_575.py",
         "tests/test_workspace_authority_http_575.py",
         "scripts/hunter_canonicalization_candidate_pr.py",
-        "tests/test_hunter_canonicalization_candidate_pr.py"
+        "tests/test_hunter_canonicalization_receipt_transport.py",
+        "tests/canonicalization_test_support.py"
       ],
       "families": [
         "DFF-090"
@@ -7021,7 +7040,7 @@
         "tests/test_workspace_authority_server_575.py::test_b4_wake_bounded_before_network_and_no_type_coercion",
         "tests/test_workspace_authority_server_575.py::test_b4_queue_retains_pending_outcomes_without_false_terminal",
         "tests/test_workspace_authority_http_575.py::test_b4_socket_peer_and_durable_ack",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_writer_prepare_requires_exact_live_existing_lease",
         "tests/test_issue_agent_roles.py::test_c1_structural_signed_readonly_operations_and_writer"
       ],
       "consumer_selectors": [
@@ -7031,7 +7050,7 @@
         "tests/test_workspace_authority_server_575.py::test_b4_wake_bounded_before_network_and_no_type_coercion",
         "tests/test_workspace_authority_server_575.py::test_b4_queue_retains_pending_outcomes_without_false_terminal",
         "tests/test_workspace_authority_http_575.py::test_b4_socket_peer_and_durable_ack",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_writer_prepare_requires_exact_live_existing_lease"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_writer_prepare_requires_exact_live_existing_lease"
       ]
     },
     {
@@ -7109,7 +7128,9 @@
         "tests/test_hunter_ci_impact.py",
         "scripts/hunter_resolution_reconcile_ingress.py",
         "scripts/hunter_canonicalization_candidate_pr.py",
-        "tests/test_hunter_canonicalization_candidate_pr.py"
+        "tests/test_hunter_canonicalization_candidate_pr.py",
+        "tests/test_hunter_canonicalization_receipt_transport.py",
+        "tests/canonicalization_test_support.py"
       ],
       "consumer_selectors": [
         "tests/test_hunter_gh_toolchain.py::test_workflow_executes_capability_contract_before_identity_consumer",
@@ -7117,16 +7138,16 @@
         "tests/test_hunter_ci_impact.py::test_issue794_infrastructure_producer_and_consumer_paths_select_behavioral_obligations",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event"
       ],
       "families": [
         "DFF-056",
@@ -7150,16 +7171,16 @@
         "tests/test_hunter_gh_toolchain.py::test_github_path_environment_rejects_escape_as_provisioning_failure",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_without_writer_credentials",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_read_only_plan_refuses_wrong_revision",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_orphan_and_fetch_failure_without_writer",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_preserved_handoff_rejects_changed_live_event"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_reader_orphan_and_fetch_failure_without_writer",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event"
       ]
     },
     {
@@ -7450,7 +7471,9 @@
         "scripts/hunter_collect_learning_observations.py",
         "src/hunter/evidence_intelligence/incremental_knowledge_learning.py",
         "tests/test_incremental_knowledge_learning.py",
-        ".github/workflows/hunter-canonicalization-auto.yml"
+        ".github/workflows/hunter-canonicalization-auto.yml",
+        "tests/test_hunter_canonicalization_receipt_transport.py",
+        "tests/canonicalization_test_support.py"
       ],
       "consumer_selectors": [
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope",
@@ -7468,12 +7491,12 @@
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
         "tests/test_incremental_knowledge_learning.py::test_receipt_metadata_alone_never_creates_learning_authority",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receives_verified_archive_and_rejects_tamper",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_prepare_restart_and_duplicate_bytes",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_receipt_to_writer_resume_and_reconcile",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_adjudication_retains_raw_without_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_approved_writer_completion_never_repeats_push_or_draft",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receives_verified_archive_and_rejects_tamper",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_prepare_restart_and_duplicate_bytes",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_receipt_to_writer_resume_and_reconcile",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_adjudication_retains_raw_without_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_approved_writer_completion_never_repeats_push_or_draft",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
         "tests/test_hunter_canonicalization_candidate_pr.py::test_unified_writer_refuses_mismatched_execution_receipt"
       ],
       "families": [
@@ -7796,7 +7819,10 @@
         "src/hunter/automation/issue_agent_authorize.py",
         "src/hunter/automation/issue_agent_roles.py",
         "tests/test_issue_agent_authorize.py",
-        "tests/test_issue_agent_roles.py"
+        "tests/test_issue_agent_roles.py",
+        "scripts/hunter_issue_agent_lifecycle.py",
+        "tests/test_issue_agent_lifecycle_authorize_prepare.py",
+        "tests/test_issue_agent_lifecycle_cli_contract.py"
       ],
       "selectors": [
         "tests/test_code_write_policy.py::test_governance_recovery_contract_preserves_independence_and_existing_authority",
@@ -7817,7 +7843,10 @@
         "tests/test_engineering_context_authority.py::test_c1_structural_exact_source_avoids_nested_json_escaping",
         "tests/test_issue_agent_execution.py::test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed",
         "tests/test_issue_agent_roles.py::test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_execution",
-        "tests/test_issue_agent_authorize.py::test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired"
+        "tests/test_issue_agent_authorize.py::test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired",
+        "tests/test_issue_agent_lifecycle_authorize_prepare.py::test_532_lifecycle_authorizer_accepts_only_current_owner_signed_runtime_evidence",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_execute_selects_the_existing_mac_port_before_reading_the_primary_key",
+        "tests/test_issue_agent_execution.py::test_532_legacy_production_composition_refuses_unbound_runtime_before_dispatch"
       ],
       "consumer_selectors": [
         "tests/test_engineering_task_ingress.py::test_implementation_route_injects_governed_dpm_context_without_changing_task_identity",
@@ -7871,7 +7900,10 @@
         "tests/test_hunter_pr_preflight.py",
         "scripts/hunter_issue_agent_issuer.py",
         "tests/test_issue_agent_issuer.py",
-        "src/hunter/evidence_intelligence/smart_prompt_routing.py"
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
+        "tests/test_hunter_canonicalization_candidate_pr.py",
+        "tests/test_hunter_canonicalization_receipt_transport.py",
+        "tests/canonicalization_test_support.py"
       ],
       "families": [
         "DFF-016",
@@ -7955,7 +7987,8 @@
         "tests/test_hunter_ci_impact.py::test_532_functional_package_partition_preserves_contract_and_parameter_overlap",
         "tests/test_hunter_ci_impact.py::test_532_functional_package_fixture_isolation_is_explicit",
         "tests/test_hunter_ci_impact.py::test_532_functional_source_projection_keeps_only_proved_independent_test_bodies",
-        "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes"
+        "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes",
+        "tests/test_hunter_ci_impact.py::test_532_canonicalization_transport_has_actual_independent_dependency_boundary"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
@@ -8094,7 +8127,7 @@
         "tests/test_canonical_knowledge_integration.py",
         "tests/test_recent_preflight_defect_registry.py",
         "tests/test_issue_agent_lifecycle_entry.py",
-        "tests/test_hunter_canonicalization_candidate_pr.py",
+        "tests/test_hunter_canonicalization_receipt_transport.py",
         ".github/workflows/hunter-issue-agent-knowledge.yml",
         "tests/test_issue_agent_workflows.py",
         "src/hunter/automation/issue_agent_control.py",
@@ -8106,7 +8139,8 @@
         "tests/test_hunter_knowledge_learning_workflow.py",
         "tests/test_merge_readiness_refresh_contract.py",
         "tests/test_issue_agent_resolution_reconcile.py",
-        "scripts/hunter_readiness_handoff.py"
+        "scripts/hunter_readiness_handoff.py",
+        "tests/canonicalization_test_support.py"
       ],
       "selectors": [
         "tests/test_issue_agent_knowledge.py::test_v2_receipt_lossless_mixed_chain_and_exact_adoption",
@@ -8129,11 +8163,11 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_preserves_existing_canonicalization_cli_boundary",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_preserves_existing_canonicalization_cli_boundary",
         "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a1_scoped_signed_receipt_resolves_and_folds_exact_owner_reply",
         "tests/test_issue_agent_manual_pr_resolution.py::test_a1_scoped_owner_reply_rechecked_before_mutation",
@@ -8145,7 +8179,7 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_pending_handoff_is_not_a_resolution",
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_ingest_real_signed_v2_and_identity_only_wake",
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_resolve_only_exact_target_with_real_signed_fold",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_a2_canonical_reader_completed_artifact_drives_exact_closed_target",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_a2_canonical_reader_completed_artifact_drives_exact_closed_target",
         "tests/test_issue_agent_control.py::test_a2_workflow_run_writer_provenance_admits_only_existing_resolve_job",
         "tests/test_hunter_knowledge_learning_workflow.py::test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending",
         "tests/test_knowledge_receipt_adoption_intake.py::test_a2_scoped_profile_preserves_legacy_and_requires_exact_owner_id",
@@ -8174,11 +8208,11 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_scoped_family_cannot_fall_back_to_legacy_owner_tag_receipt",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_preserves_exact_authenticated_reply_bytes",
         "tests/test_knowledge_receipt_adoption_intake.py::test_scoped_collector_conflicting_owner_replies_are_pending",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_b4_preserves_existing_canonicalization_cli_boundary",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_scoped_canonicalization_plan_is_pending_without_signed_receipt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_wake_native_job_must_bind_reader_and_attempt",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_signed_replan_after_reader_intake_on_exact_snapshot",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_startup_discovers_missed_wake_but_never_skips_inflight",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_b4_preserves_existing_canonicalization_cli_boundary",
         "tests/test_issue_agent_workflows.py::test_b4_wake_job_is_notification_only",
         "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority",
         "tests/test_issue_agent_workflows.py::test_every_lifecycle_job_goes_through_the_fail_closed_entry_point",

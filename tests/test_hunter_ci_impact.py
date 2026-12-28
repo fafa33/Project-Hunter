@@ -945,7 +945,9 @@ def test_structural_selection_follows_nested_import_and_fixture_dependencies(tmp
         "scripts/consumer.py": "from scripts.producer import VALUE\n",
         "tests/conftest.py": "from scripts.consumer import VALUE\n",
         "tests/test_other.py": "def test_other(): pass\n",
-        "tests/test_nested.py": "from scripts.consumer import VALUE\ndef test_nested(): pass\n",
+        "tests/test_nested.py": "from scripts.consumer import VALUE\nfrom test_helper import fixture_value\ndef test_nested(): pass\n",
+        "tests/test_helper.py": "fixture_value = 1\n",
+        "tests/other/test_helper.py": "fixture_value = 2\n",
         "docs/fixture.json": "{}",
     }
     for name, content in files.items():
@@ -959,6 +961,22 @@ def test_structural_selection_follows_nested_import_and_fixture_dependencies(tmp
         tracked_paths=tuple(files),
     )
     assert set(result[1]) == {"tests/test_other.py", "tests/test_nested.py"}
+    # The native pytest prepend import binds the same-directory helper,
+    # not an identical basename in an unrelated test directory.
+    result = impact.select_tests(
+        ["tests/test_helper.py"],
+        {"tests/test_other.py", "tests/test_nested.py"},
+        root=tmp_path,
+        tracked_paths=tuple(files),
+    )
+    assert set(result[1]) == {"tests/test_nested.py"}
+    result = impact.select_tests(
+        ["tests/other/test_helper.py"],
+        {"tests/test_other.py", "tests/test_nested.py"},
+        root=tmp_path,
+        tracked_paths=tuple(files),
+    )
+    assert not result[1]
 
 
 def test_overlapping_parameter_selectors_do_not_execute_same_case_twice(tmp_path):
@@ -3311,3 +3329,34 @@ def test_532_functional_source_projection_keeps_only_proved_independent_test_bod
     ) != impact._functional_test_source_projection(file, attribute.replace("assert False", "assert True"), nodes)
     dynamic = source.replace("assert shared()", "request.module.__dict__['test_b']()")
     assert impact._functional_test_source_projection(file, dynamic, nodes) is None
+
+
+def test_532_canonicalization_transport_has_actual_independent_dependency_boundary():
+    import json
+    from pathlib import Path
+
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+
+    root = Path(__file__).resolve().parents[1]
+    # Resolve exact boundary identities from the existing registry contract,
+    # not from a new path mapping duplicated in this test's source. Otherwise
+    # the graph would treat this assertion's path literals as runtime inputs.
+    registry = json.loads((root / "docs" / "DEFECT_REGISTRY.json").read_bytes())
+    obligations = registry["preventive_obligations"]
+    known_selectors = {
+        selector for row in obligations for selector in (*row["selectors"], *row.get("consumer_selectors", ()))
+    }
+
+    def registered_file(name):
+        (path,) = {selector.split("::", 1)[0] for selector in known_selectors if selector.endswith("::" + name)}
+        return path
+
+    heavy = registered_file("test_propose_opens_draft_pr_for_confirmed_finding")
+    transport = registered_file("test_scoped_canonicalization_plan_is_pending_without_signed_receipt")
+    contract = next(row for row in obligations if row["id"] == "PO-532-KNOWLEDGE-RECEIPT-TRANSPORT")
+    (support,) = {path for path in contract["changed_paths"] if path.endswith("_test_support.py")}
+    limited = dependency_impact(root, (transport,))
+    assert transport in limited.affected_paths and heavy not in limited.affected_paths
+    assert not limited.unknown_paths
+    shared = dependency_impact(root, (support,))
+    assert {heavy, transport} <= set(shared.affected_paths)

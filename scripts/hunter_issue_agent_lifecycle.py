@@ -32,7 +32,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from hunter.automation import issue_agent_authorize as authorize
@@ -42,7 +43,16 @@ from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.automation import issue_agent_remediation as remediation
 from hunter.automation import issue_agent_roles as roles
 from hunter.automation import issue_agent_state as state
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    PromptTaskAuthorityError,
+    VerifiedRuntimeCapacity,
+    runtime_invocation_digest,
+)
 
+# Non-secret model-neutral evidence from the existing trusted runtime bootstrap.
+# Only the repository-pinned existing authorization issuer may attest it.
+RUNTIME_CAPACITY_EVIDENCE_ENV = "HUNTER_ISSUE_AGENT_RUNTIME_CAPACITY_EVIDENCE"
+RUNTIME_CAPACITY_DOMAIN = b"hunter-issue-agent-runtime-capacity-v1:"
 STATE_SIGNING_KEY_ENV = "HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY"
 HANDOFF_KEY_ENV = "HUNTER_ISSUE_AGENT_HANDOFF_KEY"
 #: ADR 0041 F3: X_FB, held only by the fallback executor environment on the attested Mac.
@@ -81,6 +91,54 @@ class PublicationContractRefused(LifecycleRefused):
 
     def __init__(self, message: str) -> None:
         super().__init__("PUBLICATION_CONTRACT_REFUSED", message)
+
+
+def _runtime_capacity_evidence(
+    configuration: control.Configuration, *, argv: Sequence[str] | None = None
+) -> VerifiedRuntimeCapacity | None:
+    """Existing bootstrap/issuer trust, independently enforced by each role.
+
+    This is signed capability evidence, not an Issue-controlled budget or
+    provider credential. A missing fact remains None: new Authorizer release
+    and runtime-bound handoff execution refuse it in their existing authority
+    paths, while historical receipts remain independently readable.
+    """
+    raw = os.environ.get(RUNTIME_CAPACITY_EVIDENCE_ENV, "").strip()
+    if not raw:
+        return None
+    try:
+        if len(raw.encode()) > 16_384:
+            raise ValueError("capability evidence too large")
+        envelope = json.loads(raw)
+        if (
+            not isinstance(envelope, dict)
+            or set(envelope) != {"schema_version", "repository", "repository_id", "capacity", "issuer_signature"}
+            or state.canonical_json(envelope) != raw.encode()
+        ):
+            raise ValueError("noncanonical capability evidence")
+        claims = {key: value for key, value in envelope.items() if key != "issuer_signature"}
+        signature = envelope["issuer_signature"]
+        if (
+            claims["schema_version"] != "hunter-issue-agent-runtime-capacity-v1"
+            or claims["repository"] != configuration.repository
+            or type(claims["repository_id"]) is not int
+            or claims["repository_id"] != configuration.repository_id
+            or not isinstance(signature, str)
+            or re.fullmatch(r"[0-9a-f]{128}", signature) is None
+        ):
+            raise ValueError("capability scope or signature mismatch")
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(configuration.authorization_verifying_key)).verify(
+            bytes.fromhex(signature), RUNTIME_CAPACITY_DOMAIN + state.canonical_json(claims)
+        )
+        capacity = VerifiedRuntimeCapacity.from_document(claims["capacity"])
+        capacity.require_current(datetime.now(UTC))
+        if argv is not None and runtime_invocation_digest(argv) != capacity.invocation_sha256:
+            raise ValueError("runtime invocation differs from attestation")
+        return capacity
+    except (ValueError, KeyError, TypeError, InvalidSignature, PromptTaskAuthorityError) as error:
+        raise LifecycleRefused(
+            "MISSING_CONFIGURATION", "runtime capacity evidence is invalid, expired or changed"
+        ) from error
 
 
 def _secret(name: str) -> str:
@@ -2371,6 +2429,7 @@ def _authorize_dependencies(
         return value
 
     run_id, _, control_sha = _run_context()
+    capacity = _runtime_capacity_evidence(configuration)
     operator = configuration.source_handling
     return authorize.AuthorizeDependencies(
         repository=configuration.repository,
@@ -2399,6 +2458,7 @@ def _authorize_dependencies(
         repository_checkout=repository_checkout or Path.cwd(),
         knowledge_overlay=_knowledge_overlay(configuration, github),
         execution_contract_comment=execution_contract_comment,
+        runtime_capacity=capacity,
     )
 
 
@@ -2917,6 +2977,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
     from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier
 
     run_id, attempt, control_sha = _run_context()
+    runtime_capacity = _runtime_capacity_evidence(configuration, argv=tuple(arguments.model_argv))
     # Issue #772: consume the job-scoped read credential inside this trusted process,
     # before constructing or launching any untrusted model/container process.
     grant_transport_token = os.environ.get(PROVENANCE_TOKEN_ENV, "").strip()
@@ -3001,6 +3062,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
                 result_recipient=configuration.result_recipient,
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
                 provider_probe=probe,
+                runtime_capacity=runtime_capacity,
             ),
             isolation=isolation,
             workroot=workroot,
@@ -3077,6 +3139,11 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
     # ADR 0041 F1: anything refused before Codex is launched (no attestation, no owner sign-in, an expired device
     # code) ran no model. It is reported as such, so the request returns to pending for the owner's next approval.
     try:
+        model_argv = ("codex", "exec", "--model", arguments.model)
+        try:
+            runtime_capacity = _runtime_capacity_evidence(configuration, argv=model_argv)
+        except LifecycleRefused as refusal:
+            raise roles.RoleRefused("EXECUTION_NOT_STARTED", "fallback runtime capacity evidence refused") from refusal
         isolation = MacCodexIsolation(Path(arguments.checkout))
         workroot = WORK_ROOT / _secrets.token_hex(16)
         workroot.mkdir(mode=0o700)
@@ -3090,12 +3157,13 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
             handoff_envelope=Path(arguments.handoff).read_bytes(),
             config=roles.ExecutorConfig(
                 remote=_remote(configuration),
-                model_argv=("codex", "exec", "--model", arguments.model),
+                model_argv=model_argv,
                 model_public_env=roles.MODEL_PUBLIC_ENVIRONMENT,
                 model_secret_env={},
                 handoff_key=_x25519(FALLBACK_HANDOFF_KEY_ENV),
                 result_recipient=configuration.result_recipient,
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
+                runtime_capacity=runtime_capacity,
             ),
             isolation=isolation,
             workroot=workroot,

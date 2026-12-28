@@ -342,7 +342,11 @@ def test_direct_codex_primary_never_reads_an_api_key(monkeypatch: pytest.MonkeyP
 def test_execute_selects_the_existing_mac_port_before_reading_the_primary_key(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, attestation_passes: bool
 ) -> None:
+    from datetime import UTC, datetime, timedelta
+
     from hunter.automation import issue_agent_mac_fallback as mac
+    from hunter.automation import issue_agent_state as state
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_invocation_digest
 
     events: list[str] = []
     seen: dict[str, Any] = {}
@@ -383,14 +387,48 @@ def test_execute_selects_the_existing_mac_port_before_reading_the_primary_key(
     monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", "unset")
     monkeypatch.delenv("HUNTER_WORKSPACE_GRANT_FILE", raising=False)
     monkeypatch.delenv("HUNTER_WORKSPACE_CHECKPOINT", raising=False)
-    public = Ed25519PrivateKey.from_private_bytes(bytes(32)).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    issuer = Ed25519PrivateKey.from_private_bytes(bytes(32))
+    public = issuer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     config = type(
         "C",
         (),
-        {"prompt_verifying_key": public.hex(), "workspace_grant_verifying_key": "", "result_recipient": object()},
+        {
+            "prompt_verifying_key": public.hex(),
+            "authorization_verifying_key": public.hex(),
+            "repository": "fafa33/Project-Hunter",
+            "repository_id": 1,
+            "workspace_grant_verifying_key": "",
+            "result_recipient": object(),
+        },
     )()
     args = lifecycle.parse_arguments(_execute_argv())
     args.model_argv = ("codex", "exec", "--model", "gpt-5.6")
+    now = datetime.now(UTC)
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="gpt-5.6@fixture-version",
+        runtime_identity="codex@fixture-version",
+        tokenizer_identity="fixture-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=runtime_invocation_digest(args.model_argv),
+        observed_at=(now - timedelta(minutes=2)).isoformat(),
+        valid_until=(now + timedelta(minutes=2)).isoformat(),
+    )
+    claims = {
+        "schema_version": "hunter-issue-agent-runtime-capacity-v1",
+        "repository": config.repository,
+        "repository_id": config.repository_id,
+        "capacity": capacity.document(),
+    }
+    envelope = {
+        **claims,
+        "issuer_signature": issuer.sign(lifecycle.RUNTIME_CAPACITY_DOMAIN + state.canonical_json(claims)).hex(),
+    }
+    monkeypatch.setenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV, state.canonical_json(envelope).decode())
     args.model_key_name = ""
     args.workroot = str(tmp_path)
     args.authorization_id = "hunter-issue-agent-authorization:" + "a" * 64
@@ -398,6 +436,7 @@ def test_execute_selects_the_existing_mac_port_before_reading_the_primary_key(
         assert lifecycle.cmd_execute(config, args) == 0
         assert events == ["port", "attest", "key", "execute", "stop"]
         assert isinstance(seen["isolation"], Port) and seen["config"].model_secret_env == {}
+        assert seen["config"].runtime_capacity == capacity
     else:
         with pytest.raises(lifecycle.roles.RoleRefused, match="attestation refused"):
             lifecycle.cmd_execute(config, args)

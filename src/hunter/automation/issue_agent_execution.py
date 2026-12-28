@@ -2069,6 +2069,11 @@ class GovernedIssueAgentExecutionService:
             )
         source = os.environ if environ is None else environ
         configuration = IssueAgentExecutionConfiguration.from_environment(source)
+        # Offline/reconstruction callers may still use the legacy compiler,
+        # but production dispatch must not silently use its historical byte
+        # profile. The existing Lifecycle verifies the runtime at both roles.
+        if configuration.runtime_capacity is None:
+            raise IssueAgentConfigurationError("production execution requires capacity-bound Lifecycle authorization")
         resolver = build_production_source_handling_resolver(
             configuration,
             provenance_resolver=provenance_resolver,

@@ -446,14 +446,26 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         for alias in aliases:
             modules[alias].add(name)
 
-    def targets(name: str) -> set[str]:
-        # A dotted import may name a member rather than a module.
-        matches = modules.get(name, set())
-        if matches:
-            return matches
-        if "." in name:
-            return modules.get(name.rsplit(".", 1)[0], set())
-        return set()
+    def targets(module: str, consumer: str) -> set[str]:
+        # A dotted import may name a member rather than a module. Native
+        # pytest's prepend mode also resolves bare test helper imports from
+        # the consumer's own directory, not arbitrary matching basenames.
+        coordinates = (module, module.rsplit(".", 1)[0]) if "." in module else (module,)
+        matches = set(modules.get(coordinates[0], ()))
+        if not matches and len(coordinates) > 1:
+            matches.update(modules.get(coordinates[1], ()))
+        if consumer.startswith("tests/"):
+            directory = Path(consumer).parent
+            for coordinate in coordinates:
+                relative = coordinate.replace(".", "/")
+                local = (directory / (relative + ".py")).as_posix()
+                package = (directory / relative / "__init__.py").as_posix()
+                for candidate in (local, package):
+                    if candidate in safe_paths:
+                        matches.add(candidate)
+                if local in safe_paths or package in safe_paths:
+                    break
+        return matches
 
     for name, source in snapshot.sources:
         try:
@@ -466,12 +478,12 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         indexed += 1
         deps: set[str] = set()
         for module in imports:
-            deps.update(targets(module))
+            deps.update(targets(module, name))
         module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
         for level, relative_module in relative:
             if level <= len(module_parts) + 1:
                 prefix = module_parts[: len(module_parts) - level + 1]
-                deps.update(targets(".".join((*prefix, relative_module))))
+                deps.update(targets(".".join((*prefix, relative_module)), name))
         for literal in literals:
             # Exact paths and unique leaf names cover runpy/importlib,
             # subprocess fixtures and Path(...)/"filename" without guessing.
