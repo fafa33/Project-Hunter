@@ -1471,24 +1471,36 @@ def _environment_deferred_focus(
             try:
                 contract_path = "docs/WORKSPACE_AUTHORITY_575.md"
                 contract = immutable(contract_path)
-                installer = immutable("scripts/install_opencode_runtime.py")
                 dockerfile = immutable("docker/macos-opencode/Dockerfile")
-                version = next(
-                    statement.value.value
-                    for statement in ast.parse(installer).body
-                    if isinstance(statement, ast.Assign)
-                    and any(
-                        isinstance(target, ast.Name) and target.id == "OPENCODE_VERSION" for target in statement.targets
-                    )
-                    and isinstance(statement.value, ast.Constant)
+                # The protected receipt records a concrete, content-addressed
+                # image and the version observed inside that image. A future
+                # build recipe is not authority for an already built image.
+                # Require the exact paired receipt, rather than a digest
+                # mentioned anywhere in prose or a mutable installer version.
+                sections = re.findall(
+                    rb"^### Local image build receipt \([0-9]{4}-[0-9]{2}-[0-9]{2}\)\r?\n(.*?)(?=^#{1,3} |\Z)",
+                    contract,
+                    re.MULTILINE | re.DOTALL,
                 )
+                pins = (
+                    re.findall(
+                        rb"\*\*local image ID\*\* is `(sha256:[0-9a-f]{64})`; "
+                        rb"the offline version probe returned `([0-9]+\.[0-9]+\.[0-9]+)`\.",
+                        sections[0],
+                    )
+                    if len(sections) == 1
+                    else []
+                )
+                if len(pins) != 1:
+                    continue
+                image, version = (value.decode("ascii") for value in pins[0])
                 for digest, observation in (independent or {}).items():
                     if (
                         observation.get("test_path") != path
                         or selector.split("::", 1)[-1] not in observation.get("cases", ())
                         or observation.get("test_blob") != git("rev-parse", f"{head}:{path}").decode().strip()
                         or observation.get("runtime_version") != version
-                        or observation["runtime_image"].encode() not in contract
+                        or observation.get("runtime_image") != image
                     ):
                         continue
                     result.append(
@@ -1503,7 +1515,7 @@ def _environment_deferred_focus(
                             "test_sha256": hashlib.sha256(raw).hexdigest(),
                             "predicate": predicate,
                             "route_contract": contract_path,
-                            "route_contract_sha256": hashlib.sha256(contract + installer + dockerfile).hexdigest(),
+                            "route_contract_sha256": hashlib.sha256(contract + dockerfile).hexdigest(),
                             "observation_sha256": digest,
                             "observed_source_head": observation["head"],
                         }

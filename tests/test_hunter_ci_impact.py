@@ -2935,7 +2935,11 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     )
     image = "sha256:" + "a" * 64
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs/WORKSPACE_AUTHORITY_575.md").write_text("Reviewed pinned image " + image)
+    receipt = (
+        "### Local image build receipt (2026-11-23)\n\n"
+        f"The observed **local image ID** is `{image}`; the offline version probe returned `1.18.30`.\n"
+    )
+    (tmp_path / "docs/WORKSPACE_AUTHORITY_575.md").write_text(receipt)
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts/install_opencode_runtime.py").write_text('OPENCODE_VERSION = "1.18.30"\n')
     (tmp_path / "docker/macos-opencode").mkdir(parents=True)
@@ -2979,6 +2983,22 @@ def test_532_protected_environment_declarations_cover_module_and_platform(tmp_pa
     assert len(witnessed) == 1 and witnessed[0]["state"] == "not_executed" and witnessed[0]["proof_state"] == "unproven"
     assert witnessed[0]["observation_sha256"] == "a" * 64
     assert not ci._environment_deferred_focus(tmp_path, (pinned,), (), (pinned,), trace, observation)
+    # A new build recipe cannot change the already-reviewed content-addressed
+    # image. It remains a DPM build/test input, not an authority for this
+    # historical independent observation. Do not confuse image reuse with
+    # permission to run a different runtime or skip a mandatory selector.
+    installer = tmp_path / "scripts/install_opencode_runtime.py"
+    installer.write_text('OPENCODE_VERSION = "9.9.9"\n')
+    assert ci._environment_deferred_focus(tmp_path, (), (), (pinned,), trace, observation) == witnessed
+    installer.write_text('OPENCODE_VERSION = "1.18.30"\n')
+    key = "a" * 64
+    for change in ({"runtime_version": "9.9.9"}, {"runtime_image": "sha256:" + "b" * 64}):
+        incompatible = {key: {**observation[key], **change}}
+        assert not ci._environment_deferred_focus(tmp_path, (), (), (pinned,), trace, incompatible)
+    contract = tmp_path / "docs/WORKSPACE_AUTHORITY_575.md"
+    contract.write_text(receipt.replace("1.18.30", "9.9.9"))
+    assert not ci._environment_deferred_focus(tmp_path, (), (), (pinned,), trace, observation)
+    contract.write_text(receipt)
     # The already authenticated observation only reaches the second,
     # post-collection call. A node-focused file must not miss that route.
     original_defer = ci._environment_deferred_focus

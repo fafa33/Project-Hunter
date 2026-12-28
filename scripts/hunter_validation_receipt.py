@@ -437,6 +437,9 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "_environment_deferred_focus": {
                     "7cf95db31c4c94abf7aaa4dfc27378bcefecaa67405d4c7806ef1d58f5a68417",
                     "85ec3e8f4eb3b0d2d6c564e86769614eaf00b9cb5c72303b2272f91293bc64b8",
+                    # Exact protected image receipt pair migration: supplemental
+                    # route only; local/Hosted execution proof remains unproven.
+                    "0af1487ca65b20e4d2c2dd34c3069c5f19740a51ce29a73b0ec2fce0326489f5",
                     "bb862df0b835f465cc41700d8b4de9d1d78b6367cd0d41fabfe322f582604d70",
                 },
                 "_junit_case_identity": {
