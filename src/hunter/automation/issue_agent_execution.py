@@ -103,6 +103,8 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     PromptTaskRequest,
     PromptTaskRouteRegistry,
     SmartPromptMachine,
+    VerifiedRuntimeCapacity,
+    runtime_engineering_profile,
 )
 from hunter.evidence_intelligence.source_handling import SourceHandlingBlockedError
 from hunter.evidence_intelligence.source_handling_persistence import (
@@ -1769,6 +1771,8 @@ class IssueAgentExecutionConfiguration:
     repository_checkout: Path
     source_handling_verification_key: bytes
     source_handling_operator_root: SourceHandlingOperatorRoot
+    # Supplied only by an authenticated trusted runtime bootstrap, not Issue text or arbitrary environment.
+    runtime_capacity: VerifiedRuntimeCapacity | None = None
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] | None = None) -> IssueAgentExecutionConfiguration:
@@ -1918,6 +1922,7 @@ def compose_governed_compilation(
     source_handling_resolver: ProductionSourceHandlingAuthorityResolver,
     clock: Clock,
     engineering_context_authority: EngineeringContextAuthority | None = None,
+    runtime_capacity: VerifiedRuntimeCapacity | None = None,
 ) -> GovernedCompilation:
     """Compose the existing authorities in their canonical order; the single definition of that order.
 
@@ -1929,18 +1934,27 @@ def compose_governed_compilation(
         resolver=source_handling_resolver,
         clock=clock,
     )
+    profiles = ISSUE_AGENT_PROFILE_REGISTRY
+    routes = ISSUE_AGENT_ROUTE_REGISTRY
+    if runtime_capacity is not None:
+        runtime_capacity.require_current(clock.now())
+        profiles = PromptMachineProfileRegistry(
+            (ENGINEERING_REVIEW_FIX_PROFILE, runtime_engineering_profile(runtime_capacity))
+        )
+        routes = PromptTaskRouteRegistry((ENGINEERING_REVIEW_FIX_ROUTE, ENGINEERING_IMPLEMENT_ROUTE), profiles=profiles)
     machine = SmartPromptMachine(
         repository=repository,
-        profiles=ISSUE_AGENT_PROFILE_REGISTRY,
-        routes=ISSUE_AGENT_ROUTE_REGISTRY,
+        profiles=profiles,
+        routes=routes,
         source_handling_resolver=source_handling_resolver,
         clock=clock,
         engineering_context_authority=engineering_context_authority,
+        runtime_capacity=runtime_capacity,
     )
     ingress = GovernedEngineeringTaskIngress(
         machine=machine,
-        routes=ISSUE_AGENT_ROUTE_REGISTRY,
-        profiles=ISSUE_AGENT_PROFILE_REGISTRY,
+        routes=routes,
+        profiles=profiles,
     )
     return GovernedCompilation(boundary, machine, ingress)
 
@@ -2028,6 +2042,7 @@ class GovernedIssueAgentExecutionService:
             source_handling_resolver=source_handling_resolver,
             clock=self._clock,
             engineering_context_authority=engineering_context_authority,
+            runtime_capacity=configuration.runtime_capacity,
         )
         self._boundary, self._machine, self._ingress = composed.boundary, composed.machine, composed.ingress
 

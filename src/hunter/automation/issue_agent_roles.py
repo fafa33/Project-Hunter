@@ -37,6 +37,7 @@ import time
 import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Protocol
 
@@ -58,8 +59,10 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     WORKSPACE_EDIT_OUTPUT_CONTRACT,
     PromptAutomationVerifier,
     PromptTaskAuthorityError,
+    VerifiedRuntimeCapacity,
     adaptive_digest,
     decode_adaptive_rules,
+    runtime_engineering_profile,
     validate_adaptive_manifest,
 )
 from hunter.task_scope import TaskScopeContract
@@ -1046,6 +1049,8 @@ class ExecutorConfig:
     model_timeout_seconds: float = MODEL_TIMEOUT_SECONDS
     #: ADR 0041 F2: trusted, model-free provider probe run after a failed primary launch (``None``: no fallback).
     provider_probe: Callable[[], str] | None = None
+    # Independently authenticated, current operational evidence from the trusted executor bootstrap.
+    runtime_capacity: VerifiedRuntimeCapacity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1107,6 +1112,26 @@ def _verified_adaptive_manifest(manifest: Any, bound: Mapping[str, Any]) -> dict
     return manifest
 
 
+def _verify_runtime_capacity(document: Any, config: ExecutorConfig) -> str | None:
+    """Verify the existing signed handoff against the independent runtime fact.
+
+    Legacy handoffs remain readable; a capability-bound execution can never
+    silently fall back to their unbound sizing or a different provider/model.
+    """
+    if document is None and config.runtime_capacity is None:
+        return None
+    try:
+        capacity = VerifiedRuntimeCapacity.from_document(document)
+        if capacity != config.runtime_capacity or capacity.invocation_sha256 != adaptive_digest(
+            list(config.model_argv)
+        ):
+            raise ValueError("runtime binding differs")
+        capacity.require_current(datetime.now(UTC))
+        return runtime_engineering_profile(capacity).profile_identity
+    except (ValueError, TypeError, PromptTaskAuthorityError) as error:
+        raise RoleRefused("EXECUTION_NOT_STARTED", "verified model capacity is missing, expired or changed") from error
+
+
 def _open_adaptive_units(
     bundle: Any, bound: Mapping[str, Any], config: ExecutorConfig, authorization_id: str
 ) -> tuple[dict[str, Any], list[bytes]]:
@@ -1118,6 +1143,7 @@ def _open_adaptive_units(
     ):
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive handoff schema mismatch")
     manifest = _verified_adaptive_manifest(bundle["manifest"], bound)
+    runtime_profile = _verify_runtime_capacity(manifest.get("runtime_capacity"), config)
     units = bundle["units"]
     if not isinstance(units, list) or len(units) != len(manifest["units"]):
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive handoff unit inventory is incomplete")
@@ -1141,6 +1167,7 @@ def _open_adaptive_units(
                 or handoff.envelope_id != record["envelope_id"]
                 or handoff.build_record_id != record["build_record_id"]
                 or handoff.task_request_id != record["task_request_id"]
+                or (runtime_profile is not None and handoff.profile_identity != runtime_profile)
             ):
                 raise ValueError("unit prompt identity")
             # Verify actual rendered objective and exact text of every required
@@ -1165,7 +1192,7 @@ def _open_adaptive_units(
                     )
                 )
                 or (
-                    manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+                    manifest["schema_version"] in ("hunter-adaptive-prompt-plan-v2", "hunter-adaptive-prompt-plan-v3")
                     and (
                         ctxt["schema_version"] != "engineering-adaptive-context-v2"
                         or "parent_scope_sha256" in ctxt
@@ -1502,11 +1529,16 @@ def run_executor(
         )
     handoff = PromptAutomationEnvelopeHandoff.from_json(bundle["handoff_document"])
     handoff.to_envelope().verify_issuer_signature(config.prompt_verifier)
+    runtime_profile = _verify_runtime_capacity(bundle.get("runtime_capacity"), config)
+    if runtime_profile is not None and handoff.profile_identity != runtime_profile:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "signed handoff profile is not bound to current capacity")
     if handoff.build_record_id != bound["lineage"]["build_record_id"]:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "handoff lineage differs from the ledger")
     prompt = str(bundle["prompt"]).encode("utf-8")
     if state.sha256_hex(prompt) != bound["lineage"]["prompt_sha256"]:
         raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "prompt differs from the bound prompt digest")
+    if config.runtime_capacity is not None and len(prompt) > config.runtime_capacity.maximum_prompt_bytes:
+        raise RoleRefused("EXECUTION_NOT_STARTED", "signed prompt exceeds current verified runtime capacity")
 
     require_governed_kilo_isolation(config.model_argv, isolation)
     require_attempt_executor(config.model_argv, isolation, fallback=fallback)

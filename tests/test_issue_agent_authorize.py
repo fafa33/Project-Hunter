@@ -97,7 +97,27 @@ def dependencies(
         monkeypatch.setattr(source_handling_provenance, "_production_view", None)
         return provisioner.provision_issue_authority(provisioner.ProvisionerConfiguration.from_environment(), signed)
 
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity
+
+    now = datetime.now(UTC)
+    fixture_capacity = VerifiedRuntimeCapacity(
+        model_identity="fixture-model@version",
+        runtime_identity="fixture-runtime@version",
+        tokenizer_identity="fixture-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256="2" * 64,
+        observed_at=(now - timedelta(hours=1)).isoformat(),
+        valid_until=(now + timedelta(hours=1)).isoformat(),
+    )
     options: dict[str, Any] = dict(
+        runtime_capacity=fixture_capacity,
         repository=REPOSITORY,
         repository_id=1,
         owner_login=OWNER,
@@ -533,7 +553,8 @@ def test_prepare_missing_configured_checkout_registry_fails_closed(
         run_prepare(world, monkeypatch, "missing-registry", deps=deps)
 
 
-def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, monkeypatch, tmp_path):
+@pytest.mark.parametrize("runtime_bound", [False, True])
+def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, monkeypatch, tmp_path, runtime_bound):
     import hashlib
 
     from test_engineering_context_authority import _family
@@ -649,7 +670,41 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
         reads.append(comment_id)
         return comment
 
-    deps = dependencies(world, monkeypatch, repository_checkout=checkout, execution_contract_comment=read_comment)
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_engineering_profile
+
+    capacity = None
+    if runtime_bound:
+        now = datetime.now(UTC)
+        # Synthetic, explicitly injected verified-runtime fixture, not a model/provider claim.
+        capacity = VerifiedRuntimeCapacity(
+            model_identity="model@version",
+            runtime_identity="runtime@version",
+            tokenizer_identity="tokenizer@version",
+            context_tokens=100_000,
+            effective_context_tokens=95_000,
+            overhead_tokens=10_000,
+            response_tokens=20_000,
+            tokens_per_utf8_byte_upper_bound=1,
+            evidence_sha256="1" * 64,
+            invocation_sha256="2" * 64,
+            observed_at=(now - timedelta(minutes=5)).isoformat(),
+            valid_until=(now + timedelta(minutes=5)).isoformat(),
+        )
+    deps = dependencies(
+        world,
+        monkeypatch,
+        repository_checkout=checkout,
+        execution_contract_comment=read_comment,
+        runtime_capacity=capacity,
+    )
+    if capacity is None:
+        with pytest.raises(authorize.AuthorizeRefused) as refused:
+            run_prepare(world, monkeypatch, "c1-related", doc=signed.to_json().encode(), deps=deps)
+        assert refused.value.code == "COMPILATION_REFUSED"
+        assert heads(world)[0] is None and not reads
+        return
     (prepared, sealed), _ = run_prepare(world, monkeypatch, "c1-related", doc=signed.to_json().encode(), deps=deps)
     assert reads == [9001]
     bundle = json.loads(
@@ -659,11 +714,20 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
     )
     assert bundle["schema_version"] == "hunter-issue-agent-handoff-bundle-v2"
     assert bundle["manifest"]["editable_paths"] == [paths[0]]
-    assert len(bundle["units"]) == 2 and all(u["prompt"] for u in bundle["units"])
+    assert all(u["prompt"] for u in bundle["units"])
+    assert bundle["manifest"]["runtime_capacity"] == capacity.document()
+    assert bundle["manifest"]["schema_version"] == "hunter-adaptive-prompt-plan-v3"
+    assert bundle["manifest"]["available_input_bytes"] == capacity.maximum_prompt_bytes
+    assert len(bundle["units"]) == 1 and len(bundle["units"][0]["prompt"].encode()) > 28672
+    from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
+
+    envelope = PromptAutomationEnvelopeHandoff.from_json(bundle["units"][0]["handoff_document"]).to_envelope()
+    envelope.verify_issuer_signature(deps.prompt_verifier)
+    assert envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
     assert sorted(p for u in bundle["manifest"]["units"] for p in u["paths"]) == paths
     assert [p for u in bundle["manifest"]["units"] for p in u["write_paths"]] == [paths[0]]
     lineage = prepared.unsigned_authorized["lineage"]
-    assert lineage["adaptive_unit_count"] == 2 and "adaptive_plan" not in lineage
+    assert lineage["adaptive_unit_count"] == len(bundle["units"]) and "adaptive_plan" not in lineage
     head = authorize.commit(
         prepared,
         uploaded=uploaded(prepared),
@@ -673,3 +737,47 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
         source_handling_store=store(world, "c1-related-sh"),
     )
     assert head and heads(world)[0] == head
+
+
+def test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired(world, monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_engineering_profile
+
+    bootstrap_ledger(world)
+    now = datetime.now(UTC)
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256="2" * 64,
+        observed_at=(now - timedelta(minutes=5)).isoformat(),
+        valid_until=(now + timedelta(minutes=5)).isoformat(),
+    )
+    expired = replace(capacity, valid_until=(now - timedelta(minutes=1)).isoformat())
+    with pytest.raises(authorize.AuthorizeRefused) as refused:
+        run_prepare(
+            world, monkeypatch, "expired-runtime", deps=dependencies(world, monkeypatch, runtime_capacity=expired)
+        )
+    assert refused.value.code == "COMPILATION_REFUSED"
+    assert heads(world)[0] is None
+    deps = dependencies(world, monkeypatch, runtime_capacity=capacity)
+    (prepared, sealed), _ = run_prepare(world, monkeypatch, "runtime-bound", deps=deps)
+    bundle = json.loads(
+        transport.open_sealed(
+            sealed, recipient=RECIPIENT, expected=transport.TransportBinding(**prepared.handoff_binding)
+        )
+    )
+    assert bundle["runtime_capacity"] == capacity.document()
+    envelope = PromptAutomationEnvelopeHandoff.from_json(bundle["handoff_document"]).to_envelope()
+    envelope.verify_issuer_signature(deps.prompt_verifier)
+    assert envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
+    assert prepared.unsigned_authorized["lineage"]["handoff_sha256"] == state.sha256_hex(state.canonical_json(bundle))

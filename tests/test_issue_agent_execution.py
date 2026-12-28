@@ -1987,3 +1987,46 @@ def test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_c
             resolve(bad)
     with pytest.raises(IssueAgentAuthorizationError, match="related"):
         resolve(None)
+
+
+def test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed():
+    from dataclasses import replace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+    )
+
+    evidence = VerifiedRuntimeCapacity(
+        model_identity="provider/model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="verified-byte-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256="2" * 64,
+        observed_at="2026-12-28T10:00:00+00:00",
+        valid_until="2026-12-29T10:00:00+00:00",
+    )
+    profile = runtime_engineering_profile(evidence)
+    assert profile.capability.available_input_bytes == 65_000
+    assert (
+        runtime_engineering_profile(replace(evidence, model_identity="other/model@version")).profile_identity
+        != profile.profile_identity
+    )
+    assert (
+        runtime_engineering_profile(replace(evidence, evidence_sha256="3" * 64)).profile_identity
+        != profile.profile_identity
+    )
+    assert VerifiedRuntimeCapacity.from_document(evidence.document()) == evidence
+    with pytest.raises(ValueError):
+        replace(evidence, tokenizer_identity="")
+    with pytest.raises(ValueError):
+        replace(evidence, effective_context_tokens=100_001)
+    with pytest.raises(ValueError):
+        replace(evidence, overhead_tokens=80_000)
+    with pytest.raises(ValueError):
+        VerifiedRuntimeCapacity.from_document({**evidence.document(), "untrusted": True})

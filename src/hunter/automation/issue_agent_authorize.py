@@ -68,7 +68,13 @@ from hunter.evidence_intelligence.engineering_context_authority import (
 )
 from hunter.evidence_intelligence.intake import evidence_document_id
 from hunter.evidence_intelligence.repository import EvidenceIntelligenceRepository
-from hunter.evidence_intelligence.smart_prompt_routing import AdaptivePromptDelivery, PromptAutomationVerifier
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    AdaptivePromptDelivery,
+    PromptAutomationVerifier,
+    PromptTaskAuthorityError,
+    VerifiedRuntimeCapacity,
+    runtime_engineering_profile,
+)
 from hunter.evidence_intelligence.source_handling_persistence import (
     ProvenanceResolver,
     SourceHandlingOperatorRoot,
@@ -150,6 +156,8 @@ class AuthorizeDependencies:
     clock: Clock = field(default_factory=SystemClock)
     # Native authenticated comment reader; never supplied by the model or a new credential.
     execution_contract_comment: Callable[[int], Mapping[str, Any]] | None = None
+    # Trusted bootstrap verified the active runtime and tokenizer evidence; Issue data cannot supply it.
+    runtime_capacity: VerifiedRuntimeCapacity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,6 +408,15 @@ def prepare(
     if _definitive(dependencies.active_lifecycles, "ADMISSION_CAP_REACHED") >= dependencies.admission_cap:
         raise AuthorizeRefused("ADMISSION_CAP_REACHED", "the concurrent lifecycle cap is reached")
 
+    # New model release is never authorized on the historical synthetic byte
+    # ceiling. Signed legacy receipts remain readable for recovery; only an
+    # independently verified current runtime fact may mint a new handoff.
+    if dependencies.runtime_capacity is None:
+        raise AuthorizeRefused("COMPILATION_REFUSED", "authenticated runtime capacity is unavailable")
+    try:
+        dependencies.runtime_capacity.require_current(dependencies.clock.now())
+    except PromptTaskAuthorityError as error:
+        raise AuthorizeRefused("COMPILATION_REFUSED", "authenticated runtime capacity is not current") from error
     workdir.mkdir(parents=True, exist_ok=True)
     evidence = workdir / "evidence.sqlite"
     try:
@@ -434,6 +451,7 @@ def prepare(
             source_handling_resolver=resolver,
             clock=dependencies.clock,
             engineering_context_authority=dpm,
+            runtime_capacity=dependencies.runtime_capacity,
         )
         reference = issue_agent_intake_reference(authorization)
         document_id = evidence_document_id(reference)
@@ -481,9 +499,17 @@ def prepare(
         raise AuthorizeRefused(code, type(error).__name__) from None
     adaptive_lineage: dict[str, Any] = {}
     if isinstance(compiled, AdaptivePromptDelivery):
+        capacity = dependencies.runtime_capacity
+        if compiled.manifest.get("runtime_capacity") != (capacity.document() if capacity is not None else None):
+            raise AuthorizeRefused("COMPILATION_REFUSED", "adaptive runtime capability differs from trusted bootstrap")
         unit_payloads = []
         for unit in compiled.units:
             unit.envelope.verify_issuer_signature(dependencies.prompt_verifier)
+            if (
+                capacity is not None
+                and unit.envelope.profile_identity != runtime_engineering_profile(capacity).profile_identity
+            ):
+                raise AuthorizeRefused("COMPILATION_REFUSED", "adaptive unit profile differs from runtime capability")
             artifact = unit.compilation.orchestration.build_result.prompt_artifact
             if artifact is None or unit.envelope.build_record_id != unit.compilation.manifest.build_record_id:
                 raise AuthorizeRefused("COMPILATION_REFUSED", "adaptive unit lineage differs")
@@ -522,9 +548,13 @@ def prepare(
             raise AuthorizeRefused("COMPILATION_REFUSED", "no concrete prompt artifact")
         prompt_artifact_id = artifact.artifact_id
         handoff_document = serialize_prompt_automation_handoff(envelope)
+        capacity = dependencies.runtime_capacity
+        if capacity is not None and envelope.profile_identity != runtime_engineering_profile(capacity).profile_identity:
+            raise AuthorizeRefused("COMPILATION_REFUSED", "runtime capability differs from signed prompt profile")
         bundle = state.canonical_json(
             {
                 "schema_version": HANDOFF_BUNDLE_SCHEMA_VERSION,
+                **({"runtime_capacity": capacity.document()} if capacity is not None else {}),
                 "authorization_id": authorization.authorization_id,
                 "handoff_document": handoff_document,
                 "prompt_artifact_id": artifact.artifact_id,

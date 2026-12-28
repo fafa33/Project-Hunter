@@ -35,7 +35,7 @@ from hunter.evidence_intelligence.smart_prompt_machine import (
     SmartPromptMachineError,
     SourceHandlingAuthorityResolver,
 )
-from hunter.execution import Clock
+from hunter.execution import Clock, SystemClock
 from hunter.task_scope import TaskScopeContract
 
 PROMPT_TASK_REQUEST_SCHEMA_VERSION = "smart-prompt-task-request-v1"
@@ -440,6 +440,99 @@ ENGINEERING_IMPLEMENT_ROUTE = PromptTaskRoute(
 )
 
 
+@dataclass(frozen=True)
+class VerifiedRuntimeCapacity:
+    """Model-neutral, exact runtime evidence captured by trusted bootstrap.
+
+    This is not a provider registry or a claim that arbitrary UTF-8 bytes are
+    tokens. The verified tokenizer's conservative tokens/byte bound includes
+    ordinary text; separately attested request overhead covers non-text and
+    framing. No Issue/model-supplied values are authority. The executor must
+    independently match this same record before consuming its signed plan.
+    """
+
+    model_identity: str
+    runtime_identity: str
+    tokenizer_identity: str
+    context_tokens: int
+    effective_context_tokens: int
+    overhead_tokens: int
+    response_tokens: int
+    tokens_per_utf8_byte_upper_bound: int
+    evidence_sha256: str
+    invocation_sha256: str
+    observed_at: str
+    valid_until: str
+
+    def __post_init__(self) -> None:
+        for name in ("model_identity", "runtime_identity", "tokenizer_identity"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip() or value != value.strip():
+                raise ValueError("runtime capability identity is missing")
+        for name in ("evidence_sha256", "invocation_sha256"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+                raise ValueError("runtime capability evidence identity is invalid")
+        counts = (
+            self.context_tokens,
+            self.effective_context_tokens,
+            self.overhead_tokens,
+            self.response_tokens,
+            self.tokens_per_utf8_byte_upper_bound,
+        )
+        if any(type(value) is not int or value <= 0 for value in counts):
+            raise ValueError("runtime capability requires positive verified integer bounds")
+        if self.effective_context_tokens > self.context_tokens or self.maximum_prompt_bytes <= 0:
+            raise ValueError("runtime capability leaves no verified input capacity")
+        try:
+            observed, expiry = datetime.fromisoformat(self.observed_at), datetime.fromisoformat(self.valid_until)
+            if observed.tzinfo is None or expiry.tzinfo is None or observed >= expiry:
+                raise ValueError("runtime capability validity is missing")
+        except (TypeError, ValueError) as error:
+            raise ValueError("runtime capability validity is invalid") from error
+
+    @property
+    def maximum_prompt_bytes(self) -> int:
+        return (
+            self.effective_context_tokens - self.overhead_tokens - self.response_tokens
+        ) // self.tokens_per_utf8_byte_upper_bound
+
+    def document(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_document(cls, document: Any) -> VerifiedRuntimeCapacity:
+        if not isinstance(document, dict) or set(document) != set(cls.__dataclass_fields__):
+            raise ValueError("runtime capability document schema mismatch")
+        return cls(**document)
+
+    def require_current(self, now: datetime) -> None:
+        if now.tzinfo is None or not datetime.fromisoformat(self.observed_at) <= now < datetime.fromisoformat(
+            self.valid_until
+        ):
+            raise PromptTaskAuthorityError("runtime capability evidence is not current")
+
+    @property
+    def identity(self) -> str:
+        return adaptive_digest(self.document())
+
+
+def runtime_engineering_profile(capacity: VerifiedRuntimeCapacity) -> PromptMachineProfile:
+    """Use the existing exact-byte allocator with an attested conservative bound."""
+    # Ceiling the response reserve keeps both accounting domains conservative.
+    factor = capacity.tokens_per_utf8_byte_upper_bound
+    reserve = (capacity.response_tokens + factor - 1) // factor
+    return replace(
+        ENGINEERING_IMPLEMENT_PROFILE,
+        capability=EvidenceCapabilityConstraint(
+            constraint_id=f"engineering-runtime-{capacity.identity}",
+            version=ENGINEERING_IMPLEMENT_VERSION,
+            maximum_input_bytes=capacity.maximum_prompt_bytes + reserve,
+            reserved_completion_bytes=reserve,
+        ),
+    )
+
+
 class PromptTaskRouteRegistry:
     """Immutable exact-route registry bound to one Phase A profile registry."""
 
@@ -707,17 +800,29 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
         "full_execution_required",
         "units",
     }
-    if (
-        not isinstance(manifest, dict)
-        or set(manifest) != keys
-        or manifest["schema_version"] not in ("hunter-adaptive-prompt-plan-v1", "hunter-adaptive-prompt-plan-v2")
+    if not isinstance(manifest, dict):
+        raise PromptTaskAuthorityError("adaptive plan schema mismatch")
+    schema = manifest.get("schema_version")
+    runtime_bound = schema == "hunter-adaptive-prompt-plan-v3"
+    if runtime_bound:
+        keys.add("runtime_capacity")
+    if set(manifest) != keys or schema not in (
+        "hunter-adaptive-prompt-plan-v1",
+        "hunter-adaptive-prompt-plan-v2",
+        "hunter-adaptive-prompt-plan-v3",
     ):
         raise PromptTaskAuthorityError("adaptive plan schema mismatch")
+    capacity = VerifiedRuntimeCapacity.from_document(manifest["runtime_capacity"]) if runtime_bound else None
+    budget = (
+        capacity.maximum_prompt_bytes
+        if capacity is not None
+        else (ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES - ENGINEERING_IMPLEMENT_RESERVED_COMPLETION_BYTES)
+    )
+    governed_source = schema != "hunter-adaptive-prompt-plan-v1"
     if (
         manifest["scope_sha256"] != adaptive_digest(adaptive_scope_document(scope))
         or manifest["base_sha"] != scope.base_sha
-        or manifest["available_input_bytes"]
-        != ENGINEERING_IMPLEMENT_MAX_SOURCE_BYTES - ENGINEERING_IMPLEMENT_RESERVED_COMPLETION_BYTES
+        or manifest["available_input_bytes"] != budget
         or type(manifest["available_input_bytes"]) is not int
         or manifest["full_execution_required"] is not True
         or not all(sha(manifest[key]) for key in ("snapshot_sha256", "parent_inventory_sha256", "task_sha256"))
@@ -762,15 +867,8 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
         if (
             not isinstance(projection, dict)
             or set(projection)
-            != (
-                {"sections", "static_sha256", "source_encoding"}
-                if manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
-                else {"sections", "static_sha256"}
-            )
-            or (
-                manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
-                and projection.get("source_encoding") != "governed-context-utf8-v1"
-            )
+            != ({"sections", "static_sha256", "source_encoding"} if governed_source else {"sections", "static_sha256"})
+            or (governed_source and projection.get("source_encoding") != "governed-context-utf8-v1")
             or not sha(projection["static_sha256"])
             or not isinstance(projection["sections"], list)
             or not projection["sections"]
@@ -812,12 +910,13 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
             "task_sha256": manifest["task_sha256"],
             "task_projection": projection,
             "editable_paths": editable,
+            **({"runtime_capacity": capacity.document()} if capacity is not None else {}),
         }
     )
     if parent != manifest["parent_inventory_sha256"]:
         raise PromptTaskAuthorityError("adaptive parent inventory digest mismatch")
     units = manifest["units"]
-    split_read_only = manifest["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+    split_read_only = governed_source
     bound = len(paths) + (
         sum(max(0, len(incidence[p]) - 1) for p in paths if p not in editable) if split_read_only else 0
     )
@@ -976,6 +1075,7 @@ class SmartPromptMachine:
         source_handling_resolver: SourceHandlingAuthorityResolver,
         clock: Clock | None = None,
         engineering_context_authority: EngineeringContextAuthority | None = None,
+        runtime_capacity: VerifiedRuntimeCapacity | None = None,
     ) -> None:
         """Bind routing and compilation to one exact Phase A profile registry."""
         if not isinstance(profiles, PromptMachineProfileRegistry):
@@ -986,6 +1086,8 @@ class SmartPromptMachine:
             raise PromptTaskAuthorityError("route/profile registry identity mismatch")
         self._profiles = profiles
         self._routes = routes
+        self._runtime_capacity = runtime_capacity
+        self._clock = clock or SystemClock()
         self._engineering_context_authority = engineering_context_authority or EngineeringContextAuthority()
         self._compiler = PromptContextCompiler(
             repository=repository,
@@ -1020,7 +1122,8 @@ class SmartPromptMachine:
                 raise PromptTaskAuthorityError(
                     "engineering implementation scope must bind the execution owner identity"
                 )
-            if profile.profile_identity != ENGINEERING_IMPLEMENT_PROFILE.profile_identity:
+            expected = self._engineering_profile()
+            if profile.profile_identity != expected.profile_identity:
                 raise PromptTaskAuthorityError("engineering implementation governed profile identity mismatch")
             try:
                 prevention_context = self._engineering_context_authority.compile(
@@ -1073,6 +1176,12 @@ class SmartPromptMachine:
             task_text=task_text,
         )
         return self._finish_build(request.request_id, route, profile, build_request, governed_context=governed_context)
+
+    def _engineering_profile(self) -> PromptMachineProfile:
+        if self._runtime_capacity is None:
+            return ENGINEERING_IMPLEMENT_PROFILE
+        self._runtime_capacity.require_current(self._clock.now())
+        return runtime_engineering_profile(self._runtime_capacity)
 
     def _finish_build(
         self,
@@ -1140,9 +1249,11 @@ class SmartPromptMachine:
         profile = self._profiles.resolve(route.profile_id, route.profile_version)
         if (
             route.route_identity != ENGINEERING_IMPLEMENT_ROUTE.route_identity
-            or profile.profile_identity != ENGINEERING_IMPLEMENT_PROFILE.profile_identity
+            or profile.profile_identity != self._engineering_profile().profile_identity
         ):
             raise PromptTaskAuthorityError("adaptive delivery requires the canonical engineering route")
+        if self._runtime_capacity is not None and execution_contract is None:
+            raise PromptTaskAuthorityError("runtime-bound adaptive delivery requires an exact owner projection")
         budget = profile.capability.available_input_bytes
         inventory = self._engineering_context_authority.adaptive_inventory(implementation_scope)
         scope_doc = adaptive_scope_document(implementation_scope)
@@ -1246,6 +1357,11 @@ class SmartPromptMachine:
                 "task_sha256": task_digest,
                 "task_projection": task_projection,
                 "editable_paths": editable_paths,
+                **(
+                    {"runtime_capacity": self._runtime_capacity.document()}
+                    if self._runtime_capacity is not None
+                    else {}
+                ),
             }
         )
         paths = list(implementation_scope.allowed_paths)
@@ -1464,9 +1580,18 @@ class SmartPromptMachine:
         return AdaptivePromptDelivery(
             {
                 "schema_version": (
-                    "hunter-adaptive-prompt-plan-v2"
-                    if task_projection is not None
-                    else "hunter-adaptive-prompt-plan-v1"
+                    "hunter-adaptive-prompt-plan-v3"
+                    if self._runtime_capacity is not None
+                    else (
+                        "hunter-adaptive-prompt-plan-v2"
+                        if task_projection is not None
+                        else "hunter-adaptive-prompt-plan-v1"
+                    )
+                ),
+                **(
+                    {"runtime_capacity": self._runtime_capacity.document()}
+                    if self._runtime_capacity is not None
+                    else {}
                 ),
                 "scope_sha256": scope_digest,
                 "base_sha": implementation_scope.base_sha,

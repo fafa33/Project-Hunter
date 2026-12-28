@@ -1935,3 +1935,46 @@ def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch,
     wrapper["unit_receipts"].pop(0)
     with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
         roles._adaptive_result(state.canonical_json(wrapper), bound)
+
+
+def test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_execution():
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        adaptive_digest,
+        runtime_engineering_profile,
+    )
+
+    argv = ("test-runtime", "--model", "exact-model")
+    now = datetime.now(UTC)
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="verified-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=adaptive_digest(list(argv)),
+        observed_at=(now - timedelta(minutes=1)).isoformat(),
+        valid_until=(now + timedelta(minutes=1)).isoformat(),
+    )
+    config = SimpleNamespace(model_argv=argv, runtime_capacity=capacity)
+    assert (
+        roles._verify_runtime_capacity(capacity.document(), config)
+        == runtime_engineering_profile(capacity).profile_identity
+    )
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(
+            capacity.document(), SimpleNamespace(model_argv=argv[:-1] + ("substitute",), runtime_capacity=capacity)
+        )
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(capacity.document(), SimpleNamespace(model_argv=argv, runtime_capacity=None))
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(None, config)
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity({**capacity.document(), "overhead_tokens": 1}, config)
