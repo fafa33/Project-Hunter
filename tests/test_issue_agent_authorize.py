@@ -99,7 +99,7 @@ def dependencies(
 
     from datetime import UTC, datetime, timedelta
 
-    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_invocation_digest
 
     now = datetime.now(UTC)
     fixture_capacity = VerifiedRuntimeCapacity(
@@ -112,7 +112,7 @@ def dependencies(
         response_tokens=20_000,
         tokens_per_utf8_byte_upper_bound=1,
         evidence_sha256="1" * 64,
-        invocation_sha256="2" * 64,
+        invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
         observed_at=(now - timedelta(hours=1)).isoformat(),
         valid_until=(now + timedelta(hours=1)).isoformat(),
     )
@@ -672,7 +672,11 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
 
     from datetime import UTC, datetime, timedelta
 
-    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_engineering_profile
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+        runtime_invocation_digest,
+    )
 
     capacity = None
     if runtime_bound:
@@ -688,7 +692,7 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
             response_tokens=20_000,
             tokens_per_utf8_byte_upper_bound=1,
             evidence_sha256="1" * 64,
-            invocation_sha256="2" * 64,
+            invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
             observed_at=(now - timedelta(minutes=5)).isoformat(),
             valid_until=(now + timedelta(minutes=5)).isoformat(),
         )
@@ -724,6 +728,15 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
     envelope = PromptAutomationEnvelopeHandoff.from_json(bundle["units"][0]["handoff_document"]).to_envelope()
     envelope.verify_issuer_signature(deps.prompt_verifier)
     assert envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
+    from hunter.evidence_intelligence.smart_prompt_routing import validate_adaptive_manifest
+
+    missing = dict(bundle["manifest"])
+    missing.pop("runtime_capacity")
+    with pytest.raises(PromptTaskAuthorityError):
+        validate_adaptive_manifest(missing, signed.implementation_scope)
+    malformed = {**bundle["manifest"], "runtime_capacity": {**capacity.document(), "overhead_tokens": -1}}
+    with pytest.raises(PromptTaskAuthorityError):
+        validate_adaptive_manifest(malformed, signed.implementation_scope)
     assert sorted(p for u in bundle["manifest"]["units"] for p in u["paths"]) == paths
     assert [p for u in bundle["manifest"]["units"] for p in u["write_paths"]] == [paths[0]]
     lineage = prepared.unsigned_authorized["lineage"]
@@ -744,7 +757,11 @@ def test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired(world,
     from datetime import UTC, datetime, timedelta
 
     from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
-    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_engineering_profile
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+        runtime_invocation_digest,
+    )
 
     bootstrap_ledger(world)
     now = datetime.now(UTC)
@@ -758,7 +775,7 @@ def test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired(world,
         response_tokens=20_000,
         tokens_per_utf8_byte_upper_bound=1,
         evidence_sha256="1" * 64,
-        invocation_sha256="2" * 64,
+        invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
         observed_at=(now - timedelta(minutes=5)).isoformat(),
         valid_until=(now + timedelta(minutes=5)).isoformat(),
     )

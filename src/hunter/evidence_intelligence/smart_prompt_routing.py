@@ -517,6 +517,20 @@ class VerifiedRuntimeCapacity:
         return adaptive_digest(self.document())
 
 
+def runtime_invocation_digest(argv: Iterable[str]) -> str:
+    """One exact, ordered argv identity for trusted producer and executor.
+
+    This is the configured runtime invocation (before trusted workspace or
+    prompt attachment arguments), not a shell command string or model alias.
+    """
+    if isinstance(argv, (str, bytes)):
+        raise ValueError("runtime invocation must be ordered arguments")
+    ordered = list(argv)
+    if not ordered or any(not isinstance(value, str) or not value for value in ordered):
+        raise ValueError("runtime invocation argument identity is invalid")
+    return adaptive_digest(ordered)
+
+
 def runtime_engineering_profile(capacity: VerifiedRuntimeCapacity) -> PromptMachineProfile:
     """Use the existing exact-byte allocator with an attested conservative bound."""
     # Ceiling the response reserve keeps both accounting domains conservative.
@@ -812,7 +826,10 @@ def validate_adaptive_manifest(manifest: Any, scope: TaskScopeContract) -> None:
         "hunter-adaptive-prompt-plan-v3",
     ):
         raise PromptTaskAuthorityError("adaptive plan schema mismatch")
-    capacity = VerifiedRuntimeCapacity.from_document(manifest["runtime_capacity"]) if runtime_bound else None
+    try:
+        capacity = VerifiedRuntimeCapacity.from_document(manifest.get("runtime_capacity")) if runtime_bound else None
+    except (ValueError, TypeError) as error:
+        raise PromptTaskAuthorityError("adaptive runtime capacity schema mismatch") from error
     budget = (
         capacity.maximum_prompt_bytes
         if capacity is not None

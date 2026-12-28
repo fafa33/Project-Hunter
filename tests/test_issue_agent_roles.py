@@ -1943,11 +1943,15 @@ def test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_exec
 
     from hunter.evidence_intelligence.smart_prompt_routing import (
         VerifiedRuntimeCapacity,
-        adaptive_digest,
         runtime_engineering_profile,
+        runtime_invocation_digest,
     )
 
     argv = ("test-runtime", "--model", "exact-model")
+    assert runtime_invocation_digest(argv) == runtime_invocation_digest(list(argv))
+    assert runtime_invocation_digest(argv) != runtime_invocation_digest(reversed(argv))
+    with pytest.raises(ValueError):
+        runtime_invocation_digest("test-runtime --model exact-model")
     now = datetime.now(UTC)
     capacity = VerifiedRuntimeCapacity(
         model_identity="model@version",
@@ -1959,7 +1963,7 @@ def test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_exec
         response_tokens=20_000,
         tokens_per_utf8_byte_upper_bound=1,
         evidence_sha256="1" * 64,
-        invocation_sha256=adaptive_digest(list(argv)),
+        invocation_sha256=runtime_invocation_digest(argv),
         observed_at=(now - timedelta(minutes=1)).isoformat(),
         valid_until=(now + timedelta(minutes=1)).isoformat(),
     )

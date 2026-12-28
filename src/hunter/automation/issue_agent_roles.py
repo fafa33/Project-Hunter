@@ -63,6 +63,7 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     adaptive_digest,
     decode_adaptive_rules,
     runtime_engineering_profile,
+    runtime_invocation_digest,
     validate_adaptive_manifest,
 )
 from hunter.task_scope import TaskScopeContract
@@ -1122,8 +1123,8 @@ def _verify_runtime_capacity(document: Any, config: ExecutorConfig) -> str | Non
         return None
     try:
         capacity = VerifiedRuntimeCapacity.from_document(document)
-        if capacity != config.runtime_capacity or capacity.invocation_sha256 != adaptive_digest(
-            list(config.model_argv)
+        if capacity != config.runtime_capacity or capacity.invocation_sha256 != runtime_invocation_digest(
+            config.model_argv
         ):
             raise ValueError("runtime binding differs")
         capacity.require_current(datetime.now(UTC))
