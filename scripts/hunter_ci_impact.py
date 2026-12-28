@@ -1652,7 +1652,7 @@ def _selector_groups(
     return groups, focus, node_groups
 
 
-def _functional_test_source_tree(path: str, source: str, nodes: Sequence[str]) -> ast.Module | None:
+def _functional_test_source_projection(path: str, source: str, nodes: Sequence[str]) -> str | None:
     """Bind the selected test definitions and all shared module code.
 
     Only provably unreferenced top-level test bodies are excluded; their
@@ -1730,13 +1730,6 @@ def _functional_test_source_tree(path: str, source: str, nodes: Sequence[str]) -
         if any(not ast.unparse(d).startswith("pytest.mark.") for d in test.decorator_list):
             continue
         test.body = [ast.Pass()]
-    return tree
-
-
-def _functional_test_source_projection(path: str, source: str, nodes: Sequence[str]) -> str | None:
-    tree = _functional_test_source_tree(path, source, nodes)
-    if tree is None:
-        return None
     return receipts.preventive_unit_digest(
         {"schema": "hunter.functional-test-source.v1", "ast": ast.dump(tree, include_attributes=False)}
     )
@@ -2128,11 +2121,10 @@ def _local_preventive_delta(
 def _local_functional_package_delta(
     workspace: Path, prepared: tuple[Any, Any], source: str, head: str, manifest: Mapping[str, Any]
 ) -> bool:
-    """Prove unchanged slice after exact test or separately scoped producer edit.
+    """Only prove an unchanged functional slice for an exact internal test edit.
 
-    Reuse already compared the complete signed input and contract digest. For
-    a broader delta require the canonical projected dependency closure; shared
-    input, opaque source and dynamic ambiguity retain normal invalidation.
+    All other manifest fields must already agree. Shared input, opaque source,
+    broader delta or dynamic consumer ambiguity retains the normal invalidation.
     The original signed unit and exact source tree remain independently checked.
     """
     from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
@@ -2156,11 +2148,7 @@ def _local_functional_package_delta(
         )
         changes = review.parse_raw_diff(raw)
         paths = {q for change in review.target_changes(changes) for q in change.affected_paths()}
-        if paths != {path} and (
-            manifest.get("functional_dependency_projection") != "dpm-python-body-v1"
-            or not paths
-            or not paths <= graph.safe_paths
-        ):
+        if paths != {path}:
             return False
         if graph.uncertain and path in _dependency_query(snapshot, graph, tuple(graph.uncertain)).affected_paths:
             return False
@@ -2243,31 +2231,6 @@ def _local_preventive_manifests(
     for producer, consumers in graph.reverse.items():
         for consumer in consumers:
             forward.setdefault(consumer, set()).add(producer)
-
-    def dependency_closure(path: str, fixtures: set[str], body_dependencies: set[str] | None = None) -> set[str]:
-        dependencies = {path, *fixtures}
-        pending = list(dependencies)
-        while pending:
-            current = pending.pop()
-            edges = (
-                set(body_dependencies)
-                if current == path and body_dependencies is not None
-                else set(forward.get(current, ()))
-            )
-            if current.startswith("src/"):
-                edges.update(
-                    (parent / "__init__.py").as_posix()
-                    for parent in Path(current).parents
-                    if (parent / "__init__.py").as_posix() in entries
-                )
-            for dep in edges - dependencies:
-                dependencies.add(dep)
-                pending.append(dep)
-        return dependencies
-
-    from hunter.evidence_intelligence.engineering_context_authority import _functional_reference_dependencies
-
-    source_by_path = dict(snapshot.sources)
     result = {}
     inputs: dict[str, list[tuple[str, str]]] = {}
     contracts: dict[str, list[dict[str, Any]]] = {}
@@ -2280,7 +2243,20 @@ def _local_preventive_manifests(
             for parent in Path(path).parents
             if (parent / "conftest.py").as_posix() in entries
         }
-        dependencies = dependency_closure(path, fixtures)
+        dependencies = {path, *fixtures}
+        pending = list(dependencies)
+        while pending:
+            current = pending.pop()
+            edges = set(forward.get(current, ()))
+            if current.startswith("src/"):
+                edges.update(
+                    (parent / "__init__.py").as_posix()
+                    for parent in Path(current).parents
+                    if (parent / "__init__.py").as_posix() in entries
+                )
+            for dep in edges - dependencies:
+                dependencies.add(dep)
+                pending.append(dep)
         # Exact source and effective current DPM's known code/data closure.
         # Delta ambiguity is resolved independently by _local_preventive_delta.
         known = sorted((dep, entries[dep]) for dep in dependencies if dep in entries)
@@ -2336,43 +2312,19 @@ def _local_preventive_manifests(
                     + "#"
                     + receipts.preventive_unit_digest({"contracts": part["contract_ids"], "collection": member_nodes})
                 )
-                source = source_by_path.get(path)
-                projected_tree = (
-                    _functional_test_source_tree(path, source, member_nodes) if source is not None else None
-                )
+                source = dict(snapshot.sources).get(path)
                 projection = (
-                    receipts.preventive_unit_digest(
-                        {
-                            "schema": "hunter.functional-test-source.v1",
-                            "ast": ast.dump(projected_tree, include_attributes=False),
-                        }
-                    )
-                    if projected_tree is not None
-                    else None
+                    _functional_test_source_projection(path, source, member_nodes) if source is not None else None
                 )
-                # Same canonical DPM reference index, only independently
-                # unreferenced test bodies omitted. Imports at module load,
-                # shared helpers and ancestor fixtures remain real inputs.
-                direct = (
-                    _functional_reference_dependencies(graph, path, ast.unparse(projected_tree))
-                    if projected_tree is not None
-                    else None
-                )
-                projected = dependency_closure(path, fixtures, direct) if direct is not None else dependencies
-                precise = direct is not None and projected <= dependencies and projected <= entries.keys()
-                if not precise:
-                    projected = dependencies
                 package_inputs = [
                     (dep, f"functional-python {projection}" if dep == path and projection is not None else value)
                     for dep, value in known
-                    if dep in projected
                 ]
                 inputs[package_key] = package_inputs
                 contracts[package_key] = responsibility
                 result[package_key] = {
                     **manifest,
                     **({"source_projection": projection} if projection is not None else {}),
-                    **({"functional_dependency_projection": "dpm-python-body-v1"} if precise else {}),
                     "dependency_manifest": {
                         "count": len(package_inputs),
                         "sha256": receipts.preventive_unit_digest({"inputs": package_inputs}),

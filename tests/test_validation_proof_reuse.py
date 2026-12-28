@@ -1839,15 +1839,11 @@ def test_532_native_functional_packages_are_frozen_and_executed_without_duplicat
     (repo / "tests").mkdir()
     file = "tests/test_contract.py"
     journal = tmp_path / "body-log"
-    (repo / "package_helper_a.py").write_text("value = 1\n")
-    (repo / "package_helper_b.py").write_text("value = 1\n")
-    (repo / "package_helper_shared.py").write_text("value = 1\n")
     (repo / file).write_text(
         "from pathlib import Path\n"
-        "from package_helper_shared import value as shared_value\n"
         f"LOG = Path({str(journal)!r})\n"
-        "def test_a():\n    from package_helper_a import value\n    assert value == 1\n    with LOG.open('a') as f: f.write('a\\n')\n"
-        "def test_b():\n    from package_helper_b import value\n    assert value >= 1\n    with LOG.open('a') as f: f.write('b\\n')\n"
+        "def test_a():\n    with LOG.open('a') as f: f.write('a\\n')\n"
+        "def test_b():\n    with LOG.open('a') as f: f.write('b\\n')\n"
     )
     key = tmp_path / "package-key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
@@ -1922,46 +1918,3 @@ def test_532_native_functional_packages_are_frozen_and_executed_without_duplicat
     assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
     assert sorted(journal.read_text().splitlines()) == ["a", "b", "b"]
     assert resumed.seal("passed")
-    # The next correction changes a producer imported exclusively from B's
-    # body. Full-file DPM closure alone would invalidate both packages.
-    (repo / "package_helper_b.py").write_text("value = 2\n")
-    git("add", "package_helper_b.py")
-    git("commit", "-m", "signed package B producer correction")
-    producer_corrected = git("rev-parse", "HEAD")
-    next_run = reuse.LocalPreventiveRun(repo, head, producer_corrected, signer, "definition", "environment")
-    snapshot = _capture_dependency_snapshot(repo)
-    prepared = (snapshot, _prepared_graph(snapshot))
-    manifests = impact._local_preventive_manifests(repo, prepared, next_run, nodes, (), (), {file: nodes}, obligations)
-    next_run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, producer_corrected)
-    next_run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
-        repo, prepared, source, producer_corrected, manifest
-    )
-    inputs, batches = impact._execute_selectors(
-        repo,
-        nodes,
-        impact.preventive_environment(),
-        collection_nodes={file: nodes},
-        incremental=next_run,
-        manifests=manifests,
-    )
-    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
-    assert sorted(journal.read_text().splitlines()) == ["a", "b", "b", "b"]
-    assert next_run.seal("passed")
-    # A module-load dependency is shared even if cases execute independently.
-    # A change in that producer must invalidate both manifests, not be treated
-    # as a successful internal-only correction merely because pytest collects.
-    (repo / "package_helper_shared.py").write_text("value = 2\n")
-    git("add", "package_helper_shared.py")
-    git("commit", "-m", "signed shared producer correction")
-    shared_corrected = git("rev-parse", "HEAD")
-    shared_run = reuse.LocalPreventiveRun(repo, head, shared_corrected, signer, "definition", "environment")
-    snapshot = _capture_dependency_snapshot(repo)
-    prepared = (snapshot, _prepared_graph(snapshot))
-    shared_manifests = impact._local_preventive_manifests(
-        repo, prepared, shared_run, nodes, (), (), {file: nodes}, obligations
-    )
-    shared_run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, shared_corrected)
-    shared_run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
-        repo, prepared, source, shared_corrected, manifest
-    )
-    assert all(shared_run.reuse(key, manifest) is None for key, manifest in shared_manifests.items())
