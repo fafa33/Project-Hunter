@@ -43,6 +43,7 @@ import math
 import os
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -1656,3 +1657,247 @@ def verify_for_candidate(
         job_id=job_id,
         proof_digest=digest,
     )
+
+
+def reusable_preventive_unit(
+    manifest: Mapping[str, Any],
+    prior: Mapping[str, Any] | None,
+    *,
+    base: str,
+    source_verified: bool,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Resolve one authenticated local unit; never satisfy a Hosted proof consumer.
+
+    The caller must authenticate the signed checkpoint and independently rederive
+    source commit/tree/ancestry. Matching the new manifest is not proof by itself.
+    """
+    if not source_verified or prior is None or manifest.get("qualified") is not True:
+        return None
+    try:
+        stamp = datetime.fromisoformat(prior["source_created_at"])
+        moment = now or datetime.now(UTC)
+        age = (moment - stamp).total_seconds()
+        if (
+            prior.get("result") != "passed"
+            or prior.get("base") != base
+            or not receipts.is_object_sha(prior.get("source_head", ""))
+            or prior.get("manifest") != manifest
+            or prior.get("unit_digest") != receipts.preventive_unit_digest(manifest)
+            or not 0 <= age <= receipts.DEFAULT_MAX_AGE_SECONDS
+            or not isinstance(prior.get("cases"), list)
+            or not prior["cases"]
+            or not all(
+                isinstance(row, list) and len(row) == 2 and all(isinstance(v, str) and v for v in row)
+                for row in prior["cases"]
+            )
+        ):
+            return None
+        return dict(prior)
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+
+
+class LocalPreventiveRun:
+    """Existing local pre-push boundary's partial execution checkpoint.
+
+    The same signed bundle survives process/agent restart. Source HEAD/tree,
+    ancestry, base, freshness and unit manifest are checked independently.
+    No result from this class is full or Hosted proof.
+    """
+
+    def __init__(
+        self, root: Path, base: str, head: str, signer: receipts.PreventiveSigner, definition: str, environment: str
+    ):
+        self.root, self.base, self.head, self.signer = root, base, head, signer
+        self.definition, self.environment = definition, environment
+        self.content = receipts.preventive_content_identity(root)
+        self.workspace = hashlib.sha256(
+            (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
+        ).hexdigest()
+        prior = receipts.load_preventive_checkpoint(root, signer)
+        prior_valid = prior is not None and prior.get("base") == base and prior.get("workspace") == self.workspace
+        self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
+        self.environment_state: dict[str, str] = (
+            dict(prior["environment_state"])
+            if prior_valid and prior is not None and isinstance(prior.get("environment_state"), dict)
+            else {}
+        )
+        self.effective_env: dict[str, str] | None = None
+        self.environment_issue = ""
+        self.sources: dict[str, str | None] = {}
+        self.delta_resolver: Callable[[str], tuple[frozenset[str], bool]] | None = None
+        self.delta_cache: dict[str, tuple[frozenset[str], bool]] = {}
+        self.current: dict[str, dict[str, Any]] = {}
+        self.package_sha256 = ""
+        self.checkpoint_seconds = 0.0
+        self.checkpoint_writes = 0
+        self.checkpoint_failures = 0
+        self.authentication_seconds = 0.0
+        self.reused_units = 0
+        self.reused_cases = 0
+
+    @classmethod
+    def open(cls, root: Path, base: str, head: str, env: Mapping[str, str]) -> LocalPreventiveRun | None:
+        began = time.monotonic()
+        try:
+            signer = receipts.preventive_signer(root, head)
+            if signer is None or receipts._run_preventive_git(root, "rev-parse", "HEAD") != head:
+                return None
+            run = cls(root, base, head, signer, receipts.definition_identity(root), "")
+            run.effective_env = dict(env)
+            try:
+                run.environment_state = receipts.preventive_environment_snapshot(env, root, run.environment_state)
+                run.environment = run.environment_state["identity"]
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable) as exc:
+                run.environment_state = {}
+                run.environment_issue = (
+                    str(exc) if isinstance(exc, receipts.ValidationEvidenceUnavailable) else type(exc).__name__
+                )
+            run.authentication_seconds = time.monotonic() - began
+            return run
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            return None
+
+    def _source_valid(self, row: Mapping[str, Any]) -> bool:
+        source = row.get("source_head")
+        if not isinstance(source, str) or not receipts.is_object_sha(source):
+            return False
+        if source not in self.sources:
+            try:
+                # The record signer is not an admission authority. Reverify the
+                # actual signed source Git object under the local signers policy.
+                receipts._run_preventive_git(
+                    self.root,
+                    "-c",
+                    "gpg.format=ssh",
+                    "-c",
+                    "gpg.ssh.program=/usr/bin/ssh-keygen",
+                    "-c",
+                    f"gpg.ssh.allowedSignersFile={self.signer.signers}",
+                    "verify-commit",
+                    source,
+                )
+                self.sources[source] = (
+                    receipts.tree_identity(receipts._run_preventive_git(self.root, "rev-parse", f"{source}^{{tree}}"))
+                    if receipts._run_preventive_git(self.root, "merge-base", self.base, source) == self.base
+                    and receipts._run_preventive_git(self.root, "merge-base", source, self.head) == source
+                    else None
+                )
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                self.sources[source] = None
+        try:
+            return self.sources[source] is not None and row.get("source_tree") == self.sources[source]
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            return False
+
+    def reuse(self, path: str, manifest: Mapping[str, Any]) -> dict[str, Any] | None:
+        row = self.units.get(path)
+        if not isinstance(row, dict):
+            return None
+        began = time.monotonic()
+        try:
+            prior = reusable_preventive_unit(manifest, row, base=self.base, source_verified=self._source_valid(row))
+            if prior is None:
+                return None
+            source = prior["source_head"]
+            if source != self.head:
+                if self.delta_resolver is None:
+                    return None
+                if source not in self.delta_cache:
+                    self.delta_cache[source] = self.delta_resolver(source)
+                affected, unknown = self.delta_cache[source]
+                if unknown or path in affected:
+                    return None
+            return prior
+        finally:
+            self.authentication_seconds += time.monotonic() - began
+
+    def remember(
+        self,
+        path: str,
+        manifest: dict[str, Any],
+        cases: list[list[str]],
+        *,
+        passed: bool,
+    ) -> bool:
+        # Capture even successful but non-qualified units for history; they are
+        # never eligible for reuse. Every completed batch is atomically durable.
+        previous = self.units.get(path)
+        previous_current = self.current.get(path)
+        try:
+            previous = self.units.get(path, {})
+            self.units[path] = {
+                "source_head": self.head,
+                "source_tree": self.content,
+                "base": self.base,
+                "source_created_at": datetime.now(UTC).isoformat(),
+                "manifest": manifest,
+                "unit_digest": receipts.preventive_unit_digest(manifest),
+                "cases": cases,
+                "result": "passed" if passed else "failed",
+            }
+            self.current[path] = {
+                "outcome": "executed" if passed else "failed",
+                "source_head": self.head,
+                "unit_digest": self.units[path]["unit_digest"],
+            }
+            if self.seal("partial"):
+                return True
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            self.checkpoint_failures += 1
+        # A refused write cannot later turn into a newly signed successful
+        # unit merely because a different checkpoint write succeeds.
+        if previous:
+            self.units[path] = previous
+        else:
+            self.units.pop(path, None)
+        if previous_current:
+            self.current[path] = previous_current
+        else:
+            self.current.pop(path, None)
+        return False
+
+    def remember_reuse(self, path: str, prior: Mapping[str, Any]) -> None:
+        self.current[path] = {
+            "outcome": "reused",
+            "source_head": prior["source_head"],
+            "unit_digest": prior["unit_digest"],
+        }
+
+    def seal(self, state: str) -> bool:
+        began = time.monotonic()
+        try:
+            if (
+                receipts._run_preventive_git(self.root, "rev-parse", "HEAD") != self.head
+                or receipts.preventive_content_identity(self.root) != self.content
+            ):
+                self.checkpoint_failures += 1
+                return False
+            if state != "partial" and self.reused_units and self.effective_env is not None:
+                stamp, _, _ = receipts._preventive_environment_inventory(self.effective_env, self.root)
+                if stamp != self.environment_state.get("stat"):
+                    self.checkpoint_failures += 1
+                    return False
+            document = {
+                "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+                "trusted_proof": False,
+                "base": self.base,
+                "workspace": self.workspace,
+                "units": self.units,
+                "environment_state": self.environment_state,
+                "current": {"head": self.head, "tree": self.content, "state": state, "units": self.current},
+            }
+            if not receipts.store_preventive_checkpoint(self.root, document, self.signer):
+                self.checkpoint_failures += 1
+                return False
+            self.package_sha256 = hashlib.sha256(
+                receipts.preventive_checkpoint_path(self.root).read_bytes()
+            ).hexdigest()
+            self.checkpoint_writes += 1
+            return True
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            self.checkpoint_failures += 1
+            return False
+        finally:
+            self.checkpoint_seconds += time.monotonic() - began

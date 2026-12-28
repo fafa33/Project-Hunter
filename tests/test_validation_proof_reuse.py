@@ -1389,3 +1389,204 @@ def test_532_shadow_zero_prediction_is_not_successful_sample():
     }
     previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
     assert reuse.compare_shadow_observations(plan, current, previous)["sample_eligible"] is False
+
+
+@pytest.mark.parametrize("problem", [None, "failed", "unqualified", "changed", "foreign", "expired", "unverified"])
+def test_532_local_preventive_unit_reuse_refuses_uncertain_or_untrusted_evidence(problem):
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    manifest = {
+        "qualified": True,
+        "definition": "d" * 64,
+        "environment": "e" * 64,
+        "inputs": [["tests/test_unit.py", "1" * 40]],
+        "argv": ["tests/test_unit.py::test_case"],
+        "collection": ["tests/test_unit.py::test_case"],
+    }
+    prior = {
+        "result": "passed",
+        "source_head": HEAD,
+        "base": "c" * 40,
+        "source_created_at": now.isoformat(),
+        "manifest": manifest,
+        "unit_digest": receipts.preventive_unit_digest(manifest),
+        "cases": [["tests.test_unit", "test_case"]],
+    }
+    current = dict(manifest)
+    if problem == "failed":
+        prior["result"] = "failed"
+    elif problem == "unqualified":
+        current["qualified"] = False
+    elif problem == "changed":
+        current["environment"] = "f" * 64
+    elif problem == "foreign":
+        prior["base"] = FOREIGN_HEAD
+    elif problem == "expired":
+        prior["source_created_at"] = (now - timedelta(days=8)).isoformat()
+    result = reuse.reusable_preventive_unit(
+        current, prior, base="c" * 40, source_verified=problem != "unverified", now=now
+    )
+    assert (result is not None) is (problem is None)
+
+
+def test_532_local_preventive_signed_partial_survives_failure_restart_and_new_head(tmp_path, monkeypatch):
+    """Native Git and SSH signature, not a mocked cache acceptance."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    key = tmp_path / "test-ephemeral-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "test-signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_a.py").write_text("def test_pass(): assert True\n")
+    (repo / "tests/test_b.py").write_text("def test_fail(): assert False\n")
+    (repo / "tests/test_c.py").write_text("def test_changed(): assert True\n")
+    (repo / "unrelated.txt").write_text("before")
+    git("add", ".")
+    git("commit", "-m", "signed base")
+    original = git("rev-parse", "HEAD")
+    (repo / "unrelated.txt").write_text("first")
+    git("add", ".")
+    git("commit", "-m", "signed source")
+    first = git("rev-parse", "HEAD")
+    # HOME and injected config cannot replace the OS account signer policy.
+    import pwd
+    from types import SimpleNamespace
+
+    trusted_home = tmp_path / "trusted-home"
+    trusted_home.mkdir()
+    (trusted_home / ".gitconfig").write_text(
+        f'[gpg]\n    format = ssh\n[gpg "ssh"]\n    allowedSignersFile = {signers}\n'
+        f"[user]\n    signingkey = {key}\n"
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(trusted_home)))
+        patch.setenv("HOME", str(repo))
+        patch.setenv("GIT_CONFIG_GLOBAL", str(repo / "forged-config"))
+        assert receipts.preventive_signer(repo, first) == signer
+    manifest = {"qualified": True, "environment": "fixed", "collection": ["tests/test_a.py::test_pass"]}
+    cases = [["tests.test_a", "test_pass"]]
+    run = reuse.LocalPreventiveRun(repo, original, first, signer, "definition", "environment")
+    run.remember("tests/test_a.py", manifest, cases, passed=True)
+    run.remember("tests/test_b.py", manifest, [], passed=False)
+    run.remember("tests/test_c.py", manifest, cases, passed=True)
+    assert run.seal("blocked")
+    package = receipts.load_preventive_checkpoint(repo, signer)
+    assert package["current"]["state"] == "blocked"
+    assert package["units"]["tests/test_a.py"]["result"] == "passed"
+    assert package["units"]["tests/test_b.py"]["result"] == "failed"
+    (repo / "tests/test_b.py").write_text("def test_fail(): assert True\n")
+    (repo / "tests/test_c.py").write_text("def test_changed(): assert 1 == 1\n")
+    git("add", "tests/test_b.py", "tests/test_c.py")
+    git("commit", "-m", "signed correction")
+    second = git("rev-parse", "HEAD")
+    resumed = reuse.LocalPreventiveRun(repo, original, second, signer, "definition", "environment")
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    snap = _capture_dependency_snapshot(repo)
+    prepared = (snap, _prepared_graph(snap))
+    affected, ambiguous = impact._local_preventive_delta(repo, prepared, first, second)
+    assert not ambiguous and affected == {"tests/test_b.py", "tests/test_c.py"}
+    resumed.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, second)
+    prior = resumed.reuse("tests/test_a.py", manifest)
+    assert prior is not None and prior["source_head"] == first
+    assert resumed.reuse("tests/test_b.py", manifest) is None
+    assert resumed.reuse("tests/test_c.py", manifest) is None
+    assert resumed.reuse("tests/test_unrun.py", manifest) is None
+    assert resumed.reuse("tests/test_a.py", {**manifest, "environment": "changed"}) is None
+    resumed.remember_reuse("tests/test_a.py", prior)
+    resumed.remember("tests/test_b.py", manifest, cases, passed=True)
+    assert resumed.seal("passed")
+    combined = receipts.load_preventive_checkpoint(repo, signer)
+    assert combined["current"]["head"] == second
+    assert combined["current"]["units"]["tests/test_a.py"]["outcome"] == "reused"
+    assert combined["current"]["units"]["tests/test_b.py"]["outcome"] == "executed"
+    # Same package with a broken signature does not survive re-open.
+    path = receipts.preventive_checkpoint_path(repo)
+    import base64
+    import json
+
+    envelope = json.loads(path.read_bytes())
+    envelope["signature"] = base64.b64encode(b"forged").decode()
+    path.write_text(json.dumps(envelope))
+    assert receipts.load_preventive_checkpoint(repo, signer) is None
+    with monkeypatch.context() as patch:
+        patch.setenv("GIT_DIR", str(tmp_path / "fake.git"))
+        patch.setenv("GIT_CONFIG_COUNT", "1")
+        patch.setenv("GIT_CONFIG_KEY_0", "gpg.format")
+        patch.setenv("GIT_CONFIG_VALUE_0", "openpgp")
+        assert receipts._run_preventive_git(repo, "rev-parse", "HEAD") == second
+        patch.setattr(receipts, "store_preventive_checkpoint", lambda *args: False)
+        assert not resumed.remember("tests/test_new.py", manifest, cases, passed=True)
+        assert "tests/test_new.py" not in resumed.units and "tests/test_new.py" not in resumed.current
+
+
+def test_532_local_preventive_requires_exact_collection():
+    import hunter_ci_impact as impact
+
+    collected = ["tests/test_unit.py::test_a[1]", "tests/test_unit.py::test_a[2]"]
+    assert impact._checkpoint_matches_collection(
+        [["tests.test_unit", "test_a[1]"], ["tests.test_unit", "test_a[2]"]], collected
+    )
+    assert not impact._checkpoint_matches_collection([["tests.test_unit", "test_a[1]"]], collected)
+    assert not impact._checkpoint_matches_collection(
+        [["tests.test_unit", "test_a[1]"], ["tests.test_unit", "test_a[1]"]], collected
+    )
+
+
+def test_532_environment_fast_witness_rejects_restored_mtime(tmp_path, monkeypatch):
+    """Signed prior byte digest is reused only while OS file identity is stable."""
+    import os
+
+    path = tmp_path / "installed.py"
+    path.write_text("before")
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(path)
+        return receipts.preventive_unit_digest({"stamp": stamp}), {path: stamp}, True
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
+    first = receipts.preventive_environment_snapshot({})
+    before = path.stat()
+    assert receipts.preventive_environment_snapshot({}, previous=first) == first
+    path.write_text("after!")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    second = receipts.preventive_environment_snapshot({}, previous=first)
+    assert path.stat().st_mtime_ns == before.st_mtime_ns
+    assert path.stat().st_size == before.st_size
+    assert second["stat"] != first["stat"] and second["bytes"] != first["bytes"]
+    assert second["identity"] != first["identity"]
+
+
+def test_532_verified_collection_reuse_requires_fresh_exact_nodes(tmp_path):
+    import hunter_ci_impact as impact
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    first = "tests/test_a.py::test_a"
+    second = "tests/test_b.py::test_b"
+    (tests / "test_a.py").write_text("import pytest\n@pytest.mark.parametrize('x',[1,2])\ndef test_a(x): assert x\n")
+    (tests / "test_b.py").write_text("def test_b(): assert True\n")
+    summary, counts, nodes = impact._collect_selected_batches(
+        tmp_path, (first, second), impact.preventive_environment(), focused_files=(), focused_nodes=()
+    )
+    assert summary["state"] == "collectable_not_executed" and counts["tests/test_a.py"] == 2
+    assert not impact._checkpoint_matches_collection([["tests.test_a", "test_a[1]"]], nodes["tests/test_a.py"])
+
+
+def test_532_local_checkpoint_resume_keeps_hosted_independent(monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert reuse.LocalPreventiveRun.open(tmp_path, HEAD, HEAD, {}) is None

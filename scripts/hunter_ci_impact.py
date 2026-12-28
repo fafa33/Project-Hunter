@@ -68,6 +68,15 @@ GIT_REPOSITORY_ENV: tuple[str, ...] = (
 PREVENTIVE_ENV_DENYLIST: tuple[str, ...] = (
     "PYTEST_ADDOPTS",
     "PYTEST_PLUGINS",
+    # The remote transport has no test semantics. Scrub it from the actual
+    # subprocess environment so reconnecting does not manufacture drift.
+    "SSH_CLIENT",
+    "SSH_CONNECTION",
+    "SSH_TTY",
+    "TMUX",
+    "TMUX_PANE",
+    "TERM_SESSION_ID",
+    "_",
     "HUNTER_EARLY_TEST_PATHS",
     "HUNTER_INCREMENTAL_SHADOW_REPORT",
     "HUNTER_575_PRODUCT_OVERLAY",
@@ -276,6 +285,7 @@ class SelectionTrace:
         self.unknown_paths: frozenset[str] = frozenset()
         self.coverage_inventory: dict[str, Any] | None = None
         self.coverage_content_identity: str | None = None
+        self.verified_reused: dict[str, tuple[str, str, tuple[str, ...]]] = {}
 
     def _allow(self, now: float, *, active: float = 0.0) -> bool:
         if self.stopped:
@@ -1580,6 +1590,17 @@ def _execute_selector_batch(
             and all(junit_selector_verdict(node, outcomes)[0] for node in focused_nodes)
         ),
         "duration_seconds": round(time.monotonic() - started, 2),
+        "_checkpoint_cases": (
+            [[case["module"], case["name"]] for case in outcomes]
+            if (
+                completed.returncode == 0
+                and not error
+                and counts.get("tests") == len(outcomes)
+                and not any(counts.get(k) for k in ("failures", "errors", "skipped"))
+                and all(case.get("status") == "passed" for case in outcomes)
+            )
+            else []
+        ),
     }
 
 
@@ -1680,7 +1701,8 @@ def _collect_selected_batches(
     *,
     focused_files: Sequence[str],
     focused_nodes: Sequence[str],
-) -> tuple[dict[str, Any] | None, dict[str, int]]:
+    require_inventory: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, int], dict[str, tuple[str, ...]]]:
     """Use native pytest collection, not AST existence, before any multi-file test body.
 
     One-file execution already collects its whole invocation before running any
@@ -1689,8 +1711,8 @@ def _collect_selected_batches(
     is still mandatory and environment-deferred nodes are never credited.
     """
     groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
-    if len(groups) < 2:
-        return None, {}
+    if len(groups) < 2 and not require_inventory:
+        return None, {}, {}
     began = time.monotonic()
 
     def collect(path: str) -> dict[str, Any]:
@@ -1709,7 +1731,8 @@ def _collect_selected_batches(
                     stderr=subprocess.STDOUT,
                     text=True,
                 )
-            nodes = {line for line in completed.stdout.splitlines() if line.startswith(path + "::")}
+            collected_nodes = tuple(line for line in completed.stdout.splitlines() if line.startswith(path + "::"))
+            nodes = set(collected_nodes)
             missing = [
                 selector
                 for selector in required
@@ -1723,12 +1746,15 @@ def _collect_selected_batches(
                 "returncode": completed.returncode,
                 "missing_selectors": missing,
                 "collected": len(nodes),
+                "nodes": collected_nodes if len(nodes) == len(collected_nodes) else (),
             }
         except (OSError, UnicodeError, subprocess.SubprocessError):
             return {"file": path, "returncode": None, "missing_selectors": list(required), "collected": 0}
 
     # Bounded parallel native collection avoids serial startup waste; no test
     # body is executed in this phase and no external API or new authority is used.
+    if not groups:
+        return None, {}, {}
     with ThreadPoolExecutor(max_workers=min(3, len(groups))) as pool:
         rows = list(pool.map(collect, sorted(groups)))
     failed = [row for row in rows if row["returncode"] != 0 or row["missing_selectors"] or not row["collected"]]
@@ -1740,7 +1766,171 @@ def _collect_selected_batches(
         "failed_batches": failed,
         "duration_seconds": round(time.monotonic() - began, 6),
     }
-    return summary, {row["file"]: row["collected"] for row in rows}
+    return summary, {row["file"]: row["collected"] for row in rows}, {row["file"]: row.get("nodes", ()) for row in rows}
+
+
+def _checkpoint_matches_collection(cases: Sequence[Sequence[str]], collected: Sequence[str]) -> bool:
+    """Match the exact concrete collection, not a count or a selector prefix."""
+    expected = [_junit_selector_identity(node) for node in collected]
+    actual = [tuple(row) for row in cases]
+    return (
+        bool(expected)
+        and None not in expected
+        and len(set(expected)) == len(expected)
+        and (len(set(actual)) == len(actual) and set(actual) == set(expected))
+    )
+
+
+def _local_preventive_delta(
+    workspace: Path,
+    prepared: tuple[Any, Any],
+    source: str,
+    head: str,
+) -> tuple[frozenset[str], bool]:
+    """The existing DPM delta is the local checkpoint invalidation authority.
+
+    Unmapped/uncertain delta inputs remain execution-required. This is the
+    ordinary LOCAL preventive selection contract, never a full Hosted proof.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
+
+    if not receipts.is_object_sha(source) or not receipts.is_object_sha(head):
+        return frozenset(), True
+    if source == head:
+        return frozenset(), False
+    try:
+        # Source Git object/signature/ancestry were checked by the receipt reader.
+        if receipts._run_preventive_git(workspace, "rev-list", "--merges", f"{source}..{head}"):
+            return frozenset(), True
+        raw = receipts._run_preventive_git(
+            workspace, "diff", "--raw", "-z", "-M", "--abbrev=40", "--no-color", source, head, "--"
+        )
+        changes = review.parse_raw_diff(raw)
+        paths = tuple(sorted({path for change in review.target_changes(changes) for path in change.affected_paths()}))
+        if not paths:
+            return frozenset(), False
+        if any(receipts.is_definition_path(path) for path in paths):
+            return frozenset(), True
+        closure = _dependency_query(*prepared, paths)
+        affected = set(closure.affected_paths)
+        if closure.unknown_paths:
+            return frozenset(affected), True
+        if "docs/DEFECT_REGISTRY.json" in paths:
+            # The existing delta contract selector retains old/new obligations,
+            # including removals; do not blanket-invalidate unchanged contracts.
+            for obligation in registry_contract_obligations(workspace, source, head):
+                affected.update(
+                    _selector_file(node)
+                    for node in (*obligation["selectors"], *obligation.get("consumer_selectors", ()))
+                )
+        return frozenset(affected), False
+    except (
+        OSError,
+        ValueError,
+        UnicodeError,
+        KeyError,
+        subprocess.SubprocessError,
+        receipts.ValidationEvidenceUnavailable,
+        review.GitEvidenceUnavailable,
+    ):
+        return frozenset(), True
+
+
+def _local_preventive_manifests(
+    workspace: Path,
+    prepared: tuple[Any, Any],
+    incremental: Any,
+    selectors: Sequence[str],
+    focused_files: Sequence[str],
+    focused_nodes: Sequence[str],
+    collection: Mapping[str, tuple[str, ...]],
+    obligations: Sequence[Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """One exact DPM snapshot; compact independent dependency manifest per unit.
+
+    The signed source tree and the existing definition identify the graph from
+    which the dependency digest is derived. Bind the actual selected batch,
+    current native collection, local execution environment, and effective
+    obligation projection. Never bind an unrelated HEAD into unit equality.
+    """
+    snapshot, graph = prepared
+    groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
+    entries: dict[str, str] = {}
+    complete = False
+    try:
+        head = incremental.head
+        if snapshot.revision != head or snapshot.inventory_error or graph.unreadable:
+            raise ValueError("unavailable exact dependency snapshot")
+        env = repository_independent_environment()
+        env["GIT_NO_REPLACE_OBJECTS"] = "1"
+        raw = subprocess.check_output(("git", "ls-tree", "-r", "-z", "--end-of-options", head), cwd=workspace, env=env)
+        for row in raw.split(b"\0"):
+            if not row:
+                continue
+            meta, name = row.split(b"\t", 1)
+            if not meta.startswith((b"100644 blob ", b"100755 blob ")):
+                raise ValueError("unsupported tracked input")
+            entries[os.fsdecode(name)] = meta.decode("ascii")
+        if set(snapshot.paths) != set(entries):
+            raise ValueError("incomplete dependency inventory")
+        for path, content in snapshot.sources:
+            if content is None:
+                raise ValueError("unreadable dependency input")
+            data = content.encode()
+            oid = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+            if entries[path].rsplit(" ", 1)[-1] != oid:
+                raise ValueError("dependency snapshot does not match signed tree")
+        complete = receipts.preventive_content_identity(workspace) == incremental.content
+    except (
+        OSError,
+        ValueError,
+        UnicodeError,
+        KeyError,
+        subprocess.SubprocessError,
+        receipts.ValidationEvidenceUnavailable,
+    ):
+        complete = False
+    forward: dict[str, set[str]] = {}
+    for producer, consumers in graph.reverse.items():
+        for consumer in consumers:
+            forward.setdefault(consumer, set()).add(producer)
+    fixtures = {path for path in entries if Path(path).name == "conftest.py"}
+    result = {}
+    for path in groups:
+        nodes = collection.get(path, ())
+        dependencies = {path, *fixtures}
+        pending = list(dependencies)
+        while pending:
+            current = pending.pop()
+            edges = set(forward.get(current, ()))
+            if current.startswith("src/"):
+                edges.update(
+                    (parent / "__init__.py").as_posix()
+                    for parent in Path(current).parents
+                    if (parent / "__init__.py").as_posix() in entries
+                )
+            for dep in edges - dependencies:
+                dependencies.add(dep)
+                pending.append(dep)
+        # Exact source and effective current DPM's known code/data closure.
+        # Delta ambiguity is resolved independently by _local_preventive_delta.
+        known = sorted((dep, entries[dep]) for dep in dependencies if dep in entries)
+        unit_contract = []
+        for item in obligations:
+            primary = tuple(node for node in item.get("selectors", ()) if _selector_file(str(node)) == path)
+            consumers = tuple(node for node in item.get("consumer_selectors", ()) if _selector_file(str(node)) == path)
+            if primary or consumers:
+                unit_contract.append({**item, "selectors": primary, "consumer_selectors": consumers})
+        result[path] = {
+            "qualified": bool(complete and incremental.environment and nodes and dependencies <= entries.keys()),
+            "definition": incremental.definition,
+            "environment": incremental.environment,
+            "dependency_manifest": {"count": len(known), "sha256": receipts.preventive_unit_digest({"inputs": known})},
+            "contracts": receipts.preventive_unit_digest({"applicable": unit_contract}),
+            "argv": list(_batch_arguments(groups[path], path if path in focus else None, node_groups.get(path, ()))),
+            "collection": list(nodes),
+        }
+    return result
 
 
 def _execute_selectors(
@@ -1751,6 +1941,9 @@ def _execute_selectors(
     focused_files: Sequence[str] = (),
     focused_nodes: Sequence[str] = (),
     collected_sizes: Mapping[str, int] | None = None,
+    collection_nodes: Mapping[str, tuple[str, ...]] | None = None,
+    incremental: Any = None,
+    manifests: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[tuple[dict[str, Any], ...], list[dict[str, Any]]]:
     """Group selectors by test file and execute one deterministic batch per file.
 
@@ -1775,13 +1968,69 @@ def _execute_selectors(
         ),
     )
     for index, selector_file in enumerate(ordered_files):
-        results, batch = _execute_selector_batch(
-            workspace,
-            tuple(groups[selector_file]),
-            env,
-            focused_file=selector_file if selector_file in focus else None,
-            focused_nodes=tuple(node_groups.get(selector_file, ())),
-        )
+        manifest = (manifests or {}).get(selector_file)
+        collected = (collection_nodes or {}).get(selector_file, ())
+        prior = incremental.reuse(selector_file, manifest) if incremental is not None and manifest else None
+        results: tuple[dict[str, Any], ...]
+        if prior is not None and _checkpoint_matches_collection(prior["cases"], collected):
+            outcomes = [{"module": module, "name": name, "status": "passed"} for module, name in prior["cases"]]
+            witnessed = [
+                junit_selector_verdict(node, outcomes)
+                for node in (*groups[selector_file], *node_groups.get(selector_file, ()))
+            ]
+            if not all(item[0] for item in witnessed):
+                prior = None
+        else:
+            prior = None
+        if prior is not None:
+            results = tuple(
+                {
+                    "selector": selector,
+                    "exists": True,
+                    "pytest_returncode": 0,
+                    "outcome": "reused",
+                    "source_head": prior["source_head"],
+                    "unit_digest": prior["unit_digest"],
+                    **witnessed[i][2],
+                }
+                for i, selector in enumerate(groups[selector_file])
+            )
+            batch = {
+                "selector_file": selector_file,
+                "selectors": len(results),
+                "pytest_returncode": 0,
+                "tests": len(prior["cases"]),
+                "focused_file": bool(selector_file in focus or selector_file in node_groups),
+                "focused_file_passed": bool(selector_file in focus or selector_file in node_groups),
+                "focused_nodes": len(node_groups.get(selector_file, ())),
+                "duration_seconds": 0.0,
+                "reused": True,
+                "source_head": prior["source_head"],
+                "unit_digest": prior["unit_digest"],
+            }
+            incremental.remember_reuse(selector_file, prior)
+            incremental.reused_units += 1
+            incremental.reused_cases += len(prior["cases"])
+        else:
+            results, batch = _execute_selector_batch(
+                workspace,
+                tuple(groups[selector_file]),
+                env,
+                focused_file=selector_file if selector_file in focus else None,
+                focused_nodes=tuple(node_groups.get(selector_file, ())),
+            )
+            cases = batch.pop("_checkpoint_cases", [])
+            if incremental is not None and manifest is not None:
+                passed = (
+                    batch.get("pytest_returncode") == 0
+                    and bool(cases)
+                    and _checkpoint_matches_collection(cases, collected)
+                    and all(result["outcome"] == "executed" for result in results)
+                    and (not batch.get("focused_file") or batch.get("focused_file_passed"))
+                )
+                durable = incremental.remember(selector_file, manifest, cases, passed=bool(passed))
+                if not durable:
+                    batch["checkpoint_refused"] = True
         batches.append(batch)
         # Expose bounded per-file progress and measured cost without raw
         # test output. Only the completed exact-tree record is proof.
@@ -1790,8 +2039,9 @@ def _execute_selectors(
             by_selector[result["selector"]] = result
         if (
             batch.get("pytest_returncode") != 0
+            or batch.get("checkpoint_refused")
             or (batch.get("focused_file") and not batch.get("focused_file_passed"))
-            or any(result["outcome"] != "executed" for result in results)
+            or any(result["outcome"] not in {"executed", "reused"} for result in results)
         ):
             # A definitive refusal cannot become PASS. Retain every pending
             # obligation explicitly, but do not continue spending on a
@@ -1838,6 +2088,7 @@ def execute_obligations(
     focused_files: Sequence[str] = (),
     focused_nodes: Sequence[str] = (),
     trace: SelectionTrace | None = None,
+    preventive_snapshot: tuple[Any, Any] | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Run applicable selectors against exact content and bind the outcome."""
     started = time.monotonic()
@@ -1961,11 +2212,64 @@ def execute_obligations(
         execution["workspace_history"] = history
         print("[Hunter Preventive Workspace History] " + json.dumps(history, sort_keys=True), flush=True)
     history_blocked = history is not None and history["state"] == "blocked"
-    collection, collected_sizes = (
-        (None, {})
-        if history_blocked
+    incremental = None
+    if not history_blocked and preventive_snapshot is not None and trace is not None and trace.base and trace.head:
+        from hunter_validation_reuse import LocalPreventiveRun
+
+        incremental = LocalPreventiveRun.open(workspace, trace.base, trace.head, env)
+    # Do not silently spend the existing full validation budget after a
+    # local Writer's required evidence preparation failed. Unsigned/Hosted
+    # consumers retain their original ordinary-execution path.
+    environment_issue = (
+        incremental.environment_issue or "environment witness unavailable"
+        if incremental is not None and not incremental.environment
+        else ""
+    )
+    prior_qualified = bool(
+        incremental is not None
+        and any(
+            isinstance(row, dict)
+            and row.get("result") == "passed"
+            and isinstance(row.get("manifest"), dict)
+            and row["manifest"].get("qualified") is True
+            and row["manifest"].get("definition") == incremental.definition
+            for row in incremental.units.values()
+        )
+    )
+    incremental_issue = environment_issue if prior_qualified else ""
+    if environment_issue and not prior_qualified:
+        execution["incremental"] = {"trusted_proof": False, "state": "execution_only", "reason": environment_issue}
+    if (
+        incremental is None
+        and not history_blocked
+        and preventive_snapshot is not None
+        and trace is not None
+        and trace.head is not None
+        and not os.environ.get("GITHUB_ACTIONS")
+        and receipts.preventive_checkpoint_path(workspace).is_file()
+    ):
+        try:
+            signed = "gpgsig -----BEGIN SSH SIGNATURE-----" in receipts._run_preventive_git(
+                workspace, "cat-file", "-p", trace.head
+            )
+            if signed:
+                incremental_issue = "existing signed Writer checkpoint cannot be authenticated"
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable):
+            incremental_issue = "existing local checkpoint source cannot be authenticated"
+    prerequisites_blocked = history_blocked or bool(incremental_issue)
+    if incremental_issue:
+        execution["incremental"] = {"trusted_proof": False, "state": "unready", "reason": incremental_issue}
+        print("[Hunter Preventive Incremental] UNREADY: " + incremental_issue, flush=True)
+    collection, collected_sizes, collection_nodes = (
+        (None, {}, {})
+        if prerequisites_blocked
         else _collect_selected_batches(
-            workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
+            workspace,
+            selectors,
+            env,
+            focused_files=focused_files,
+            focused_nodes=local_nodes,
+            require_inventory=incremental is not None,
         )
     )
     if collection is not None:
@@ -1980,7 +2284,7 @@ def execute_obligations(
             collection["identity_changed"] = True
         execution["collection"] = collection
         print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
-    if history_blocked or (collection is not None and collection["state"] == "blocked"):
+    if prerequisites_blocked or (collection is not None and collection["state"] == "blocked"):
         test_inputs = tuple(
             {
                 "selector": selector,
@@ -1995,13 +2299,35 @@ def execute_obligations(
                 "error": (
                     "did not execute: historical workspace objects unavailable"
                     if history_blocked
-                    else "did not execute: selected collection refused before execution"
+                    else (
+                        "did not execute: incremental evidence unavailable"
+                        if incremental_issue
+                        else "did not execute: selected collection refused before execution"
+                    )
                 ),
             }
             for selector in selectors
         )
         batches: list[dict[str, Any]] = []
     else:
+        manifests = (
+            _local_preventive_manifests(
+                workspace,
+                preventive_snapshot,
+                incremental,
+                selectors,
+                focused_files,
+                local_nodes,
+                collection_nodes,
+                obligations,
+            )
+            if incremental is not None and preventive_snapshot is not None
+            else {}
+        )
+        if incremental is not None and preventive_snapshot is not None:
+            incremental.delta_resolver = lambda source: _local_preventive_delta(
+                workspace, preventive_snapshot, source, incremental.head
+            )
         test_inputs, batches = _execute_selectors(
             workspace,
             selectors,
@@ -2009,8 +2335,12 @@ def execute_obligations(
             focused_files=focused_files,
             focused_nodes=local_nodes,
             collected_sizes=collected_sizes,
+            collection_nodes=collection_nodes,
+            incremental=incremental,
+            manifests=manifests,
         )
-    execution["invocations"] = len(batches)
+    execution["invocations"] = sum(not batch.get("reused") for batch in batches)
+    execution["reused_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "reused")
     execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")
     execution["batches"] = batches
     failed_focus = [
@@ -2025,7 +2355,7 @@ def execute_obligations(
     pending_focus = sorted(requested_focus - completed_focus)
     execution["focused_files_passed"] = len(completed_focus) - len(failed_focus)
     execution["pending_focused_files"] = pending_focus
-    blocked = [item for item in test_inputs if item["outcome"] != "executed"]
+    blocked = [item for item in test_inputs if item["outcome"] not in {"executed", "reused"}]
     error = ""
     if blocked:
         error = "focused selectors did not execute successfully: " + ", ".join(
@@ -2050,9 +2380,43 @@ def execute_obligations(
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
     collection_blocked = collection is not None and collection["state"] == "blocked"
+    checkpoint_refused = any(batch.get("checkpoint_refused") for batch in batches)
+    if checkpoint_refused:
+        error += ("; " if error else "") + "successful unit could not be durably authenticated"
     code = (
-        2 if history_blocked or collection_blocked or blocked or failed_focus or pending_focus or not unchanged else 0
+        2
+        if prerequisites_blocked
+        or collection_blocked
+        or checkpoint_refused
+        or blocked
+        or failed_focus
+        or pending_focus
+        or not unchanged
+        else 0
     )
+    if incremental is not None and not incremental_issue:
+        sealed = incremental.seal("passed" if code == 0 else "blocked")
+        if not sealed:
+            code = 2
+            error += "; composite incremental evidence could not be durably authenticated"
+        execution["incremental"] = {
+            "trusted_proof": False,
+            "state": "refused" if not sealed else ("execution_only" if environment_issue else "authenticated"),
+            "reason": environment_issue,
+            "reused_units": incremental.reused_units,
+            "reused_cases": incremental.reused_cases,
+            "checkpoint_writes": incremental.checkpoint_writes,
+            "checkpoint_failures": incremental.checkpoint_failures,
+            "authentication_seconds": round(incremental.authentication_seconds, 6),
+            "checkpoint_seconds": round(incremental.checkpoint_seconds, 6),
+            "package_sha256": incremental.package_sha256 if sealed else "",
+        }
+        if sealed and trace is not None:
+            trace.verified_reused = {
+                row["selector"]: (row["source_head"], row["unit_digest"], tuple(row["cases"]))
+                for row in test_inputs
+                if row["outcome"] == "reused"
+            }
     record = _evidence_record(
         obligations=obligations,
         content_identity=content_identity,
@@ -2083,6 +2447,7 @@ def exact_coverage_inventory(
     documents = []
     digests = []
     env = repository_independent_environment()
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
     try:
         for revision in revisions:
             blob = subprocess.check_output(
@@ -2216,7 +2581,15 @@ def _coverage_observation(record: dict[str, Any], trace: SelectionTrace, workspa
             duplicate.add(name)
         seen.add(name)
         if (
-            item.get("outcome") == "executed"
+            (
+                item.get("outcome") == "executed"
+                or (
+                    item.get("outcome") == "reused"
+                    and name in trace.verified_reused
+                    and trace.verified_reused[name]
+                    == (item.get("source_head"), item.get("unit_digest"), tuple(item.get("cases", ())))
+                )
+            )
             and item.get("exists") is True
             and item.get("pytest_returncode") == 0
             and type(item.get("tests")) is int
@@ -2292,6 +2665,7 @@ def decode_coverage_observation(
     head: str,
     content_identity: str,
     workspace: Path,
+    expected_reused: Mapping[str, tuple[str, str, tuple[str, ...]]] | None = None,
 ) -> dict[str, Any]:
     """Consume only independently authenticated local execution observations.
 
@@ -2337,6 +2711,7 @@ def decode_coverage_observation(
     actual = unpack_coverage_observation(packed)
     trace = SelectionTrace(base, head, started=time.monotonic())
     trace.coverage_inventory = expected_inventory
+    trace.verified_reused = dict(expected_reused or {})
     trace.unknown_paths = frozenset(expected_unknown_paths)
     expected = _coverage_observation(record, trace, workspace)
     if actual != expected:
@@ -2361,7 +2736,9 @@ def registry_contract_obligations(
     versions = []
     for revision in (base, head):
         commit = _exact_commit_id(workspace, revision)
-        blob = subprocess.check_output(("git", "show", f"{commit}:docs/DEFECT_REGISTRY.json"), cwd=workspace)
+        env = repository_independent_environment()
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        blob = subprocess.check_output(("git", "show", f"{commit}:docs/DEFECT_REGISTRY.json"), cwd=workspace, env=env)
         if trace is not None:
             role = "base" if not versions else "head"
             trace.registry_blob(role, blob)
@@ -2828,10 +3205,16 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     changed_paths = tuple(
         sorted({path for change in review.target_changes(changes) for path in change.affected_paths()})
     )
-    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _dependency_query,
+        _prepared_graph,
+    )
 
     trace = SelectionTrace(base, head, started=started)
-    closure = dependency_impact(workspace, changed_paths, observer=trace)
+    snapshot = _capture_dependency_snapshot(workspace)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    closure = _dependency_query(*prepared, changed_paths, observer=trace)
     trace.unknown_paths = frozenset(closure.unknown_paths)
     coverage_started = trace.clock()
     try:
@@ -2905,7 +3288,9 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
             flush=True,
         )
         return 0
-    record, code = execute_obligations(workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace)
+    record, code = execute_obligations(
+        workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace, preventive_snapshot=prepared
+    )
     _emit_preventive_record(record, code, trace=trace, workspace=workspace)
     return code
 
@@ -2990,6 +3375,7 @@ def _emit_preventive_record(
                     head=trace.head,
                     content_identity=trace.coverage_content_identity,
                     workspace=workspace,
+                    expected_reused=trace.verified_reused,
                 )
                 if observed["state"] == "execution_witness_complete":
                     coverage_state, coverage_reason = "execution_witness_complete", ""

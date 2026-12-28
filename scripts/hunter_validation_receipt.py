@@ -36,11 +36,16 @@ running the full lane.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import os
+import platform
 import re
 import subprocess
 import sys
+import tempfile
+import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -599,3 +604,421 @@ def reuse_blocker(
     if receipt is None:
         return problem
     return verify(receipt, expected, head_sha=bound_head, now=now, max_age_seconds=max_age_seconds)
+
+
+# Local preventive checkpoints are authenticated execution evidence, never a
+# ValidationReceipt or an acceptable Hosted proof. Reuse does not add a lane
+# to LANES or change the full-repository verifier.
+PREVENTIVE_CHECKPOINT_SCHEMA = "hunter.preventive-checkpoint/1"
+PREVENTIVE_CHECKPOINT_NAME = "preventive.json"
+_PREVENTIVE_NAMESPACE = "hunter-preventive-receipt"
+_PREVENTIVE_WIRE_LIMIT = 256_000
+_PREVENTIVE_RAW_LIMIT = 4_000_000
+
+
+def _preventive_bytes(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
+
+
+def preventive_unit_digest(manifest: Mapping[str, Any]) -> str:
+    return hashlib.sha256(_preventive_bytes(manifest)).hexdigest()
+
+
+def _preventive_file_stamp(path: Path) -> tuple[int, ...]:
+    info = path.stat()
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _preventive_environment_inventory(
+    env: Mapping[str, str], root: Path | None
+) -> tuple[str, dict[Path, tuple[int, ...]], bool]:
+    """Inventory the actual import roots once; never trust a package RECORD hash.
+
+    Non-privileged file writes/replacements change inode or ctime even when
+    size and mtime are restored. This is a local trusted-filesystem witness,
+    not a defence against a compromised OS or owner signing identity.
+    """
+    import shutil
+    import stat
+    import sysconfig
+
+    if env.get("PYTHONHOME"):
+        raise ValidationEvidenceUnavailable("unqualified Python home")
+    local = {root.resolve() / "src", root.resolve() / "scripts"} if root is not None else set()
+    if env.get("PYTHONPATH") and any(Path(path).resolve() not in local for path in env["PYTHONPATH"].split(os.pathsep)):
+        raise ValidationEvidenceUnavailable("unqualified Python import overlay")
+    stdlib = Path(sysconfig.get_path("stdlib")).resolve()
+    libraries = {Path(sysconfig.get_path(name)).resolve() for name in ("purelib", "platlib")}
+    dirs = {stdlib, *libraries}
+    names: dict[str, Any] = {}
+    files: dict[Path, tuple[int, ...]] = {}
+
+    def record(path: Path, resolved: Path, stamp: tuple[int, ...]) -> None:
+        if not stat.S_ISREG(stamp[2]):
+            raise ValidationEvidenceUnavailable("nonregular environment input")
+        names[str(path)] = (str(resolved), *stamp)
+        files[resolved] = stamp
+
+    def add(path: Path) -> None:
+        resolved = path.resolve(strict=True)
+        record(path, resolved, _preventive_file_stamp(resolved))
+
+    def scan(directory: Path) -> None:
+        # The roots are already canonical and directory symlinks are refused.
+        # DirEntry provides one inexpensive identity read per regular file;
+        # resolving every parent chain again would duplicate thousands of stats.
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if directory == stdlib and entry.name == "site-packages" and path.resolve() not in libraries:
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    scan(path)
+                elif entry.is_symlink():
+                    if path.is_dir():
+                        raise ValidationEvidenceUnavailable("unqualified environment directory symlink")
+                    add(path)
+                else:
+                    info = entry.stat(follow_symlinks=False)
+                    record(
+                        path,
+                        path,
+                        (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns),
+                    )
+
+    # Real sys.path overlays, including missing zip candidates that could
+    # later appear, must be either the attested checkout or Python runtime.
+    for entry in sys.path:
+        if not entry:
+            continue
+        path = Path(entry).resolve()
+        if (
+            path in local
+            or (root is not None and path == root.resolve())
+            or any(path.is_relative_to(directory) for directory in dirs)
+        ):
+            continue
+        if path.parent == stdlib.parent and path.name.startswith("python") and path.suffix == ".zip":
+            if path.is_file():
+                add(path)
+            else:
+                names[str(path)] = "missing"
+            continue
+        raise ValidationEvidenceUnavailable("unknown Python search path")
+    for directory in sorted(dirs):
+        scan(directory)
+    executable = Path(sys.executable).resolve()
+    add(executable)
+    libpython = Path(str(sysconfig.get_config_var("LIBDIR") or "")) / str(sysconfig.get_config_var("LDLIBRARY") or "")
+    if libpython.is_file():
+        add(libpython)
+    git = shutil.which("git", path=env.get("PATH"))
+    if git is None:
+        raise ValidationEvidenceUnavailable("Git executable unavailable")
+    add(Path(git))
+    # Local fixture Git operations may inherit real global/system Git
+    # configuration. Authenticate its effective values without recording them.
+    git_rows = []
+    git_safe = True
+    for scope in ("--global", "--system"):
+        values = subprocess.run(
+            (git, "config", scope, "--null", "--show-origin", "--list"),
+            env=dict(env),
+            capture_output=True,
+            check=False,
+            timeout=5,
+        )
+        keys = subprocess.run(
+            (git, "config", scope, "--name-only", "--list"), env=dict(env), capture_output=True, check=False, timeout=5
+        )
+
+        def absent_config(result: subprocess.CompletedProcess[bytes]) -> bool:
+            return result.returncode == 128 and b"No such file or directory" in result.stderr
+
+        if (values.returncode not in {0, 1} and not absent_config(values)) or (
+            keys.returncode not in {0, 1} and not absent_config(keys)
+        ):
+            git_safe = False
+        key_names = keys.stdout.decode(errors="replace").casefold().splitlines()
+        if any(name.startswith(("include.", "includeif.", "core.hookspath", "init.templatedir")) for name in key_names):
+            git_safe = False
+        git_rows.append((scope, values.returncode, hashlib.sha256(values.stdout).hexdigest()))
+    git_exec = subprocess.check_output((git, "--exec-path"), env=dict(env), timeout=5, text=True).strip()
+    if git_exec:
+        template = Path(git_exec).resolve().parents[1] / "share" / "git-core" / "templates"
+        if template.is_dir():
+            scan(template)
+        else:
+            names[str(template)] = "missing"
+    stamp = preventive_unit_digest(
+        {
+            "env": sorted(env.items()),
+            "python": sys.version,
+            "platform": [platform.system(), platform.release(), platform.machine()],
+            "file_inventory": sorted(names.items()),
+            "git_configuration": git_rows,
+            "git_safe": git_safe,
+        }
+    )
+    return stamp, files, git_safe
+
+
+def preventive_environment_snapshot(
+    env: Mapping[str, str], root: Path | None = None, previous: Mapping[str, Any] | None = None
+) -> dict[str, str]:
+    """Bind cryptographic byte identity to a revalidated cheap OS identity.
+
+    Only an independently authenticated package may supply previous. The
+    signed content digest is reusable when every actual runtime-file witness
+    and effective environment matches. Any drift starts a new byte identity;
+    even equal bytes with changed ctime are not the old execution context.
+    """
+    stamp, files, git_safe = _preventive_environment_inventory(env, root)
+    prior_bytes = previous.get("bytes") if previous else None
+    if (
+        previous
+        and previous.get("stat") == stamp
+        and isinstance(prior_bytes, str)
+        and re.fullmatch(r"[0-9a-f]{64}", prior_bytes)
+        and previous.get("identity") == preventive_unit_digest({"stat": stamp, "bytes": prior_bytes})
+    ):
+        content = prior_bytes
+    else:
+        rows = []
+        for path, before in sorted(files.items()):
+            if _preventive_file_stamp(path) != before:
+                raise ValidationEvidenceUnavailable("environment changed before fingerprint")
+            with path.open("rb") as handle:
+                digest = hashlib.file_digest(handle, "sha256").hexdigest()
+            if _preventive_file_stamp(path) != before:
+                raise ValidationEvidenceUnavailable("environment changed during fingerprint")
+            rows.append((str(path), digest))
+        content = preventive_unit_digest({"files": rows})
+    return {
+        "stat": stamp,
+        "bytes": content,
+        "identity": preventive_unit_digest({"stat": stamp, "bytes": content}),
+        "git_safe": "yes" if git_safe else "no",
+    }
+
+
+def preventive_environment_identity(env: Mapping[str, str], root: Path | None = None) -> str:
+    """Compatibility entry: compute a fully fresh environment evidence identity."""
+    return preventive_environment_snapshot(env, root)["identity"]
+
+
+@dataclass(frozen=True)
+class PreventiveSigner:
+    """Use only the existing local Git SSH signing identity, not a new credential."""
+
+    key: Path
+    signers: Path
+    principal: str
+
+    def sign(self, data: bytes) -> bytes:
+        return subprocess.check_output(
+            ("/usr/bin/ssh-keygen", "-Y", "sign", "-f", str(self.key), "-n", _PREVENTIVE_NAMESPACE),
+            input=data,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+
+    def verify(self, data: bytes, signature: bytes) -> bool:
+        with tempfile.TemporaryDirectory(prefix="hunter-preventive-signature-") as directory:
+            sig = Path(directory) / "receipt.sig"
+            sig.write_bytes(signature)
+            completed = subprocess.run(
+                (
+                    "/usr/bin/ssh-keygen",
+                    "-Y",
+                    "verify",
+                    "-f",
+                    str(self.signers),
+                    "-I",
+                    self.principal,
+                    "-n",
+                    _PREVENTIVE_NAMESPACE,
+                    "-s",
+                    str(sig),
+                ),
+                input=data,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                check=False,
+            )
+        return completed.returncode == 0
+
+
+def _run_preventive_git(root: Path, *args: str, global_config: Path | None = None) -> str:
+    """The local signing/evidence query is independent of hook Git overlays."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=str(global_config or Path(os.devnull)),
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_OPTIONAL_LOCKS="0",
+        GIT_TERMINAL_PROMPT="0",
+    )
+    if global_config is not None:
+        env["HOME"] = str(global_config.parent)
+    result = subprocess.run(
+        ("git", "--no-replace-objects", *args),
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise ValidationEvidenceUnavailable("local preventive Git identity unavailable")
+    return result.stdout.strip()
+
+
+def preventive_content_identity(root: Path) -> str:
+    if _run_preventive_git(root, "status", "--porcelain=v1", "--untracked-files=normal"):
+        raise ValidationEvidenceUnavailable("working tree is not clean")
+    return tree_identity(_run_preventive_git(root, "rev-parse", "HEAD^{tree}"))
+
+
+def preventive_signer(root: Path, head: str) -> PreventiveSigner | None:
+    # Hosted and unsigned/synthetic checkouts cannot mint local reusable proof.
+    if os.environ.get("GITHUB_ACTIONS") or not is_object_sha(head):
+        return None
+    try:
+        # Owner-controlled global config only. Candidate repository config,
+        # ambient GIT_CONFIG_* and system config cannot choose a signer.
+        # OS account identity, not caller-controlled HOME.
+        import pwd
+
+        home = Path(pwd.getpwuid(os.geteuid()).pw_dir)
+        global_config = (home / ".gitconfig").resolve(strict=True)
+        if global_config.is_relative_to(root.resolve()) or not global_config.is_file():
+            return None
+
+        def value(key: str, *, path: bool = False) -> str:
+            return _run_preventive_git(
+                root,
+                "config",
+                "--global",
+                "--no-includes",
+                *(("--path",) if path else ()),
+                "--get",
+                key,
+                global_config=global_config,
+            )
+
+        if value("gpg.format") != "ssh":
+            return None
+        key = Path(value("user.signingkey", path=True)).expanduser().resolve(strict=True)
+        signers = Path(value("gpg.ssh.allowedSignersFile", path=True)).expanduser().resolve(strict=True)
+        if (
+            not key.is_file()
+            or not signers.is_file()
+            or any(path.is_relative_to(root.resolve()) for path in (key, signers))
+        ):
+            return None
+        options = (
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            "gpg.ssh.program=/usr/bin/ssh-keygen",
+            "-c",
+            f"gpg.ssh.allowedSignersFile={signers}",
+        )
+        _run_preventive_git(root, *options, "verify-commit", head)
+        principal = _run_preventive_git(root, *options, "show", "-s", "--format=%GS", head)
+        if not principal or "\n" in principal:
+            return None
+        return PreventiveSigner(key, signers, principal)
+    except (ImportError, KeyError, OSError, ValueError, ValidationEvidenceUnavailable, subprocess.SubprocessError):
+        return None
+
+
+def preventive_checkpoint_path(root: Path) -> Path:
+    return receipt_path(root).parent / PREVENTIVE_CHECKPOINT_NAME
+
+
+def _checkpoint_path_safe(path: Path) -> bool:
+    return not any(p.is_symlink() for p in (path, path.parent, path.parent.parent))
+
+
+def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str, Any] | None:
+    """Verify one bounded signed package instead of authenticating every unit."""
+    path = preventive_checkpoint_path(root)
+    try:
+        if not _checkpoint_path_safe(path) or not path.is_file() or path.stat().st_size > _PREVENTIVE_WIRE_LIMIT:
+            return None
+        envelope = json.loads(path.read_bytes())
+        if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
+            return None
+        encoded = base64.b64decode(envelope["payload"], validate=True)
+        decoder = zlib.decompressobj()
+        data = decoder.decompress(encoded, _PREVENTIVE_RAW_LIMIT + 1)
+        if len(data) > _PREVENTIVE_RAW_LIMIT or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            return None
+        signature = base64.b64decode(envelope["signature"], validate=True)
+        if not signer.verify(data, signature):
+            return None
+        document = json.loads(data)
+        if (
+            not isinstance(document, dict)
+            or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
+            or document.get("trusted_proof") is not False
+            or not isinstance(document.get("units"), dict)
+            or _preventive_bytes(document) != data
+        ):
+            return None
+        return document
+    except (OSError, ValueError, TypeError, KeyError, zlib.error, subprocess.SubprocessError):
+        return None
+
+
+def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: PreventiveSigner) -> bool:
+    """One signed, atomically replaced durable checkpoint after a successful batch.
+
+    A crash cannot promote partial bytes. Failed signing or size overflow leaves
+    the existing verified checkpoint intact and grants no new reuse.
+    """
+    path = preventive_checkpoint_path(root)
+    temporary: str | None = None
+    try:
+        if (
+            not _checkpoint_path_safe(path)
+            or document.get("schema") != PREVENTIVE_CHECKPOINT_SCHEMA
+            or document.get("trusted_proof") is not False
+        ):
+            return False
+        data = _preventive_bytes(document)
+        if len(data) > _PREVENTIVE_RAW_LIMIT:
+            return False
+        signature = signer.sign(data)
+        envelope = _preventive_bytes(
+            {
+                "payload": base64.b64encode(zlib.compress(data)).decode(),
+                "signature": base64.b64encode(signature).decode(),
+            }
+        )
+        if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
+            return False
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not _checkpoint_path_safe(path):
+            return False
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            temporary = handle.name
+            handle.write(envelope)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        temporary = None
+        descriptor = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        return True
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return False
+    finally:
+        if temporary is not None:
+            Path(temporary).unlink(missing_ok=True)
