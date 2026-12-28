@@ -1689,8 +1689,22 @@ def _functional_test_source_projection(path: str, source: str, nodes: Sequence[s
         "exec",
         "getattr",
         "setattr",
+        "__dict__",
+        "__globals__",
+        "__closure__",
+        "__getattribute__",
+        "__getattr__",
     }
-    introspection = {"getsource", "getfile", "getsourcelines", "copytree", "rglob", "glob", "iterdir", "walk"}
+    introspection = dangerous | {
+        "getsource",
+        "getfile",
+        "getsourcelines",
+        "copytree",
+        "rglob",
+        "glob",
+        "iterdir",
+        "walk",
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in dangerous:
             return None
@@ -1709,6 +1723,7 @@ def _functional_test_source_projection(path: str, source: str, nodes: Sequence[s
         ):
             return None
     referenced = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    referenced.update(node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute))
     for name in sorted(tests.keys() - selected - referenced):
         test = tests[name]
         # Unknown decorators can execute the test body during initialization.
@@ -1743,6 +1758,28 @@ def _functional_fixture_independence(snapshot: Any, path: str, dependencies: set
             tree = ast.parse(source)
         except (ValueError, SyntaxError):
             return False
+        test_names = {
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+        }
+        # A direct reference to another test can execute its body outside the
+        # native collection. Mutable module state may also couple test order.
+        # Neither is an independently qualified functional boundary.
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in test_names) or (
+                isinstance(node, ast.Attribute) and node.attr in test_names
+            ):
+                return False
+        for statement in tree.body:
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                value = statement.value
+                if isinstance(value, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)) or (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Name)
+                    and value.func.id in {"list", "dict", "set", "bytearray"}
+                ):
+                    return False
         fixture_names = {"fixture"}
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "pytest":

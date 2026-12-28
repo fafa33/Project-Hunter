@@ -3273,6 +3273,13 @@ def test_532_functional_package_fixture_isolation_is_explicit(tmp_path):
     (tmp_path / conftest).write_text("import pytest\n@pytest.fixture(scope=get_scope())\ndef unknown(): yield\n")
     snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
     assert not impact._functional_fixture_independence(snap, file, {file, conftest})
+    (tmp_path / conftest).write_text("")
+    (tmp_path / file).write_text("shared = []\ndef test_a(): shared.append(1)\ndef test_b(): assert shared == [1]\n")
+    snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+    assert not impact._functional_fixture_independence(snap, file, {file, conftest})
+    (tmp_path / file).write_text("def test_a(): test_b()\ndef test_b(): assert True\n")
+    snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+    assert not impact._functional_fixture_independence(snap, file, {file, conftest})
 
 
 def test_532_functional_source_projection_keeps_only_proved_independent_test_bodies():
@@ -3298,3 +3305,9 @@ def test_532_functional_source_projection_keeps_only_proved_independent_test_bod
         )
         is None
     )
+    attribute = source.replace("assert shared()", "request.module.test_b()")
+    assert impact._functional_test_source_projection(
+        file, attribute, nodes
+    ) != impact._functional_test_source_projection(file, attribute.replace("assert False", "assert True"), nodes)
+    dynamic = source.replace("assert shared()", "request.module.__dict__['test_b']()")
+    assert impact._functional_test_source_projection(file, dynamic, nodes) is None
