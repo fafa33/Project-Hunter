@@ -3148,3 +3148,70 @@ def test_532_small_contract_batch_precedes_heavy_batch(tmp_path, contract_valid)
         assert record["execution"]["invocations"] == 1
         assert record["trusted_proof"] is False
         assert any(row["outcome"] == "blocked" for row in record["test_inputs"])
+
+
+@pytest.mark.parametrize("legacy_loader", [True, False])
+def test_532_lifecycle_loader_contract_selected_and_runs_before_broad_batch(tmp_path, legacy_loader):
+    """Dependency-selected runtime loaders get real early execution, not collection-only credit."""
+    import hunter_ci_impact as ci
+
+    from hunter.evidence_intelligence.engineering_context_authority import dependency_impact, related_test_nodes
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "lifecycle.py").write_text(
+        "from __future__ import annotations\nfrom dataclasses import dataclass\n"
+        "@dataclass(frozen=True)\nclass Target:\n    number: int\n"
+    )
+    witness = tmp_path.parent / f"loader-order-{legacy_loader}"
+    (tests / "test_a_broad.py").write_text(
+        "from pathlib import Path\nimport pytest\nfrom scripts.lifecycle import Target\n"
+        f"@pytest.mark.parametrize('case', range(4))\ndef test_broad(case):\n"
+        f"    assert Target(case).number == case\n"
+        f"    with Path({str(witness)!r}).open('a') as f: f.write('broad\\n')\n"
+    )
+    loader = (
+        "import importlib.util\nfrom pathlib import Path\n"
+        "def make_target():\n"
+        "    path = Path(__file__).resolve().parents[1] / 'scripts' / 'lifecycle.py'\n"
+        "    spec = importlib.util.spec_from_file_location('legacy_lifecycle', path)\n"
+        "    assert spec and spec.loader\n"
+        "    module = importlib.util.module_from_spec(spec)\n"
+        "    spec.loader.exec_module(module)\n"
+        "    return module.Target(1)\n"
+        if legacy_loader
+        else "from scripts import lifecycle\ndef make_target(): return lifecycle.Target(1)\n"
+    )
+    (tests / "test_z_runtime_loader.py").write_text(
+        loader + "def test_loader(): assert make_target().number == 1\ndef test_unrelated(): assert False\n"
+    )
+    _init_obligation_repo(tmp_path)
+    changed = ("scripts/lifecycle.py",)
+    impact = dependency_impact(tmp_path, changed)
+    nodes, unknown = related_test_nodes(tmp_path, changed, impact, changed_symbols={changed[0]: frozenset({"Target"})})
+    heavy = "tests/test_a_broad.py::test_broad"
+    contract = "tests/test_z_runtime_loader.py::test_loader"
+    assert set(nodes) == {heavy, contract}
+    assert "tests/test_z_runtime_loader.py" in unknown  # Other unclassified tests remain due in hosted proof.
+    if legacy_loader:
+        assert impact.full_required
+        assert "tests/test_z_runtime_loader.py" in impact.unknown_paths
+    record, code = ci.execute_obligations(tmp_path, ({"id": "PO-PRIMARY", "selectors": (heavy,)},), focused_nodes=nodes)
+    assert record["execution"]["collection"]["state"] == "collectable_not_executed"
+    batches = record["execution"]["batches"]
+    assert batches[0]["selector_file"] == "tests/test_z_runtime_loader.py"
+    assert batches[0]["tests"] == 1
+    if legacy_loader:
+        assert code == 2, record
+        assert not witness.exists()
+        assert len(batches) == 1
+        assert batches[0]["failed_cases"][0]["node"] == contract
+        assert record["test_inputs"][0]["outcome"] == "blocked"
+        assert record["trusted_proof"] is False
+    else:
+        assert code == 0, record
+        assert witness.read_text().splitlines() == ["broad"] * 4
+        assert len(batches) == 2
+        assert batches[1]["tests"] == 4
