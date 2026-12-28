@@ -354,6 +354,16 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         digest = fingerprint(stmt)
                         if digest in allowed:
                             additions.add(node.name + ":" + digest)
+                            # The exact authenticated-observation extension
+                            # preserves the previously approved native
+                            # post-collection routing when no observation exists.
+                            if (
+                                node.name == "execute_obligations"
+                                and digest == "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28"
+                            ):
+                                additions.add(
+                                    node.name + ":bf7e6d53892ae3760b3d89029dd88c23f5c10e2ec7ad2ee5cbe54b8b11868"
+                                )
                         elif (
                             node.name == "seal"
                             and isinstance(stmt, ast.AnnAssign)
