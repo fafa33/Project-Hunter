@@ -15,7 +15,7 @@ import stat
 import subprocess
 from bisect import bisect_left
 from collections import defaultdict, deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence, Set
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from pathlib import Path
@@ -414,6 +414,64 @@ class _DependencyGraph:
     uncertain: frozenset[str]
     unreadable: frozenset[str]
     indexed: int
+    module_targets: Mapping[str, frozenset[str]]
+    basename_targets: Mapping[str, frozenset[str]]
+
+
+def _reference_dependency_paths(
+    name: str,
+    source: str,
+    safe_paths: Set[str],
+    modules: Mapping[str, Collection[str]],
+    basenames: Mapping[str, Collection[str]],
+) -> tuple[set[str], bool]:
+    """One canonical DPM reference resolution, shared by file and functional inputs."""
+    imports, literals, relative, dynamic, fixed_loads = _python_references(source, name)
+
+    def targets(module: str) -> Collection[str]:
+        matches = modules.get(module, ())
+        if matches:
+            return matches
+        return modules.get(module.rsplit(".", 1)[0], ()) if "." in module else ()
+
+    deps: set[str] = set()
+    for module in imports:
+        deps.update(targets(module))
+    module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+    for level, relative_module in relative:
+        if level <= len(module_parts) + 1:
+            prefix = module_parts[: len(module_parts) - level + 1]
+            deps.update(targets(".".join((*prefix, relative_module))))
+    for literal in literals:
+        value = literal.removeprefix("./")
+        if value in safe_paths:
+            deps.add(value)
+        elif value in basenames and len(basenames[value]) == 1:
+            deps.update(basenames[value])
+    if name.startswith("tests/"):
+        for parent in Path(name).parents:
+            fixture = (parent / "conftest.py").as_posix()
+            if fixture in safe_paths:
+                deps.add(fixture)
+    deps.update(set(fixed_loads) & safe_paths)
+    return deps - {name}, dynamic or not set(fixed_loads) <= safe_paths
+
+
+def _functional_reference_dependencies(graph: _DependencyGraph, path: str, projected_source: str) -> set[str] | None:
+    """Resolve a proven source projection against the SAME immutable DPM index."""
+    if path not in graph.safe_paths or path in graph.uncertain or graph.unreadable:
+        return None
+    try:
+        deps, uncertain = _reference_dependency_paths(
+            path, projected_source, graph.safe_paths, graph.module_targets, graph.basename_targets
+        )
+    except (SyntaxError, ValueError):
+        return None
+    # No new guesses. Projecting can remove references, never introduce one
+    # absent from the complete native file's canonical dependency graph.
+    if uncertain or any(path not in graph.reverse.get(dep, ()) for dep in deps):
+        return None
+    return deps
 
 
 _graph_lock = RLock()
@@ -446,49 +504,18 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         for alias in aliases:
             modules[alias].add(name)
 
-    def targets(name: str) -> set[str]:
-        # A dotted import may name a member rather than a module.
-        matches = modules.get(name, set())
-        if matches:
-            return matches
-        if "." in name:
-            return modules.get(name.rsplit(".", 1)[0], set())
-        return set()
-
     for name, source in snapshot.sources:
         try:
             if source is None:
                 raise ValueError("unindexable source")
-            imports, literals, relative, dynamic, fixed_loads = _python_references(source, name)
+            deps, dynamic = _reference_dependency_paths(name, source, safe_paths, modules, basenames)
         except (SyntaxError, ValueError):
             unreadable.add(name)
             continue
         indexed += 1
-        deps: set[str] = set()
-        for module in imports:
-            deps.update(targets(module))
-        module_parts = name.removeprefix("src/").removesuffix(".py").split("/")[:-1]
-        for level, relative_module in relative:
-            if level <= len(module_parts) + 1:
-                prefix = module_parts[: len(module_parts) - level + 1]
-                deps.update(targets(".".join((*prefix, relative_module))))
-        for literal in literals:
-            # Exact paths and unique leaf names cover runpy/importlib,
-            # subprocess fixtures and Path(...)/"filename" without guessing.
-            value = literal.removeprefix("./")
-            if value in safe_paths:
-                deps.add(value)
-            elif value in basenames and len(basenames[value]) == 1:
-                deps.update(basenames[value])
-        if name.startswith("tests/"):
-            for parent in Path(name).parents:
-                fixture = (parent / "conftest.py").as_posix()
-                if fixture in safe_paths:
-                    deps.add(fixture)
-        deps.update(set(fixed_loads) & safe_paths)
-        if dynamic or not set(fixed_loads) <= safe_paths:
+        if dynamic:
             uncertain.add(name)
-        for dep in deps - {name}:
+        for dep in deps:
             reverse[dep].add(name)
 
     return _DependencyGraph(
@@ -497,6 +524,8 @@ def _build_dependency_graph(snapshot: _DependencySnapshot) -> _DependencyGraph:
         frozenset(uncertain),
         frozenset(unreadable),
         indexed,
+        MappingProxyType({name: frozenset(paths) for name, paths in modules.items()}),
+        MappingProxyType({name: frozenset(paths) for name, paths in basenames.items()}),
     )
 
 
