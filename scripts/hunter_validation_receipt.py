@@ -39,6 +39,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import lzma
 import os
 import platform
 import re
@@ -808,6 +809,8 @@ PREVENTIVE_CHECKPOINT_NAME = "preventive.json"
 _PREVENTIVE_NAMESPACE = "hunter-preventive-receipt"
 _PREVENTIVE_WIRE_LIMIT = 256_000
 _PREVENTIVE_RAW_LIMIT = 4_000_000
+_PREVENTIVE_XZ_MAGIC = b"\xfd7zXZ\x00"
+_PREVENTIVE_XZ_MEMORY_LIMIT = 16 * 1024 * 1024
 
 
 def _preventive_bytes(value: Any) -> bytes:
@@ -1147,10 +1150,19 @@ def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str
         if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
             return None
         encoded = base64.b64decode(envelope["payload"], validate=True)
-        decoder = zlib.decompressobj()
-        data = decoder.decompress(encoded, _PREVENTIVE_RAW_LIMIT + 1)
-        if len(data) > _PREVENTIVE_RAW_LIMIT or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-            return None
+        # Legacy zlib receipts remain byte-for-byte authenticated. A larger
+        # dictionary is needed for repeated native plans beyond its 32KiB
+        # window; both codecs retain the same raw/wire security bounds.
+        if encoded.startswith(_PREVENTIVE_XZ_MAGIC):
+            xz = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_PREVENTIVE_XZ_MEMORY_LIMIT)
+            data = xz.decompress(encoded, max_length=_PREVENTIVE_RAW_LIMIT + 1)
+            if len(data) > _PREVENTIVE_RAW_LIMIT or not xz.eof or xz.unused_data:
+                return None
+        else:
+            decoder = zlib.decompressobj()
+            data = decoder.decompress(encoded, _PREVENTIVE_RAW_LIMIT + 1)
+            if len(data) > _PREVENTIVE_RAW_LIMIT or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+                return None
         signature = base64.b64decode(envelope["signature"], validate=True)
         if not signer.verify(data, signature):
             return None
@@ -1164,7 +1176,7 @@ def load_preventive_checkpoint(root: Path, signer: PreventiveSigner) -> dict[str
         ):
             return None
         return document
-    except (OSError, ValueError, TypeError, KeyError, zlib.error, subprocess.SubprocessError):
+    except (OSError, ValueError, TypeError, KeyError, zlib.error, lzma.LZMAError, subprocess.SubprocessError):
         return None
 
 
@@ -1187,12 +1199,15 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
         if len(data) > _PREVENTIVE_RAW_LIMIT:
             return False
         signature = signer.sign(data)
-        envelope = _preventive_bytes(
-            {
-                "payload": base64.b64encode(zlib.compress(data)).decode(),
-                "signature": base64.b64encode(signature).decode(),
-            }
-        )
+
+        def encode(payload: bytes) -> bytes:
+            return _preventive_bytes(
+                {"payload": base64.b64encode(payload).decode(), "signature": base64.b64encode(signature).decode()}
+            )
+
+        envelope = encode(zlib.compress(data))
+        if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
+            envelope = encode(lzma.compress(data, format=lzma.FORMAT_XZ, preset=3))
         if len(envelope) > _PREVENTIVE_WIRE_LIMIT:
             return False
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1211,7 +1226,7 @@ def store_preventive_checkpoint(root: Path, document: dict[str, Any], signer: Pr
         finally:
             os.close(descriptor)
         return True
-    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+    except (OSError, ValueError, TypeError, lzma.LZMAError, subprocess.SubprocessError):
         return False
     finally:
         if temporary is not None:

@@ -1733,6 +1733,49 @@ def test_532_local_signed_package_survives_proven_selection_definition_migration
     )
 
 
+def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bounds(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import json
+    import lzma
+    import zlib
+
+    key = tmp_path / "fixture-storage-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    # The same immutable native inventory appears in separated parts of a
+    # checkpoint, beyond the legacy compression window. No actual test bodies.
+    inventory = [hashlib.sha256(str(i).encode()).hexdigest() for i in range(1600)]
+    document = {
+        "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "units": {},
+        "current": {"plan": {"inventory": inventory}},
+        "plans": {"prior": {"inventory": inventory}},
+    }
+    data = receipts._preventive_bytes(document)
+    limit = len(base64.b64encode(lzma.compress(data, preset=3))) + 1024
+    assert len(base64.b64encode(zlib.compress(data))) > limit
+    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", limit)
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    path = receipts.preventive_checkpoint_path(tmp_path)
+    original = path.read_bytes()
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    envelope = json.loads(original)
+    encoded = base64.b64decode(envelope["payload"])
+    assert encoded.startswith(b"\xfd7zXZ\x00")
+    envelope["payload"] = base64.b64encode(encoded + lzma.compress(b"extra")).decode()
+    path.write_text(json.dumps(envelope))
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    path.write_bytes(original)
+    monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    assert not receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    assert path.read_bytes() == original
+
+
 def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -1786,6 +1829,7 @@ def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(
     assert set(plan["packages"]) == set(manifests) and not signed["current"]["units"]
     assert plan["order"] == list(files)
     assert signed["current"]["plan_sha256"] == receipts.preventive_unit_digest(plan)
+    assert signed["current"]["plan_sha256"] not in signed.get("plans", {})
     assert not run.remember("tests/test_a.py", {**manifests["tests/test_a.py"], "argv": ["other"]}, [], passed=True)
     assert run.remember("tests/test_a.py", manifests["tests/test_a.py"], [["tests.test_a", "test_a"]], passed=True)
     assert not run.seal("passed")

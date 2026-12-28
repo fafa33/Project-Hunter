@@ -1734,6 +1734,18 @@ class LocalPreventiveRun:
             if isinstance(plans, dict)
             else {}
         )
+        # Current plan is already in the signed document. Index it once in
+        # memory instead of serializing an identical second full inventory.
+        current = prior.get("current", {}) if prior_valid and prior is not None else {}
+        if isinstance(current, dict):
+            current_plan = current.get("plan")
+            current_digest = current.get("plan_sha256")
+            if (
+                isinstance(current_plan, dict)
+                and isinstance(current_digest, str)
+                and receipts.preventive_unit_digest(current_plan) == current_digest
+            ):
+                self.source_plans[current_digest] = current_plan
         self.environment_state: dict[str, str] = (
             dict(prior["environment_state"])
             if prior_valid and prior is not None and isinstance(prior.get("environment_state"), dict)
@@ -2096,9 +2108,9 @@ class LocalPreventiveRun:
                     if isinstance(row, dict) and isinstance(row.get("source_plan_sha256"), str)
                 }
                 if plan is not None:
-                    active.add(self.package_plan_sha256)
+                    active.discard(self.package_plan_sha256)
                 # Retain exactly the source plans needed by held evidence.
-                # All are authenticated once in the same bounded envelope.
+                # The current plan is already authenticated in current.plan.
                 document["plans"] = {key: value for key, value in self.source_plans.items() if key in active}
             if not receipts.store_preventive_checkpoint(self.root, document, self.signer):
                 self.checkpoint_failures += 1
