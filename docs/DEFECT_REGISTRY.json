@@ -4228,7 +4228,9 @@
           "tests/test_hunter_knowledge_learning_workflow.py",
           "tests/test_merge_readiness_refresh_contract.py",
           "tests/test_issue_agent_resolution_reconcile.py",
-          "scripts/hunter_readiness_handoff.py"
+          "scripts/hunter_readiness_handoff.py",
+          "scripts/hunter_collect_sonar_observations.py",
+          "tests/test_sonar_learning_observations.py"
         ],
         "rationale": "Changes to the knowledge ledger's evidence schemas, the collector's owner-disposition parsing, the knowledge-ingest writer, the merge-readiness consumer, or any other StaticReadinessObservation constructor (admission, workflow-state, or shadow comparison) can silently reopen the gap this family closes: a confirmed, resolved finding reaching merge with no receipt, or a stale/forged/cross-PR status being trusted as one."
       },
@@ -4372,7 +4374,8 @@
         "issuecomment-8106866830",
         "issuecomment-8107296425",
         "issuecomment-8107684152",
-        "Issue #532 comment 8124991505: legacy race injection ignored verified_knowledge and old Reader workflow expected Writer SSH. Preserve actual signed-receipt forwarding, compare-before-replace and read-only handoff contract."
+        "Issue #532 comment 8124991505: legacy race injection ignored verified_knowledge and old Reader workflow expected Writer SSH. Preserve actual signed-receipt forwarding, compare-before-replace and read-only handoff contract.",
+        "Issue #532 comment 8136326339: candidate 6cdc447a exact canonical pre-push reached inherited Sonar consumer fixture; SimpleNamespace omitted receipt_v2_transport_only and raised AttributeError at verified_receipt_at_head. The canonical typed Finding/KnowledgeView preserve the original five verdict assertions and reject transport-only receipt; do not infer absent authority as verified or weaken production. The existing Sonar producer-to-consumer selector remains required through PO-794 and DFF-057."
       ],
       "title": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt"
     },
@@ -6445,7 +6448,8 @@
         "tests/test_hunter_ci_impact.py::test_532_collection_refusal_precedes_all_test_bodies",
         "tests/test_hunter_ci_impact.py::test_532_collection_uses_actual_parameterized_batch_and_preserves_execution",
         "tests/test_hunter_ci_impact.py::test_532_workspace_history_availability_precedes_test_bodies",
-        "tests/test_issue_agent_recovery_notification.py::test_exhausted_notification_once"
+        "tests/test_issue_agent_recovery_notification.py::test_exhausted_notification_once",
+        "tests/test_hunter_ci_impact.py::test_532_small_contract_batch_precedes_heavy_batch"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6463,7 +6467,8 @@
         "Issue #532 comment 8129078099, proposed/owner-approved 8129219472: exact a3243e41 one hosted-only Kilo supplemental node refused locally, mixed green+skip false pass RED; base-bound opt-in lane and Linux route + per-node JUnit attribution GREEN; deferred proof not executed, model FAIL and 17 unknown retained, no operational acceptance/activation.",
         "FreeBuff independent delta review #532 comment 8129962890: owner gate substring and coarse native route witness counterexamples RED (5 fails); AST owner necessity on all disjuncts and explicit declared-route/unproven state plus exact command match GREEN (9 focused cases), actual unchanged Kilo/broker declarations still classified without execution; no coverage proof or capability activation.",
         "Issue #532 fa23f2ca pre-push 2259.23s: 52 batches, 1493 reported cases including collection error; four selected recovery notification nodes refused at import because a newly introduced dataclass resolves postponed annotations via sys.modules and the legacy manual module loader did not register the module. Collection-only reproduced exit 4 in 1.83s, before bodies. Existing DPM checked paths and discovered AST nodes but collected only when executing a late batch; Finalizer and independent delta-only review lacked actual collection witness. Three new cases RED proved an earlier test body executed despite later collection refusal; GREEN demonstrates early all-batch refusal and parameterized positive execution. Do not equate collection with PASS or weaken JUnit. Owner-approved standard module import in the one formerly unknown recovery test preserves all four test behaviors; all four pass. The previous 17 unknown paths stay in historical evidence; current graph resolves only this explicit static import, retaining the other 16, and no semantic or operational coverage is claimed. Native pytest still necessarily collects during its real isolated execution; avoid extra standalone repeated collection passes and measure the entire cost.",
-        "Issue #532 abce0971 pre-push 3281.20s, collection 137 batches/2978 cases in 70.346556s, all collection successful; 71 executed batches, two historical policy fixture cases failed when git show could not read two exact blobs. The clean non-shallow shared-object checkout had 3959 missing reachable blobs, although both the old commit and tree existed. Local exact-hash recovery from the canonical clone restored all 3959 without changing HEAD; the two real failing nodes then passed (0.74s). Collection does not run fixture bodies, so the existing DPM workspace-identity boundary now checks actual reachable object availability and full history at each preventive invocation before native collection and test bodies. No fetch, no replacement refs, no new proof authority: bounded missing-object diagnostic and measured cost, fail closed, unchanged JUnit and coverage. Real missing-history regression RED ran the first test body before refusal; GREEN blocks before any body, retains healthy execution and requires a complete history even when a shallow checkout looks clean. Selection and 16 remaining unresolved dependencies are unchanged."
+        "Issue #532 abce0971 pre-push 3281.20s, collection 137 batches/2978 cases in 70.346556s, all collection successful; 71 executed batches, two historical policy fixture cases failed when git show could not read two exact blobs. The clean non-shallow shared-object checkout had 3959 missing reachable blobs, although both the old commit and tree existed. Local exact-hash recovery from the canonical clone restored all 3959 without changing HEAD; the two real failing nodes then passed (0.74s). Collection does not run fixture bodies, so the existing DPM workspace-identity boundary now checks actual reachable object availability and full history at each preventive invocation before native collection and test bodies. No fetch, no replacement refs, no new proof authority: bounded missing-object diagnostic and measured cost, fail closed, unchanged JUnit and coverage. Real missing-history regression RED ran the first test body before refusal; GREEN blocks before any body, retains healthy execution and requires a complete history even when a shallow checkout looks clean. Selection and 16 remaining unresolved dependencies are unchanged.",
+        "Issue #532 comment 8136326339: 6cdc447a blocked after 3427.50s, 81 batches/2294 cases, one definitive Sonar fixture refusal; 56 files pending. History and collection were healthy (137 batches/2981 cases, 71.697041s), not execution proof. DPM already selected the consumer but alphabetical order ran broad batches first, while focused Finalizer and independent delta-only review lacked the real affected contract test witness. RED synthetic true pytest batches execute four broad bodies before one failing contract; GREEN uses already observed native collection case counts to run smaller batches first (focus breaks ties), no additional collection or body replay, preserving all selectors, JUnit and fail-closed pending evidence. Counts are an ordering proxy, not guaranteed runtime. Reuse/operational acceptance remains unproven."
       ]
     },
     {
@@ -7967,7 +7972,8 @@
         "tests/test_hunter_ci_impact.py::test_532_collection_refusal_precedes_all_test_bodies",
         "tests/test_hunter_ci_impact.py::test_532_collection_uses_actual_parameterized_batch_and_preserves_execution",
         "tests/test_hunter_ci_impact.py::test_532_workspace_history_availability_precedes_test_bodies",
-        "tests/test_issue_agent_recovery_notification.py::test_exhausted_notification_once"
+        "tests/test_issue_agent_recovery_notification.py::test_exhausted_notification_once",
+        "tests/test_hunter_ci_impact.py::test_532_small_contract_batch_precedes_heavy_batch"
       ]
     },
     {

@@ -1680,7 +1680,7 @@ def _collect_selected_batches(
     *,
     focused_files: Sequence[str],
     focused_nodes: Sequence[str],
-) -> dict[str, Any] | None:
+) -> tuple[dict[str, Any] | None, dict[str, int]]:
     """Use native pytest collection, not AST existence, before any multi-file test body.
 
     One-file execution already collects its whole invocation before running any
@@ -1690,7 +1690,7 @@ def _collect_selected_batches(
     """
     groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
     if len(groups) < 2:
-        return None
+        return None, {}
     began = time.monotonic()
 
     def collect(path: str) -> dict[str, Any]:
@@ -1732,7 +1732,7 @@ def _collect_selected_batches(
     with ThreadPoolExecutor(max_workers=min(3, len(groups))) as pool:
         rows = list(pool.map(collect, sorted(groups)))
     failed = [row for row in rows if row["returncode"] != 0 or row["missing_selectors"] or not row["collected"]]
-    return {
+    summary = {
         "state": "blocked" if failed else "collectable_not_executed",
         "batches": len(rows),
         "collected": sum(row["collected"] for row in rows),
@@ -1740,6 +1740,7 @@ def _collect_selected_batches(
         "failed_batches": failed,
         "duration_seconds": round(time.monotonic() - began, 6),
     }
+    return summary, {row["file"]: row["collected"] for row in rows}
 
 
 def _execute_selectors(
@@ -1749,6 +1750,7 @@ def _execute_selectors(
     *,
     focused_files: Sequence[str] = (),
     focused_nodes: Sequence[str] = (),
+    collected_sizes: Mapping[str, int] | None = None,
 ) -> tuple[tuple[dict[str, Any], ...], list[dict[str, Any]]]:
     """Group selectors by test file and execute one deterministic batch per file.
 
@@ -1759,7 +1761,19 @@ def _execute_selectors(
     groups, focus, node_groups = _selector_groups(selectors, focused_files, focused_nodes)
     by_selector: dict[str, dict[str, Any]] = {}
     batches: list[dict[str, Any]] = []
-    ordered_files = sorted(groups, key=lambda path: (path not in focus and path not in node_groups, path))
+    # Reuse the already observed case counts to run smaller batches before
+    # broader ones, with affected contract/fixture focus as the tie-break.
+    # Cardinality is a deterministic cost proxy, not a runtime guarantee.
+    # Selection and JUnit proof are unchanged; every batch still runs at most once.
+    sizes = collected_sizes or {}
+    ordered_files = sorted(
+        groups,
+        key=lambda path: (
+            sizes.get(path, len(groups[path]) + len(node_groups.get(path, ()))),
+            path not in focus and path not in node_groups,
+            path,
+        ),
+    )
     for index, selector_file in enumerate(ordered_files):
         results, batch = _execute_selector_batch(
             workspace,
@@ -1947,8 +1961,8 @@ def execute_obligations(
         execution["workspace_history"] = history
         print("[Hunter Preventive Workspace History] " + json.dumps(history, sort_keys=True), flush=True)
     history_blocked = history is not None and history["state"] == "blocked"
-    collection = (
-        None
+    collection, collected_sizes = (
+        (None, {})
         if history_blocked
         else _collect_selected_batches(
             workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
@@ -1989,7 +2003,12 @@ def execute_obligations(
         batches: list[dict[str, Any]] = []
     else:
         test_inputs, batches = _execute_selectors(
-            workspace, selectors, env, focused_files=focused_files, focused_nodes=local_nodes
+            workspace,
+            selectors,
+            env,
+            focused_files=focused_files,
+            focused_nodes=local_nodes,
+            collected_sizes=collected_sizes,
         )
     execution["invocations"] = len(batches)
     execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")

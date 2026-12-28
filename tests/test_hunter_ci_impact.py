@@ -3100,3 +3100,51 @@ def test_532_workspace_history_availability_precedes_test_bodies(tmp_path, histo
         assert marker.exists()
         assert record["execution"]["workspace_history"]["state"] == "available_not_executed"
         assert record["execution"]["executed_selectors"] == 2
+
+
+@pytest.mark.parametrize("contract_valid", [False, True])
+def test_532_small_contract_batch_precedes_heavy_batch(tmp_path, contract_valid):
+    """Real collection cardinality prioritizes affected small contract batches, without replay."""
+    import hunter_ci_impact as ci
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    witness = tmp_path.parent / f"contract-order-{contract_valid}"
+    record_body = (
+        "from pathlib import Path\n"
+        f"def record(name):\n    with Path({str(witness)!r}).open('a') as f: f.write(name + '\\n')\n"
+    )
+    (tests / "test_a_heavy.py").write_text(
+        record_body
+        + "import pytest\n@pytest.mark.parametrize('case', range(4))\n"
+        + "def test_heavy(case): record('heavy-' + str(case))\n"
+    )
+    (tests / "test_z_contract.py").write_text(
+        record_body + f"def test_contract():\n    record('contract')\n    assert {contract_valid!r}\n"
+    )
+    _init_obligation_repo(tmp_path)
+    heavy = "tests/test_a_heavy.py::test_heavy"
+    contract = "tests/test_z_contract.py::test_contract"
+    record, code = ci.execute_obligations(
+        tmp_path,
+        (
+            {"id": "PO-PRIMARY", "selectors": (heavy, contract)},
+            {"id": "PO-CONSUMER", "selectors": (contract,)},
+        ),
+        focused_nodes=(heavy, contract),
+    )
+    assert record["execution"]["collection"]["state"] == "collectable_not_executed"
+    assert record["execution"]["required_selectors"] == 2
+    assert record["execution"]["deduplicated_selectors"] == 1
+    assert record["execution"]["batches"][0]["selector_file"] == "tests/test_z_contract.py"
+    if contract_valid:
+        assert code == 0, record
+        assert witness.read_text().splitlines() == ["contract", "heavy-0", "heavy-1", "heavy-2", "heavy-3"]
+        assert record["execution"]["invocations"] == 2
+        assert record["execution"]["executed_selectors"] == 2
+    else:
+        assert code == 2, record
+        assert witness.read_text().splitlines() == ["contract"]
+        assert record["execution"]["invocations"] == 1
+        assert record["trusted_proof"] is False
+        assert any(row["outcome"] == "blocked" for row in record["test_inputs"])
