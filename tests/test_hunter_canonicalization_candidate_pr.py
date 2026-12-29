@@ -23,6 +23,11 @@ from canonicalization_test_support import (
 def origin_repo(tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A bare local repo seeded with the real registry, used as the git remote."""
 
+    # This fixture is a local replica of the canonical repository. Its
+    # filesystem remotes intentionally cannot identify a GitHub owner.
+    # Supply the independently fixed fixture repository identity to nested
+    # real guards, never derive the owner claim from candidate policy.
+    monkeypatch.setenv("GITHUB_REPOSITORY", "fafa33/Project-Hunter")
     origin = tmp_path / "origin.git"
     seed = tmp_path / "seed"
     seed.mkdir()
@@ -441,6 +446,14 @@ def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed() -> 
     record = {
         "error": "raw detail must not be copied",
         "test_inputs": [
+            *(
+                {
+                    "outcome": "blocked",
+                    "selector": f"tests/test_aaa_pending.py::test_pending_{index}",
+                    "pytest_returncode": None,
+                }
+                for index in range(3)
+            ),
             {
                 "outcome": "failed",
                 "selector": "tests/test_contract.py::test_real",
@@ -458,8 +471,10 @@ def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed() -> 
     assert len(result) < 400
     assert "tests/test_contract.py::test_real" in result
     assert "line 51" in result and "pytest exit 1" in result
-    assert all(value not in result for value in ("raw detail", "untrusted", "irrelevant", "foreign.py"))
-    assert "2" in result
+    assert all(
+        value not in result for value in ("raw detail", "untrusted", "irrelevant", "foreign.py", "test_pending_")
+    )
+    assert "5 unsuccessful inputs" in result
     assert "no attributable selector" in candidate_pr._preventive_failure_detail({"test_inputs": []})
 
 

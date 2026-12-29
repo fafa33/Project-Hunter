@@ -535,8 +535,14 @@ def _preventive_failure_detail(record: dict[str, Any]) -> str:
     if not isinstance(inputs, list):
         inputs = []
     failed = [row for row in inputs if isinstance(row, dict) and row.get("outcome") != "executed"]
+    # Pending selectors were never executed and may sort before the real
+    # refusal. Prefer bounded observed pytest outcomes; do not make a pending
+    # test look like the cause or expose raw nested subprocess output.
+    observed = [
+        row for row in failed if type(row.get("pytest_returncode")) is int and 0 <= row["pytest_returncode"] <= 255
+    ]
     details = []
-    for row in failed:
+    for row in observed or failed:
         selector = row.get("selector")
         if (
             not isinstance(selector, str)
