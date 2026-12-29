@@ -13,7 +13,7 @@ import yaml
 
 from hunter.acquisition.repositories import FileAcquisitionRepository
 from hunter.automation import AutomationJobRunner, AutomationScheduler, load_automation_config
-from hunter.automation.execution import AutomationPipelineExecutor
+from hunter.automation.contracts import PipelineExecutor
 from hunter.automation.models import AutomationPipelinePlan
 from hunter.discovery.automation import DISCOVERY_JOB_IDS, discovery_job_definitions
 from hunter.persistence.models import QuerySpec
@@ -84,12 +84,16 @@ class ReadOnlyDiscoveryExecutor:
 
     def __init__(self) -> None:
         self._discovery = DataOpsExecutor()
-        self._pipeline = AutomationPipelineExecutor()
+        self._pipeline: PipelineExecutor | None = None
 
     def __call__(self, plan: AutomationPipelinePlan, context: PipelineContext) -> PipelineContext:
         operation = str(plan.target.metadata.get("operation") or plan.target.target_id)
         if plan.target.target_type == "operation" and operation in READ_ONLY_DISCOVERY_OPERATIONS:
             return self._discovery(plan, context)
+        if self._pipeline is None:
+            from hunter.automation.execution import AutomationPipelineExecutor
+
+            self._pipeline = AutomationPipelineExecutor()
         return self._pipeline(plan, context)
 
 

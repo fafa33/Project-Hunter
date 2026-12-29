@@ -6501,6 +6501,8 @@
         "tests/test_validation_proof_reuse.py::test_532_effective_shared_module_preserves_independent_native_package",
         "tests/test_acquisition.py::test_532_cli_import_does_not_initialize_unrelated_components",
         "tests/test_hunter_ci_impact.py::test_532_lazy_package_exports_preserve_actual_component_dependency_contract",
+        "tests/test_automation.py::test_injected_executor_does_not_load_pipeline",
+        "tests/test_data_ops.py::test_read_only_executor_does_not_load_pipeline",
         "tests/test_validation_proof_reuse.py::test_532_packed_checkpoint_preserves_shared_native_plan_arrays",
         "tests/test_validation_proof_reuse.py::test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bounds",
         "tests/test_market_validation.py::test_missing_upstream_records_cause_abstention_and_no_champion",
@@ -6508,6 +6510,7 @@
         "tests/test_hunter_ci_impact.py::test_532_functional_package_fixture_isolation_is_explicit",
         "tests/test_hunter_ci_impact.py::test_532_functional_source_projection_keeps_only_proved_independent_test_bodies",
         "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes",
+        "tests/test_validation_proof_reuse.py::test_532_opaque_invocation_refines_independent_shared_contract_before_execution",
         "tests/test_hunter_ci_impact.py::test_532_canonicalization_transport_has_actual_independent_dependency_boundary",
         "tests/test_hunter_defect_prevention_preflight.py::test_current_defect_prevention_lifecycle_is_valid",
         "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority"
@@ -7924,11 +7927,18 @@
         "src/hunter/market_validation/runner.py",
         "tests/test_market_validation.py",
         "docs/ADR/0016-runtime-analytical-authority.md",
-        "docs/ANALYTICAL_AUTHORITY_REGISTRY.md"
+        "docs/ANALYTICAL_AUTHORITY_REGISTRY.md",
+        "src/hunter/automation/execution.py",
+        "src/hunter/automation/runner.py",
+        "src/hunter/data_ops.py",
+        "tests/test_automation.py",
+        "tests/test_data_ops.py"
       ],
       "selectors": [
         "tests/test_acquisition.py::test_532_cli_import_does_not_initialize_unrelated_components",
         "tests/test_hunter_ci_impact.py::test_532_lazy_package_exports_preserve_actual_component_dependency_contract",
+        "tests/test_automation.py::test_injected_executor_does_not_load_pipeline",
+        "tests/test_data_ops.py::test_read_only_executor_does_not_load_pipeline",
         "tests/test_market_validation.py::test_missing_upstream_records_cause_abstention_and_no_champion"
       ]
     },
@@ -8051,6 +8061,7 @@
         "tests/test_hunter_ci_impact.py::test_532_functional_package_fixture_isolation_is_explicit",
         "tests/test_hunter_ci_impact.py::test_532_functional_source_projection_keeps_only_proved_independent_test_bodies",
         "tests/test_validation_proof_reuse.py::test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes",
+        "tests/test_validation_proof_reuse.py::test_532_opaque_invocation_refines_independent_shared_contract_before_execution",
         "tests/test_hunter_ci_impact.py::test_532_canonicalization_transport_has_actual_independent_dependency_boundary",
         "tests/test_hunter_defect_prevention_preflight.py::test_current_defect_prevention_lifecycle_is_valid",
         "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority"

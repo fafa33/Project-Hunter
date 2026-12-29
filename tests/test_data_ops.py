@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -105,3 +108,29 @@ def test_data_ops_installer_satisfies_discovery_startup_guard(tmp_path: Path, mo
     monkeypatch.setattr(AutomationScheduler, "run_loop", lambda self, **kwargs: calls.append(kwargs))
     assert main(["--config", str(path), "automation", "start", "--max-iterations", "1"]) == 0
     assert calls == [{"max_iterations": 1}]
+
+
+def test_read_only_executor_does_not_load_pipeline() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['hunter.pipeline'] = None; "
+            "from hunter.data_ops import ReadOnlyDiscoveryExecutor; "
+            "from types import SimpleNamespace; "
+            "executor = ReadOnlyDiscoveryExecutor(); "
+            "context = object(); executor._discovery = lambda plan, ctx: ctx; "
+            "plan = SimpleNamespace(target=SimpleNamespace(target_type='operation', "
+            "target_id='discovery_screen', metadata={})); "
+            "assert executor(plan, context) is context; "
+            "from hunter.automation import execution; "
+            "execution.monitor_due_predictions = lambda: None; "
+            "assert execution.AutomationPipelineExecutor()("
+            "SimpleNamespace(job_kind='real_market_validation'), context) is context",
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

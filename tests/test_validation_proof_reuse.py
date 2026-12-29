@@ -2232,3 +2232,94 @@ def test_532_native_functional_packages_are_frozen_and_executed_without_duplicat
     assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
     assert sorted(journal.read_text().splitlines()) == ["a", "b", "b"]
     assert resumed.seal("passed")
+
+
+def test_532_opaque_invocation_refines_independent_shared_contract_before_execution(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    dynamic = repo / "src/dynamic_component.py"
+    dynamic.write_text("def load(name): return __import__(name)\n")
+    file = "tests/test_contract.py"
+    (repo / file).write_text(
+        "def test_core(): assert 1 + 1 == 2\n"
+        "def test_opaque():\n"
+        "    from dynamic_component import load\n"
+        "    assert load('math').sqrt(4) == 2\n"
+    )
+    key = tmp_path / "opaque-package-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "shared contract with two independent execution surfaces")
+    base = git("rev-parse", "HEAD")
+    nodes = (f"{file}::test_core", f"{file}::test_opaque")
+    collection = {file: nodes}
+    obligations = [{"id": "PO-SHARED", "families": ["DFF-SHARED"], "selectors": list(nodes), "consumer_selectors": []}]
+
+    def prepare(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, prepared, run, nodes, (), (), collection, obligations)
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    env = impact.preventive_environment()
+    env["PYTHONPATH"] = str(repo / "src")
+    run, manifests = prepare(base)
+    assert len(manifests) == 2
+    assert {tuple(m["collection"]) for m in manifests.values()} == {(nodes[0],), (nodes[1],)}
+    plan = run.package_plan
+    for package in plan["packages"].values():
+        assert package["functional_contracts"][0]["id"] == "PO-SHARED"
+        assert package["functional_contracts"][0]["selectors"] == package["tests"]
+        paths = {plan["input_table"][index][0] for index in package["input_indices"]}
+        assert ("src/dynamic_component.py" in paths) == (package["tests"] == [nodes[1]])
+    # Both slices belong to the same obligation, and only the complete exact
+    # native plan may seal passed. The dynamic source is never waived.
+    assert not run.seal("passed")
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=run, manifests=manifests
+    )
+    assert all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["outcome"] for row in inputs} == {"executed"}
+    assert run.seal("passed")
+    dynamic.write_text(dynamic.read_text().replace("return __import__(name)", "return __import__(name)  # real delta"))
+    git("add", ".")
+    git("commit", "-m", "change the opaque invocation only")
+    resumed, manifests = prepare(git("rev-parse", "HEAD"))
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=resumed, manifests=manifests
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert resumed.reused_units == 1 and resumed.seal("passed")
+    # Introducing a genuine shared fixture forbids package subdivision.
+    (repo / "tests/conftest.py").write_text(
+        "import pytest\n@pytest.fixture(scope='module', autouse=True)\ndef shared(): yield\n"
+    )
+    git("add", ".")
+    git("commit", "-m", "shared fixture changes execution independence")
+    _, coupled = prepare(git("rev-parse", "HEAD"))
+    assert len(coupled) == 1

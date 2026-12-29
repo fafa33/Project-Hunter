@@ -383,25 +383,28 @@ class SelectionTrace:
             families = sorted(set(obligation.get("families", ())))
             # The registry has no severity field. No invented low/high score.
             for field, role in (("selectors", "primary"), ("consumer_selectors", "consumer")):
-                for selector in obligation.get(field, ()):
-                    cause = {
-                        "match": match,
-                        "role": role,
-                        "obligation": ident,
-                        "families": families,
-                        "diff_path": path or None,
-                        "pattern": pattern or None,
-                        "risk": "unknown",
-                        "risk_basis": "registered_obligation",
-                    }
-                    encoded = _reason_canonical(cause)
-                    cause_id = self.captured_ids.get(encoded)
-                    if cause_id is None:
-                        if not self._size(encoded):
-                            return
-                        cause_id = len(self.captured_causes)
-                        self.captured_ids[encoded] = cause_id
-                        self.captured_causes.append(cause)
+                selectors = obligation.get(field, ())
+                if not selectors:
+                    continue
+                cause = {
+                    "match": match,
+                    "role": role,
+                    "obligation": ident,
+                    "families": families,
+                    "diff_path": path or None,
+                    "pattern": pattern or None,
+                    "risk": "unknown",
+                    "risk_basis": "registered_obligation",
+                }
+                encoded = _reason_canonical(cause)
+                cause_id = self.captured_ids.get(encoded)
+                if cause_id is None:
+                    if not self._size(encoded):
+                        return
+                    cause_id = len(self.captured_causes)
+                    self.captured_ids[encoded] = cause_id
+                    self.captured_causes.append(cause)
+                for selector in selectors:
                     if not self._size(selector if selector not in self.causes else "", str(cause_id)):
                         return
                     self.causes.setdefault(selector, []).append(cause_id)
@@ -543,35 +546,50 @@ class SelectionTrace:
                             reason = "revision_unverified"
                 encoded_rows = 2 + len(json.dumps(supplemental).encode("utf-8"))
                 expanded = 0
+                # Resolve and encode each shared witness only once. A closure
+                # depends on the exact selector file; direct causes do not.
+                # Expanded accounting and all wire/ratio limits remain per
+                # reference, even when immutable cause content is shared.
+                resolved_causes: dict[tuple[int, str], tuple[dict[str, Any], str]] = {}
+
+                def resolve_cause(cause: dict[str, Any]) -> tuple[dict[str, Any], str]:
+                    cause["risk_flags"] = (
+                        ["unresolved_dependency"]
+                        if self.unknown_paths.intersection((*cause.get("chain", ()), cause.get("diff_path")))
+                        else []
+                    )
+                    return cause, _reason_canonical(cause)
+
                 for selector in requested:
                     # Do not let a large receipt consume the full allowance.
                     if self.clock() - start + self.spent >= min(4.5, (start - self.started - self.spent) * 0.018):
                         reason = "time_budget"
                         break
-                    causes = []
+                    causes: list[tuple[dict[str, Any], str]] = []
                     for original_id in self.causes.get(selector, ()):
-                        cause = dict(self.captured_causes[original_id])
-                        if cause["match"] == "closure":
-                            chain = self._chain(_selector_file(selector))
-                            cause.update(diff_path=chain[0] if chain else None, chain=chain)
-                        else:
-                            cause["chain"] = [cause["diff_path"]] if cause["diff_path"] else []
-                        causes.append(cause)
+                        captured = self.captured_causes[original_id]
+                        file_key = _selector_file(selector) if captured["match"] == "closure" else ""
+                        cache_key = (original_id, file_key)
+                        resolved = resolved_causes.get(cache_key)
+                        if resolved is None:
+                            cause = dict(captured)
+                            if captured["match"] == "closure":
+                                chain = self._chain(file_key)
+                                cause.update(diff_path=chain[0] if chain else None, chain=chain)
+                            else:
+                                cause["chain"] = [cause["diff_path"]] if cause["diff_path"] else []
+                            resolved = resolve_cause(cause)
+                            resolved_causes[cache_key] = resolved
+                        causes.append(resolved)
                     focus = self._focus_cause(selector)
                     if focus is not None:
-                        causes.append(focus)
-                    if not causes or any(not c["diff_path"] or not c["chain"] for c in causes):
+                        causes.append(resolve_cause(focus))
+                    if not causes or any(not c["diff_path"] or not c["chain"] for c, _ in causes):
                         reason = reason or "missing_witness"
                     if selector in focused_set and focus is None:
                         reason = reason or "missing_witness"
                     if focus is not None and focus["match"] == "focused_symbol" and not focus["symbols"]:
                         reason = reason or "missing_witness"
-                    for cause in causes:
-                        cause["risk_flags"] = (
-                            ["unresolved_dependency"]
-                            if self.unknown_paths.intersection((*cause.get("chain", ()), cause.get("diff_path")))
-                            else []
-                        )
                     # Intern fully resolved causes BEFORE the emission cap.
                     # IDs are first occurrence in sorted selector order and
                     # original cause order; equality is exact canonical bytes.
@@ -579,8 +597,7 @@ class SelectionTrace:
                     refs: list[int] = []
                     pending_ids: dict[str, int] = {}
                     expanded += len(_reason_canonical(selector)) + 32
-                    for cause in causes:
-                        key = _reason_canonical(cause)
+                    for cause, key in causes:
                         expanded += len(key) + 1
                         index = ids.get(key)
                         if index is None:
@@ -1003,8 +1020,14 @@ def _incomplete_selection_record(record: dict[str, Any], reason: str) -> dict[st
             "reason": reason,
             "mapped_execution_count": 0,
         }
-    replacement["selection_reasons"] = {
-        **record["selection_reasons"],
+    replacement["selection_reasons"] = _incomplete_selection_reasons(record["selection_reasons"], reason)
+    return replacement
+
+
+def _incomplete_selection_reasons(reasons: dict[str, Any], reason: str) -> dict[str, Any]:
+    """Label optional causal witness limits without rewriting independent coverage."""
+    return {
+        **reasons,
         "state": "incomplete",
         "reason": reason,
         "rows": [],
@@ -1014,7 +1037,6 @@ def _incomplete_selection_record(record: dict[str, Any], reason: str) -> dict[st
         "reference_count": 0,
         "focused_only": [],
     }
-    return replacement
 
 
 def _seal_evidence(record: dict[str, Any]) -> dict[str, Any]:
@@ -1038,9 +1060,12 @@ def _finalize_evidence(record: dict[str, Any], *, trace: SelectionTrace | None =
     if isinstance(reasons, dict) and reasons.get("schema") == "hunter.selector-reasons/2":
         payload = json.dumps(sealed, sort_keys=True) if trace is not None else None
         wire = hashlib.sha256(payload.encode("utf-8")).hexdigest() if payload is not None else None
-        if (
-            reasons["overhead_seconds"] + time.monotonic() - start > min(5.0, reasons["natural_seconds"] * 0.02)
-            and reasons["state"] == "complete"
+        if reasons["overhead_seconds"] + time.monotonic() - start > min(5.0, reasons["natural_seconds"] * 0.02) and (
+            reasons["state"] == "complete"
+            or (
+                isinstance(coverage := sealed.get("coverage_observation"), dict)
+                and coverage.get("reason") not in {"time_budget", "byte_budget"}
+            )
         ):
             sealed = _seal_evidence(_incomplete_selection_record(sealed, "time_budget"))
             reasons = sealed["selection_reasons"]
@@ -2440,6 +2465,143 @@ def _functional_package_partition(
     )
 
 
+def _refine_opaque_functional_partitions(
+    graph: Any,
+    path: str,
+    partitions: Sequence[dict[str, Any]],
+    obligations: Sequence[Mapping[str, Any]],
+    dependencies: set[str],
+    sources: Mapping[str, str | None],
+    forward: Mapping[str, set[str]],
+    fixture_safe: dict[str, bool],
+    opaque_reachers: set[str],
+) -> tuple[tuple[dict[str, Any], ...], dict[tuple[str, ...], tuple[set[str], dict[str, dict[str, Any]]]]]:
+    """Refine a contract only at a separately proved independent invocation.
+
+    The same obligation can require both a bounded and genuine dynamic
+    execution surface. Keep their exact selectors and shared obligation
+    identities in the signed whole plan. The native completion check still
+    requires every package; this is never post-hoc subdivision of a receipt.
+    The import-use grouping proposes a boundary only: the existing effective
+    DPM input proof must positively establish an opaque-free independent
+    surface, while the other slice retains its actual conservative inputs.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_targets
+
+    opaque = set(graph.uncertain) | set(graph.unreadable)
+    source = sources.get(path)
+    if not source or not dependencies & opaque:
+        return tuple(partitions), {}
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return tuple(partitions), {}
+
+    def import_targets(statement: ast.Import | ast.ImportFrom, alias: ast.alias) -> set[str]:
+        if isinstance(statement, ast.Import):
+            return set(_dependency_targets(alias.name, path, graph.modules, graph.safe_paths))
+        if statement.level or not statement.module:
+            return set()
+        return set(_dependency_targets(statement.module, path, graph.modules, graph.safe_paths)) | set(
+            _dependency_targets(f"{statement.module}.{alias.name}", path, graph.modules, graph.safe_paths)
+        )
+
+    bindings = {
+        alias.asname or (alias.name.split(".")[0] if isinstance(statement, ast.Import) else alias.name)
+        for statement in tree.body
+        if isinstance(statement, (ast.Import, ast.ImportFrom))
+        for alias in statement.names
+        if import_targets(statement, alias) & opaque_reachers
+    }
+    tests = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
+    }
+    dynamic_tests = set()
+    for name, test in tests.items():
+        for node in ast.walk(test):
+            if (
+                isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and node.id in bindings
+                or isinstance(node, (ast.Import, ast.ImportFrom))
+                and any(import_targets(node, alias) & opaque_reachers for alias in node.names)
+                or isinstance(node, ast.Attribute)
+                and node.attr in {"rglob", "glob", "iterdir", "walk", "getsource", "getfile", "getsourcelines"}
+            ):
+                dynamic_tests.add(name)
+                break
+
+    result: list[dict[str, Any]] = []
+    surfaces: dict[tuple[str, ...], tuple[set[str], dict[str, dict[str, Any]]]] = {}
+    for part in partitions:
+        names = [str(node).split("::") for node in part["collection"]]
+        if any(len(name) != 2 or name[1].split("[", 1)[0] not in tests for name in names):
+            result.append(part)
+            continue
+        bounded = tuple(
+            node
+            for node, name in zip(part["collection"], names, strict=True)
+            if name[1].split("[", 1)[0] not in dynamic_tests
+        )
+        dynamic = tuple(
+            node
+            for node, name in zip(part["collection"], names, strict=True)
+            if name[1].split("[", 1)[0] in dynamic_tests
+        )
+        if not bounded or not dynamic:
+            result.append(part)
+            continue
+        bounded_surface = _local_effective_package_inputs(
+            graph, path, bounded, dependencies, sources, forward, fixture_safe
+        )
+        if bounded_surface[0] & opaque or not bounded_surface[1]:
+            result.append(part)
+            continue
+        dynamic_surface = _local_effective_package_inputs(
+            graph, path, dynamic, dependencies, sources, forward, fixture_safe
+        )
+        if not dynamic_surface[0] & opaque:
+            result.append(part)
+            continue
+        # Determine membership from exact native cases, not the broad family.
+        # Complete obligation coverage remains the union of both required
+        # subdivisions, with no overlapping concrete tests or silent drop.
+        divided = []
+        for members in (bounded, dynamic):
+            outcomes = [
+                {"module": identity[0], "name": identity[1], "status": "passed"}
+                for node in members
+                if (identity := _junit_selector_identity(node)) is not None
+            ]
+            if len(outcomes) != len(members):
+                break
+            contract_ids = sorted(
+                {
+                    str(item["id"])
+                    for item in obligations
+                    if item["id"] in part["contract_ids"]
+                    and any(
+                        _selector_case_outcomes(selector, outcomes)
+                        for selector in (*item.get("selectors", ()), *item.get("consumer_selectors", ()))
+                    )
+                }
+            )
+            divided.append({"test_file": path, "contract_ids": contract_ids, "collection": list(members)})
+        if len(divided) != 2 or {key for child in divided for key in child["contract_ids"]} != set(
+            part["contract_ids"]
+        ):
+            result.append(part)
+            continue
+        surfaces[bounded] = bounded_surface
+        surfaces[dynamic] = dynamic_surface
+        result.extend(divided)
+    return (
+        tuple(sorted(result, key=lambda row: tuple(row["collection"]))) if surfaces else tuple(partitions)
+    ), surfaces
+
+
 def _workspace_history_availability(workspace: Path, env: dict[str, str]) -> dict[str, Any]:
     """Check Git's real reachable object inputs before spending on test bodies.
 
@@ -2865,6 +3027,13 @@ def _local_preventive_manifests(
             forward.setdefault(consumer, set()).add(producer)
     source_map = dict(snapshot.sources)
     fixture_safe: dict[str, bool] = {}
+    opaque_reachers = set(graph.uncertain) | set(graph.unreadable)
+    pending_opaque = list(opaque_reachers)
+    while pending_opaque:
+        for consumer in graph.reverse.get(pending_opaque.pop(), ()):
+            if consumer not in opaque_reachers:
+                opaque_reachers.add(consumer)
+                pending_opaque.append(consumer)
     result = {}
     inputs: dict[str, list[tuple[str, str]]] = {}
     contracts: dict[str, list[dict[str, Any]]] = {}
@@ -2918,11 +3087,26 @@ def _local_preventive_manifests(
             for item in unit_contract
         ]
         partitions = _functional_package_partition(path, nodes, local_contracts) if nodes else ()
-        if (
-            len(partitions) > 1
-            and manifest["qualified"]
-            and _functional_fixture_independence(snapshot, path, dependencies)
-        ):
+        needs_independence = bool(len(partitions) > 1 or dependencies & (graph.uncertain | graph.unreadable))
+        independent = (
+            _functional_fixture_independence(snapshot, path, dependencies)
+            if manifest["qualified"] and needs_independence
+            else None
+        )
+        refined_surfaces: dict[tuple[str, ...], tuple[set[str], dict[str, dict[str, Any]]]] = {}
+        if independent and dependencies & (graph.uncertain | graph.unreadable):
+            partitions, refined_surfaces = _refine_opaque_functional_partitions(
+                graph,
+                path,
+                partitions,
+                local_contracts,
+                dependencies,
+                source_map,
+                forward,
+                fixture_safe,
+                opaque_reachers,
+            )
+        if len(partitions) > 1 and independent:
             for part in partitions:
                 member_nodes = tuple(part["collection"])
                 outcomes = [
@@ -2947,8 +3131,12 @@ def _local_preventive_manifests(
                     + receipts.preventive_unit_digest({"contracts": part["contract_ids"], "collection": member_nodes})
                 )
                 source = source_map.get(path)
-                effective, effective_projections = _local_effective_package_inputs(
-                    graph, path, member_nodes, dependencies, source_map, forward, fixture_safe
+                effective, effective_projections = (
+                    refined_surfaces[member_nodes]
+                    if member_nodes in refined_surfaces
+                    else _local_effective_package_inputs(
+                        graph, path, member_nodes, dependencies, source_map, forward, fixture_safe
+                    )
                 )
                 effective_projections.update(_local_facade_projections(graph, effective))
                 projection = (
@@ -2992,7 +3180,11 @@ def _local_preventive_manifests(
                 if manifest["qualified"]
                 else (dependencies, {})
             )
-            if effective_projections and not _functional_fixture_independence(snapshot, path, dependencies):
+            if effective_projections and not (
+                independent
+                if independent is not None
+                else _functional_fixture_independence(snapshot, path, dependencies)
+            ):
                 effective, effective_projections = dependencies, {}
             if manifest["qualified"]:
                 effective_projections.update(_local_facade_projections(graph, effective))
@@ -3268,25 +3460,37 @@ def execute_obligations(
         observation.attach(record, (*focused_files, *focused_nodes), workspace=workspace)
         coverage = record.get("coverage_observation")
         budget_started = observation.clock()
-        if isinstance(coverage, dict) and (
-            len(json.dumps(coverage, sort_keys=True).encode())
-            + len(json.dumps(record["selection_reasons"], sort_keys=True).encode())
-            + 128
-            > observation.byte_limit
-        ):
-            record["coverage_observation"] = {
-                **{k: v for k, v in coverage.items() if k not in {"families", "obligations", "selector_table"}},
-                "state": "incomplete",
-                "reason": "byte_budget",
-                "mapped_execution_count": 0,
-            }
+        if isinstance(coverage, dict):
+            # Prioritize the independently derived coverage denominator over
+            # optional causal details which can already be incomplete. Never
+            # increase the shared wire limit or claim a missing causal witness.
+            coverage_bytes = len(json.dumps(coverage, sort_keys=True).encode())
+            if (
+                coverage_bytes + len(json.dumps(record["selection_reasons"], sort_keys=True).encode()) + 128
+                > observation.byte_limit
+            ):
+                record["selection_reasons"] = _incomplete_selection_reasons(record["selection_reasons"], "byte_budget")
+                if (
+                    coverage_bytes + len(json.dumps(record["selection_reasons"], sort_keys=True).encode()) + 128
+                    > observation.byte_limit
+                ):
+                    record["coverage_observation"] = {
+                        **{k: v for k, v in coverage.items() if k not in {"families", "obligations", "selector_table"}},
+                        "state": "incomplete",
+                        "reason": "byte_budget",
+                        "mapped_execution_count": 0,
+                    }
         if isinstance(coverage, dict):
             observation._charge(budget_started)
             reasons = record["selection_reasons"]
             natural = max(0.0, observation.clock() - observation.started - observation.spent)
             reasons["overhead_seconds"] = round(observation.spent, 6)
             reasons["natural_seconds"] = round(natural, 6)
-            if observation.spent > min(5.0, natural * 0.02) or reasons.get("reason") == "time_budget":
+            # A causal capture can stop against its early rolling allowance.
+            # Its own witness remains incomplete, but only the measured total
+            # budget (or an independent inventory/attribution failure) can
+            # invalidate the separately derived mapped execution observation.
+            if observation.spent > min(5.0, natural * 0.02):
                 record = _incomplete_selection_record(record, "time_budget")
         return _finalize_evidence(record, trace=trace)
 
@@ -4415,16 +4619,6 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
     prepared = (snapshot, _prepared_graph(snapshot))
     closure = _dependency_query(*prepared, changed_paths, observer=trace)
     trace.unknown_paths = frozenset(closure.unknown_paths)
-    coverage_started = trace.clock()
-    try:
-        trace.coverage_inventory = exact_coverage_inventory(
-            workspace, base, head, changed_paths, closure.affected_paths
-        )
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        # Keep the existing execution route; lack of independently loaded
-        # coverage inventory must never be reported as adequate coverage.
-        trace.coverage_inventory = {"error": str(exc)}
-    trace._charge(coverage_started)
     direct = applicable_obligations(obligations, changed_paths)
     selected = {
         item["id"]: item
@@ -4468,6 +4662,20 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         f"[Hunter Preventive Obligations] early_nodes={len(focus)} unresolved_test_files={len(unresolved_tests)}",
         flush=True,
     )
+    # The independent denominator is still frozen before any test body.
+    # Do not charge its mandatory construction before recording the actual
+    # selection causes; that permanently exhausted the early optional
+    # allowance even in long, fully measured executions.
+    coverage_started = trace.clock()
+    try:
+        trace.coverage_inventory = exact_coverage_inventory(
+            workspace, base, head, changed_paths, closure.affected_paths
+        )
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        # Keep the existing execution route; lack of independently loaded
+        # coverage inventory must never be reported as adequate coverage.
+        trace.coverage_inventory = {"error": str(exc)}
+    trace._charge(coverage_started)
     if not applicable and not focus:
         # Preserve the ordinary zero-selected path: no new execution or
         # toolchain gate. It cannot certify coverage or emit executed evidence.

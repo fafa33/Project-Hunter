@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -418,3 +421,21 @@ class _MutableClock:
 
     def now(self) -> datetime:
         return self.current
+
+
+def test_injected_executor_does_not_load_pipeline() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['hunter.pipeline'] = None; "
+            "from hunter.automation.runner import AutomationJobRunner; "
+            "executor = lambda plan, context: context; "
+            "assert AutomationJobRunner(pipeline_executor=executor).pipeline_executor is executor",
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

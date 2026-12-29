@@ -1387,6 +1387,7 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
             "def test_direct(): assert helper() == 1\n"
         ),
         "tests/test_indirect.py": "from scripts import middle\ndef test_indirect(): pass\n",
+        "tests/test_other.py": "from scripts import producer\ndef test_other(): pass\n",
     }
     for name, content in files.items():
         path = tmp_path / name
@@ -1395,6 +1396,7 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
     changed = ("scripts/producer.py",)
     direct = "tests/test_direct.py::test_direct"
     indirect = "tests/test_indirect.py::test_indirect"
+    other = "tests/test_other.py::test_other"
     obligations = (
         {
             "id": "PO-1",
@@ -1408,7 +1410,7 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
             "families": ["DFF-2"],
             "changed_paths": ["other.py"],
             "selectors": (),
-            "consumer_selectors": (indirect,),
+            "consumer_selectors": (indirect, other),
         },
     )
     trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0)
@@ -1419,19 +1421,24 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
     assert selected == ci.applicable_obligations(obligations, changed, affected_paths=closure.affected_paths)
     nodes, unknown = related_test_nodes(tmp_path, changed, closure, observer=trace)
     assert (nodes, unknown) == related_test_nodes(tmp_path, changed, closure)
-    record = {"content_identity": "tree", "selectors": [direct, indirect], "outcome": "passed"}
+    trace.unknown_paths = frozenset({"scripts/middle.py"})
+    record = {"content_identity": "tree", "selectors": [direct, indirect, other], "outcome": "passed"}
     trace.attach(record, nodes)
     receipt = record["selection_reasons"]
     assert receipt["state"] == "complete"
     assert receipt["base"] == "a" * 40 and receipt["head"] == "b" * 40
     rows = {row["selector"]: row["causes"] for row in _compact_test_rows(record)}
-    assert len(rows) == 2
+    assert len(rows) == 3
     assert {cause["match"] for cause in rows[direct]} >= {"declared_path", "focused_symbol"}
     assert {cause["role"] for cause in rows[direct] if cause["match"] == "declared_path"} == {"primary", "consumer"}
     cause = next(c for c in rows[indirect] if c["match"] == "closure")
     assert cause["chain"] == ["scripts/producer.py", "scripts/middle.py", "tests/test_indirect.py"]
     assert cause["families"] == ["DFF-2"] and cause["obligation"] == "PO-2"
     assert cause["risk"] == "unknown"
+    assert cause["risk_flags"] == ["unresolved_dependency"]
+    other_cause = next(c for c in rows[other] if c["match"] == "closure")
+    assert other_cause["chain"] == ["scripts/producer.py", "tests/test_other.py"]
+    assert other_cause["risk_flags"] == []
     focus = next(c for c in rows[direct] if c["match"] == "focused_symbol")
     assert "helper" in focus["symbols"]
     assert focus["diff_path"] == "scripts/producer.py"
@@ -1754,9 +1761,18 @@ def _compact_test_rows(record):
     )
 
 
-def test_532_lossless_trace_shared_causes_fit_before_raw_cap():
+def test_532_lossless_trace_shared_causes_fit_before_raw_cap(monkeypatch):
     import hunter_ci_impact as ci
 
+    canonical = ci._reason_canonical
+    encoded_causes = []
+
+    def count_cause(value):
+        if isinstance(value, dict) and value.get("obligation") == "PO-532":
+            encoded_causes.append(value)
+        return canonical(value)
+
+    monkeypatch.setattr(ci, "_reason_canonical", count_cause)
     selectors = [f"tests/test_contract.py::test_case_{i:04}" for i in range(720)]
     trace = ci.SelectionTrace("a" * 40, "b" * 40, started=0, clock=lambda: 10.0, byte_limit=64000)
     path = "docs/" + "é" * 90
@@ -1770,6 +1786,9 @@ def test_532_lossless_trace_shared_causes_fit_before_raw_cap():
     assert reasons["schema"] == "hunter.selector-reasons/2"
     assert len(reasons["cause_table"]) == 1
     assert len(ci._canonical(reasons).encode()) < 64000
+    # A single shared semantic cause is serialized once at capture and once
+    # after its exact chain/risk fields are resolved, not per selector.
+    assert len(encoded_causes) == 2
 
 
 def test_532_lossless_codec_roundtrip_and_authenticated_tamper():
@@ -2432,7 +2451,8 @@ def test_532_coverage_receipt_lossless_shared_selector_inventory():
         ci.unpack_coverage_observation(bad)
 
 
-def test_532_coverage_receipt_consumer_rejects_stale_tampered_and_missing_budget(tmp_path):
+@pytest.mark.parametrize("optional_refusal", [None, "time_budget", "byte_budget"])
+def test_532_coverage_receipt_consumer_rejects_stale_tampered_and_missing_budget(tmp_path, optional_refusal):
     import hashlib
     import json
     import subprocess
@@ -2475,8 +2495,16 @@ def test_532_coverage_receipt_consumer_rejects_stale_tampered_and_missing_budget
     inventory = ci.exact_coverage_inventory(tmp_path, head, head, ("tests/test_contract.py",), ())
     trace = ci.SelectionTrace(head, head, started=0, clock=lambda: 10.0)
     trace.coverage_inventory = inventory
+    # The independent exact inventory and actual execution are authoritative
+    # for mapped coverage. An optional reason-capture refusal does not erase
+    # them when the independently measured aggregate budget is still met.
+    if optional_refusal is not None:
+        trace.stopped = optional_refusal
     record, code = ci.execute_obligations(tmp_path, ({"id": "PO-A", "selectors": (node,)},), trace=trace)
     assert code == 0 and trace.sealed_payload is not None
+    if optional_refusal is not None:
+        assert record["selection_reasons"]["reason"] == optional_refusal
+        assert record["selection_reasons"]["state"] == "incomplete"
     wire = trace.sealed_payload.encode()
     args: dict[str, Any] = {
         "expected_digest": record["evidence_digest"],

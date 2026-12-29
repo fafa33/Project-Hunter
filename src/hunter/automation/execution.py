@@ -16,7 +16,6 @@ from hunter.intelligence.engines.whale.engine import WhaleIntelligenceEngine
 from hunter.intelligence.fusion import CrossEngineFusionEngine
 from hunter.operational_corpus import monitor_due_predictions
 from hunter.opportunity import OpportunityTimingEngine
-from hunter.pipeline import PipelineOrchestrator
 from hunter.plugins.contracts import PersistenceAdapter, PipelineContext
 
 EngineBuilder = Callable[[], IntelligenceEngine]
@@ -48,6 +47,8 @@ class AutomationPipelineExecutor:
         if plan.job_kind == "real_market_validation":
             monitor_due_predictions()
             return context
+        from hunter.pipeline import PipelineOrchestrator
+
         if plan.replay.as_of is not None:
             context.clock = FixedClock(plan.replay.as_of)
         context.persistence_policy = plan.persistence_policy

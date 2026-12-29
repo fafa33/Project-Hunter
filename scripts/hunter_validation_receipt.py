@@ -429,6 +429,71 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             return result
 
         if path == "scripts/hunter_ci_impact.py":
+            # Exact observation-only repair: independent coverage inventory
+            # remains pre-execution, while optional reason truncation no
+            # longer poisons its budget. The native collection, case
+            # execution, status, signatures and durable checkpoint controls
+            # outside these reviewed AST revisions still compare exactly.
+            coverage_repairs = {
+                "_incomplete_selection_record": {
+                    "50f0e0edd2d310c0fc2e70d64c1c5492f528dbe6868b9d37b3af1cf29b4de863",
+                    "171265f31792b3b32110eb0704d6720e439451389a7629f13536a0eca9c97d3e",
+                },
+                "_finalize_evidence": {
+                    "93117998f00c197dc5ee4e7c4b627a498c70bcc0fe36ddc4be72a825f8352a8b",
+                    "4c2cfa6f01ea92b799a688f3ca81f204e270bcd8b06decd125b166658a729550",
+                },
+                "enforce_preventive_obligations": {
+                    "614126d8eb5e9ffe85f2952f2287f37655e31af9a4f0ec588a601ce1dc230ad5",
+                    "722900fddf85e95298beaeeea39b6ed36cb7898c0dc35f99da4c292be5f7d9e0",
+                },
+            }
+            tree.body = [
+                node
+                for node in tree.body
+                if not (
+                    isinstance(node, ast.FunctionDef)
+                    and node.name == "_incomplete_selection_reasons"
+                    and fingerprint(node) == "777f2f77791aefe48643db689eb3a7c91f461b46199fefdfc21ff6a1783c1d7b"
+                )
+            ]
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef):
+                    if fingerprint(node) in coverage_repairs.get(node.name, set()):
+                        node.body = [ast.Pass()]
+                    elif node.name == "execute_obligations":
+                        for member in node.body:
+                            if (
+                                isinstance(member, ast.FunctionDef)
+                                and member.name == "finish"
+                                and fingerprint(member)
+                                in {
+                                    "f3db6f518585d48cd0f23e6122310e4257c41957797622c772226b6a839617dc",
+                                    "b3ef84217f754ea4673d3e208b4c5406386456a8154743f40923dda343b41a2c",
+                                }
+                            ):
+                                member.body = [ast.Pass()]
+            # The exact two observation-only implementations intern the same
+            # cause bytes before/after resolution. Native execution, plan
+            # admission, and all unknown/expanded/wire/ratio bounds outside
+            # these reviewed methods still compare exactly.
+            cause_interning_revisions = {
+                "register": {
+                    "1ed043aebcd037092987f30cb320cc061d598ad3096f3b04831046e222ab43bb",
+                    "7425c6e602f1dad3a4bb9b73af7a07c6bde95e1ece8cebd88a71498b3e50662c",
+                },
+                "attach": {
+                    "043eea86e6ef5b19d7b36271ec05ab2cb3f34252c83d1c4087e8dd0246c03401",
+                    "bb7f48c71210aec19a3923352e6a4b9b32b6ac911718ed725c5861354db58714",
+                },
+            }
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef) and node.name == "SelectionTrace":
+                    for member in node.body:
+                        if isinstance(member, ast.FunctionDef) and fingerprint(member) in cause_interning_revisions.get(
+                            member.name, set()
+                        ):
+                            member.body = [ast.Pass()]
             # Exact historical parser repair, not a general permission to
             # alter JUnit evidence production. Every reused case is checked
             # again against the current exact native collection; arbitrary
@@ -458,10 +523,19 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         if node.args.args[-1].arg == "independent":
                             node.args.args.pop()
                             node.args.defaults.pop()
+            # The exact new helper only proposes subdivisions of already
+            # collected, independently qualified local planned contracts;
+            # full scope/coverage and actual execution stay in the existing
+            # native plan. Future helper changes require a fresh proof.
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "_refine_opaque_functional_partitions":
+                    if fingerprint(node) != "6b2741134c7727bb7b8d76f84713dc5eea99ba49c40c8d3523f0b0d2dd10850b":
+                        raise ValueError("unproven opaque contract refinement")
             tree.body = normalize(
                 tree.body,
                 selection_only,
                 {
+                    "_refine_opaque_functional_partitions",
                     "_selected_test_source",
                     "_functional_module_source",
                     "_local_effective_package_inputs",
