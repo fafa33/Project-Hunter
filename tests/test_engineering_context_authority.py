@@ -1740,11 +1740,19 @@ def test_adaptive_combined_trusted_scope_reaches_real_prompt(monkeypatch: pytest
     authority = EngineeringContextAuthority()
     mandatory = authority._mandatory_family_ids(registry, scope.allowed_paths)
     canonical = {f["id"]: f for f in registry["families"]}
+    # This is the runtime-bound production route, not the historical fixed
+    # compatibility profile. Use the same explicit fixture capacity witness
+    # as the combined issuer test; the signed model contract determines budget.
+    from test_smart_prompt_machine_phase_a_integration import NOW
+
+    capacity = _fixture_runtime_capacity(NOW)
     actual, context = _capacity_prompt(
-        _capacity_machine(monkeypatch, tmp_path, authority),
+        _capacity_machine(monkeypatch, tmp_path, authority, runtime_capacity=capacity),
         scope,
         "Retain exact Trusted prevention knowledge and scope.",
+        expected_budget=capacity.maximum_prompt_bytes,
     )
+    assert actual.envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
     by_id = {i["id"]: i for i in context["applicable_defect_families"]}
     assert all(
         by_id[i]["invariant"] == canonical[i]["invariant"]
