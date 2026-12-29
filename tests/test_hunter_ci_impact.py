@@ -1012,6 +1012,20 @@ def test_nested_preventive_environment_does_not_inherit_early_suite_plugin(monke
         assert env["RUNNER_OS"] == mode
 
 
+def test_532_preventive_shell_directory_context_is_canonical(tmp_path, monkeypatch):
+    """Prior caller directory is shell transport, not a local test contract."""
+    import os
+
+    import hunter_ci_impact as impact
+
+    monkeypatch.chdir(tmp_path)
+    for previous in ("/", str(tmp_path.parent)):
+        monkeypatch.setenv("OLDPWD", previous)
+        env = impact.preventive_environment()
+        assert env["OLDPWD"] == str(tmp_path.resolve())
+        assert os.environ["OLDPWD"] == previous
+
+
 def test_dependency_closure_real_852_consumers_without_manual_mapping():
     from pathlib import Path
 

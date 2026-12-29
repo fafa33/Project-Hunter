@@ -2215,11 +2215,16 @@ class LocalPreventiveRun:
             ):
                 self.checkpoint_failures += 1
                 return False
-            if state != "partial" and self.reused_units and self.effective_env is not None:
-                stamp, _, _ = receipts._preventive_environment_inventory(self.effective_env, self.root)
-                if stamp != self.environment_state.get("stat"):
+            if state in {"passed", "blocked"} and self.effective_env is not None and self.environment_state:
+                # The same final seal checks even a wholly fresh native run.
+                # Only this positive terminal witness permits a later metadata
+                # change to reuse an independently rehashed semantic context.
+                stamp, _, _, semantic = receipts._preventive_environment_inventory(self.effective_env, self.root)
+                if stamp != self.environment_state.get("stat") or semantic != self.environment_state.get("semantic"):
                     self.checkpoint_failures += 1
                     return False
+                # The signed writer interns immutable snapshot objects.
+                self.environment_state = {**self.environment_state, "terminal_stable": "yes"}
             document: dict[str, Any] = {
                 "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
                 "trusted_proof": False,

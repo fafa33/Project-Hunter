@@ -103,6 +103,10 @@ def repository_independent_environment() -> dict[str, str]:
 def preventive_environment() -> dict[str, str]:
     """A pytest environment derived from the trusted runner, not the caller."""
     env = repository_independent_environment()
+    # Canonicalize the actual shell navigation context passed to tests.
+    # A launcher starting outside the checkout must not manufacture a new
+    # environment identity or leak its unrelated previous directory.
+    env["OLDPWD"] = str(Path.cwd().resolve())
     for name in PREVENTIVE_ENV_DENYLIST:
         env.pop(name, None)
     # The executor verifies that tests did not mutate the candidate. Keep

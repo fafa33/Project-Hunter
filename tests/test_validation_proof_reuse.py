@@ -1567,7 +1567,12 @@ def test_532_environment_fast_witness_rejects_restored_mtime(tmp_path, monkeypat
 
     def inventory(env, root):
         stamp = receipts._preventive_file_stamp(path)
-        return receipts.preventive_unit_digest({"stamp": stamp}), {path: stamp}, True
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp}),
+            {path: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2]}),
+        )
 
     monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
     first = receipts.preventive_environment_snapshot({})
@@ -1580,6 +1585,49 @@ def test_532_environment_fast_witness_rejects_restored_mtime(tmp_path, monkeypat
     assert path.stat().st_size == before.st_size
     assert second["stat"] != first["stat"] and second["bytes"] != first["bytes"]
     assert second["identity"] != first["identity"]
+
+
+def test_532_environment_semantic_witness_rehashes_metadata_and_preserves_equivalent_context(tmp_path, monkeypatch):
+    """Stat is a revalidation trigger, not interchangeable with execution semantics."""
+    import os
+
+    path = tmp_path / "installed.py"
+    path.write_text("before")
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(path)
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp, "env": sorted(env.items())}),
+            {path: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2], "env": sorted(env.items())}),
+        )
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
+    first = receipts.preventive_environment_snapshot({"LANG": "C"})
+    prior = path.stat()
+    legacy = {key: first[key] for key in ("stat", "bytes", "identity", "git_safe")}
+    bridge = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=legacy)
+    assert bridge["identity"] == first["identity"] and bridge["semantic"] == first["semantic"]
+    os.utime(path, ns=(prior.st_atime_ns, prior.st_mtime_ns + 1_000_000_000))
+    unsealed = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=first)
+    assert unsealed["identity"] != first["identity"]
+    assert receipts.preventive_environment_snapshot({"LANG": "C"}, previous=legacy)["identity"] != first["identity"]
+    # Only the existing terminal seal of the authenticated previous native
+    # run may attest stability; this is a fixture of that signed state.
+    sealed = {**first, "terminal_stable": "yes"}
+    touched = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=sealed)
+    assert touched["stat"] != first["stat"] and touched["bytes"] == first["bytes"]
+    assert touched["identity"] == first["identity"] and touched["terminal_stable"] == "no"
+    changed_env = receipts.preventive_environment_snapshot({"LANG": "it_IT.UTF-8"}, previous=touched)
+    assert changed_env["identity"] != touched["identity"]
+    os.chmod(path, 0o700)
+    changed_mode = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=touched)
+    assert changed_mode["identity"] != touched["identity"]
+    path.write_text("after!")
+    os.utime(path, ns=(prior.st_atime_ns, prior.st_mtime_ns))
+    changed_bytes = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=changed_mode)
+    assert changed_bytes["bytes"] != first["bytes"] and changed_bytes["identity"] != first["identity"]
 
 
 def test_532_verified_collection_reuse_requires_fresh_exact_nodes(tmp_path):
@@ -2234,13 +2282,30 @@ def test_532_native_functional_packages_are_frozen_and_executed_without_duplicat
     assert resumed.seal("passed")
 
 
-def test_532_opaque_invocation_refines_independent_shared_contract_before_execution(tmp_path):
+def test_532_opaque_invocation_refines_independent_shared_contract_before_execution(tmp_path, monkeypatch):
     import hunter_ci_impact as impact
 
     from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
 
     repo = tmp_path / "repo"
     repo.mkdir()
+
+    import os
+
+    runtime_file = tmp_path / "runtime.py"
+    runtime_file.write_text("before")
+    env_context = {"LANG": "C"}
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(runtime_file)
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp, "env": sorted(env.items())}),
+            {runtime_file: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2], "env": sorted(env.items())}),
+        )
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
     (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
     (repo / "src").mkdir()
     (repo / "tests").mkdir()
@@ -2276,7 +2341,10 @@ def test_532_opaque_invocation_refines_independent_shared_contract_before_execut
     obligations = [{"id": "PO-SHARED", "families": ["DFF-SHARED"], "selectors": list(nodes), "consumer_selectors": []}]
 
     def prepare(head):
-        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "")
+        run.effective_env = env_context
+        run.environment_state = receipts.preventive_environment_snapshot(env_context, repo, run.environment_state)
+        run.environment = run.environment_state["identity"]
         snap = _capture_dependency_snapshot(repo)
         prepared = (snap, _prepared_graph(snap))
         manifests = impact._local_preventive_manifests(repo, prepared, run, nodes, (), (), collection, obligations)
@@ -2306,10 +2374,16 @@ def test_532_opaque_invocation_refines_independent_shared_contract_before_execut
     assert all(batch["pytest_returncode"] == 0 for batch in batches)
     assert {row["outcome"] for row in inputs} == {"executed"}
     assert run.seal("passed")
+    assert run.environment_state["terminal_stable"] == "yes"
+    assert receipts.load_preventive_checkpoint(repo, signer)["environment_state"]["terminal_stable"] == "yes"
+    previous_stat = runtime_file.stat()
+    os.utime(runtime_file, ns=(previous_stat.st_atime_ns, previous_stat.st_mtime_ns + 1_000_000_000))
     dynamic.write_text(dynamic.read_text().replace("return __import__(name)", "return __import__(name)  # real delta"))
     git("add", ".")
     git("commit", "-m", "change the opaque invocation only")
     resumed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert resumed.environment == run.environment
+    assert resumed.environment_state["terminal_stable"] == "no"
     inputs, batches = impact._execute_selectors(
         repo, nodes, env, collection_nodes=collection, incremental=resumed, manifests=manifests
     )
@@ -2321,5 +2395,12 @@ def test_532_opaque_invocation_refines_independent_shared_contract_before_execut
     )
     git("add", ".")
     git("commit", "-m", "shared fixture changes execution independence")
-    _, coupled = prepare(git("rev-parse", "HEAD"))
+    coupled_run, coupled = prepare(git("rev-parse", "HEAD"))
     assert len(coupled) == 1
+    # A runtime mutation after planning cannot seal even when no unit had
+    # been reused. This does not make prior partial evidence terminal-stable.
+    prior_runtime_stat = runtime_file.stat()
+    runtime_file.write_text("after!")
+    os.utime(runtime_file, ns=(prior_runtime_stat.st_atime_ns, prior_runtime_stat.st_mtime_ns))
+    assert not coupled_run.seal("blocked")
+    assert coupled_run.environment_state["terminal_stable"] == "no"

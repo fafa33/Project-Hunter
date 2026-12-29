@@ -494,6 +494,21 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                             member.name, set()
                         ):
                             member.body = [ast.Pass()]
+            # Exact shell-transport canonicalization applies to the actual
+            # pytest environment, independently bound by the environment
+            # identity. A prior mismatched effective context is not admitted
+            # merely because the implementation has compatible definitions.
+            for node in tree.body:
+                if (
+                    isinstance(node, ast.FunctionDef)
+                    and node.name == "preventive_environment"
+                    and fingerprint(node)
+                    in {
+                        "b4cdbb6d78ef86472f76232e37252e0d98ee489bcd3812f0a59e8a3c609c23e3",
+                        "8e856cc29e64fc327d28c020922c84a75d2c198f6cd336d154c71f7fa95e03f0",
+                    }
+                ):
+                    node.body = [ast.Pass()]
             # Exact historical parser repair, not a general permission to
             # alter JUnit evidence production. Every reused case is checked
             # again against the current exact native collection; arbitrary
@@ -543,6 +558,27 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 },
             )
         elif path == "scripts/hunter_validation_receipt.py":
+            # Exact environment migration: identical old OS/byte evidence
+            # remains usable, metadata drift rehashes bytes and now also needs
+            # a signed stable-terminal semantic witness. No broader local
+            # execution/verification change is admitted here.
+            environment_repairs = {
+                "_preventive_environment_inventory": {
+                    "2263dfc75760539bf0d0c7c964bb7654ac6d8b23c61088f4e1ed561146d4cc28",
+                    "7981c6ad410f25ed9b8b28336432421748fce31b29d80144e153aca8e160ac8b",
+                },
+                "preventive_environment_snapshot": {
+                    "008d6b96ea15ca4107187138f359bb3d153ada752f85c3592b22b57b804aa9c6",
+                    "fcb57482858f3000499778478e846f8b27868e39f385452dd01cb09de6af2c02",
+                },
+            }
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and fingerprint(node) in environment_repairs.get(node.name, set()):
+                    node.body = [ast.Pass()]
+                    if node.name == "_preventive_environment_inventory":
+                        # Only the two exact versions may normalize the
+                        # return annotation extended with semantic context.
+                        node.returns = None
             # Exact lossless transport migration; the prior signed logical
             # evidence, verifier identity, bounds and atomic writes remain.
             storage_repairs = {
@@ -648,6 +684,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "seal": {
                     "6aa63716616ebb2492dd7b2e1d3280a80f052442173d0e52be8c5d2a8c882184",
                     "a8f07be29866f5070d22a0d4bc42e6026123fd39823e397a03ed592ccdd610b1",
+                    "dbec59a96233b0a6af2579ba0b8598d5a540887ba97730b6d9910175f2b966fc",
                 },
             }
             for node in tree.body:
@@ -1085,7 +1122,7 @@ def _preventive_file_stamp(path: Path) -> tuple[int, ...]:
 
 def _preventive_environment_inventory(
     env: Mapping[str, str], root: Path | None
-) -> tuple[str, dict[Path, tuple[int, ...]], bool]:
+) -> tuple[str, dict[Path, tuple[int, ...]], bool, str]:
     """Inventory the actual import roots once; never trust a package RECORD hash.
 
     Non-privileged file writes/replacements change inode or ctime even when
@@ -1204,38 +1241,59 @@ def _preventive_environment_inventory(
             scan(template)
         else:
             names[str(template)] = "missing"
-    stamp = preventive_unit_digest(
-        {
-            "env": sorted(env.items()),
-            "python": sys.version,
-            "platform": [platform.system(), platform.release(), platform.machine()],
-            "file_inventory": sorted(names.items()),
-            "git_configuration": git_rows,
-            "git_safe": git_safe,
-        }
-    )
-    return stamp, files, git_safe
+    context = {
+        "env": sorted(env.items()),
+        "python": sys.version,
+        "platform": [platform.system(), platform.release(), platform.machine()],
+        "git_configuration": git_rows,
+        "git_safe": git_safe,
+    }
+    # Keep the original complete OS witness for fast revalidation and
+    # mutation detection. The semantic inventory keeps each actual import
+    # name, resolved target, mode and length; inode/device/mtime/ctime alone
+    # do not change a fully reauthenticated execution context.
+    stamp = preventive_unit_digest({**context, "file_inventory": sorted(names.items())})
+    semantic_names = [
+        (name, (value[0], value[3], value[4]) if isinstance(value, tuple) else value)
+        for name, value in sorted(names.items())
+    ]
+    semantic = preventive_unit_digest({**context, "file_inventory": semantic_names})
+    return stamp, files, git_safe, semantic
 
 
 def preventive_environment_snapshot(
     env: Mapping[str, str], root: Path | None = None, previous: Mapping[str, Any] | None = None
 ) -> dict[str, str]:
-    """Bind cryptographic byte identity to a revalidated cheap OS identity.
+    """Bind exact semantic context and bytes, with a separate OS witness.
 
-    Only an independently authenticated package may supply previous. The
-    signed content digest is reusable when every actual runtime-file witness
-    and effective environment matches. Any drift starts a new byte identity;
-    even equal bytes with changed ctime are not the old execution context.
+    Only an independently authenticated package may supply previous. Metadata
+    drift triggers complete byte reauthentication, not automatic equality.
+    Across drift, retain an identity only if the previous execution sealed a
+    stable terminal OS witness and the separately signed semantic context and
+    full bytes match. An interrupted or legacy run can bridge only at the
+    exact same OS witness. A new execution never inherits terminal stability.
     """
-    stamp, files, git_safe = _preventive_environment_inventory(env, root)
+    stamp, files, git_safe, semantic = _preventive_environment_inventory(env, root)
     prior_bytes = previous.get("bytes") if previous else None
-    if (
+    prior_stat = previous.get("stat") if previous else None
+    prior_semantic = previous.get("semantic") if previous else None
+    prior_origin = previous.get("origin_stat", prior_stat) if previous else None
+
+    def digest_valid(value: Any) -> bool:
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+    prior_valid = bool(
         previous
-        and previous.get("stat") == stamp
-        and isinstance(prior_bytes, str)
-        and re.fullmatch(r"[0-9a-f]{64}", prior_bytes)
-        and previous.get("identity") == preventive_unit_digest({"stat": stamp, "bytes": prior_bytes})
-    ):
+        and digest_valid(prior_bytes)
+        and digest_valid(prior_stat)
+        and digest_valid(prior_origin)
+        and (prior_semantic is None or digest_valid(prior_semantic))
+        and (prior_semantic is not None or prior_origin == prior_stat)
+        and previous.get("identity") == preventive_unit_digest({"stat": prior_origin, "bytes": prior_bytes})
+    )
+    exact_prior = bool(prior_valid and prior_stat == stamp and (prior_semantic is None or prior_semantic == semantic))
+    if exact_prior:
+        assert isinstance(prior_bytes, str)
         content = prior_bytes
     else:
         rows = []
@@ -1248,11 +1306,27 @@ def preventive_environment_snapshot(
                 raise ValidationEvidenceUnavailable("environment changed during fingerprint")
             rows.append((str(path), digest))
         content = preventive_unit_digest({"files": rows})
+
+    # Keep the original identity anchor only across a proved equivalence.
+    # An unsealed prior may have changed mid-execution; equal bytes after an
+    # interruption/legacy metadata change are not an execution witness.
+    stable_equivalence = bool(
+        prior_valid
+        and previous
+        and previous.get("terminal_stable") == "yes"
+        and prior_semantic == semantic
+        and prior_bytes == content
+    )
+    origin = prior_origin if exact_prior or stable_equivalence else stamp
+    assert isinstance(origin, str)
     return {
         "stat": stamp,
+        "semantic": semantic,
         "bytes": content,
-        "identity": preventive_unit_digest({"stat": stamp, "bytes": content}),
+        "origin_stat": origin,
+        "identity": preventive_unit_digest({"stat": origin, "bytes": content}),
         "git_safe": "yes" if git_safe else "no",
+        "terminal_stable": "no",
     }
 
 
