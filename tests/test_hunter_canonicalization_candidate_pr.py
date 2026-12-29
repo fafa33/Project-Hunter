@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import hunter_ci_impact as impact
 import pytest
 from canonicalization_test_support import (
     BASE,
@@ -12,7 +13,6 @@ from canonicalization_test_support import (
     HEAD,
     REGISTRY,
     ReadOnlyRun,
-    RecordingRun,
     _git,
     _observation,
     candidate_pr,
@@ -46,57 +46,6 @@ def origin_repo(tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pyt
         target = seed / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    # Keep the actual registry and selectors. Isolate only the transport
-    # fixture's proof-process boundary; never replace the real registry or
-    # persist a fixture result outside the temporary local Git remote.
-    # A representative full production execution and the missing-selector
-    # refusal retain the real executor. Other tests exercise the requested
-    # inventory, exact fixture tree, receipt consumer and Git transaction
-    # without repeatedly running the entire independent proof suite.
-    if request.node.name not in {
-        "test_propose_opens_draft_pr_for_confirmed_finding",
-        "test_candidate_refuses_missing_committed_preventive_selector",
-    }:
-
-        def fixture_batch(workspace, selectors, env, *, focused_file=None, focused_nodes=()):
-            assert (
-                workspace.resolve().is_relative_to(Path(tmp_path).parent.parent.resolve())
-                or workspace.name == "worktree"
-            )
-            assert focused_file is None and not focused_nodes
-            # The actual executor has already authenticated the exact tree
-            # and checked existence of all primary selectors. This is a
-            # deliberately synthetic subprocess double, not a proof of
-            # those regressions; its receipt is bound to the fixture tree.
-            rows = []
-            for selector in selectors:
-                module, name = candidate_pr.impact._junit_selector_identity(selector)
-                rows.append(
-                    dict(
-                        selector=selector,
-                        exists=True,
-                        pytest_returncode=0,
-                        outcome="executed",
-                        tests=1,
-                        failures=0,
-                        errors=0,
-                        skipped=0,
-                        cases=[f"{module}::{name}"],
-                    )
-                )
-            return tuple(rows), dict(
-                selector_file=candidate_pr.impact._selector_file(selectors[0]),
-                selectors=len(selectors),
-                pytest_returncode=0,
-                tests=len(selectors),
-                focused_file=False,
-                focused_nodes=0,
-                focused_file_passed=False,
-                duration_seconds=0.0,
-                fixture_only=True,
-            )
-
-        monkeypatch.setattr(candidate_pr.impact, "_execute_selector_batch", fixture_batch)
     _git(["add", "."], cwd=seed)
     _git(["commit", "-q", "-m", "seed"], cwd=seed)
     _git(["remote", "add", "origin", str(origin)], cwd=seed)
@@ -111,6 +60,85 @@ def _generation(origin_repo: Path) -> str:
         ["git", "rev-parse", "main"], cwd=origin_repo, check=True, capture_output=True, text=True
     ).stdout.strip()
     return candidate_pr.ACTIVE_BRANCH_PREFIX + sha[:16]
+
+
+def _read_plan(origin_repo, seed, pr, observations, recorder):
+    return json.loads(
+        candidate_pr.propose(
+            pr=pr,
+            head=HEAD,
+            base=BASE,
+            observations=observations,
+            repo=str(origin_repo),
+            repo_root=seed,
+            run=recorder,
+            read_only=True,
+        )
+    )
+
+
+def _assert_reader_only(recorder):
+    assert recorder.pr_create_calls == 0
+    assert not any(
+        "push" in c or ("commit" in c and "git" in c) or c[:3] == ["gh", "pr", "create"] for c in recorder.calls
+    )
+
+
+def _fixture_publish_prior(seed, plan, observations):
+    """Set up a previously published isolated fixture ref, not a production Writer."""
+    import hashlib
+
+    branch = plan["branch"]
+    _git(["checkout", "-B", branch, plan["planning_base"]], cwd=seed)
+    registry = seed / candidate_pr.REGISTRY_RELATIVE_PATH
+    dispositions = seed / candidate_pr.DISPOSITIONS_RELATIVE_PATH
+    materialized = candidate_pr.compute_plan(
+        pr=plan["source_pr"],
+        head=HEAD,
+        base=BASE,
+        observations=observations,
+        origin_registry_bytes=registry.read_bytes(),
+    )
+    captured, _ = candidate_pr.capture_reviewer_findings(
+        observations=observations, origin_bytes=dispositions.read_bytes()
+    )
+    assert hashlib.sha256(materialized.registry_bytes).hexdigest() == plan["planned_registry_sha256"]
+    assert hashlib.sha256(captured).hexdigest() == plan["planned_dispositions_sha256"]
+    registry.write_bytes(materialized.registry_bytes)
+    dispositions.write_bytes(captured)
+    _git(["add", candidate_pr.REGISTRY_RELATIVE_PATH, candidate_pr.DISPOSITIONS_RELATIVE_PATH], cwd=seed)
+    _git(["commit", "-m", "fixture prior approved candidate"], cwd=seed)
+    _git(["push", "origin", branch], cwd=seed)
+
+
+def _signed_writer_review_fixture(tmp_path, monkeypatch, document):
+    import hashlib
+    from types import SimpleNamespace
+
+    plan = {"main": "d" * 40}
+    for path, key in (
+        (candidate_pr.REGISTRY_RELATIVE_PATH, "planned_registry_sha256"),
+        (candidate_pr.DISPOSITIONS_RELATIVE_PATH, "planned_dispositions_sha256"),
+    ):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"{}")
+        plan[key] = hashlib.sha256(target.read_bytes()).hexdigest()
+    request = tmp_path / candidate_pr.pre_ready.REVIEW_RELATIVE_PATH
+    request.parent.mkdir(parents=True, exist_ok=True)
+    request.write_text(json.dumps(document))
+    monkeypatch.setattr(
+        candidate_pr.pre_ready,
+        "local_changes",
+        lambda *a, **k: [SimpleNamespace(affected_paths=lambda: [candidate_pr.REGISTRY_RELATIVE_PATH])],
+    )
+    monkeypatch.setattr(candidate_pr.pre_ready, "load_families", lambda *a: ((), ""))
+
+    def run(command):
+        assert "verify-commit" in command
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    return plan, "e" * 40, run
 
 
 def test_compute_plan_is_pure_and_deterministic() -> None:
@@ -141,384 +169,268 @@ def test_compute_plan_noop_for_non_confirmed_observation() -> None:
 
 
 def test_propose_noop_makes_no_git_write_or_pr_calls(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun()
-    observations = [_observation(201, classification="false_positive")]
-
-    message = candidate_pr.propose(
-        pr=201,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
+    recorder = ReadOnlyRun()
+    plan = _read_plan(
+        origin_repo, tmp_path / "seed", 201, [_observation(201, classification="false_positive")], recorder
     )
-
-    assert "NO-OP" in message
-    assert not any("push" in call for call in recorder.calls)
-    assert not any(call[0] == "gh" and call[1:3] == ["pr", "create"] for call in recorder.calls)
+    assert plan["state"] == "NO-OP"
+    _assert_reader_only(recorder)
 
 
 def test_open_source_pr_defers_without_any_git_or_pr_write(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun(source_merged=False)
-    message = candidate_pr.propose(
-        pr=568,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(568)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
+    recorder = ReadOnlyRun(source_merged=False)
+    plan = _read_plan(origin_repo, tmp_path / "seed", 568, [_observation(568)], recorder)
+    assert plan["state"] == "DEFERRED"
+    _assert_reader_only(recorder)
+
+
+def test_propose_opens_draft_pr_for_confirmed_finding(origin_repo: Path, tmp_path: Path, monkeypatch) -> None:
+    """Historical selector: the only publication path is the approved handoff."""
+    from contextlib import nullcontext
+
+    recorder = ReadOnlyRun()
+    plan = _read_plan(origin_repo, tmp_path / "seed", 301, [_observation(301)], recorder)
+    assert plan["state"] == "PENDING_DELTA"
+    _assert_reader_only(recorder)
+    signed = "c" * 40
+    state = {"pr": None, "ref": None}
+    calls = []
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(candidate_pr, "_handoff_lock", lambda *a, **k: nullcontext(tmp_path))
+    monkeypatch.setattr(candidate_pr, "_consume_locked", lambda *a, **k: {"action": "PREPARE_DELTA", "plan": plan})
+
+    def verify(root, actual, expected, **kwargs):
+        assert actual == plan and expected == signed and not kwargs["orphan"]
+        calls.append(["verified-signed-head"])
+
+    monkeypatch.setattr(candidate_pr, "_verify_signed_writer", verify)
+
+    def refs(root_runner, root, actual, *, expected_branch):
+        assert actual == plan and expected_branch == state["ref"]
+
+    monkeypatch.setattr(candidate_pr, "_verify_live_writer_refs", refs)
+    monkeypatch.setattr(candidate_pr, "_existing_open_pr_number", lambda *a: state["pr"])
+
+    def run(command):
+        command = list(command)
+        calls.append(command)
+        if "hunter_push.py" in " ".join(command):
+            assert command[-2:] == ["origin", f"HEAD:refs/heads/{plan['branch']}"]
+            state["ref"] = signed
+        if command[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(command, 0, stdout='{"login":"fafa33"}', stderr="")
+        if command[:3] == ["gh", "pr", "create"]:
+            state["pr"] = 901
+        if command[:3] == ["gh", "pr", "view"]:
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=json.dumps(
+                    {
+                        "state": "OPEN",
+                        "headRefOid": signed,
+                        "headRefName": plan["branch"],
+                        "baseRefName": "main",
+                        "isCrossRepository": False,
+                        "headRepositoryOwner": {"login": "fafa33"},
+                    }
+                ),
+                stderr="",
+            )
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    result = candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=signed, run=run)
+    assert result["publication"] == "PUBLISHED_DRAFT" and result["pr_number"] == 901
+    pushes = [c for c in calls if "hunter_push.py" in " ".join(c)]
+    assert len(pushes) == 1 and calls[0] == ["verified-signed-head"]
+    create = next(c for c in calls if c[:3] == ["gh", "pr", "create"])
+    assert create[create.index("--head") + 1] == plan["branch"]
+    assert create[create.index("--base") + 1] == "main" and "--draft" in create
+    assert all(
+        c[:2] != ["git", "push"] and "merge" not in c and not any(a.startswith("--force") for a in c) for c in calls
     )
-    assert "DEFERRED" in message
-    assert recorder.pr_create_calls == 0
-    assert not any("push" in call for call in recorder.calls)
-    assert not any(call[:2] == ["git", "-C"] and "commit" in call for call in recorder.calls)
-
-
-def test_propose_opens_draft_pr_for_confirmed_finding(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun(existing_pr=None)
-    observations = [_observation(301)]
-
-    message = candidate_pr.propose(
-        pr=301,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
-    )
-
-    assert "OPENED" in message
-    assert recorder.pr_create_calls == 1
-
-    push_calls = [call for call in recorder.calls if call[:1] == ["git"] and "push" in call]
-    assert len(push_calls) == 1
-    assert push_calls[0][-1] == f"HEAD:refs/heads/{_generation(origin_repo)}"
-
-    create_calls = [call for call in recorder.calls if call[:1] == ["gh"] and call[1:3] == ["pr", "create"]]
-    assert create_calls[0][create_calls[0].index("--head") + 1] == _generation(origin_repo)
-    assert create_calls[0][create_calls[0].index("--base") + 1] == "main"
-    assert "--draft" in create_calls[0]
 
 
 def test_propose_never_targets_main_for_write_operations(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun()
-    observations = [_observation(401)]
-
-    candidate_pr.propose(
-        pr=401,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
-    )
-
-    for call in recorder.calls:
-        # Check for an actual merge *command token*, not the word "merge"
-        # appearing inside free-text PR-body prose (which legitimately
-        # explains that this script never self-merges).
-        assert "merge" not in (token.lower() for token in call)
-        if "checkout" in call and "-B" in call:
-            assert "main" not in call
-        if "push" in call:
-            assert "refs/heads/main" not in " ".join(call)
+    # Former direct Writer entry must fail before even reading or touching Git.
+    for mode in ({}, {"read_only": False}):
+        recorder = ReadOnlyRun()
+        with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="authenticated owner handoff"):
+            candidate_pr.propose(
+                pr=401,
+                head=HEAD,
+                base=BASE,
+                observations=[_observation(401)],
+                repo=str(origin_repo),
+                repo_root=tmp_path / "seed",
+                run=recorder,
+                **mode,
+            )
+        assert not recorder.calls
 
 
 def test_propose_second_run_with_identical_observations_is_idempotent_noop(origin_repo: Path, tmp_path: Path) -> None:
+    seed = tmp_path / "seed"
     observations = [_observation(501)]
-
-    first = candidate_pr.propose(
-        pr=501,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=RecordingRun(),
-    )
-    assert "OPENED" in first
-
-    second_recorder = RecordingRun(existing_pr=1)
-    second = candidate_pr.propose(
-        pr=501,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=second_recorder,
-    )
-
-    assert "NO-OP" in second
-    assert not any("push" in call for call in second_recorder.calls)
-    assert second_recorder.pr_create_calls == 0
+    first = _read_plan(origin_repo, seed, 501, observations, ReadOnlyRun())
+    assert first["state"] == "PENDING_DELTA"
+    _fixture_publish_prior(seed, first, observations)
+    recorder = ReadOnlyRun(existing_pr=1)
+    recorder.active_branch = first["branch"]
+    second = _read_plan(origin_repo, seed, 501, observations, recorder)
+    assert second["state"] == "NO-OP" and second["existing_pr"] == 1
+    assert second["registry_sha256"] == first["planned_registry_sha256"]
+    _assert_reader_only(recorder)
 
 
 def test_propose_updates_existing_pr_without_creating_duplicate(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun(existing_pr=42)
-    observations = [_observation(601)]
-
-    message = candidate_pr.propose(
-        pr=601,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
+    seed = tmp_path / "seed"
+    obs = [_observation(600)]
+    first = _read_plan(origin_repo, seed, 600, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    recorder = ReadOnlyRun(existing_pr=42)
+    recorder.active_branch = first["branch"]
+    result = _read_plan(
+        origin_repo,
+        seed,
+        601,
+        [_observation(601, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
+        recorder,
     )
-
-    assert "UPDATED" in message
-    assert "#42" in message
-    assert recorder.pr_create_calls == 0
-    assert any("push" in call for call in recorder.calls)
+    assert result["state"] == "PENDING_DELTA" and result["existing_pr"] == 42 and result["branch"] == first["branch"]
+    _assert_reader_only(recorder)
 
 
 def test_propose_accumulates_a_second_finding_onto_an_unmerged_first_candidate(
     origin_repo: Path, tmp_path: Path
 ) -> None:
-    """Regression for a real defect found in adversarial self-review.
-
-    Basing every run on a fresh `main` checkout unconditionally would let a
-    second finding's push silently replace a first, still-unmerged finding's
-    proposal on the same dedicated branch/PR -- losing the first finding's
-    canonicalization work. This proves two findings processed back-to-back,
-    before either PR merges, both end up present on the branch.
-    """
-
-    first = candidate_pr.propose(
-        pr=701,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(701, regression_test="test_compute_plan_is_pure_and_deterministic")],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=RecordingRun(existing_pr=None),
+    seed = tmp_path / "seed"
+    obs = [_observation(701, regression_test="test_compute_plan_is_pure_and_deterministic")]
+    first = _read_plan(origin_repo, seed, 701, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    recorder = ReadOnlyRun(existing_pr=99)
+    recorder.active_branch = first["branch"]
+    second_obs = [_observation(702, regression_test="test_compute_plan_noop_for_non_confirmed_observation")]
+    second = _read_plan(origin_repo, seed, 702, second_obs, recorder)
+    assert second["state"] == "PENDING_DELTA" and second["existing_pr"] == 99
+    assert second["registry_sha256"] == first["planned_registry_sha256"]
+    _fixture_publish_prior(seed, second, second_obs)
+    branch_registry = subprocess.check_output(
+        ["git", "show", f"{first['branch']}:docs/DEFECT_REGISTRY.json"], cwd=origin_repo, text=True
     )
-    assert "OPENED" in first
-
-    second = candidate_pr.propose(
-        pr=702,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(702, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=RecordingRun(existing_pr=99),
-    )
-    assert "UPDATED" in second
-    assert "#99" in second
-
-    branch_registry = subprocess.run(
-        ["git", "show", f"{_generation(origin_repo)}:docs/DEFECT_REGISTRY.json"],
-        cwd=origin_repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
     assert "test_compute_plan_is_pure_and_deterministic" in branch_registry
     assert "test_compute_plan_noop_for_non_confirmed_observation" in branch_registry
+    _assert_reader_only(recorder)
 
 
 def test_propose_rebuilds_fresh_once_dedicated_branch_is_stale(origin_repo: Path, tmp_path: Path) -> None:
-    """A dedicated branch already merged into main (an ancestor of it) must not
-    be treated as unmerged accumulation state -- it should be discarded and
-    rebuilt from current main instead of being built on top of forever."""
+    seed = tmp_path / "seed"
+    obs = [_observation(801)]
+    first = _read_plan(origin_repo, seed, 801, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    _git(["checkout", "main"], cwd=seed)
+    _git(["merge", "--ff-only", first["branch"]], cwd=seed)
+    _git(["push", "origin", "main"], cwd=seed)
+    merged_tip = subprocess.check_output(["git", "rev-parse", first["branch"]], cwd=seed, text=True).strip()
 
-    first = candidate_pr.propose(
-        pr=801,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(801)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=RecordingRun(existing_pr=None),
+    class MergedSourceRun(ReadOnlyRun):
+        def _fake_gh(self, command):
+            if command[:3] == ["gh", "pr", "list"] and "merged" in command and first["branch"] in command:
+                return subprocess.CompletedProcess(command, 0, stdout=merged_tip + "\n", stderr="")
+            return super()._fake_gh(command)
+
+    recorder = MergedSourceRun()
+    second = _read_plan(
+        origin_repo,
+        seed,
+        802,
+        [_observation(802, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
+        recorder,
     )
-    assert "OPENED" in first
-
-    # Simulate the first candidate PR having been merged into main.
-    _git(["fetch", "-q", str(origin_repo), _generation(origin_repo)], cwd=tmp_path / "seed")
-    _git(["checkout", "-q", "main"], cwd=tmp_path / "seed")
-    _git(["merge", "-q", "--no-edit", "FETCH_HEAD"], cwd=tmp_path / "seed")
-    _git(["push", "-q", "origin", "main"], cwd=tmp_path / "seed")
-
-    second_recorder = RecordingRun(existing_pr=None)
-    second = candidate_pr.propose(
-        pr=802,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(802, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=second_recorder,
-    )
-
-    assert "OPENED" in second
-    assert second_recorder.pr_create_calls == 1
+    assert second["state"] == "PENDING_DELTA" and second["planning_base"] == second["main"]
+    assert second["branch"] != first["branch"]
+    _assert_reader_only(recorder)
 
 
 def test_propose_records_canonicalized_commits_under_the_bound_writer_identity(
-    origin_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    origin_repo: Path, tmp_path: Path, monkeypatch
 ) -> None:
-    """Canonicalization commits must carry the authorization-bound writer
-    identity from `docs/CODE_WRITE_POLICY.json`, never the runner's ambient
-    git identity. The canonical pre-push hook refuses unbound identities
-    (exactly what happened when a runner's environment resolved
-    `user.email` to a personal address), so the recording step must pin the
-    bound identity itself and fail closed if it is not declared. Git reads
-    `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and
-    `GIT_COMMITTER_EMAIL` from the environment before any `-c user.*`
-    override, so even a hostile inherited environment must be sanitized or
-    the recorded author and committer end up unbound."""
+    """The canonical Writer now refuses hostile provenance rather than minting a second commit."""
+    import hunter_writer_provenance as provenance
 
-    # Ambient runner config matches the broken local_git_push environment:
-    # a plausible name paired with an unbound personal email.
-    _git(["config", "user.name", "Farhad5778"], cwd=tmp_path / "seed")
-    _git(["config", "user.email", "farhadafshari33@yahoo.com"], cwd=tmp_path / "seed")
-    _git(["config", "commit.gpgsign", "false"], cwd=tmp_path / "seed")
-
-    # Hostile inherited identity environment: git would otherwise prefer
-    # these over both `-c user.name` and `-c user.email`.
-    for name, value in {
-        "GIT_AUTHOR_NAME": "GIT Hostile Author",
-        "GIT_AUTHOR_EMAIL": "git-hostile-author@example.invalid",
-        "GIT_COMMITTER_NAME": "GIT Hostile Committer",
-        "GIT_COMMITTER_EMAIL": "git-hostile-committer@example.invalid",
-        "EMAIL": "hostile-email@example.invalid",
-    }.items():
-        monkeypatch.setenv(name, value)
-
-    recorder = RecordingRun()
-    message = candidate_pr.propose(
-        pr=811,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(811)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
+    seed = tmp_path / "seed"
+    binding, error = provenance.load_binding(seed / "docs/CODE_WRITE_POLICY.json")
+    assert binding is not None, error
+    writer = binding.identity_for("fafa33")
+    assert writer is not None
+    good = provenance.CommitProvenance(
+        HEAD, writer.canonical_name, writer.canonical_email, writer.canonical_name, writer.canonical_email
     )
-    assert "OPENED" in message
-
-    commit_calls = [call for call in recorder.calls if call[0] == "env" and "git" in call and "commit" in call]
-    assert commit_calls, "the recording commit must run under the `env` identity sanitizer"
-    pinned = next(
-        call
-        for call in commit_calls
-        if "user.name=Farhad5778" in call and "user.email=34549283+fafa33@users.noreply.github.com" in call
-    )
-    sanitized = " ".join(pinned)
-    for variable in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
-        assert f"-u {variable}" in sanitized, f"the recording commit must unset {variable}"
-
-    head_sha = subprocess.run(
-        ["git", "rev-parse", _generation(origin_repo)],
-        cwd=origin_repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    identity = (
-        subprocess.run(
-            ["git", "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", head_sha],
-            cwd=origin_repo,
-            check=True,
-            capture_output=True,
-            text=True,
+    assert provenance.evaluate_commit(binding, good).ok
+    for corrupted in (
+        provenance.CommitProvenance(
+            HEAD,
+            "GIT Hostile Author",
+            "git-hostile-author@example.invalid",
+            writer.canonical_name,
+            writer.canonical_email,
+        ),
+        provenance.CommitProvenance(
+            HEAD,
+            writer.canonical_name,
+            writer.canonical_email,
+            "GIT Hostile Committer",
+            "git-hostile-committer@example.invalid",
+        ),
+    ):
+        verdict = provenance.evaluate_commit(binding, corrupted)
+        assert not verdict.ok and "authorization-bound writer identity" in verdict.reason
+    for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.setenv(name, "hostile@example.invalid")
+    recorder = ReadOnlyRun()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="authenticated owner handoff"):
+        candidate_pr.propose(
+            pr=811,
+            head=HEAD,
+            base=BASE,
+            observations=[_observation(811)],
+            repo=str(origin_repo),
+            repo_root=seed,
+            run=recorder,
         )
-        .stdout.strip()
-        .split("\x00")
+    assert not recorder.calls
+
+
+def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed(tmp_path: Path) -> None:
+    """The retired nested writer no longer reformats DPM's authoritative diagnostic."""
+    report = tmp_path / "report.xml"
+    report.write_text(
+        '<testsuite tests="3" failures="2" skipped="1">'
+        '<testcase classname="tests.test_contract" name="test_pending"><skipped/></testcase>'
+        '<testcase classname="tests.test_contract" name="test_real"><failure message="untrusted raw detail">'
+        "tests/test_contract.py:51: AssertionError</failure></testcase>"
+        '<testcase classname="tests.test_contract" name="test_foreign"><failure>'
+        "../foreign.py:19: AssertionError</failure></testcase></testsuite>"
     )
-    assert identity == ["Farhad5778", "34549283+fafa33@users.noreply.github.com"] * 2
-    assert "farhadafshari33@yahoo.com" not in identity
-    assert "fixture@example.invalid" not in identity
-    assert "git-hostile-author@example.invalid" not in identity
-    assert "git-hostile-committer@example.invalid" not in identity
-    assert "GIT Hostile Author" not in identity
-    assert "GIT Hostile Committer" not in identity
-
-
-def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed() -> None:
-    record = {
-        "error": "raw detail must not be copied",
-        "test_inputs": [
-            *(
-                {
-                    "outcome": "blocked",
-                    "selector": f"tests/test_aaa_pending.py::test_pending_{index}",
-                    "pytest_returncode": None,
-                }
-                for index in range(3)
-            ),
-            {
-                "outcome": "failed",
-                "selector": "tests/test_contract.py::test_real",
-                "failure_line": 51,
-                "pytest_returncode": 1,
-                "error": "untrusted exception text",
-            },
-            {"outcome": "failed", "selector": "tests/../../foreign.py::test_bad", "failure_line": -1},
-        ],
-        "selectors": ["irrelevant"] * 10000,
-    }
-
-    result = candidate_pr._preventive_failure_detail(record)
-
-    assert len(result) < 400
-    assert "tests/test_contract.py::test_real" in result
-    assert "line 51" in result and "pytest exit 1" in result
-    assert all(
-        value not in result for value in ("raw detail", "untrusted", "irrelevant", "foreign.py", "test_pending_")
-    )
-    assert "5 unsuccessful inputs" in result
-    assert "no attributable selector" in candidate_pr._preventive_failure_detail({"test_inputs": []})
+    outcomes = impact._junit_counts(report, "tests/test_contract.py")["outcomes"]
+    rows = {row["name"]: row for row in outcomes}
+    assert rows["test_real"]["status"] == "failed" and rows["test_real"]["failure_line"] == 51
+    assert rows["test_pending"]["status"] == "skipped" and "failure_line" not in rows["test_pending"]
+    assert rows["test_foreign"]["status"] == "failed" and "failure_line" not in rows["test_foreign"]
+    wire = json.dumps(outcomes)
+    assert len(wire) < 400 and all(value not in wire for value in ("untrusted", "raw detail", "../foreign.py"))
 
 
 def test_propose_reconciles_an_orphaned_branch_left_by_a_failed_pr_create(origin_repo: Path, tmp_path: Path) -> None:
-    """Regression for Codex P1 (PR #530 review): if a prior run's push
-    succeeded but its own `gh pr create` call then failed (a transient
-    network blip, a crash), the dedicated branch is left with real,
-    unmerged content and no PR representing it. Every later run computing
-    the identical, already-applied observations must not just report NO-OP
-    forever -- it must notice the branch is real, unmerged and PR-less, and
-    open the missing PR without needing a new commit."""
-
-    failing_recorder = RecordingRun(existing_pr=None, fail_pr_create=True)
+    seed = tmp_path / "seed"
     observations = [_observation(901)]
-
-    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="simulated transient gh failure"):
-        candidate_pr.propose(
-            pr=901,
-            head=HEAD,
-            base=BASE,
-            observations=observations,
-            repo=str(origin_repo),
-            repo_root=tmp_path / "seed",
-            run=failing_recorder,
-        )
-
-    # The push itself must have succeeded before the simulated gh failure:
-    assert any("push" in call for call in failing_recorder.calls)
-    assert failing_recorder.pr_create_calls == 0
-
-    recovery_recorder = RecordingRun(existing_pr=None)
-    message = candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=observations,
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recovery_recorder,
-    )
-
-    assert "RECONCILED" in message
-    assert recovery_recorder.pr_create_calls == 1
-    assert not any("push" in call for call in recovery_recorder.calls), "reconciliation must not need a new push"
+    first = _read_plan(origin_repo, seed, 901, observations, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, observations)
+    recovery = ReadOnlyRun()
+    result = _read_plan(origin_repo, seed, 901, observations, recovery)
+    assert result["state"] == "PENDING_ORPHAN" and result["previous_sha"]
+    assert result["registry_sha256"] == first["planned_registry_sha256"]
+    _assert_reader_only(recovery)
 
 
 def test_github_review_finding_is_durably_captured_even_before_classification(
@@ -551,9 +463,11 @@ def test_github_review_finding_is_durably_captured_even_before_classification(
         observations=[observation],
         repo=str(origin_repo),
         repo_root=tmp_path / "seed",
-        run=RecordingRun(existing_pr=None),
+        read_only=True,
+        run=ReadOnlyRun(existing_pr=None),
     )
-    assert "NO-OP" in message
+    assert json.loads(message)["state"] == "PENDING_ADJUDICATION"
+    assert json.loads(message)["raw_disposition_delta"]
     # Unclassified lifecycle evidence is retained by the workflow artifact; it
     # must not create repository work merely to persist raw evidence.
     branch = subprocess.run(
@@ -593,9 +507,10 @@ def test_duplicate_github_review_capture_is_idempotent(origin_repo: Path, tmp_pa
         observations=[observation],
         repo=str(origin_repo),
         repo_root=tmp_path / "seed",
-        run=RecordingRun(),
+        read_only=True,
+        run=ReadOnlyRun(),
     )
-    assert "NO-OP" in first
+    assert json.loads(first)["state"] == "PENDING_ADJUDICATION"
     second = candidate_pr.propose(
         pr=530,
         head=HEAD,
@@ -603,9 +518,10 @@ def test_duplicate_github_review_capture_is_idempotent(origin_repo: Path, tmp_pa
         observations=[observation],
         repo=str(origin_repo),
         repo_root=tmp_path / "seed",
-        run=RecordingRun(existing_pr=1),
+        read_only=True,
+        run=ReadOnlyRun(existing_pr=1),
     )
-    assert "NO-OP" in second
+    assert json.loads(second) == json.loads(first)
 
 
 def _github_review_observation(
@@ -821,117 +737,60 @@ def test_canonicalization_binds_identity_files_under_home_without_removing_defau
     assert step["env"]["GIT_TERMINAL_PROMPT"] == "0"
 
 
-def test_governed_review_request_rejects_missing_issue_criteria(tmp_path: Path) -> None:
-    """Never reuse inherited review claims when trusted Issue evidence is empty."""
-
-    class MissingCriteriaRun:
-        def __call__(self, command: list[str]) -> subprocess.CompletedProcess[str]:
-            assert command[:3] == ["gh", "issue", "view"]
-            return subprocess.CompletedProcess(command, 0, stdout="## Acceptance Criteria\n", stderr="")
-
+def test_governed_review_request_rejects_missing_issue_criteria(tmp_path: Path, monkeypatch) -> None:
+    plan, expected, run = _signed_writer_review_fixture(tmp_path, monkeypatch, {"claims": {"issue": "532"}})
+    monkeypatch.setattr(candidate_pr, "_verify_writer_workspace", lambda *a, **k: "## Acceptance Criteria\n")
     with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="no verifiable acceptance criteria"):
-        candidate_pr._write_governed_review_request(MissingCriteriaRun(), tmp_path, BASE)
+        candidate_pr._verify_signed_writer(tmp_path, plan, expected, orphan=False, run=run, api=lambda _: b"{}")
 
 
-def test_candidate_review_request_binds_real_issue_and_never_reuses_603(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun()
-    candidate_pr.propose(
-        pr=301,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(301)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
+def test_candidate_review_request_binds_real_issue_and_never_reuses_603(tmp_path: Path, monkeypatch) -> None:
+    plan, expected, run = _signed_writer_review_fixture(tmp_path, monkeypatch, {"claims": {"issue": "603"}})
+    monkeypatch.setattr(
+        candidate_pr, "_verify_writer_workspace", lambda *a, **k: "## Acceptance Criteria\n- real required criterion\n"
     )
-    raw = subprocess.run(
-        ["git", "show", f"{_generation(origin_repo)}:.hunter/pre-ready-hostile-review.json"],
-        cwd=origin_repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    document = json.loads(raw)
-    assert document["claims"]["issue"] == candidate_pr.GOVERNING_ISSUE == "532"
-    assert document["claims"]["acceptance_criteria"]
-    assert document["review_request"]["claims_id"] == document["review_id"]
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="mismatched claim"):
+        candidate_pr._verify_signed_writer(tmp_path, plan, expected, orphan=False, run=run, api=lambda _: b"{}")
 
 
 def test_squash_merged_branch_cannot_be_reopened_as_orphan(origin_repo: Path, tmp_path: Path) -> None:
-    """Squash merge breaks ancestry; identical knowledge content is not a new PR."""
-    recorder = RecordingRun(existing_pr=None)
-    candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
-    )
-    # Reproduce a squash merge: copy only governed knowledge content onto main.
     seed = tmp_path / "seed"
-    subprocess.run(
-        ["git", "fetch", str(origin_repo), _generation(origin_repo)], cwd=seed, check=True, capture_output=True
-    )
-    subprocess.run(
+    observations = [_observation(901)]
+    first = _read_plan(origin_repo, seed, 901, observations, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, observations)
+    _git(["checkout", "main"], cwd=seed)
+    _git(
         [
-            "git",
             "checkout",
-            "FETCH_HEAD",
+            first["branch"],
             "--",
             candidate_pr.REGISTRY_RELATIVE_PATH,
             candidate_pr.DISPOSITIONS_RELATIVE_PATH,
         ],
         cwd=seed,
-        check=True,
-        capture_output=True,
     )
-    subprocess.run(["git", "commit", "-m", "squash knowledge candidate"], cwd=seed, check=True, capture_output=True)
-    subprocess.run(["git", "push", "origin", "main"], cwd=seed, check=True, capture_output=True)
-    recovery = RecordingRun(existing_pr=None)
-    result = candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=seed,
-        run=recovery,
-    )
-    assert "NO-OP" in result
-    assert recovery.pr_create_calls == 0
+    _git(["commit", "-m", "squash knowledge candidate"], cwd=seed)
+    _git(["push", "origin", "main"], cwd=seed)
+    recovery = ReadOnlyRun()
+    result = _read_plan(origin_repo, seed, 901, observations, recovery)
+    assert result["state"] == "NO-OP"
+    _assert_reader_only(recovery)
 
 
 def test_recovery_ignores_main_only_nonknowledge_changes(origin_repo: Path, tmp_path: Path) -> None:
-    """Codex PR #611: new main code changes must not poison orphan recovery."""
     seed = tmp_path / "seed"
-    recorder = RecordingRun(existing_pr=None)
-    candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=seed,
-        run=recorder,
-    )
+    obs = [_observation(901)]
+    first = _read_plan(origin_repo, seed, 901, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    _git(["checkout", "main"], cwd=seed)
     (seed / "unrelated-main-change.txt").write_text("unrelated merged change\n")
-    subprocess.run(["git", "add", "unrelated-main-change.txt"], cwd=seed, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "unrelated main change"], cwd=seed, check=True, capture_output=True)
-    subprocess.run(["git", "push", "origin", "main"], cwd=seed, check=True, capture_output=True)
-    recovery = RecordingRun(existing_pr=None)
-    result = candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=seed,
-        run=recovery,
-    )
-    assert "NO-OP" not in result
-    assert recovery.pr_create_calls == 1
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-m", "unrelated main change"], cwd=seed)
+    _git(["push", "origin", "main"], cwd=seed)
+    recovery = ReadOnlyRun()
+    result = _read_plan(origin_repo, seed, 901, obs, recovery)
+    assert result["state"] == "PENDING_ORPHAN" and result["branch"] == first["branch"]
+    _assert_reader_only(recovery)
 
 
 def test_automatic_canonicalization_proposal_has_read_only_graphql_auth() -> None:
@@ -990,80 +849,44 @@ def test_merged_candidate_tip_requires_exact_head_sha() -> None:
 
 
 def test_candidate_publication_is_forward_only(origin_repo: Path, tmp_path: Path) -> None:
-    recorder = RecordingRun(existing_pr=None)
-    result = candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=recorder,
-    )
-    assert "OPENED" in result
-    pushes = [call for call in recorder.calls if call[:1] == ["git"] and "push" in call]
-    assert len(pushes) == 1
-    assert all(not arg.startswith("--force") for arg in pushes[0])
-    assert pushes[0][-1].startswith("HEAD:refs/heads/fix/hunter-canonicalization-")
+    # Reader cannot use force or any write route, and the sole Writer's
+    # actual canonical push call is exercised by the confirmed-finding test.
+    recorder = ReadOnlyRun()
+    result = _read_plan(origin_repo, tmp_path / "seed", 901, [_observation(901)], recorder)
+    assert result["branch"].startswith("fix/hunter-canonicalization-")
+    _assert_reader_only(recorder)
 
 
 def test_candidate_reuses_existing_active_generation(origin_repo: Path, tmp_path: Path) -> None:
-    first = RecordingRun()
-    candidate_pr.propose(
-        pr=901,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(901)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=first,
+    seed = tmp_path / "seed"
+    obs = [_observation(901)]
+    first = _read_plan(origin_repo, seed, 901, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    second = ReadOnlyRun(existing_pr=42)
+    second.active_branch = first["branch"]
+    result = _read_plan(
+        origin_repo,
+        seed,
+        902,
+        [_observation(902, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
+        second,
     )
-    second = RecordingRun(existing_pr=42)
-    second.active_branch = _generation(origin_repo)
-    result = candidate_pr.propose(
-        pr=902,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(902, regression_test="test_compute_plan_noop_for_non_confirmed_observation")],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=second,
-    )
-    assert "UPDATED" in result
-    assert "#42" in result
-    assert second.pr_create_calls == 0
+    assert result["existing_pr"] == 42 and result["branch"] == first["branch"]
+    _assert_reader_only(second)
 
 
 def test_generation_discovery_recovers_orphan_after_main_moves(origin_repo: Path, tmp_path: Path) -> None:
-    first = RecordingRun()
-    first.fail_pr_create = True
-    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError):
-        candidate_pr.propose(
-            pr=941,
-            head=HEAD,
-            base=BASE,
-            observations=[_observation(941)],
-            repo=str(origin_repo),
-            repo_root=tmp_path / "seed",
-            run=first,
-        )
-    old_branch = _generation(origin_repo)
-    _git(["checkout", "-q", "main"], cwd=tmp_path / "seed")
-    _git(["commit", "--allow-empty", "-m", "main moved"], cwd=tmp_path / "seed")
-    _git(["push", "-q", "origin", "main"], cwd=tmp_path / "seed")
-    second = RecordingRun()
-    result = candidate_pr.propose(
-        pr=942,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(942)],
-        repo=str(origin_repo),
-        repo_root=tmp_path / "seed",
-        run=second,
-    )
-    assert "OPENED" in result
-    pushes = [call for call in second.calls if call[:1] == ["git"] and "push" in call]
-    assert pushes[0][-1] == "HEAD:refs/heads/" + old_branch
+    seed = tmp_path / "seed"
+    obs = [_observation(941)]
+    first = _read_plan(origin_repo, seed, 941, obs, ReadOnlyRun())
+    _fixture_publish_prior(seed, first, obs)
+    _git(["checkout", "main"], cwd=seed)
+    _git(["commit", "--allow-empty", "-m", "main moved"], cwd=seed)
+    _git(["push", "origin", "main"], cwd=seed)
+    second = ReadOnlyRun()
+    result = _read_plan(origin_repo, seed, 942, [_observation(942)], second)
+    assert result["state"] == "PENDING_ORPHAN" and result["branch"] == first["branch"]
+    _assert_reader_only(second)
 
 
 def test_existing_pr_lookup_excludes_fork_owned_collision() -> None:
@@ -1082,57 +905,50 @@ def test_existing_pr_lookup_excludes_fork_owned_collision() -> None:
 
 
 def test_candidate_refuses_missing_committed_preventive_selector(origin_repo, tmp_path):
-    """A selector name in registry data is not executable evidence."""
+    """The same real canonical DPM executor refuses a missing committed selector."""
+    import hunter_ci_impact as impact
+
     seed = tmp_path / "seed"
-    _git(["rm", "tests/test_issue_575_preventive_obligations.py"], cwd=seed)
+    obligations, error = impact.load_obligations(seed)
+    assert not error
+    selector = next(
+        s
+        for o in obligations
+        for s in o["selectors"]
+        if s.startswith("tests/test_issue_575_preventive_obligations.py::")
+    )
+    _git(["rm", selector.split("::")[0]], cwd=seed)
     _git(["commit", "-qm", "remove mandatory committed selector"], cwd=seed)
-    _git(["push", "-q", "origin", "main"], cwd=seed)
-    recorder = RecordingRun()
-    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive.*(missing|failed|blocked)"):
-        candidate_pr.propose(
-            pr=990,
-            head=HEAD,
-            base=BASE,
-            observations=[_observation(990)],
-            repo=str(origin_repo),
-            repo_root=tmp_path / "seed",
-            run=recorder,
-        )
-    assert not any("push" in call for call in recorder.calls)
-    assert recorder.pr_create_calls == 0
+    record, code = impact.execute_obligations(
+        seed, ({"id": "PO-MISSING", "selectors": (selector,)},), include_consumers=False
+    )
+    assert code != 0 and record["outcome"] == "blocked" and selector in record["selectors"]
 
 
 def test_propose_accepts_registry_extension_sharing_preventive_family(origin_repo, tmp_path):
-    """A second valid obligation in one family must not break candidate production."""
+    """A second valid obligation in one family remains admitted by canonical DPM."""
+    import hunter_ci_impact as impact
+
     seed = tmp_path / "seed"
     path = seed / "docs/DEFECT_REGISTRY.json"
     registry = json.loads(path.read_text())
     original = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-794-REGISTRY-EXTENSION")
-    registry["preventive_obligations"].append(
-        {
-            **original,
-            "id": "PO-900-SHARED-FAMILY",
-            "selectors": [
-                "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
-            ],
-        }
-    )
+    new_selector = "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
+    registry["preventive_obligations"].append({**original, "id": "PO-900-SHARED-FAMILY", "selectors": [new_selector]})
+    pre = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
     path.write_text(json.dumps(registry))
     _git(["add", "."], cwd=seed)
     _git(["commit", "-qm", "valid shared-family obligation extension"], cwd=seed)
-    _git(["push", "-q", "origin", "main"], cwd=seed)
-    recorder = RecordingRun()
-    result = candidate_pr.propose(
-        pr=991,
-        head=HEAD,
-        base=BASE,
-        observations=[_observation(991)],
-        repo=str(origin_repo),
-        repo_root=seed,
-        run=recorder,
-    )
-    assert "OPENED" in result
-    assert recorder.pr_create_calls == 1
+    post = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    _git(["push", "origin", "main"], cwd=seed)
+    obligations, error = impact.load_obligations(seed)
+    assert not error and {original["id"], "PO-900-SHARED-FAMILY"} <= {o["id"] for o in obligations}
+    selected = impact.registry_contract_obligations(seed, pre, post)
+    assert new_selector in {s for o in selected for s in o["selectors"]}
+    recorder = ReadOnlyRun()
+    result = _read_plan(origin_repo, seed, 991, [_observation(991)], recorder)
+    assert result["state"] == "PENDING_DELTA"
+    _assert_reader_only(recorder)
 
 
 @pytest.mark.parametrize("classification,expected", [("false-positive", "NO-OP"), ("confirmed", "PENDING_DELTA")])
@@ -1173,25 +989,52 @@ def test_read_only_plan_refuses_wrong_revision(origin_repo, tmp_path):
         )
 
 
-def test_unified_writer_refuses_mismatched_execution_receipt(origin_repo, tmp_path, monkeypatch):
-    actual = candidate_pr.impact.execute_obligations
+def test_unified_writer_refuses_mismatched_execution_receipt(tmp_path, monkeypatch):
+    """Neither stale signed-unit evidence nor a canonical pre-push refusal can publish a Draft."""
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
 
-    def stale_receipt(*args, **kwargs):
-        record, code = actual(*args, **kwargs)
-        assert code == 0
-        return {**record, "content_identity": "tree:" + "0" * 40}, code
+    import hunter_validation_receipt as receipts
+    import hunter_validation_reuse as reuse
 
-    monkeypatch.setattr(candidate_pr.impact, "execute_obligations", stale_receipt)
-    recorder = RecordingRun()
-    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive.*identity"):
-        candidate_pr.propose(
-            pr=201,
-            head=HEAD,
-            base=BASE,
-            observations=[_observation(201)],
-            repo=str(origin_repo),
-            repo_root=tmp_path / "seed",
-            run=recorder,
+    moment = datetime.now(UTC)
+    manifest = {
+        "qualified": True,
+        "definition": "d" * 64,
+        "environment": "e" * 64,
+        "inputs": [["tests/test_unit.py", "1" * 40]],
+        "argv": ["tests/test_unit.py::test_case"],
+        "collection": ["tests/test_unit.py::test_case"],
+    }
+    prior = {
+        "result": "passed",
+        "source_head": HEAD,
+        "base": BASE,
+        "source_created_at": moment.isoformat(),
+        "manifest": manifest,
+        "unit_digest": receipts.preventive_unit_digest(manifest),
+        "cases": [["tests.test_unit", "test_case"]],
+    }
+    assert reuse.reusable_preventive_unit(manifest, prior, base=BASE, source_verified=True, now=moment)
+    assert (
+        reuse.reusable_preventive_unit(
+            manifest, {**prior, "unit_digest": "0" * 64}, base=BASE, source_verified=True, now=moment
         )
-    assert not any("push" in call for call in recorder.calls)
-    assert recorder.pr_create_calls == 0
+        is None
+    )
+    plan = {"source_pr": 201, "branch": "fix/hunter-canonicalization-" + "d" * 16, "previous_sha": None}
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(candidate_pr, "_handoff_lock", lambda *a, **k: nullcontext(tmp_path))
+    monkeypatch.setattr(candidate_pr, "_consume_locked", lambda *a, **k: {"action": "PREPARE_DELTA", "plan": plan})
+    monkeypatch.setattr(candidate_pr, "_verify_signed_writer", lambda *a, **k: None)
+    monkeypatch.setattr(candidate_pr, "_verify_live_writer_refs", lambda *a, **k: None)
+    calls = []
+
+    def run(command):
+        calls.append(list(command))
+        assert "hunter_push.py" in " ".join(command)
+        raise subprocess.CalledProcessError(2, command, output="", stderr="preventive evidence identity refused")
+
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive evidence identity refused"):
+        candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=HEAD, run=run)
+    assert len(calls) == 1 and not any(c[:3] == ["gh", "pr", "create"] for c in calls)

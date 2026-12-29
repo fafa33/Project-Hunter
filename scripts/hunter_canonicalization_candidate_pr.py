@@ -1,70 +1,10 @@
 #!/usr/bin/env python3
-"""Inspect an exact canonicalization delta without hosted Writer authority.
+"""Plan canonical knowledge from an exact merged source PR.
 
-The CLI is read-only. The legacy proposal implementation remains for governed
-owner-path recovery and regression coverage, but is not called by the CLI.
-Publication requires the existing stable owner Workspace and canonical toolchain.
-
-``docs/superpowers/specs/2026-09-23-live-dpm-knowledge-feedback-loop-design.md``
-("Follow-on: closing the loop from candidate to canonical registry") states the
-gap this closes precisely: ``materialize_learning_ledger`` -- the one function
-with write authority over ``docs/DEFECT_REGISTRY.json`` -- "had no caller...
-nothing ever turned a rendered candidate back into a change a human could
-review and merge through the normal PR path." That design deliberately keeps
-``materialize_learning_ledger`` free of commit/push/PR authority; this script
-supplies exactly that one missing step and nothing else.
-
-It composes the existing, unmodified ``build_learning_ledger`` and
-``materialize_learning_ledger`` authorities (no new registry, persistence, or
-replay semantics -- see ``scripts/hunter_canonicalize_learning.py``, which this
-script calls the same way a human would) and then carries a real change
-through ``local_git_push``: the same channel -- gated only by
-``.githooks/pre-push`` and a verified signature from
-``docs/CODE_WRITE_POLICY.json``'s ``authorized_signers`` -- every human
-contribution to this repository already uses. It never touches ``main``
-directly, never marks a PR ready, and never merges. Human review and Merge
-Readiness apply to the resulting PR exactly like any other.
-
-This is deliberately NOT a scheduled/unattended trigger. The design doc's own
-"Requirement-by-requirement" table records that an unattended Claude Code
-Remote Routine was built, fired, and found blocked by a platform limitation
-(fresh/persistent sessions are provisioned without repository or GitHub
-access), and that granting an always-on CI workflow ``contents: write`` over
-``docs/DEFECT_REGISTRY.json`` would require an owner-authorized
-``connector_write_ingress.governance_maintenance_authorizations`` grant for the
-``defect-registry`` scope -- something a contribution must never self-issue
-per that policy's own self-escalation boundary. This script instead assumes an
-interactive or already-repo-attached caller with real git push access (a
-person, or an agent session already working in this repository), which is the
-channel the design doc identifies as requiring no new authorization at all.
-
-Safety properties, all verified by the accompanying regression tests:
-
-- writes only the existing governed knowledge surfaces ``docs/DEFECT_REGISTRY.json`` and ``docs/REVIEWER_FINDING_DISPOSITIONS.json``, inside a disposable worktree --
-  the caller's own checkout and working tree are never touched;
-- commits and pushes only to one fixed, dedicated branch
-  (``canonicalization/defect-registry-auto``); ``main`` is never checked out
-  for a commit and never pushed to;
-- accumulates rather than clobbers: the worktree is built on top of the
-  dedicated branch's own tip when it still carries an unmerged candidate, and
-  only rebuilt fresh from ``main`` on the first run or once that candidate has
-  already landed on ``main`` (detected with ``git merge-base
-  --is-ancestor``). A second finding processed while the first finding's PR
-  is still open therefore adds to it instead of silently overwriting it;
-- opens or updates at most one Draft PR for that branch; never marks it
-  ready and never merges (no command in this module can);
-- idempotent: unchanged observations reproduce byte-identical registry
-  content, which this script detects by comparing tree state before pushing,
-  so a repeat run is a clean no-op rather than a duplicate PR or empty churn;
-- race-safe between two invocations of this script: the push uses
-  ``--force-with-lease`` bound to the tip this run actually fetched, so a
-  second, concurrently-running invocation that moved the branch first makes
-  this run's push fail closed instead of silently clobbering it. This branch
-  is machine-owned and always rebuilt fresh from ``main`` plus the supplied
-  observations -- it is not a merge of whatever the branch previously held,
-  so it is not a safe place for a human to commit unrelated manual edits;
-  the lease is a race guard between automated runs, not a promise to
-  preserve content this design does not treat as an input.
+The Reader and authenticated handoff share one planning path. Only the existing
+stable owner Workspace can prepare and publish an independently verified exact
+signed candidate via ``complete_approved_handoff`` and the canonical push tool.
+Historical receipts remain readable; no temporary-worktree publication exists.
 """
 
 from __future__ import annotations
@@ -91,7 +31,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import hunter_ci_impact as impact
 import hunter_pre_ready_review as pre_ready
 import hunter_readiness_handoff as handoff_transport
 from hunter_readiness_handoff import CanonicalizationCandidatePrError as CanonicalizationCandidatePrError
@@ -328,30 +267,6 @@ def prepare_knowledge_bytes(root: Path, old: dict[str, bytes], new: dict[str, by
     return "PREPARED" if changed else "ALREADY_PREPARED"
 
 
-def _bound_writer_identity() -> tuple[str, str]:
-    """The authorization-bound writer identity canonicalization commits must carry.
-
-    Canonicalization content is recorded through the owner's ``local_git_push`` channel, whose
-    ambient git identity must not be trusted: an unbound name/email pair on the runner is correctly
-    refused by the canonical pre-push hook, which only admits ``docs/CODE_WRITE_POLICY.json``
-    ``writer_identity_binding`` identities. Resolve the bound owner identity from the policy instead
-    and fail closed if it is not declared, so an unbound commit can never be produced.
-    """
-
-    import hunter_writer_provenance as provenance
-
-    binding, error = provenance.load_binding()
-    if binding is None:
-        raise CanonicalizationCandidatePrError(f"cannot resolve the authorization-bound writer identity: {error}")
-    writer = binding.identity_for("fafa33")
-    if writer is None:
-        raise CanonicalizationCandidatePrError(
-            "CODE_WRITE_POLICY writer_identity_binding does not bind the owner login 'fafa33'; "
-            "refusing to record a canonicalization commit under an unbound identity"
-        )
-    return writer.canonical_name, writer.canonical_email
-
-
 @dataclass(frozen=True)
 class CanonicalizationPlan:
     """The pure, git-free decision of what this run would do."""
@@ -529,153 +444,6 @@ def _run(run: RunCommand, command: Sequence[str], *, what: str) -> str:
     return completed.stdout
 
 
-def _preventive_failure_detail(record: dict[str, Any]) -> str:
-    """Keep nested gate failures actionable without dumping the evidence receipt."""
-    inputs = record.get("test_inputs", [])
-    if not isinstance(inputs, list):
-        inputs = []
-    failed = [row for row in inputs if isinstance(row, dict) and row.get("outcome") != "executed"]
-    # Pending selectors were never executed and may sort before the real
-    # refusal. Prefer bounded observed pytest outcomes; do not make a pending
-    # test look like the cause or expose raw nested subprocess output.
-    observed = [
-        row for row in failed if type(row.get("pytest_returncode")) is int and 0 <= row["pytest_returncode"] <= 255
-    ]
-    details = []
-    for row in observed or failed:
-        selector = row.get("selector")
-        if (
-            not isinstance(selector, str)
-            or len(selector) > 160
-            or ".." in selector
-            or re.fullmatch(r"tests/[A-Za-z0-9_./-]+\.py::[A-Za-z0-9_:]+", selector) is None
-        ):
-            continue
-        line = row.get("failure_line")
-        status = row.get("pytest_returncode")
-        entry = selector
-        if type(line) is int and 0 < line <= 1_000_000:
-            entry += f" line {line}"
-        if type(status) is int and 0 <= status <= 255:
-            entry += f" (pytest exit {status})"
-        details.append(entry)
-        if len(details) == 3:
-            break
-    return f"{len(failed)} unsuccessful inputs: " + ("; ".join(details) or "no attributable selector")
-
-
-def _write_governed_review_request(run: RunCommand, worktree: Path, main_sha: str) -> None:
-    """Bind the request to the GitHub Issue, never to inherited branch JSON."""
-    raw = _run(
-        run,
-        ["gh", "issue", "view", GOVERNING_ISSUE, "--json", "body", "--jq", ".body"],
-        what="read governing Issue acceptance criteria",
-    )
-    criteria = pre_ready.parse_issue_acceptance_criteria(raw)
-    if not criteria:
-        raise CanonicalizationCandidatePrError(
-            f"governing Issue #{GOVERNING_ISSUE} has no verifiable acceptance criteria"
-        )
-    head = _run(run, ["git", "-C", str(worktree), "rev-parse", "HEAD"], what="resolve candidate head").strip()
-    inherited = worktree / pre_ready.REVIEW_RELATIVE_PATH
-    # Existing review requests are not evidence of this candidate's mission.
-    previous = json.loads(inherited.read_text()) if inherited.exists() else {}
-    dimensions = (previous.get("claims") or {}).get("adversarial_dimensions", [])
-    dimensions = sorted(set(dimensions) | set(pre_ready.REQUIRED_ADVERSARIAL_DIMENSIONS))
-    changes = pre_ready.local_changes(main_sha, head, cwd=worktree)
-    families, error = pre_ready.load_families(worktree / pre_ready.REGISTRY_RELATIVE_PATH)
-    if error:
-        raise CanonicalizationCandidatePrError(error)
-    applicable = pre_ready.applicable_family_ids(families, tuple(change.path for change in changes))
-    obligations, obligation_error = impact.load_obligations(worktree)
-    if obligation_error:
-        raise CanonicalizationCandidatePrError("preventive registry blocked: " + obligation_error)
-    required = tuple(item for item in obligations if set(item["families"]) & set(applicable))
-    # Use the same exact-content/JUnit executor as pre-push. Consumer contracts
-    # run at pre-push; recursively invoking this producer's integration tests
-    # while producing their own fixture would not be independent evidence.
-    record, code = impact.execute_obligations(worktree, required, include_consumers=False)
-    if code:
-        raise CanonicalizationCandidatePrError(
-            "preventive selectors failed or missing: " + _preventive_failure_detail(record)
-        )
-    expected_selectors = sorted({selector for item in required for selector in item["selectors"]})
-    inputs = record.get("test_inputs", [])
-    if (
-        record.get("content_identity") != impact.receipts.content_identity(worktree)
-        or record.get("selectors") != expected_selectors
-        or record.get("outcome") != "passed"
-        or record.get("exit_code") != 0
-        or not isinstance(inputs, list)
-        or [row.get("selector") for row in inputs if isinstance(row, dict)] != expected_selectors
-        or any(
-            not isinstance(row, dict)
-            or row.get("outcome") != "executed"
-            or row.get("tests", 0) <= 0
-            or any(row.get(key) != 0 for key in ("failures", "errors", "skipped"))
-            for row in inputs
-        )
-        or impact.evidence_digest({key: value for key, value in record.items() if key != "evidence_digest"})
-        != record.get("evidence_digest")
-    ):
-        raise CanonicalizationCandidatePrError("preventive evidence identity or exact selector outcome invalid")
-    evidence = {
-        family: "Executed committed regressions: "
-        + ", ".join(selector for item in required if family in item["families"] for selector in item["selectors"])
-        + "; content="
-        + record["content_identity"]
-        + "; evidence_digest="
-        + record["evidence_digest"]
-        for family in applicable
-        if any(family in item["families"] for item in required)
-    }
-    records = [
-        {
-            "id": f"AC-{index:02d}",
-            "criterion": criterion,
-            "verdict": (
-                "satisfied"
-                if "automatic finding-to-canonical-knowledge lifecycle" in criterion.lower()
-                else "not-applicable"
-            ),
-            "evidence": (
-                "The candidate branch contains the governed canonical registry delta; "
-                "external review and merge remain separate gates."
-                if "automatic finding-to-canonical-knowledge lifecycle" in criterion.lower()
-                else "This candidate does not establish the broader mission criterion; it remains open under Issue #532."
-            ),
-        }
-        for index, criterion in enumerate(criteria, 1)
-    ]
-    if not any(item["verdict"] == "satisfied" for item in records):
-        raise CanonicalizationCandidatePrError("no governing Issue criterion applies to canonicalization")
-    judgement = {
-        "acceptance_criteria": records,
-        "defect_families": [
-            {
-                "family": family,
-                "outcome": "clear",
-                "evidence": evidence.get(family, "Requested independent review; no reviewer approval asserted."),
-            }
-            for family in applicable
-        ],
-        "findings": [],
-        "adversarial_dimensions": dimensions,
-    }
-    try:
-        pre_ready.finalize_writer_review_request(
-            issue=GOVERNING_ISSUE,
-            base=main_sha,
-            head=head,
-            base_ref=BASE_BRANCH,
-            judgement=judgement,
-            cwd=worktree,
-            issue_criteria=criteria,
-        )
-    except ValueError as exc:
-        raise CanonicalizationCandidatePrError(str(exc)) from exc
-
-
 def _recoverable_candidate_delta(run: RunCommand, root: str, main_sha: str, previous_sha: str) -> bool:
     """Reject stale squash-merged branches and non-knowledge orphan recovery.
 
@@ -713,11 +481,6 @@ def _recoverable_candidate_delta(run: RunCommand, root: str, main_sha: str, prev
     return bool(introduced & knowledge_paths and remaining)
 
 
-def _remote_branch_tree(run: RunCommand, worktree: Path, sha: str) -> str:
-    output = _run(run, ["git", "-C", str(worktree), "rev-parse", f"{sha}^{{tree}}"], what="resolve remote tree")
-    return output.strip()
-
-
 def _is_ancestor(run: RunCommand, root: str, ancestor_sha: str, descendant_sha: str) -> bool:
     """True when ``ancestor_sha`` is reachable from ``descendant_sha``.
 
@@ -742,7 +505,7 @@ def _is_ancestor(run: RunCommand, root: str, ancestor_sha: str, descendant_sha: 
     return True
 
 
-def _open_candidate_pr(run: RunCommand, *, pr: int, extra_body: str, branch: str = DEDICATED_BRANCH) -> str:
+def _open_candidate_pr(run: RunCommand, *, pr: int, extra_body: str, branch: str) -> str:
     body = (
         "Automatic canonicalization candidate, opened by "
         "`scripts/hunter_canonicalization_candidate_pr.py` per "
@@ -772,21 +535,6 @@ def _open_candidate_pr(run: RunCommand, *, pr: int, extra_body: str, branch: str
         ],
         what="open candidate PR",
     )
-
-
-def _source_pr_is_merged(run: RunCommand, pr: int) -> bool:
-    """Return true only after the source PR has actually merged.
-
-    Review events may collect evidence while work is still changing, but they
-    must never create follow-on work behind an open source PR.
-    """
-    output = _run(
-        run,
-        ["gh", "pr", "view", str(pr), "--json", "state,mergedAt", "--jq", '.state + " " + (.mergedAt // "")'],
-        what="check source PR lifecycle",
-    )
-    state, _, merged_at = output.strip().partition(" ")
-    return state == "MERGED" and bool(merged_at)
 
 
 def _merged_candidate_tip(run: RunCommand, branch: str, previous_sha: str) -> bool:
@@ -886,45 +634,35 @@ def propose(
     verified_knowledge_loader: Callable[[], KnowledgeView] | None = None,
     prepare_guard: Callable[[Path, dict[str, Any]], AbstractContextManager[None]] | None = None,
 ) -> str:
-    """Compute the canonicalization delta and, if any, propose it as one Draft PR.
+    """Derive a read-only exact plan; optionally prepare an authenticated owner handoff.
 
-    Every git/gh operation happens inside a disposable worktree built fresh
-    from the current ``origin/main`` tip; the caller's own checkout is never
-    touched, and neither ``main`` nor any path other than
-    ``docs/DEFECT_REGISTRY.json`` is ever written by this function.
-
-    ``repo_root`` is the repository whose object store/worktree list is used
-    (defaults to the current working directory, matching this repository's
-    other repo-root-assuming scripts). Every git invocation is explicitly
-    bound to it with ``-C`` rather than relying on process cwd, so a caller
-    (or a test) can point this at an isolated checkout without disturbing
-    whatever repository the calling process happens to be sitting in.
+    Temporary worktrees are input snapshots. Publication is solely the
+    separately approved signed owner Workspace handoff.
     """
 
+    if not read_only:
+        raise CanonicalizationCandidatePrError("publication requires the authenticated owner handoff")
     root = str(repo_root) if repo_root is not None else "."
-    if prepare and (not read_only or handoff is None):
+    if prepare and handoff is None:
         raise CanonicalizationCandidatePrError("writer preparation requires an authenticated handoff")
 
     # Anti-PR-sprawl invariant: review activity on work that is still open may
     # collect/upload evidence, but it must not create branches, commits, pushes,
     # or follow-on PRs. Canonicalization is continuation work and starts only
     # after the source PR has actually merged.
-    if read_only:
-        identity = _run(
-            run,
-            ["gh", "pr", "view", str(pr), "--json", "state,mergedAt,headRefOid,baseRefOid"],
-            what="authenticate exact source PR",
-        )
-        try:
-            source = json.loads(identity)
-            if not isinstance(source, dict) or source.get("headRefOid") != head or source.get("baseRefOid") != base:
-                raise ValueError("revision mismatch")
-        except (ValueError, TypeError) as exc:
-            raise CanonicalizationCandidatePrError("source PR exact HEAD/Base cannot be authenticated") from exc
-        if source.get("state") != "MERGED" or not source.get("mergedAt"):
-            return json.dumps({"state": "DEFERRED", "source_pr": pr, "head": head, "base": base}, sort_keys=True)
-    elif not _source_pr_is_merged(run, pr):
-        return f"{_PREFIX} DEFERRED: source PR #{pr} is not merged; evidence only, no follow-on work created."
+    identity = _run(
+        run,
+        ["gh", "pr", "view", str(pr), "--json", "state,mergedAt,headRefOid,baseRefOid"],
+        what="authenticate exact source PR",
+    )
+    try:
+        source = json.loads(identity)
+        if not isinstance(source, dict) or source.get("headRefOid") != head or source.get("baseRefOid") != base:
+            raise ValueError("revision mismatch")
+    except (ValueError, TypeError) as exc:
+        raise CanonicalizationCandidatePrError("source PR exact HEAD/Base cannot be authenticated") from exc
+    if source.get("state") != "MERGED" or not source.get("mergedAt"):
+        return json.dumps({"state": "DEFERRED", "source_pr": pr, "head": head, "base": base}, sort_keys=True)
 
     with tempfile.TemporaryDirectory(prefix="hunter-canonicalization-worktree-") as scratch:
         worktree = Path(scratch) / "worktree"
@@ -1036,16 +774,83 @@ def propose(
                 observations=observations,
                 origin_registry_bytes=registry_path.read_bytes(),
             )
-            if read_only:
-                # The isolated reader has no publication authority. Even a
-                # recoverable orphan must be handed to the existing owner path.
-                existing_pr = _existing_open_pr_number(run, branch) if previous_sha is not None else None
-                orphan = (
-                    previous_sha is not None
-                    and not historical_merged_tip
-                    and not _is_ancestor(run, root, previous_sha, main_sha)
-                    and _recoverable_candidate_delta(run, root, main_sha, previous_sha)
-                    and existing_pr is None
+            # The isolated reader has no publication authority. Even a
+            # recoverable orphan must be handed to the existing owner path.
+            existing_pr = _existing_open_pr_number(run, branch) if previous_sha is not None else None
+            orphan = (
+                previous_sha is not None
+                and not historical_merged_tip
+                and not _is_ancestor(run, root, previous_sha, main_sha)
+                and _recoverable_candidate_delta(run, root, main_sha, previous_sha)
+                and existing_pr is None
+            )
+            state = (
+                "PENDING_ORPHAN"
+                if orphan
+                else (
+                    "PENDING_DELTA"
+                    if plan.changed
+                    else "PENDING_ADJUDICATION" if dispositions_changed or plan.pending_adjudication else "NO-OP"
+                )
+            )
+            current_plan = {
+                "state": state,
+                "source_pr": pr,
+                "head": head,
+                "base": base,
+                "main": main_sha,
+                "branch": branch,
+                "previous_sha": previous_sha,
+                "planning_base": base_sha,
+                "existing_pr": existing_pr,
+                "observations_sha256": _canonical_digest(observations),
+                "registry_sha256": hashlib.sha256(registry_path.read_bytes()).hexdigest(),
+                "dispositions_sha256": hashlib.sha256(dispositions_path.read_bytes()).hexdigest(),
+                "planned_registry_sha256": hashlib.sha256(plan.registry_bytes).hexdigest(),
+                "planned_dispositions_sha256": hashlib.sha256(captured_bytes).hexdigest(),
+                "raw_disposition_delta": dispositions_changed,
+                "integrated_proposal_ids": list(plan.integrated_proposal_ids),
+            }
+            if handoff is None:
+                return json.dumps(current_plan, sort_keys=True)
+            previous = handoff["plan"]
+            # If the world changed, re-derive; never treat stale plan as
+            # permission to materialize. A prior artifact may already have
+            # landed or become an orphan without any repeat publication.
+            same_snapshot = all(
+                previous.get(k) == current_plan[k]
+                for k in (
+                    "main",
+                    "previous_sha",
+                    "planning_base",
+                    "branch",
+                    "registry_sha256",
+                    "dispositions_sha256",
+                )
+            )
+            if same_snapshot and any(
+                previous.get(k) != current_plan[k]
+                for k in (
+                    "planned_registry_sha256",
+                    "planned_dispositions_sha256",
+                    "observations_sha256",
+                )
+            ):
+                raise CanonicalizationCandidatePrError("independent handoff re-derivation disagrees with producer")
+            # Accept the independently reproduced Reader bytes before
+            # loading newer signed knowledge. A legitimate receipt may
+            # change the replan without changing the authentic old plan.
+            if accept_intake is not None:
+                accept_intake()
+            if verified_knowledge_loader is not None:
+                verified_view = verified_knowledge_loader()
+                plan = compute_plan(
+                    pr=pr,
+                    head=head,
+                    base=base,
+                    observations=observations,
+                    origin_registry_bytes=registry_path.read_bytes(),
+                    verified_knowledge=verified_view,
                 )
                 state = (
                     "PENDING_ORPHAN"
@@ -1053,372 +858,79 @@ def propose(
                     else (
                         "PENDING_DELTA"
                         if plan.changed
-                        else "PENDING_ADJUDICATION" if dispositions_changed or plan.pending_adjudication else "NO-OP"
+                        else ("PENDING_ADJUDICATION" if dispositions_changed or plan.pending_adjudication else "NO-OP")
                     )
                 )
-                current_plan = {
-                    "state": state,
-                    "source_pr": pr,
-                    "head": head,
-                    "base": base,
-                    "main": main_sha,
-                    "branch": branch,
-                    "previous_sha": previous_sha,
-                    "planning_base": base_sha,
-                    "existing_pr": existing_pr,
-                    "observations_sha256": _canonical_digest(observations),
-                    "registry_sha256": hashlib.sha256(registry_path.read_bytes()).hexdigest(),
-                    "dispositions_sha256": hashlib.sha256(dispositions_path.read_bytes()).hexdigest(),
-                    "planned_registry_sha256": hashlib.sha256(plan.registry_bytes).hexdigest(),
-                    "planned_dispositions_sha256": hashlib.sha256(captured_bytes).hexdigest(),
-                    "raw_disposition_delta": dispositions_changed,
-                    "integrated_proposal_ids": list(plan.integrated_proposal_ids),
-                }
-                if handoff is None:
-                    return json.dumps(current_plan, sort_keys=True)
-                previous = handoff["plan"]
-                # If the world changed, re-derive; never treat stale plan as
-                # permission to materialize. A prior artifact may already have
-                # landed or become an orphan without any repeat publication.
-                same_snapshot = all(
-                    previous.get(k) == current_plan[k]
-                    for k in (
-                        "main",
-                        "previous_sha",
-                        "planning_base",
-                        "branch",
-                        "registry_sha256",
-                        "dispositions_sha256",
-                    )
+                current_plan.update(
+                    state=state,
+                    planned_registry_sha256=hashlib.sha256(plan.registry_bytes).hexdigest(),
+                    integrated_proposal_ids=list(plan.integrated_proposal_ids),
                 )
-                if same_snapshot and any(
-                    previous.get(k) != current_plan[k]
-                    for k in (
-                        "planned_registry_sha256",
-                        "planned_dispositions_sha256",
-                        "observations_sha256",
-                    )
-                ):
-                    raise CanonicalizationCandidatePrError("independent handoff re-derivation disagrees with producer")
-                # Accept the independently reproduced Reader bytes before
-                # loading newer signed knowledge. A legitimate receipt may
-                # change the replan without changing the authentic old plan.
-                if accept_intake is not None:
-                    accept_intake()
-                if verified_knowledge_loader is not None:
-                    verified_view = verified_knowledge_loader()
-                    plan = compute_plan(
-                        pr=pr,
-                        head=head,
-                        base=base,
-                        observations=observations,
-                        origin_registry_bytes=registry_path.read_bytes(),
-                        verified_knowledge=verified_view,
-                    )
-                    state = (
-                        "PENDING_ORPHAN"
-                        if orphan
-                        else (
-                            "PENDING_DELTA"
-                            if plan.changed
-                            else (
-                                "PENDING_ADJUDICATION" if dispositions_changed or plan.pending_adjudication else "NO-OP"
-                            )
-                        )
-                    )
-                    current_plan.update(
-                        state=state,
-                        planned_registry_sha256=hashlib.sha256(plan.registry_bytes).hexdigest(),
-                        integrated_proposal_ids=list(plan.integrated_proposal_ids),
-                    )
-                exact_target_present = all(
-                    previous.get(planned) == current_plan[current]
-                    for planned, current in (
-                        ("planned_registry_sha256", "registry_sha256"),
-                        ("planned_dispositions_sha256", "dispositions_sha256"),
-                    )
+            exact_target_present = all(
+                previous.get(planned) == current_plan[current]
+                for planned, current in (
+                    ("planned_registry_sha256", "registry_sha256"),
+                    ("planned_dispositions_sha256", "dispositions_sha256"),
                 )
-                if orphan:
-                    action = "RECOVER_EXISTING_PR"
-                elif (
-                    verified_knowledge_loader is not None
-                    and previous.get("state") == "PENDING_ADJUDICATION"
-                    and state == "NO-OP"
-                    and observations
-                    and all(isinstance(item.get("owner_adjudication"), dict) for item in observations)
-                    and plan.pending_adjudication == plan.skipped_items == 0
-                    and base_sha == main_sha
-                ):
-                    # The signed re-derivation has checked every scoped
-                    # proposal's already-integrated canonical source.
-                    action = "CANONICALIZED"
-                elif state == "PENDING_ADJUDICATION" or (
-                    previous.get("state") == "PENDING_ADJUDICATION" and state == "NO-OP"
-                ):
-                    action = "AWAITING_ADJUDICATION"
-                elif state == "PENDING_DELTA":
-                    action = "PREPARE_DELTA"
-                elif previous.get("state") in {"PENDING_DELTA", "PENDING_ORPHAN"}:
-                    # No change alone is not proof of completion (an intervening
-                    # registry change might have made a proposal unapplicable).
-                    action = (
-                        "ALREADY_REPRESENTED"
-                        if exact_target_present and existing_pr is not None
-                        else (
-                            "CANONICALIZED"
-                            if exact_target_present and base_sha == main_sha
-                            else "AWAITING_REVALIDATION"
-                        )
+            )
+            if orphan:
+                action = "RECOVER_EXISTING_PR"
+            elif (
+                verified_knowledge_loader is not None
+                and previous.get("state") == "PENDING_ADJUDICATION"
+                and state == "NO-OP"
+                and observations
+                and all(isinstance(item.get("owner_adjudication"), dict) for item in observations)
+                and plan.pending_adjudication == plan.skipped_items == 0
+                and base_sha == main_sha
+            ):
+                # The signed re-derivation has checked every scoped
+                # proposal's already-integrated canonical source.
+                action = "CANONICALIZED"
+            elif state == "PENDING_ADJUDICATION" or (
+                previous.get("state") == "PENDING_ADJUDICATION" and state == "NO-OP"
+            ):
+                action = "AWAITING_ADJUDICATION"
+            elif state == "PENDING_DELTA":
+                action = "PREPARE_DELTA"
+            elif previous.get("state") in {"PENDING_DELTA", "PENDING_ORPHAN"}:
+                # No change alone is not proof of completion (an intervening
+                # registry change might have made a proposal unapplicable).
+                action = (
+                    "ALREADY_REPRESENTED"
+                    if exact_target_present and existing_pr is not None
+                    else ("CANONICALIZED" if exact_target_present and base_sha == main_sha else "AWAITING_REVALIDATION")
+                )
+            else:
+                action = "NO-OP"
+            preparation = None
+            if (
+                prepare
+                and (plan.changed or dispositions_changed)
+                and state in {"PENDING_DELTA", "PENDING_ADJUDICATION"}
+            ):
+                _verify_writer_workspace(Path(root), current_plan, run=run, api=api)
+                guard = prepare_guard(Path(root), current_plan) if prepare_guard is not None else nullcontext()
+                with guard:
+                    preparation = prepare_knowledge_bytes(
+                        Path(root),
+                        {
+                            REGISTRY_RELATIVE_PATH: registry_path.read_bytes(),
+                            DISPOSITIONS_RELATIVE_PATH: dispositions_path.read_bytes(),
+                        },
+                        {REGISTRY_RELATIVE_PATH: plan.registry_bytes, DISPOSITIONS_RELATIVE_PATH: captured_bytes},
                     )
-                else:
-                    action = "NO-OP"
-                preparation = None
-                if (
-                    prepare
-                    and (plan.changed or dispositions_changed)
-                    and state in {"PENDING_DELTA", "PENDING_ADJUDICATION"}
-                ):
-                    _verify_writer_workspace(Path(root), current_plan, run=run, api=api)
-                    guard = prepare_guard(Path(root), current_plan) if prepare_guard is not None else nullcontext()
-                    with guard:
-                        preparation = prepare_knowledge_bytes(
-                            Path(root),
-                            {
-                                REGISTRY_RELATIVE_PATH: registry_path.read_bytes(),
-                                DISPOSITIONS_RELATIVE_PATH: dispositions_path.read_bytes(),
-                            },
-                            {REGISTRY_RELATIVE_PATH: plan.registry_bytes, DISPOSITIONS_RELATIVE_PATH: captured_bytes},
-                        )
-                return json.dumps(
-                    {
-                        "handoff_id": handoff["handoff_id"],
-                        "action": action,
-                        "same_snapshot": same_snapshot,
-                        "plan": current_plan,
-                        "preparation": preparation,
-                        "publication_authorized": False,
-                    },
-                    sort_keys=True,
-                )
-            # Raw review lifecycle evidence is preserved by the workflow artifact.
-            # It is not, by itself, justification for repository churn. A canonical
-            # PR requires at least one replayable proposal that changes the registry.
-            if plan.pending_adjudication and not plan.changed and not dispositions_changed:
-                return "PENDING_ADJUDICATION"
-            if not plan.changed and not dispositions_changed:
-                # Codex P1 (PR #530): if a *prior* run's push succeeded but it
-                # then crashed, or its own `gh` call failed, before opening a
-                # PR, the dedicated branch already carries real unmerged
-                # content with nothing representing it. Every later run would
-                # otherwise keep computing "no new content" against that same
-                # content and return NO-OP forever, silently orphaning the
-                # branch. Reconcile it here: if the branch is real, unmerged,
-                # and has no open PR, open one for it -- no new commit needed.
-                if (
-                    previous_sha is not None
-                    and not historical_merged_tip
-                    and not _is_ancestor(run, root, previous_sha, main_sha)
-                    and _recoverable_candidate_delta(run, root, main_sha, previous_sha)
-                ):
-                    if _existing_open_pr_number(run, branch) is None:
-                        create_output = _open_candidate_pr(
-                            run,
-                            pr=pr,
-                            branch=branch,
-                            extra_body=(
-                                "Reconciled: this branch already carried this exact content from a prior "
-                                "run that pushed but never opened a PR for it (for example a transient "
-                                "`gh` failure). No new commit was made; this call only supplies the "
-                                "missing PR.\n"
-                            ),
-                        )
-                        return f"{_PREFIX} RECONCILED: opened the missing PR for already-pushed content: {create_output.strip()}"
-                return f"{_PREFIX} NO-OP: observations produced no registry change; nothing proposed."
-
-            if not plan.changed:
-                # Preserve the same crash-recovery guarantee even when this run
-                # captured only raw lifecycle evidence. A disposition delta is
-                # intentionally not committed, but it must not suppress recovery
-                # of a previously pushed canonical branch that still lacks a PR.
-                if (
-                    previous_sha is not None
-                    and not historical_merged_tip
-                    and not _is_ancestor(run, root, previous_sha, main_sha)
-                    and _recoverable_candidate_delta(run, root, main_sha, previous_sha)
-                ):
-                    if _existing_open_pr_number(run, branch) is None:
-                        create_output = _open_candidate_pr(
-                            run,
-                            pr=pr,
-                            branch=branch,
-                            extra_body=(
-                                "Reconciled: this branch already carried canonical content from a prior "
-                                "run that pushed but never opened a PR. Raw lifecycle evidence from this "
-                                "run remains workflow-only; no new commit was made.\n"
-                            ),
-                        )
-                        return f"{_PREFIX} RECONCILED: opened the missing PR for already-pushed content: {create_output.strip()}"
-                return f"{_PREFIX} NO-OP: no canonical proposal; lifecycle evidence remains in the workflow artifact."
-
-            if plan.changed:
-                registry_path.write_bytes(plan.registry_bytes)
-            if dispositions_changed:
-                dispositions_path.write_bytes(captured_bytes)
-            _run(run, ["git", "-C", str(worktree), "checkout", "-B", branch], what="create dedicated branch")
-            _run(
-                run,
-                ["git", "-C", str(worktree), "add", "--", REGISTRY_RELATIVE_PATH, DISPOSITIONS_RELATIVE_PATH],
-                what="stage knowledge candidate",
+            return json.dumps(
+                {
+                    "handoff_id": handoff["handoff_id"],
+                    "action": action,
+                    "same_snapshot": same_snapshot,
+                    "plan": current_plan,
+                    "preparation": preparation,
+                    "publication_authorized": False,
+                },
+                sort_keys=True,
             )
-            message = (
-                f"chore(dpm): canonicalize {len(plan.integrated_proposal_ids)} proposal(s) from PR #{pr}\n\n"
-                f"integrated_proposal_ids={list(plan.integrated_proposal_ids)}\n"
-                f"skipped_items={plan.skipped_items}\n"
-                f"captured_finding_ids={list(captured_ids)}\n"
-                f"source_head={head}\n"
-                "Generated by scripts/hunter_canonicalization_candidate_pr.py; carries "
-                "materialize_learning_ledger's own atomic, replay-bound output unchanged."
-            )
-            canonical_name, canonical_email = _bound_writer_identity()
-            _run(
-                run,
-                [
-                    "env",
-                    "-u",
-                    "GIT_AUTHOR_NAME",
-                    "-u",
-                    "GIT_AUTHOR_EMAIL",
-                    "-u",
-                    "GIT_COMMITTER_NAME",
-                    "-u",
-                    "GIT_COMMITTER_EMAIL",
-                    "-u",
-                    "EMAIL",
-                    "git",
-                    "-C",
-                    str(worktree),
-                    "-c",
-                    f"user.name={canonical_name}",
-                    "-c",
-                    f"user.email={canonical_email}",
-                    "commit",
-                    "-m",
-                    message,
-                ],
-                what="commit registry candidate",
-            )
-
-            # The first commit fixes the reviewed content; the second binds its
-            # request to that content without claiming external review authority.
-            _write_governed_review_request(run, worktree, main_sha)
-            _run(
-                run,
-                ["git", "-C", str(worktree), "add", "--", pre_ready.REVIEW_RELATIVE_PATH],
-                what="stage governed review request",
-            )
-            _run(
-                run,
-                [
-                    "env",
-                    "-u",
-                    "GIT_AUTHOR_NAME",
-                    "-u",
-                    "GIT_AUTHOR_EMAIL",
-                    "-u",
-                    "GIT_COMMITTER_NAME",
-                    "-u",
-                    "GIT_COMMITTER_EMAIL",
-                    "-u",
-                    "EMAIL",
-                    "git",
-                    "-C",
-                    str(worktree),
-                    "-c",
-                    f"user.name={canonical_name}",
-                    "-c",
-                    f"user.email={canonical_email}",
-                    "commit",
-                    "-m",
-                    "chore(review): bind canonicalization request to governing Issue",
-                ],
-                what="commit governed review request",
-            )
-
-            # A review request is committed *after* the reviewed content. Verify
-            # the final commit's actual base-to-HEAD diff, not just its parent.
-            # Otherwise a valid-looking request can be pushed with stale claims
-            # and the trusted Reconcile fails only after PR creation.
-            final_head = _run(
-                run,
-                ["git", "-C", str(worktree), "rev-parse", "HEAD"],
-                what="resolve final candidate head",
-            ).strip()
-            final_document = json.loads((worktree / pre_ready.REVIEW_RELATIVE_PATH).read_text())
-            final_changes = pre_ready.local_changes(main_sha, final_head, cwd=worktree)
-            final_families, final_error = pre_ready.load_families(worktree / pre_ready.REGISTRY_RELATIVE_PATH)
-            if final_error:
-                raise CanonicalizationCandidatePrError(final_error)
-            final_verdict = pre_ready.verify_review_request(
-                final_document,
-                base_sha=main_sha,
-                changes=final_changes,
-                families=final_families,
-                issue_criteria=pre_ready.parse_issue_acceptance_criteria(
-                    _run(
-                        run,
-                        ["gh", "issue", "view", GOVERNING_ISSUE, "--json", "body", "--jq", ".body"],
-                        what="verify final governing Issue criteria",
-                    )
-                ),
-                head_sha=final_head,
-            )
-            if not final_verdict.ok:
-                raise CanonicalizationCandidatePrError(
-                    "final committed review request does not match candidate HEAD: " + final_verdict.reason
-                )
-
-            new_tree = _run(
-                run, ["git", "-C", str(worktree), "rev-parse", "HEAD^{tree}"], what="resolve candidate tree"
-            ).strip()
-            if previous_sha is not None and _remote_branch_tree(run, worktree, previous_sha) == new_tree:
-                return (
-                    f"{_PREFIX} NO-OP: dedicated branch already carries this exact canonicalization "
-                    f"({previous_sha[:10]})."
-                )
-
-            # An empty expected value after the colon means "this ref must not
-            # already exist on the remote" -- the correct lease for the very
-            # first push of the dedicated branch, distinct from omitting a
-            # value entirely (which git resolves from a local remote-tracking
-            # ref that this disposable worktree never fetched and does not
-            # have).
-            _run(
-                run,
-                [
-                    "git",
-                    "-C",
-                    str(worktree),
-                    "push",
-                    repo,
-                    f"HEAD:refs/heads/{branch}",
-                ],
-                what="push dedicated branch",
-            )
-
-            existing = _existing_open_pr_number(run, branch)
-            if existing is not None:
-                return f"{_PREFIX} UPDATED: pushed new canonicalization content to existing PR #{existing}."
-
-            create_output = _open_candidate_pr(
-                run,
-                pr=pr,
-                branch=branch,
-                extra_body=(
-                    f"- integrated proposal ids: {list(plan.integrated_proposal_ids)}\n"
-                    f"- skipped items: {plan.skipped_items}\n"
-                ),
-            )
-            return f"{_PREFIX} OPENED: {create_output.strip()}"
         finally:
             shutil.rmtree(worktree, ignore_errors=True)
             _run(run, ["git", "-C", root, "worktree", "prune"], what="prune disposable worktree")
@@ -1733,12 +1245,17 @@ def _verify_signed_writer(
     if error:
         raise CanonicalizationCandidatePrError(error)
     document = _object((root / pre_ready.REVIEW_RELATIVE_PATH).read_bytes())
+    criteria = pre_ready.parse_issue_acceptance_criteria(body)
+    if not criteria or str((document.get("claims") or {}).get("issue")) != GOVERNING_ISSUE:
+        raise CanonicalizationCandidatePrError(
+            "governing Issue #532 has no verifiable acceptance criteria or mismatched claim"
+        )
     verdict = pre_ready.verify_review_request(
         document,
         base_sha=plan["main"],
         changes=changes,
         families=families,
-        issue_criteria=pre_ready.parse_issue_acceptance_criteria(body),
+        issue_criteria=criteria,
         head_sha=expected_head,
     )
     if not verdict.ok:
