@@ -191,7 +191,17 @@ def test_governance_recovery_family_is_selected_from_canonical_registry() -> Non
         ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope("docs/CODE_WRITE_POLICY.json")
     )
     families = cast(list[dict[str, object]], context["applicable_defect_families"])
-    assert any(family["title"] == "governance-recovery-circular-authority" for family in families)
+    # The canonical family ID and mandatory invariant are the contract.
+    # A compact metadata representation may omit its display title, but
+    # must never omit the applicable rule or shorten its invariant.
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    canonical = next(family for family in registry["families"] if family["id"] == "DFF-130")
+    assert canonical["title"] == "governance-recovery-circular-authority"
+    selected = [family for family in families if family.get("id") == "DFF-130"]
+    assert len(selected) == 1
+    assert selected[0]["invariant"] == canonical["invariant"]
+    assert selected[0].get("title", canonical["title"]) == canonical["title"]
+    assert "DFF-130" not in context["elided_family_ids"]
 
 
 def test_execution_discipline_is_fixed_and_does_not_vary_with_scope_or_families(tmp_path: Path) -> None:
