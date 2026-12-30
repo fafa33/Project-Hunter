@@ -8697,7 +8697,7 @@
       ],
       "kind": "supersession",
       "successors": {
-        "tests/test_issue_575_root_cause_boundaries.py::test_preventive_registry_supports_future_extensions_without_dropping_po575": "b3ba4fbfae7d63f5478efe94f691defb771f0b7ad20a750db1f98295af6533b0"
+        "tests/test_issue_575_root_cause_boundaries.py::test_preventive_registry_supports_future_extensions_without_dropping_po575": "c294e694acfb4dbaea274f9d19a173d46521fa9338d2df180e2c6cdb02025874"
       },
       "reason": "Existing real product/overlay and DPM contract test transferred to independent integration module; assertions preserved under updated actual fixture/registry topology."
     },
