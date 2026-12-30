@@ -3959,3 +3959,53 @@ def test_532_exact_git_retirement_uses_signed_package_input_boundary(tmp_path):
     manifest["_prior_inputs"] = {**current_inputs, obsolete: old_obsolete}
     manifest["source_projections"] = {test: {"kind": "selected-test", "sha256": "0" * 64}}
     assert not impact._local_functional_package_delta(tmp_path, (snap, graph), source, head, manifest)
+
+
+def test_532_fixed_namespace_reads_do_not_hide_dynamic_object_access():
+    source = """
+import argparse
+def main(argv):
+    parser = argparse.ArgumentParser(prog='demo')
+    sub = parser.add_subparsers(dest='command')
+    info = sub.add_parser('status')
+    info.add_argument('--detail')
+    sub.add_parser('plugin')
+    args = parser.parse_args(argv)
+    if args.command == 'plugin':
+        from demo_plugins import dynamic
+        return dynamic()
+    if args.command == 'status':
+        return status(args)
+    return 0
+def status(args):
+    return getattr(args, 'detail', None)
+"""
+    assert impact._functional_module_source(source, ["main"], literal_commands={"main": ["status"]}) is not None
+    assert (
+        impact._functional_module_source(
+            source.replace("getattr(args, 'detail', None)", "getattr(args, name, None)"),
+            ["main"],
+            literal_commands={"main": ["status"]},
+        )
+        is None
+    )
+    assert (
+        impact._functional_module_source(
+            source.replace(
+                "return getattr(args, 'detail', None)", "external(args)\n    return getattr(args, 'detail', None)"
+            ),
+            ["main"],
+            literal_commands={"main": ["status"]},
+        )
+        is None
+    )
+    assert (
+        impact._functional_module_source(
+            source.replace(
+                "return getattr(args, 'detail', None)", "args = foreign()\n    return getattr(args, 'detail', None)"
+            ),
+            ["main"],
+            literal_commands={"main": ["status"]},
+        )
+        is None
+    )

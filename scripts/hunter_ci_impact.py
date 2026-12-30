@@ -2282,6 +2282,99 @@ def _literal_module_constants(source: str, graph: Any, path: str, read: Any) -> 
     return result
 
 
+def _literal_namespace_reads(tree: ast.Module, functions: Sequence[str]) -> frozenset[int]:
+    """Positive fixed attribute access on the actual native argparse Namespace.
+
+    Propagate the known parsed namespace only through exact local calls.
+    Arbitrary module/object access, escape, rebinding or setattr stays refused.
+    """
+    definitions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    for n in ast.walk(tree):
+        if (
+            isinstance(n, ast.Name)
+            and n.id == "getattr"
+            and isinstance(n.ctx, (ast.Store, ast.Del))
+            or isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and n.name == "getattr"
+            or isinstance(n, ast.arg)
+            and n.arg == "getattr"
+            or isinstance(n, (ast.Import, ast.ImportFrom))
+            and any((a.asname or a.name.split(".")[0]) == "getattr" for a in n.names)
+            or isinstance(n, (ast.Global, ast.Nonlocal))
+            and "getattr" in n.names
+        ):
+            return frozenset()
+    pending: list[tuple[str, str, ast.Name | None]] = []
+    for name in functions:
+        function = definitions.get(name)
+        if function is None:
+            return frozenset()
+        rows = [
+            stmt
+            for stmt in function.body
+            if isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Attribute)
+            and stmt.value.func.attr == "parse_args"
+        ]
+        if len(rows) != 1:
+            return frozenset()
+        pending.append((name, rows[0].targets[0].id, rows[0].targets[0]))
+    seen: set[tuple[str, str]] = set()
+    allowed: set[int] = set()
+    while pending:
+        name, binding, initial = pending.pop()
+        if (name, binding) in seen:
+            continue
+        seen.add((name, binding))
+        body = definitions[name]
+        for node in ast.walk(body):
+            if not isinstance(node, ast.Name) or node.id != binding:
+                continue
+            owner = parents.get(node)
+            while owner is not None and not isinstance(owner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                owner = parents.get(owner)
+            if owner is not body:
+                return frozenset()
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                if node is not initial:
+                    return frozenset()
+                continue
+            parent = parents.get(node)
+            if (
+                isinstance(parent, ast.Attribute)
+                and parent.value is node
+                and isinstance(parent.ctx, ast.Load)
+                and not parent.attr.startswith("__")
+            ):
+                continue
+            if not isinstance(parent, ast.Call) or not isinstance(parent.func, ast.Name):
+                return frozenset()
+            if (
+                parent.func.id == "getattr"
+                and len(parent.args) in {2, 3}
+                and not parent.keywords
+                and parent.args[0] is node
+                and isinstance(parent.args[1], ast.Constant)
+                and isinstance(parent.args[1].value, str)
+                and not parent.args[1].value.startswith("__")
+                and (len(parent.args) == 2 or isinstance(parent.args[2], ast.Constant))
+            ):
+                allowed.add(id(parent.func))
+                continue
+            target = definitions.get(parent.func.id)
+            if target is None or target.decorator_list or parent.keywords or not any(a is node for a in parent.args):
+                return frozenset()
+            idx = next(i for i, a in enumerate(parent.args) if a is node)
+            if idx >= len(target.args.args) or any(isinstance(a, ast.Starred) for a in parent.args):
+                return frozenset()
+            pending.append((target.name, target.args.args[idx].arg, None))
+    return frozenset(allowed)
+
+
 def _functional_module_source(
     source: str,
     symbols: Sequence[str],
@@ -2419,6 +2512,9 @@ def _functional_module_source(
         "iterdir",
         "walk",
     }
+    # The validated literal dispatcher provides a narrow positive data-object
+    # contract; all other dynamic attribute and source access stays opaque.
+    safe_reads = _literal_namespace_reads(tree, tuple(literal_commands)) if literal_commands else frozenset()
     # A retained active producer may not use source introspection or arbitrary
     # dynamic dispatch to make a cold function look irrelevant.
     for node in ast.walk(tree):
@@ -2426,6 +2522,7 @@ def _functional_module_source(
             isinstance(node, ast.Name)
             and isinstance(node.ctx, ast.Load)
             and node.id in dangerous
+            and id(node) not in safe_reads
             or isinstance(node, ast.Attribute)
             and node.attr in dangerous
         ):

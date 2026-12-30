@@ -604,6 +604,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "_literal_subcommand_calls",
                     "_project_literal_subcommands",
                     "_literal_module_constants",
+                    "_literal_namespace_reads",
                     "_identifier_only_metadata_reference",
                     "_local_metadata_equivalent",
                 },

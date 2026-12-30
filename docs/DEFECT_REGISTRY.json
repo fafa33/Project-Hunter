@@ -2910,12 +2910,12 @@
       },
       "changed_paths": [],
       "id": "DFF-022",
-      "invariant": "The final Merge Readiness controller must itself fail closed unless a complete exact-head review exists at the current PR head and verifies against trusted PR evidence -- a missing, stale, incomplete, or still-contested review is a hard merge blocker, never a warning. The review authority is an ordered reviewer pool declared by the trusted default branch, and that declaration is what names its members: authority-eligible reviewers are attempted in strict priority order, a reviewer the pool marks triage-only (authority_eligible false) is never review authority however substantive its output, and the deterministic hostile-review guard the pool declares as its last_resort is the last resort. Any reviewer below the primary is admissible only when it records, in machine-checkable fields (reviewer_attempts), that every higher-priority authority-eligible reviewer was actually attempted and exhausted with a recorded reason and recorded budgets within the bounded timeout policy -- acknowledgement and review are separately budgeted, so an attempt proves exhaustion only when both recorded budgets are within policy and the review budget was actually spent; the guard is admissible only when the whole enabled pool is exhausted AND it records why the pool reviewers could not review and that Governance, trusted Preflight, a zero unresolved-thread count, and complete structured evidence were all green at review time. A review that silently skips an enabled reviewer while it is available, a guard review whose exhaustion cannot be proven (missing, skipped, duplicated, malformed, unknown-agent, or out-of-bounds attempts), a review whose recorded exact head differs from the candidate head, or a new commit after the review all invalidate the review and force reviewer selection to restart. A resolved review finding counts as satisfied only when its structured evidence names the exact-head correction commit and a regression test committed in the change set. The pool declaration must also be executable by the collector that consumes it: a reviewer may not be enabled with a trigger method the trusted collector cannot actually perform, because ordered collection fails closed -- an unperformable trigger does not skip its own reviewer, it aborts the walk before every lower-priority reviewer behind it is attempted -- and the budgets recorded on an attempt must be exactly the budgets the pool declares for that reviewer, so a retired budget field can never remain the one the collector or the receipt verifier reads. No other controller's earlier word, and no resolved review thread without that evidence, can stand in for this prerequisite; failover is a deterministic machine decision, never a human-noticed skip.",
+      "invariant": "Final merge readiness must use current exact HEAD/Base protected proof, required native checks, structured evidence, and no unresolved validated findings; external reviewer availability, timeout, quota or absent optional review is defense-in-depth and cannot block otherwise verified deterministic readiness. When reviewer evidence is used, only authenticated exact-head, claims-bound evidence may be credited: stale, missing, superseded, incomplete, unauthenticated, malformed or contested external verdicts never establish review authority or silence a validated finding. The ordered pool and collector must authenticate each actual configured attempt, provider identity and acknowledgement, exact HEAD, budgets, trigger, parser, retry, receipt provenance and immutable trusted source. Triage-only evidence is not authority; failover or last-resort claims require actual authenticated higher-priority exhaustion evidence. No external reviewer, candidate prose, legacy bootstrap or status can substitute for native security, trusted preflight, exact code admission, independently bound authority proof or owner-authorized Merge.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
-        "guard_reference": "scripts/hunter_merge_readiness_v2.py::review_authority_state",
-        "mechanism": "Review authority is bound to the exact current HEAD, never an ancestor, including artifact-only and empty descendants. Authenticated submitted reviewer evidence must match the structured authority. Bare native Codex issue comments are not authority in the shared verifier; only submitted review objects or structured acknowledgements are admissible there. Lower-priority and Guard reviews require trusted PR-bound exhaustion results emitted by each configured higher-priority reviewer, with matching HEAD, priority, timeout, trigger, parser and retry policy, and API-backed reviewers must re-derive their persisted structured trigger/result evidence rather than trusting a reused invocation marker or a github-actions acknowledgement alone. Collector receipt verification is bound to the run's own immutable trusted default-branch revision and artifact, and that revision must remain on trusted default-branch history rather than being rebound to today's moving default-branch tip. Candidate prose and invocation references alone are not authority. Unconfigured evidence channels fail closed. Governance admission and Merge Readiness share this verifier. A reviewer enabled in the ordered pool must declare a trigger method the collector implements: the Defect Prevention guard calls the collector's own dispatch registry (hunter_reviewer_collector.unsupported_pool_triggers) at the push boundary rather than restating it, so the guard and the implementation cannot drift. A workflow-dispatched reviewer is bound to the trusted default branch and to a per-invocation correlation identity the run renders as its run name, and its result is admissible only from that run's immutable, digest-verified artifact, parsed as an exact-head, claims-bound, internally consistent hunter.local-review.v1 document; anything else is unavailability, never a verdict. A triage-only reviewer is verified positionally so a skipped reviewer is still caught, but never appears in reviewer_attempts, which the shared authority verifier admits only for authority-eligible reviewers."
+        "guard_reference": "scripts/hunter_merge_readiness_v2.py::evaluate",
+        "mechanism": "Review authority is bound to the exact current HEAD, never an ancestor, including artifact-only and empty descendants. Authenticated submitted reviewer evidence must match the structured authority. Bare native Codex issue comments are not authority in the shared verifier; only submitted review objects or structured acknowledgements are admissible there. Lower-priority and Guard reviews require trusted PR-bound exhaustion results emitted by each configured higher-priority reviewer, with matching HEAD, priority, timeout, trigger, parser and retry policy, and API-backed reviewers must re-derive their persisted structured trigger/result evidence rather than trusting a reused invocation marker or a github-actions acknowledgement alone. Collector receipt verification is bound to the run's own immutable trusted default-branch revision and artifact, and that revision must remain on trusted default-branch history rather than being rebound to today's moving default-branch tip. Candidate prose and invocation references alone are not authority. Unconfigured evidence channels fail closed. The existing exact-head reviewer-evidence verifier is shared for advisory review findings and authenticated adoption; the protected current-state readiness evaluator determines readiness without external-provider availability becoming an extra gate. Native code admission and independent active-control acceptance remain separate. A reviewer enabled in the ordered pool must declare a trigger method the collector implements: the Defect Prevention guard calls the collector's own dispatch registry (hunter_reviewer_collector.unsupported_pool_triggers) at the push boundary rather than restating it, so the guard and the implementation cannot drift. A workflow-dispatched reviewer is bound to the trusted default branch and to a per-invocation correlation identity the run renders as its run name, and its result is admissible only from that run's immutable, digest-verified artifact, parsed as an exact-head, claims-bound, internally consistent hunter.local-review.v1 document; anything else is unavailability, never a verdict. A triage-only reviewer is verified positionally so a skipped reviewer is still caught, but never appears in reviewer_attempts, which the shared authority verifier admits only for authority-eligible reviewers."
       },
       "regression_evidence": [
         "tests/test_code_write_policy.py::test_code_write_policy_declares_codex_only_reviewer_pool_with_a_last_resort_guard",
@@ -2973,14 +2973,6 @@
         "tests/test_exact_head_review_authority.py::test_review_fetch_rejects_authenticated_native_codex_clear_issue_comment",
         "tests/test_exact_head_review_authority.py::test_github_actions_ack_without_matching_result_cannot_create_api_review_authority",
         "tests/test_exact_head_review_authority.py::test_github_actions_ack_requires_matching_trusted_api_result",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_requires_actual_authenticated_bot_login",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_exact_head_authority_resumes_once_the_controller_is_on_the_default_branch",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_fails_closed_when_head_evidence_is_unavailable",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_does_not_admit_the_candidate",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_latest_review_revokes_prior_clear_bootstrap_authority",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_later_clear_review_can_restore_bootstrap_authority",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_controller_requires_explicit_path_evidence",
-        "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_accepts_native_codex_clear_review_with_standard_footer",
         "tests/test_hunter_reviewer_collector.py::test_last_resort_recognition_has_no_default_authority_type",
         "tests/test_hunter_review_orchestrator.py::test_no_pull_request_reachable_workflow_can_drive_other_workflows",
         "tests/test_hunter_review_orchestrator.py::test_the_actions_level_is_read_from_every_permission_shape",
@@ -3003,7 +2995,12 @@
         "tests/test_hunter_reviewer_collector.py::test_a_forged_triage_invocation_fails_the_trusted_receipt_closed",
         "tests/test_hunter_reviewer_collector.py::test_external_blocking_without_actionable_findings_is_unavailable",
         "tests/test_hunter_reviewer_collector.py::test_api_blocking_result_publishes_actionable_findings",
-        "tests/test_hunter_reviewer_collector.py::test_invalid_api_blocker_fails_over_with_precise_reason"
+        "tests/test_hunter_reviewer_collector.py::test_invalid_api_blocker_fails_over_with_precise_reason",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_latest_review_revokes_clear_without_erasing_findings",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_optional_review_requires_exact_authenticated_provenance",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_retired_bootstrap_has_no_active_publisher_or_admission_bypass",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_optional_review_state_cannot_override_verified_current_blockers"
       ],
       "sources": [
         "Issue #467 workflow-ordering defect (PR #468)",
@@ -3014,7 +3011,8 @@
         "PR #476: reviewer collector trigger/result verification and authenticated API review hardening",
         "PR #473: reviewer-pool reconciliation -- triage-only local review, hunter-guard last resort, split acknowledgement/review budgets, and the candidate-controlled workflow permission boundary",
         "PR #473: unreachable validation tail in hunter_governance_review_v2.review_result_observation -- enforcement that reads like enforcement but never runs",
-        "PR #473: Codex P1 r4042982311/r4042982318 -- local-ollama enabled at priority 1 with an unimplemented github-workflow trigger aborted ordered collection before any authority reviewer, and the collector and receipt verifier still read the retired single timeout_seconds budget after the pool split it into ack_timeout_seconds/review_timeout_seconds"
+        "PR #473: Codex P1 r4042982311/r4042982318 -- local-ollama enabled at priority 1 with an unimplemented github-workflow trigger aborted ordered collection before any authority reviewer, and the collector and receipt verifier still read the retired single timeout_seconds budget after the pool split it into ack_timeout_seconds/review_timeout_seconds",
+        "Issue #532 owner 2026-12-30 approved single protected Readiness and optional external defense-in-depth. Previous DFF-022 mandatory external authority invariant retained immutably in Git Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b and checkpoint fcaf1c1bbad508f5ce3de2775379e4c116b6faea; the active invariant now preserves every authentic reviewer evidence protection without recreating the retired bootstrap availability requirement. Current independent authority and owner Merge protection remain."
       ],
       "title": "merge-readiness-without-current-head-review-authority"
     },
@@ -6528,7 +6526,8 @@
         "tests/test_validation_proof_reuse.py::test_532_local_domain_contract_change_reuses_only_independent_signed_body",
         "tests/test_hunter_ci_impact.py::test_532_literal_command_projection_retains_parser_and_rejects_unknown_receivers",
         "tests/test_hunter_ci_impact.py::test_532_management_reference_requires_positive_nonreading_contract",
-        "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary"
+        "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary",
+        "tests/test_hunter_ci_impact.py::test_532_fixed_namespace_reads_do_not_hide_dynamic_object_access"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6563,7 +6562,8 @@
         "Issue #532 owner conditional authorization 8166847509; actual cb704f20 native 164 valid packages, two assertions failed because the protected pinned-runtime installer is a real authority dependency absent from the protective floor. Existing closure detects the exact missing path; both ingress capabilities already prohibit scripts/. In-memory one-entry floor correction passes the existing capability validator, but protected Base acceptance_requirements is empty; four independent exact PR/HEAD/Base exercises unavailable and candidate cannot self-authorize. Conditional policy change not activated; independent evidence preserved. Existing DPM obligation selects real closure/lifecycle regressions and SPM retains the fail-closed invariant. Owner 00:02 approved independence review: actual pinned image without installer on read-only isolated no-network execution returned 1.18.30 and binary SHA 87bd160e... matching both signed observations; existing protected image receipt explicitly pairs version/digest. Exact route regression RED/GREEN; prior two authority tests PASS39.54s; actual current closure missing=[], real installer change still selects six DPM obligations/105 selectors. No security policy change. Protected Base fourfold registry originated empty (5e22a433); admission rule added by 2d9c0bb3 without registering producers; existing Replay only A/B/G. No new proof authority; new-root registration remains blocked. Actual f6eafd85 native at 01:20 stopped after 213 successful packages (52 reused), single Canonicalization consumer failure, gross saved85.06 vs auth11.652783/store34.80752; root738abfa9 independently recovered. Failed-only consumer reproduced nested lifecycle guard refusal; directly recreated exact local fixture reveals writer_identity_binding.owner_writer.login repository owner unknown (no GITHUB_REPOSITORY or GitHub origin). Same exact fixture with independent fixed canonical repository identity returns no lifecycle errors; local bare remote and fake gh retained, guard unmodified, no production authority or credentials. Existing PO-794-REGISTRY-EXTENSION outer consumer selector retained; no recursive primary expansion. Actual failed-only consumer diagnostic listed 243 unsuccessful inputs but named three alphabetically earlier pending code-policy selectors rather than actual nested lifecycle failure. Existing bounded diagnostic regression reproduced RED1.41s, exact actual-result priority GREEN0.55s, pending count and security sanitization preserved. Actual 5a452682 stopped on first 41-case Canonicalization package; prior 213 successes independently recovered, pool258 successes. Failed-only diagnostic 211.10s correctly names real nested ECA governance-recovery-family selector. Direct actual compile RED KeyError title, 12 rows, DFF130 exact mandatory invariant present, title optional. Correct existing test asserts canonical ID/full invariant/no elision, GREEN21.10s. The separate reachable-producer rule moved intact from DFF040 to actual DFF130 policy family, all existing regressions preserved, canonical test GREEN20.68s. Actual signed plan comparison 105 changed-input/1134 cases, 108 equal inputs; an independently tested generic recursive projection narrowed two actual packages but zero wholly outside changed inputs; rejected rather than complicating architecture. Preserve uncertain dynamic dependency fail-closed; do not claim operational net from a synthetic witness.",
         "Issue #532 local signed 4da3be6b native resume, log SHA256 51f884a73ddae42161d73895bc9f766ddc94f3d59e5b1fe80edbf8921d3528e7: test_scoped_dff099_canonical_replay_requires_signed_receipt retained a stale BY and _fixture_registry_commit import after real Knowledge fixture relocation. All direct consumers of the moved fixture were checked; only stale consumer updated to existing fresh recorded_by and actual Knowledge workflow registry helper. The signed receipt and idempotent replay assertions remain unchanged. Current source-only prevention knowledge, not a new gate or semantic rule change.",
         "Issue #532 owner 2026-12-30 04:32/04:43: two authenticated plans 3ebf82a2 and 30d7569b: 52 equal-manifest units conservatively refused by PluginDiscovery; 75 raw Registry/Finalizer-only changes. Body-free positive witness SHA256 9ed981360f694eed4f0087cc00bf1b84fc28f79db636a782761671c9b792a6a3 proves four literal rank branches and two non-reading Finalizer consumers only; remaining ambiguity must remain execution-required. Current plan always preserves raw data and independent Hosted identity; only proven actual consumption may permit body reuse.",
-        "Issue #532 2026-12-30 05:16 Rome: actual signed cab054b1 plan bf2b6225 found zero reuse because two verified retired Git paths were globally unmapped in a current-only graph. Existing local per-unit proof must adjudicate exact deletions against authenticated prior input tables; prior actual deleted input or opaque scope refuses. Body-free same-plan proof SHA256 9c9e603b5cb78d60f16bd280f61b2ece827257f391e2ac7d01c37ffb8eb7651c: 58 of 108 equal-input packages/206 cases recoverable in 11.084s; 50 still unproven. No Hosted scope reduction."
+        "Issue #532 2026-12-30 05:16 Rome: actual signed cab054b1 plan bf2b6225 found zero reuse because two verified retired Git paths were globally unmapped in a current-only graph. Existing local per-unit proof must adjudicate exact deletions against authenticated prior input tables; prior actual deleted input or opaque scope refuses. Body-free same-plan proof SHA256 9c9e603b5cb78d60f16bd280f61b2ece827257f391e2ac7d01c37ffb8eb7651c: 58 of 108 equal-input packages/206 cases recoverable in 11.084s; 50 still unproven. No Hosted scope reduction.",
+        "Issue #532 actual signed fcaf1c1b plan: remaining 50 equal-input packages opaque solely PluginDiscovery. Exact standard argparse Namespace flow and fixed attribute reads in selected callable do not constitute dynamic module loading. Positive body-free prior signed input proof 921b4ba1df4722097f4e8d12fe08f133eeca65d726d59e89c363ab9278c2fdfc identifies 9 further packages/14 cases; arbitrary object escape, mutation, dynamic field or source access still refuses."
       ]
     },
     {
@@ -8124,7 +8124,8 @@
         "tests/test_validation_proof_reuse.py::test_532_local_domain_contract_change_reuses_only_independent_signed_body",
         "tests/test_hunter_ci_impact.py::test_532_literal_command_projection_retains_parser_and_rejects_unknown_receivers",
         "tests/test_hunter_ci_impact.py::test_532_management_reference_requires_positive_nonreading_contract",
-        "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary"
+        "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary",
+        "tests/test_hunter_ci_impact.py::test_532_fixed_namespace_reads_do_not_hide_dynamic_object_access"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",
@@ -9147,6 +9148,103 @@
         "tests/test_hunter_canonicalization_receipt_transport.py::test_canonicalization_python_setup_is_portable_across_runner_accounts": "2ea1d37679074489ac3568930d2ac396bc70a1c276d82df6036f5627e38df0c2"
       },
       "reason": "Existing Canonicalization provisioning/SSH protection test transferred to the retained authenticated Writer contract file, not removed."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_requires_actual_authenticated_bot_login",
+      "source_sha256": [
+        "0937d2b20d36ff4ca4d84a2db386d78d02de1e49d417c737d5bc65cfeb8a1047"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_optional_review_requires_exact_authenticated_provenance": "09508bcbe9f3d7eb0a1ba0e9ecf3cad8884dd38a64ca1cde7a9a386ffc866c44"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_exact_head_authority_resumes_once_the_controller_is_on_the_default_branch",
+      "source_sha256": [
+        "9b9612c1891076c0135e4d24b1487faf56aa75ea26d25445a27f5a0a023d673d"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_retired_bootstrap_has_no_active_publisher_or_admission_bypass": "f7357b84873028e30a6b8906387433914b716bbb6bcb59777967b36598136735",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head": "f15ec5e61027f0ad6489f0302c20c652b5c0ecb15904cb882be698385399008a",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_optional_review_state_cannot_override_verified_current_blockers": "4ae1c2879fd7d3170c15cc36c5d4f90fea2e00998b2df3d586c2b4090eb11fb4"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_fails_closed_when_head_evidence_is_unavailable",
+      "source_sha256": [
+        "67b84bdf70100acab049affa3c906218d0891065c8f171f1a357d6a7f2187209"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_retired_bootstrap_has_no_active_publisher_or_admission_bypass": "f7357b84873028e30a6b8906387433914b716bbb6bcb59777967b36598136735",
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_optional_review_requires_exact_authenticated_provenance": "09508bcbe9f3d7eb0a1ba0e9ecf3cad8884dd38a64ca1cde7a9a386ffc866c44",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head": "f15ec5e61027f0ad6489f0302c20c652b5c0ecb15904cb882be698385399008a",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_optional_review_state_cannot_override_verified_current_blockers": "4ae1c2879fd7d3170c15cc36c5d4f90fea2e00998b2df3d586c2b4090eb11fb4"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_pending_does_not_admit_the_candidate",
+      "source_sha256": [
+        "31038cf4c497c381d2c3f70f7fe034e5186fed002698c45d2b82203e15ab95cd"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_retired_bootstrap_has_no_active_publisher_or_admission_bypass": "f7357b84873028e30a6b8906387433914b716bbb6bcb59777967b36598136735",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head": "f15ec5e61027f0ad6489f0302c20c652b5c0ecb15904cb882be698385399008a",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_optional_review_state_cannot_override_verified_current_blockers": "4ae1c2879fd7d3170c15cc36c5d4f90fea2e00998b2df3d586c2b4090eb11fb4"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_latest_review_revokes_prior_clear_bootstrap_authority",
+      "source_sha256": [
+        "63be092eb3f4b30a3892b3e44d09ac53225bdd2aa4f493d85266d07f81ad7edd"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_latest_review_revokes_clear_without_erasing_findings": "968bb596728fe41a96c72f542491a650ad228cae70e1cc2df52eab3147113ca1"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_later_clear_review_can_restore_bootstrap_authority",
+      "source_sha256": [
+        "b9c59ae8d5faad1ddab69ec5cfe07a026ffa205d189a86e9571fa578c0c12a54"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_latest_review_revokes_clear_without_erasing_findings": "968bb596728fe41a96c72f542491a650ad228cae70e1cc2df52eab3147113ca1"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_controller_requires_explicit_path_evidence",
+      "source_sha256": [
+        "59b2237952e7a7361a0d00e94e61b1df95aa2afd6192b9c04578e33c03379af1"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_retired_bootstrap_has_no_active_publisher_or_admission_bypass": "f7357b84873028e30a6b8906387433914b716bbb6bcb59777967b36598136735",
+        "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head": "f15ec5e61027f0ad6489f0302c20c652b5c0ecb15904cb882be698385399008a",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_optional_review_state_cannot_override_verified_current_blockers": "4ae1c2879fd7d3170c15cc36c5d4f90fea2e00998b2df3d586c2b4090eb11fb4"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_pr473_trusted_bridge_bootstrap.py::test_bootstrap_accepts_native_codex_clear_review_with_standard_footer",
+      "source_sha256": [
+        "98f2509aed6a83de89f173fe28cfe5dc16895e01ee7100bd44ffa9c8b92def75"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_optional_review_requires_exact_authenticated_provenance": "09508bcbe9f3d7eb0a1ba0e9ecf3cad8884dd38a64ca1cde7a9a386ffc866c44"
+      },
+      "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
     }
   ]
 }
