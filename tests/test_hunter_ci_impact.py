@@ -3845,3 +3845,63 @@ def test_532_registry_selector_transition_requires_exact_registered_replacement(
             ci.registry_contract_obligations(tmp_path, base, head)
         with pytest.raises(ValueError, match="selector transition|selector relocation"):
             ci.exact_coverage_inventory(tmp_path, base, head, ("product.py",), ())
+
+
+def test_532_literal_command_projection_retains_parser_and_rejects_unknown_receivers():
+    import ast
+
+    selected = ast.parse("from demo import main\nmain(['rank'])")
+    assert impact._literal_subcommand_calls(selected, "main") == ("rank",)
+    assert impact._literal_subcommand_calls(ast.parse("main(argv)"), "main") is None
+    source = """
+import argparse
+def main(argv):
+    parser = argparse.ArgumentParser(prog='demo')
+    sub = parser.add_subparsers(dest='command')
+    sub.add_parser('rank')
+    sub.add_parser('plugin')
+    args = parser.parse_args(argv)
+    if args.command == 'plugin':
+        from demo_plugins import dynamic
+        return dynamic()
+    if args.command == 'rank':
+        return 3
+    return 0
+"""
+    tree = impact._functional_module_source(source, ["main"], literal_commands={"main": ["rank"]})
+    assert tree is not None
+    rendered = ast.unparse(tree)
+    assert "sub.add_parser('plugin')" in rendered and "parser.parse_args(argv)" in rendered
+    assert "demo_plugins" not in rendered and "return 3" in rendered
+    assert (
+        impact._functional_module_source(
+            source.replace("sub.add_parser('plugin')", "other.add_parser('plugin')"),
+            ["main"],
+            literal_commands={"main": ["rank"]},
+        )
+        is None
+    )
+    assert (
+        impact._functional_module_source(
+            source.replace("sub.add_parser('rank')", "sub.add_parser('rank', custom=callback)"),
+            ["main"],
+            literal_commands={"main": ["rank"]},
+        )
+        is None
+    )
+
+
+def test_532_management_reference_requires_positive_nonreading_contract():
+    import ast
+
+    path = ".hunter/pre-ready-hostile-review.json"
+    assert impact._identifier_only_metadata_reference(ast.parse(f"REVIEW = {path!r}"), path) == {"REVIEW"}
+    assert (
+        impact._identifier_only_metadata_reference(ast.parse(f"REVIEW = {path!r}\nopen(REVIEW).read()"), path) is None
+    )
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(f"REVIEW = {path!r}\nraw = Path(REVIEW).read_bytes()"), path
+        )
+        is None
+    )

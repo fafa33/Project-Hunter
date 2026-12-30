@@ -25,6 +25,10 @@ TRUSTED_STATUS_CREATOR = "github-actions[bot]"
 ROOT = Path(__file__).resolve().parents[1]
 POLICY_PATH = ROOT / "docs" / "CODE_WRITE_POLICY.json"
 COLLECTOR_WORKFLOW = "hunter-reviewer-collector.yml"
+# The unified Readiness publisher controls native Ready eligibility only.
+# Immutable historical cycle evidence retains its original provenance. Do not
+# grant the new publisher collector-proof authority merely by naming it.
+ACTIVE_REVIEW_WORKFLOW = ".github/workflows/hunter-merge-readiness.yml"
 TRUSTED_WORKFLOWS = frozenset(
     {
         ".github/workflows/hunter-governance-review.yml",
@@ -1268,7 +1272,7 @@ NATIVE_CODEX_RECOVERY = "native-codex-recovery"
 
 
 def trusted_native_ready_event(repository: str, pr_number: int, head_sha: str) -> bool:
-    """Recognize only GitHub's trusted Reconcile Ready event, never a request to change trust."""
+    """Recognize only the protected unified Ready event, not an authority grant."""
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("GITHUB_REPOSITORY") != repository
@@ -1294,8 +1298,7 @@ def trusted_native_ready_event(repository: str, pr_number: int, head_sha: str) -
             and event["number"] == pr_number
             and isinstance(branch, str)
             and bool(branch)
-            and os.environ.get("GITHUB_WORKFLOW_REF")
-            == f"{repository}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/{branch}"
+            and os.environ.get("GITHUB_WORKFLOW_REF") == f"{repository}/{ACTIVE_REVIEW_WORKFLOW}@refs/heads/{branch}"
             and pr["base"]["repo"]["full_name"] == repository
             and pr["base"]["ref"] == branch
             and pr["state"] == "open"

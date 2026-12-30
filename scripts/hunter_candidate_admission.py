@@ -256,38 +256,40 @@ def enforce_candidate_admission(
         print(f"PR #{pr_number} candidate admission is pending: {description}")
         return 0
 
-    latest = governance.read_mergeability(repository, token, pr_number)
-    latest_head_sha = str((latest.get("head") or {}).get("sha") or "").strip()
-    if not latest_head_sha:
-        raise RuntimeError(f"PR #{pr_number} current head SHA is unavailable before Draft transition")
-    if latest_head_sha != head_sha:
-        print(
-            f"PR #{pr_number} head changed while admission was evaluated; "
-            f"skipping stale Draft transition ({head_sha} -> {latest_head_sha})"
-        )
-        return 0
-    if expected_head_sha and latest_head_sha != expected_head_sha:
-        print(f"PR #{pr_number} candidate-admission event became stale before Draft transition; " "skipping mutation")
-        return 0
-    if latest.get("draft") is True:
-        print(
-            f"PR #{pr_number} candidate admission is {admission_state}: {description} (Pull request is already Draft)."
-        )
-        return 1
+    return 0 if demote_unadmitted_candidate(repository, token, pr_number, pr, mutation_token, description) else 1
 
-    pull_request_node_id = str(latest.get("node_id") or "").strip()
-    drafted = convert_to_draft(mutation_token, pull_request_node_id)
-    if drafted:
-        print(
-            f"PR #{pr_number} returned to Draft because exact-head candidate "
-            f"admission is {admission_state}: {description}"
-        )
+
+def demote_unadmitted_candidate(
+    repository: str,
+    token: str,
+    pr_number: int,
+    pr: dict[str, Any],
+    mutation_token: str,
+    reason: str,
+) -> bool:
+    """A definitive code-admission refusal only: never mutate a stale PR."""
+    head_sha = (pr.get("head") or {}).get("sha")
+    if not mutation_token or not head_sha or pr.get("state") != "open":
+        return False
+    latest = governance.read_mergeability(repository, token, pr_number)
+    if (
+        latest.get("state") != "open"
+        or (latest.get("head") or {}).get("sha") != head_sha
+        or (latest.get("base") or {}).get("sha") != (pr.get("base") or {}).get("sha")
+        or (latest.get("base") or {}).get("ref") != (pr.get("base") or {}).get("ref")
+        or latest.get("node_id") != pr.get("node_id")
+    ):
+        print(f"PR #{pr_number} head changed while admission was evaluated; skipping stale Draft transition")
+        return True
+    if latest.get("draft") is True:
+        print(f"PR #{pr_number} candidate admission is failure: {reason} (already Draft).")
+        return False
+    node = str(latest.get("node_id") or "").strip()
+    if node and convert_to_draft(mutation_token, node):
+        print(f"PR #{pr_number} returned to Draft because exact-head candidate admission is failure: {reason}")
     else:
-        print(
-            f"PR #{pr_number} candidate admission is {admission_state}: {description} "
-            "(Best-effort Draft transition was not completed)."
-        )
-    return 1
+        print(f"PR #{pr_number} candidate admission is failure: {reason} (Draft transition not confirmed).")
+    return False
 
 
 def parser() -> argparse.ArgumentParser:

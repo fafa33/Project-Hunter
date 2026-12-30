@@ -1959,6 +1959,23 @@ def main() -> int:
                         decision = Decision("pending", "Exact candidate promoted for review; final readiness pending")
                 else:
                     decision = Decision(admitted.rejected_state, admitted.reason)
+            if (
+                receipt_run is not None
+                and observations
+                and not observations[0].draft
+                and mutation_token
+                and decision.state == "failure"
+            ):
+                # A final readiness refusal does not itself revoke review
+                # eligibility. Only the exact existing code-admission contract
+                # may return an already-Ready PR to Draft; unresolved findings
+                # and final activation remain independently fail-closed.
+                observed = observations[0]
+                review_state, review_reason = observed.review_admission
+                if review_state == "failure":
+                    from hunter_candidate_admission import demote_unadmitted_candidate
+
+                    demote_unadmitted_candidate(REPO, TOKEN, number, observed._pr, mutation_token, review_reason)
             if receipt_run is not None and decision.state == "success":
                 # Only intentional PR-scoped manual recovery refreshes an
                 # unchanged legacy status that lacks an attributable receipt.

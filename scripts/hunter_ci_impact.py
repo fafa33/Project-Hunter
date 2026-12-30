@@ -1960,7 +1960,335 @@ def _selected_test_source(
     return tree, tuple(sorted(fixed))
 
 
-def _functional_module_source(source: str, symbols: Sequence[str]) -> ast.Module | None:
+def _literal_subcommand_calls(tree: ast.Module, binding: str) -> tuple[str, ...] | None:
+    """A positive call-site contract, not an inference from a module name.
+
+    Only direct calls of an unmodified imported binding with a literal first
+    subcommand in an explicit argument sequence qualify. Every other use
+    retains the full executable module surface.
+    """
+    uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == binding]
+    if any(not isinstance(node.ctx, ast.Load) for node in uses) or any(
+        isinstance(node, ast.arg)
+        and node.arg == binding
+        or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and node.name == binding
+        for node in ast.walk(tree)
+    ):
+        return None
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == binding
+    ]
+    if not calls or {id(node) for node in uses} != {id(call.func) for call in calls}:
+        return None
+    commands = set()
+    for call in calls:
+        if len(call.args) != 1 or call.keywords or not isinstance(call.args[0], (ast.List, ast.Tuple)):
+            return None
+        values = call.args[0].elts
+        if not values or not isinstance(values[0], ast.Constant) or not isinstance(values[0].value, str):
+            return None
+        command = values[0].value
+        if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", command) is None:
+            return None
+        commands.add(command)
+    return tuple(sorted(commands))
+
+
+def _project_literal_subcommands(
+    tree: ast.Module, function_name: str, commands: Sequence[str], constants: Mapping[str, Any]
+) -> bool:
+    """Retain the complete parser and only positively unreachable dispatch branches.
+
+    The recognized contract is a plain argparse parser, explicit subparser
+    destination, literal registered subcommands and parse_args of the exact
+    argument sequence. No arbitrary branch evaluation, dynamic action, global
+    mutation, inferred return value, or module-specific blacklist is allowed.
+    """
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function_name]
+    if len(functions) != 1 or not commands:
+        return False
+    function = functions[0]
+    if (
+        len(function.args.args) != 1
+        or function.args.posonlyargs
+        or function.args.kwonlyargs
+        or function.args.vararg
+        or function.args.kwarg
+        or function.decorator_list
+    ):
+        return False
+    argv = function.args.args[0].arg
+    imports = [
+        a for n in tree.body if isinstance(n, ast.Import) for a in n.names if a.name == "argparse" and a.asname is None
+    ]
+    if len(imports) != 1 or any(
+        isinstance(node, ast.Name) and node.id == "argparse" and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(tree)
+    ):
+        return False
+
+    def assignment(stmt: ast.stmt, call: str) -> tuple[str, ast.Call] | None:
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Call)
+            and ast.unparse(stmt.value.func) == call
+        ):
+            return stmt.targets[0].id, stmt.value
+        return None
+
+    parser_rows = [result for stmt in function.body if (result := assignment(stmt, "argparse.ArgumentParser"))]
+    if len(parser_rows) != 1:
+        return False
+    parser, ctor = parser_rows[0]
+    if ctor.args or any(k.arg not in {"prog", "description", "epilog"} for k in ctor.keywords):
+        return False
+    sub_rows = [result for stmt in function.body if (result := assignment(stmt, parser + ".add_subparsers"))]
+    if len(sub_rows) != 1:
+        return False
+    sub, sub_call = sub_rows[0]
+    if sub_call.args or len(sub_call.keywords) != 1 or sub_call.keywords[0].arg != "dest":
+        return False
+    dest_node = sub_call.keywords[0].value
+    if not isinstance(dest_node, ast.Constant) or not isinstance(dest_node.value, str):
+        return False
+    dest = dest_node.value
+    parsed = [
+        (i, result) for i, stmt in enumerate(function.body) if (result := assignment(stmt, parser + ".parse_args"))
+    ]
+    if len(parsed) != 1:
+        return False
+    index, (namespace, parse_call) = parsed[0]
+    if parse_call.keywords or len(parse_call.args) != 1 or ast.unparse(parse_call.args[0]) != argv:
+        return False
+    # Every construction call must resolve to a previously created native
+    # argparse object. No unknown receiver, rebind, custom action or callback.
+    declared: set[str] = set()
+    parsers: set[str] = set()
+    subparsers: set[str] = set()
+    destinations: set[str] = set()
+    imported_constants: set[str] = set()
+
+    def constant_value(value: ast.AST) -> bool:
+        return isinstance(value, ast.Constant) or (
+            isinstance(value, (ast.List, ast.Tuple)) and all(constant_value(member) for member in value.elts)
+        )
+
+    for stmt in function.body[:index]:
+        if isinstance(stmt, ast.ImportFrom):
+            if stmt.level or not stmt.module or any(a.name == "*" for a in stmt.names):
+                return False
+            if any(
+                (a.asname or a.name) in {argv, "argparse", parser, sub, namespace, "str", "int", "float"}
+                for a in stmt.names
+            ):
+                return False
+            for alias in stmt.names:
+                key = f"{stmt.module}.{alias.name}"
+                if key not in constants:
+                    return False
+                imported_constants.add(alias.asname or alias.name)
+            continue
+        target = None
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            target = stmt.targets[0].id
+            if target in parsers | subparsers | {argv, "argparse", namespace, "str", "int", "float"}:
+                return False
+            call = stmt.value
+        elif isinstance(stmt, ast.Expr):
+            call = stmt.value
+        else:
+            return False
+        if (
+            not isinstance(call, ast.Call)
+            or not isinstance(call.func, ast.Attribute)
+            or not isinstance(call.func.value, ast.Name)
+        ):
+            return False
+        receiver, method = call.func.value.id, call.func.attr
+        if any(k.arg is None for k in call.keywords):
+            return False
+        kw = {k.arg: k.value for k in call.keywords}
+        if receiver == "argparse" and method == "ArgumentParser":
+            if target != parser or call.args or not all(constant_value(v) for v in kw.values()):
+                return False
+            parsers.add(parser)
+        elif receiver in parsers and method == "add_subparsers":
+            if (
+                target is None
+                or call.args
+                or set(kw) != {"dest"}
+                or not isinstance(kw["dest"], ast.Constant)
+                or not isinstance(kw["dest"].value, str)
+            ):
+                return False
+            d = kw["dest"].value
+            if d in destinations or (d == dest and target != sub):
+                return False
+            destinations.add(d)
+            subparsers.add(target)
+        elif receiver in subparsers and method == "add_parser":
+            if (
+                len(call.args) != 1
+                or not isinstance(call.args[0], ast.Constant)
+                or not isinstance(call.args[0].value, str)
+                or set(kw) - {"help", "description"}
+                or not all(constant_value(v) for v in kw.values())
+            ):
+                return False
+            if receiver == sub:
+                if call.args[0].value in declared:
+                    return False
+                declared.add(call.args[0].value)
+            if target:
+                parsers.add(target)
+        elif receiver in parsers and method == "add_argument":
+            if (
+                target is not None
+                or not call.args
+                or not all(isinstance(v, ast.Constant) and isinstance(v.value, str) for v in call.args)
+            ):
+                return False
+            if any(v.value.lstrip("-").replace("-", "_") == dest for v in call.args):
+                return False
+            if set(kw) - {"type", "choices", "nargs", "default", "required", "action", "help", "dest", "metavar"}:
+                return False
+            for key, value in kw.items():
+                if key == "type":
+                    if not isinstance(value, ast.Name) or value.id not in {"str", "int", "float"}:
+                        return False
+                elif key == "choices":
+                    # A dynamic iterable can execute arbitrary code during
+                    # parse; only immutable literal choices qualify here.
+                    if not constant_value(value) and not (
+                        isinstance(value, ast.Name) and value.id in imported_constants
+                    ):
+                        return False
+                elif key == "action":
+                    if not isinstance(value, ast.Constant) or value.value not in {
+                        "store",
+                        "store_true",
+                        "store_false",
+                        "append",
+                        "count",
+                        "store_const",
+                        "append_const",
+                        "help",
+                        "version",
+                    }:
+                        return False
+                elif key == "dest":
+                    if not isinstance(value, ast.Constant) or not isinstance(value.value, str) or value.value == dest:
+                        return False
+                elif not constant_value(value):
+                    return False
+        else:
+            return False
+    if not set(commands) <= declared:
+        return False
+    for node in ast.walk(function):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == dest
+            and isinstance(node.value, ast.Name)
+            and node.value.id == namespace
+            and isinstance(node.ctx, ast.Store)
+        ):
+            return False
+    outstanding = set(commands)
+    kept = function.body[: index + 1]
+    for stmt in function.body[index + 1 :]:
+        if not outstanding:
+            function.body = kept
+            return True
+        if (
+            not isinstance(stmt, ast.If)
+            or stmt.orelse
+            or not isinstance(stmt.test, ast.Compare)
+            or len(stmt.test.ops) != 1
+        ):
+            return False
+        test = stmt.test
+        if not isinstance(test.left, ast.Attribute) or ast.unparse(test.left) != namespace + "." + dest:
+            return False
+        right = test.comparators[0]
+        if isinstance(test.ops[0], ast.Eq) and isinstance(right, ast.Constant) and isinstance(right.value, str):
+            matching = outstanding & {right.value}
+        elif isinstance(test.ops[0], ast.In) and isinstance(right, (ast.Set, ast.Tuple, ast.List)):
+            if not all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in right.elts):
+                return False
+            matching = outstanding & {x.value for x in right.elts}
+        else:
+            return False
+        if matching:
+            if not stmt.body or not isinstance(stmt.body[-1], ast.Return):
+                return False
+            kept.append(stmt)
+            outstanding -= matching
+    if not outstanding:
+        function.body = kept
+        return True
+    return False
+
+
+def _literal_module_constants(source: str, graph: Any, path: str, read: Any) -> dict[str, Any]:
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_targets
+
+    result: dict[str, Any] = {}
+    try:
+        tree = ast.parse(source)
+        for node in (n for f in tree.body if isinstance(f, ast.FunctionDef) for n in f.body):
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                continue
+            targets = _dependency_targets(node.module, path, graph.modules, graph.safe_paths)
+            if len(targets) != 1:
+                continue
+            target = next(iter(targets))
+            text = read(target)
+            if text is None:
+                continue
+            module = ast.parse(text)
+            for alias in node.names:
+                name = alias.name
+                definitions = [
+                    n
+                    for n in module.body
+                    if isinstance(n, ast.Assign)
+                    and len(n.targets) == 1
+                    and isinstance(n.targets[0], ast.Name)
+                    and n.targets[0].id == name
+                ]
+                if len(definitions) != 1:
+                    continue
+                assignments = [
+                    n
+                    for n in ast.walk(module)
+                    if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))
+                ]
+                if len(assignments) != 1:
+                    continue
+                try:
+                    value = ast.literal_eval(definitions[0].value)
+                except (ValueError, SyntaxError):
+                    continue
+                if isinstance(value, tuple) and all(type(v) in {str, int, float} for v in value):
+                    result[f"{node.module}.{name}"] = value
+    except (OSError, ValueError, SyntaxError, TypeError):
+        return {}
+    return result
+
+
+def _functional_module_source(
+    source: str,
+    symbols: Sequence[str],
+    *,
+    literal_commands: Mapping[str, Sequence[str]] | None = None,
+    literal_constants: Mapping[str, Any] | None = None,
+) -> ast.Module | None:
     """Prove a plain module's shared initialization, not its uncalled body.
 
     This is deliberately a small positive syntax boundary. Unknown executable
@@ -1971,6 +2299,12 @@ def _functional_module_source(source: str, symbols: Sequence[str]) -> ast.Module
         tree = ast.parse(source)
     except (ValueError, SyntaxError):
         return None
+    if literal_commands:
+        if len(symbols) != 1 or set(symbols) != set(literal_commands):
+            return None
+        for function_name, commands in literal_commands.items():
+            if not _project_literal_subcommands(tree, function_name, commands, literal_constants or {}):
+                return None
     known = {
         (a.asname or a.name): (n.module, a.name)
         for n in tree.body
@@ -2203,6 +2537,7 @@ def _local_effective_package_inputs(
         loads = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
         strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
         candidates: dict[str, set[str]] = {}
+        candidate_bindings: dict[str, dict[str, str]] = {}
         used: set[str] = set()
         for statement in ast.walk(tree):
             if isinstance(statement, ast.Import):
@@ -2224,6 +2559,7 @@ def _local_effective_package_inputs(
                     else:
                         target = next(iter(targets))
                         selected_symbols = candidates.setdefault(target, set())
+                        candidate_bindings.setdefault(target, {})[alias.name] = alias.asname or alias.name
                         if (alias.asname or alias.name) in loads:
                             selected_symbols.add(alias.name)
         candidates = {target: names for target, names in candidates.items() if target not in used}
@@ -2243,7 +2579,27 @@ def _local_effective_package_inputs(
         for candidate in sorted(candidates.keys() & deps):
             text = sources.get(candidate)
             symbols = sorted(candidates[candidate])
-            initializer = _functional_module_source(text, symbols) if text is not None else None
+            literal_commands = {}
+            if len(symbols) == 1 and not mutations:
+                binding = candidate_bindings.get(candidate, {}).get(symbols[0])
+                calls = _literal_subcommand_calls(tree, binding) if binding else None
+                if calls:
+                    literal_commands[symbols[0]] = calls
+            initializer = (
+                _functional_module_source(
+                    text,
+                    symbols,
+                    literal_commands=literal_commands,
+                    literal_constants=(
+                        _literal_module_constants(text, graph, candidate, sources.get) if literal_commands else {}
+                    ),
+                )
+                if text is not None
+                else None
+            )
+            if initializer is None and literal_commands:
+                literal_commands = {}
+                initializer = _functional_module_source(text, symbols) if text is not None else None
             if initializer is None:
                 continue
             retained, dynamic = _projected_dependency_inputs(graph, candidate, ast.unparse(initializer))
@@ -2253,8 +2609,12 @@ def _local_effective_package_inputs(
             projections[candidate] = {
                 "kind": "module-surface",
                 "symbols": symbols,
+                **({"literal_commands": literal_commands} if literal_commands else {}),
                 "sha256": receipts.preventive_unit_digest(
-                    {"schema": "hunter.functional-module.v1", "ast": ast.dump(initializer, include_attributes=False)}
+                    {
+                        "schema": "hunter.functional-module.v1",
+                        "ast": ast.dump(initializer, include_attributes=False),
+                    }
                 ),
             }
         # If any other retained path imports a candidate, upgrade it to full.
@@ -2814,8 +3174,181 @@ def _local_preventive_delta(
         return frozenset(), True
 
 
+def _identifier_only_metadata_reference(tree: ast.Module, path: str) -> frozenset[str] | None:
+    """Positive evidence that a path is a name in a comparison, not file data."""
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    bindings: set[str] = set()
+    matched = False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if node.value not in {path, Path(path).name, "./" + path}:
+            continue
+        matched = True
+        parent = parents.get(node)
+        if isinstance(parent, ast.Compare):
+            continue
+        while isinstance(parent, (ast.List, ast.Tuple, ast.Set)):
+            node, parent = parent, parents.get(parent)
+        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "frozenset":
+            if len(parent.args) != 1 or parent.keywords:
+                return None
+            node, parent = parent, parents.get(parent)
+        if not isinstance(parent, (ast.Assign, ast.AnnAssign)) or parent not in tree.body:
+            return None
+        targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
+        if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+            return None
+        bindings.add(targets[0].id)
+    if not matched:
+        # A projected subtree can omit the entire literal edge.
+        return frozenset()
+    for name in bindings:
+        stores = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))
+        ]
+        if len(stores) != 1:
+            return None
+        for load in ast.walk(tree):
+            if isinstance(load, ast.Name) and load.id == name and isinstance(load.ctx, ast.Load):
+                if not isinstance(parents.get(load), ast.Compare):
+                    return None
+    return frozenset(bindings)
+
+
+def _local_metadata_equivalent(
+    workspace: Path,
+    prepared: tuple[Any, Any],
+    source: str,
+    head: str,
+    path: str,
+    manifest: Mapping[str, Any],
+    new_inputs: Mapping[str, str],
+    cache: dict[Any, Any],
+) -> bool:
+    """Prove a management-data change through its actual retained consumers.
+
+    The raw bytes are still bound in the new signed plan, and full Hosted
+    validation/provenance remains unchanged. This grants no coverage or
+    authority. Unknown or directly byte-consuming paths retain execution.
+    """
+    snapshot, graph = prepared
+    if path not in {"docs/DEFECT_REGISTRY.json", _REVIEW_REQUEST_PATH}:
+        return False
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+
+    def blob(revision: str, name: str) -> str:
+        key = (revision, name)
+        if key not in cache:
+            cache[key] = subprocess.check_output(
+                ("git", "--no-replace-objects", "cat-file", "blob", f"{revision}:{name}"),
+                cwd=workspace,
+                env=env,
+            ).decode("utf-8")
+        return cache[key]
+
+    try:
+        if path == "docs/DEFECT_REGISTRY.json":
+            from hunter_workflow_state import _registry_obligations_with_derived, _validate_preventive_obligations
+
+            before = json.loads(blob(source, path))
+            after = json.loads(blob(head, path))
+            if not isinstance(before, dict) or not isinstance(after, dict):
+                return False
+            if _registry_obligations_with_derived(before) != _registry_obligations_with_derived(after):
+                return False
+            if _validate_preventive_obligations(before) != _validate_preventive_obligations(after):
+                return False
+            for doc in (before, after):
+                for family in doc["families"]:
+                    # Historical source citations are not an execution field.
+                    # They remain in the full signed registry and its guard.
+                    if not isinstance(family.get("sources", []), list):
+                        return False
+                    family.pop("sources", None)
+            if before != after:
+                return False
+        sources = dict(snapshot.sources)
+        projections = manifest.get("source_projections", {})
+        retained = set(new_inputs)
+        external_bindings: set[tuple[str, str]] = set()
+        consumers = set(graph.reverse.get(path, ())) & retained
+        if not consumers:
+            return False
+        for consumer in consumers:
+            text = sources.get(consumer)
+            if text is None:
+                return False
+            descriptor = projections.get(consumer)
+            if isinstance(descriptor, dict) and descriptor.get("kind") == "selected-test":
+                selected = _selected_test_source(consumer, text, manifest["collection"], allow_fixed_mutations=True)
+                if selected is None or selected[1]:
+                    return False
+                tree = selected[0]
+            elif isinstance(descriptor, dict) and descriptor.get("kind") == "module-surface":
+                commands = descriptor.get("literal_commands", {})
+                tree = _functional_module_source(
+                    text,
+                    descriptor["symbols"],
+                    literal_commands=commands,
+                    literal_constants=_literal_module_constants(text, graph, consumer, sources.get) if commands else {},
+                )
+                if tree is None:
+                    return False
+            else:
+                tree = ast.parse(text)
+            bindings = _identifier_only_metadata_reference(tree, path)
+            if bindings is None:
+                # The existing canonical obligation loaders expose validated
+                # obligations, never raw family citations. An exact unchanged
+                # parser is additionally bound by the package source table.
+                if path != "docs/DEFECT_REGISTRY.json" or consumer != "scripts/hunter_workflow_state.py":
+                    return False
+                if blob(source, consumer) != blob(head, consumer):
+                    return False
+                readers = {
+                    node.name
+                    for node in tree.body
+                    if isinstance(node, ast.FunctionDef)
+                    and any(
+                        isinstance(n, ast.Attribute)
+                        and n.attr == "read_text"
+                        and "REGISTRY_RELATIVE_PATH" in ast.unparse(n.value)
+                        for n in ast.walk(node)
+                    )
+                }
+                if not readers or not readers <= {
+                    "load_preventive_obligations",
+                    "load_preventive_obligations_with_derived",
+                }:
+                    return False
+                if any(isinstance(n, ast.Constant) and n.value == "sources" for n in ast.walk(tree)):
+                    return False
+            else:
+                external_bindings.update((consumer, binding) for binding in bindings)
+        # A declared path name exported to another retained module is not a
+        # proof of non-consumption. Refuse rather than infer the caller.
+        for consumer, binding in external_bindings:
+            for other in retained - {consumer, path}:
+                text = sources.get(other)
+                if text is None:
+                    continue
+                if re.search(r"\b" + re.escape(binding) + r"\b", text):
+                    return False
+        return True
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
+        return False
+
+
 def _local_functional_package_delta(
-    workspace: Path, prepared: tuple[Any, Any], source: str, head: str, manifest: Mapping[str, Any]
+    workspace: Path,
+    prepared: tuple[Any, Any],
+    source: str,
+    head: str,
+    manifest: Mapping[str, Any],
 ) -> bool:
     """Only prove an unchanged functional slice for an exact internal test edit.
 
@@ -2823,7 +3356,9 @@ def _local_functional_package_delta(
     broader delta or dynamic consumer ambiguity retains the normal invalidation.
     The original signed unit and exact source tree remain independently checked.
     """
-    from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _dependency_query,
+    )
 
     old_inputs, new_inputs = manifest.get("_prior_inputs"), manifest.get("_current_inputs")
     previous_manifest = manifest.get("_prior_manifest")
@@ -2850,30 +3385,56 @@ def _local_functional_package_delta(
             return False
         legacy_projection = manifest.get("source_projection")
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        env.update(
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_NO_REPLACE_OBJECTS="1",
+        )
         # All full effective source/data entries must match the signed old
         # input table exactly. If a body can load an unresolved dynamic input,
         # this local proof must never bypass the conservative DPM scope.
         try:
             for name, value in new_inputs.items():
                 if not value.startswith("functional-python "):
-                    if old_inputs[name] != value or name in graph.uncertain:
+                    if name in graph.uncertain:
+                        return False
+                    if old_inputs[name] != value and not _local_metadata_equivalent(
+                        workspace, prepared, source, head, name, manifest, new_inputs, cache
+                    ):
                         return False
                     continue
                 descriptor = projections.get(name)
                 mode = descriptor.get("kind") if isinstance(descriptor, dict) else None
                 if mode is None and name == manifest.get("test_file") and isinstance(legacy_projection, str):
                     mode = "legacy-selected-test"
-                if mode not in {"selected-test", "module-surface", "facade-surface", "legacy-selected-test"}:
+                if mode not in {
+                    "selected-test",
+                    "module-surface",
+                    "facade-surface",
+                    "legacy-selected-test",
+                }:
                     return False
                 key = (source, name)
                 if key not in cache:
                     cache[key] = subprocess.check_output(
-                        ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{name}"), cwd=workspace, env=env
+                        (
+                            "git",
+                            "--no-replace-objects",
+                            "cat-file",
+                            "blob",
+                            f"{source}:{name}",
+                        ),
+                        cwd=workspace,
+                        env=env,
                     ).decode("utf-8")
                 original = cache[key]
                 if mode == "selected-test":
-                    active = _selected_test_source(name, original, manifest["collection"], allow_fixed_mutations=True)
+                    active = _selected_test_source(
+                        name,
+                        original,
+                        manifest["collection"],
+                        allow_fixed_mutations=True,
+                    )
                     if active is None:
                         return False
                     tree, mutations = active
@@ -2885,7 +3446,9 @@ def _local_functional_package_delta(
                         }
                     )
                 elif mode == "facade-surface":
-                    from hunter.evidence_intelligence.engineering_context_authority import _lazy_export_contract
+                    from hunter.evidence_intelligence.engineering_context_authority import (
+                        _lazy_export_contract,
+                    )
 
                     symbols = descriptor.get("symbols")
                     if not isinstance(symbols, list) or not all(isinstance(s, str) for s in symbols):
@@ -2903,11 +3466,63 @@ def _local_functional_package_delta(
                     symbols = descriptor.get("symbols")
                     if not isinstance(symbols, list) or not all(isinstance(s, str) for s in symbols):
                         return False
-                    tree = _functional_module_source(original, symbols)
+                    literal_commands = descriptor.get("literal_commands", {})
+                    if not isinstance(literal_commands, dict) or not all(
+                        isinstance(k, str) and isinstance(v, (list, tuple)) and all(isinstance(x, str) for x in v)
+                        for k, v in literal_commands.items()
+                    ):
+                        return False
+                    if literal_commands:
+                        test_path = manifest.get("test_file")
+                        if not isinstance(test_path, str) or test_path not in new_inputs:
+                            return False
+
+                        def read_old(path: str) -> str:
+                            old_key = (source, path)
+                            if old_key not in cache:
+                                cache[old_key] = subprocess.check_output(
+                                    ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
+                                    cwd=workspace,
+                                    env=env,
+                                ).decode("utf-8")
+                            return cache[old_key]
+
+                        active_test = _selected_test_source(
+                            test_path, read_old(test_path), manifest["collection"], allow_fixed_mutations=True
+                        )
+                        if active_test is None or active_test[1]:
+                            return False
+                        from hunter.evidence_intelligence.engineering_context_authority import _dependency_targets
+
+                        for symbol, commands in literal_commands.items():
+                            bindings = [
+                                alias.asname or alias.name
+                                for statement in active_test[0].body
+                                if isinstance(statement, ast.ImportFrom)
+                                and statement.level == 0
+                                and statement.module
+                                and _dependency_targets(statement.module, test_path, graph.modules, graph.safe_paths)
+                                == {name}
+                                for alias in statement.names
+                                if alias.name == symbol
+                            ]
+                            if len(bindings) != 1 or _literal_subcommand_calls(active_test[0], bindings[0]) != tuple(
+                                commands
+                            ):
+                                return False
+                        constants = _literal_module_constants(original, graph, name, read_old)
+                    else:
+                        constants = {}
+                    tree = _functional_module_source(
+                        original, symbols, literal_commands=literal_commands, literal_constants=constants
+                    )
                     if tree is None:
                         return False
                     digest = receipts.preventive_unit_digest(
-                        {"schema": "hunter.functional-module.v1", "ast": ast.dump(tree, include_attributes=False)}
+                        {
+                            "schema": "hunter.functional-module.v1",
+                            "ast": ast.dump(tree, include_attributes=False),
+                        }
                     )
                 else:
                     digest = _functional_test_source_projection(name, original, manifest["collection"])
@@ -2943,7 +3558,16 @@ def _local_functional_package_delta(
         if snapshot.revision != head or snapshot.inventory_error or graph.unreadable:
             return False
         raw = receipts._run_preventive_git(
-            workspace, "diff", "--raw", "-z", "-M", "--abbrev=40", "--no-color", source, head, "--"
+            workspace,
+            "diff",
+            "--raw",
+            "-z",
+            "-M",
+            "--abbrev=40",
+            "--no-color",
+            source,
+            head,
+            "--",
         )
         changes = review.parse_raw_diff(raw)
         paths = {q for change in review.target_changes(changes) for q in change.affected_paths()}
@@ -2955,9 +3579,15 @@ def _local_functional_package_delta(
         if current is None or _functional_test_source_projection(path, current, manifest["collection"]) != projection:
             return False
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+        env.update(
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_NO_REPLACE_OBJECTS="1",
+        )
         prior = subprocess.check_output(
-            ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"), cwd=workspace, env=env
+            ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
+            cwd=workspace,
+            env=env,
         ).decode("utf-8")
         return _functional_test_source_projection(path, prior, manifest["collection"]) == projection
     except (

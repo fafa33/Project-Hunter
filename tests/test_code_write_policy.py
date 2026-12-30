@@ -26,8 +26,8 @@ def test_code_write_policy_requires_draft_until_exact_head_admission() -> None:
 
     assert progression["unadmitted_head_state"] == "draft"
     assert "exact-head" in progression["ready_requires"]
-    assert "Pre-PR Preflight" in progression["ready_requires"]
-    assert progression["auto_ready"] is False
+    assert "Trusted Preflight Upgrade" in progression["ready_requires"]
+    assert progression["auto_ready"] == "trusted-exact-code-admission-only"
     assert progression["requires_current_head_review_authority"] is False
     assert progression["external_llm_review_required_for_merge"] is False
     assert progression["requires_current_head_codex_review"] is False
@@ -316,7 +316,7 @@ def test_code_write_policy_grants_only_a_narrow_connector_write_ingress() -> Non
     assert grant["require_exact_base_tip"] is True
     assert grant["local_pre_push_equivalent"] is False
     assert grant["hosted_admission"]["unadmitted_head_state"] == "draft"
-    assert grant["hosted_admission"]["auto_ready"] is False
+    assert grant["hosted_admission"]["auto_ready"] == "trusted-exact-code-admission-only"
     assert grant["hosted_admission"]["auto_merge"] is False
 
 

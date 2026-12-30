@@ -579,6 +579,14 @@ def test_reconcile_published_states_are_still_believed(monkeypatch):
     )
     state, cycle, _ = orchestrator.read_cycle(REPOSITORY, "token", PR, HEAD)
     assert state == "present" and cycle is not None and cycle.state == "REVIEW_TIMED_OUT"
+    _status_world(
+        monkeypatch,
+        state="REVIEW_TIMED_OUT",
+        run_path=".github/workflows/hunter-merge-readiness.yml",
+        event="workflow_run",
+    )
+    state, cycle, _ = orchestrator.read_cycle(REPOSITORY, "token", PR, HEAD)
+    assert state == "absent" and cycle is None
 
 
 # --- The wiring that makes the finalization run ---------------------------------------------------------------------

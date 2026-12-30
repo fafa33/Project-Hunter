@@ -208,35 +208,28 @@ def test_rejected_candidate_preserves_failure_when_draft_conversion_is_forbidden
 
 
 def test_candidate_admission_workflow_is_trusted_and_reconciles_after_preflight() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text(encoding="utf-8")
-
-    assert "pull_request_target:" not in workflow
-    assert "workflow_run:" in workflow
-    assert "schedule:" in workflow
-    assert 'cron: "9,39 * * * *"' in workflow
-    assert "Hunter / Pre-PR Preflight" in workflow
-    assert "completed" in workflow
-    assert "ready_for_review" not in workflow
-    assert "pull-requests: write" in workflow
-    assert "ref: ${{ github.event.repository.default_branch }}" in workflow
+    workflow = (ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text()
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
+    assert "pull_request_target:" in workflow
+    assert "workflow_run:" in workflow and "schedule:" in workflow
+    assert "Hunter / Trusted Preflight Upgrade" in workflow
+    assert "completed" in workflow and "ready_for_review" in workflow
+    assert "permission-pull-requests: write" in workflow
+    assert "ref: ${{ github.workflow_sha }}" in workflow
     assert "persist-credentials: false" in workflow
     assert "ref: ${{ github.event.pull_request.head.sha }}" not in workflow
-    assert "github.event.workflow_run.pull_requests[0].number" not in workflow
-    assert "readiness.candidate_prs()" in workflow
-    assert "github.event.workflow_run.head_sha" in workflow
-    assert '--head-sha "${EVENT_HEAD_SHA}"' in workflow
-    assert "hunter_candidate_admission.py" in workflow
+    assert "python scripts/hunter_merge_readiness_v2.py" in workflow
 
 
 def test_pull_request_target_does_not_run_admission_before_trusted_preflight_completion() -> None:
-    """A synchronize event must not publish a false red while exact-head proof is still running."""
+    """A lifecycle wake may observe pending proof, but cannot promote before exact admission."""
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    condition = workflow["jobs"]["candidate-admission"]["if"]
-    assert "github.event_name == 'workflow_run'" in condition
-    assert "github.event_name == 'schedule'" in condition
-    assert "github.event_name == 'pull_request_target'" not in condition
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    assert "pull_request_target" in workflow[True]
+    assert "Hunter / Trusted Preflight Upgrade" in workflow[True]["workflow_run"]["workflows"]
+    assert "workflow_dispatch" in workflow[True]
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
 
 
 def test_draft_success_promotes_ready_after_exact_head_recheck(monkeypatch, capsys):
@@ -368,7 +361,7 @@ def test_workflow_mints_app_token_with_exact_ready_mutation_scopes() -> None:
     also requires repository write, i.e. contents:write. Nothing else is requested:
     admission reads stay on the job's GITHUB_TOKEN.
     """
-    workflow = (ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "hunter-merge-readiness.yml").read_text(encoding="utf-8")
     requested = {
         line.strip().removeprefix("permission-").split(":", 1)[0]: line.split(":", 1)[1].strip()
         for line in workflow.splitlines()
@@ -379,8 +372,8 @@ def test_workflow_mints_app_token_with_exact_ready_mutation_scopes() -> None:
 
 def test_workflow_routes_reads_to_github_token_and_mutations_to_app_token() -> None:
     """Reads must stay on GITHUB_TOKEN; only the mutation-token env may carry the App token."""
-    workflow = (ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text(encoding="utf-8")
-    assert "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in workflow
+    workflow = (ROOT / ".github" / "workflows" / "hunter-merge-readiness.yml").read_text(encoding="utf-8")
+    assert "GH_TOKEN: ${{ github.token }}" in workflow
     assert "HUNTER_APP_MUTATION_TOKEN: ${{ steps.admission-token.outputs.token }}" in workflow
     # The minted App token output must never be assigned directly to GITHUB_TOKEN.
     assert "GITHUB_TOKEN: ${{ steps.admission-token.outputs.token }}" not in workflow
@@ -655,24 +648,21 @@ def test_post_ready_base_race_restores_draft(monkeypatch):
 def test_candidate_admission_schedule_reconciles_late_pre_ready_evidence() -> None:
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]
-    script = workflow["jobs"]["candidate-admission"]["steps"][-1]["run"]
-    assert 'if [[ -n "${EVENT_HEAD_SHA}" ]]' in script
-    assert '--head-sha "${EVENT_HEAD_SHA}"' in script
-    assert "readiness.candidate_prs()" in script
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    assert workflow[True]["schedule"] == [{"cron": "7,22,37,52 * * * *"}]
+    assert "Hunter / Trusted Preflight Upgrade" in workflow[True]["workflow_run"]["workflows"]
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
 
 
 def test_scheduled_reconciliation_continues_after_individual_candidate_failure() -> None:
-    import yaml
+    import ast
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    script = workflow["jobs"]["candidate-admission"]["steps"][-1]["run"]
-    assert "ADMISSION_FAILURES=0" in script
-    assert script.count('if ! python "${BRIDGE}" candidate') == 2
-    assert "ADMISSION_FAILURES=1" in script
-    assert 'if [[ "${ADMISSION_FAILURES}" -ne 0 ]]' in script
-    assert "all candidates were still reconciled" in script
+    module = ast.parse((ROOT / "scripts/hunter_merge_readiness_v2.py").read_text())
+    main = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    loop = next(n for n in ast.walk(main) if isinstance(n, ast.For) and ast.unparse(n.iter) == "numbers")
+    assert any(isinstance(n, ast.Try) and n.handlers for n in loop.body)
+    assert any(isinstance(n, ast.AugAssign) and ast.unparse(n.target) == "failures" for n in ast.walk(loop))
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
 
 
 def test_ready_checks_enforces_registered_issue_acceptance(monkeypatch):
@@ -746,23 +736,28 @@ def test_post_ready_confirmation_read_failure_restores_draft(monkeypatch):
 
 
 def test_hosted_candidate_admission_never_promotes_draft_without_owner() -> None:
-    """The trusted scheduled/workflow_run path must not call legacy auto-Ready on Draft."""
-    workflow = (ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text()
-    assert 'gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq .draft' in workflow
-    assert 'if [[ "$(GH_TOKEN="${GITHUB_TOKEN}" gh api' in workflow
-    assert "only the owner may mark it Ready" in workflow
-    assert workflow.index('if [[ "$(GH_TOKEN=') < workflow.index('python "${BRIDGE}" candidate')
+    """Historical selector: review eligibility is exact-proof-bound; Merge stays owner-only."""
+    import ast
+
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
+    module = ast.parse((ROOT / "scripts/hunter_merge_readiness_v2.py").read_text())
+    main = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    text = ast.unparse(main)
+    assert "prepare_draft=True" in text
+    assert "if admitted.accepted:" in text
+    assert text.index("if admitted.accepted:") < text.index("promote_verified_candidate(")
+    assert "final readiness pending" in text
+    assert "mergePullRequest" not in text
 
 
 def test_admission_completion_is_filtered_before_a_runner_or_app_token():
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "hunter-candidate-admission.yml").read_text())
-    condition = workflow["jobs"]["candidate-admission"]["if"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    condition = workflow["jobs"]["controller"]["if"]
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
     assert "github.event.workflow_run.head_sha != ''" in condition
     assert "github.event.workflow_run.pull_requests[1] == null" in condition
-    assert "github.event.workflow_run.path == '.github/workflows/hunter-pre-pr-preflight.yml'" in condition
     assert "github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml'" in condition
-    assert "github.event_name == 'schedule'" in condition
-    assert workflow[True]["schedule"] == [{"cron": "9,39 * * * *"}]
+    assert "github.event.workflow_run.event == 'pull_request_target'" in condition
+    assert workflow[True]["schedule"] == [{"cron": "7,22,37,52 * * * *"}]

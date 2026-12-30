@@ -1220,9 +1220,10 @@ def test_human_changes_requested_blocks_even_with_exact_codex_review(monkeypatch
 def test_ready_workflow_can_read_required_check_evidence():
     import yaml
 
-    workflow = yaml.safe_load((prevention.ROOT / ".github/workflows/hunter-candidate-admission.yml").read_text())
+    workflow = yaml.safe_load((prevention.ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
     assert workflow["permissions"].get("checks") == "read"
-    assert workflow["permissions"].get("statuses") == "read"
+    assert workflow["permissions"].get("statuses") == "write"
+    assert workflow["permissions"].get("pull-requests") == "read"
 
 
 def _request_and_ack():

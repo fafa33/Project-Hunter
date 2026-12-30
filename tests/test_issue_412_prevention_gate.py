@@ -3509,22 +3509,15 @@ def test_a_pull_request_cannot_stand_in_for_the_governing_issue(monkeypatch) -> 
 
 
 def test_candidate_admission_reconciles_after_the_trusted_upgrade_completes() -> None:
-    """The Codex P1: a pending head must not stay Ready with nothing re-checking it.
-
-    Admission is deliberately not returned to Draft while a trusted proof is
-    still running. That is only safe if something re-evaluates admission once the
-    proof lands -- otherwise a head marked Ready mid-proof stays Ready while
-    unadmitted, contrary to unadmitted_head_state=draft. Trusted-upgrade
-    completion previously triggered only the status-only Governance Review.
-    """
-    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-candidate-admission.yml").read_text(encoding="utf-8"))
+    """The one trusted publisher observes exact proof completion and cannot leave unadmitted Ready."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
     triggers = workflow[True]["workflow_run"]["workflows"]
-
     assert "Hunter / Trusted Preflight Upgrade" in triggers
-    assert "Hunter / Pre-PR Preflight" in triggers
-
-    condition = workflow["jobs"]["candidate-admission"]["if"]
-    assert "pull_request_target" in condition and "push" in condition
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
+    condition = workflow["jobs"]["controller"]["if"]
+    assert "pull_request_target" in condition
+    assert "hunter-trusted-preflight-upgrade.yml" in condition
+    assert "workflow_run.pull_requests[1] == null" in condition
 
 
 def test_pending_review_authority_does_not_redraft_or_fail_candidate_controller(monkeypatch) -> None:

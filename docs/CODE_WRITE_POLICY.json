@@ -102,9 +102,7 @@
       "hooks_executed": false,
       "downstream_unchanged": [
         "Hunter / Pre-PR Preflight",
-        "Candidate Admission",
-        "Hunter Governance Review",
-        "Hunter Merge Readiness",
+        "Hunter Merge Readiness (exact code admission and final readiness)",
         "owner merge approval"
       ],
       "fail_closed": "Any field outside this exact contract, an unverified signature or other signer, a non-create operation, a commit-shape mismatch, an out-of-TaskScope path, or a missing credential-free pre-push-safety receipt for unsigned_commit_sha refuses publication."
@@ -138,8 +136,8 @@
   },
   "review_progression": {
     "unadmitted_head_state": "draft",
-    "ready_requires": "successful exact-head Pre-PR Preflight, complete structured evidence, no unresolved validated findings or review threads, and green required code/security/governance checks; external LLM review is defense-in-depth and is not required for merge readiness",
-    "auto_ready": false,
+    "ready_requires": "successful exact-head Trusted Preflight Upgrade, complete structured evidence, no unresolved validated findings or review threads, and green required native code/security checks; review eligibility is not final readiness or authority activation; external LLM review is defense-in-depth and owner authorization alone permits Merge",
+    "auto_ready": "trusted-exact-code-admission-only",
     "requires_current_head_codex_review": false,
     "review_authority": {
       "primary": "deterministic-governance",
@@ -562,7 +560,7 @@
       "status_context_prefix": "Hunter Trusted Preflight Upgrade / PR #",
       "canonical_preflight": "python scripts/hunter_pr_preflight.py --mode normal",
       "unadmitted_head_state": "draft",
-      "auto_ready": false,
+      "auto_ready": "trusted-exact-code-admission-only",
       "auto_merge": false,
       "require_for_all_candidates": true,
       "require_for_all_candidates_reason": "Signer identity cannot distinguish a connector write from a clone push while the grant is active, so the trusted hosted exact-head proof is required for every candidate rather than only for connector-attributed commits. This is strictly stronger than signature-only admission and costs no extra hosted work: the trusted upgrade workflow already runs on every pull request to main."

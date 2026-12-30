@@ -2432,9 +2432,7 @@ def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch,
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", repo)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
-    monkeypatch.setenv(
-        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
-    )
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-merge-readiness.yml@refs/heads/main")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
     payload = {
         "action": "ready_for_review",
@@ -2451,8 +2449,11 @@ def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch,
     assert orchestrator.trusted_native_ready_event(repo, 472, HEAD)
     assert not orchestrator.trusted_native_ready_event(repo, 473, HEAD)
     assert not orchestrator.trusted_native_ready_event(repo, 472, "b" * 40)
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-merge-readiness.yml@refs/heads/topic")
+    assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+
     monkeypatch.setenv(
-        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/topic"
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
     )
     assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
 

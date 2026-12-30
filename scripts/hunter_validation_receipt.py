@@ -326,6 +326,8 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         "scripts/hunter_governance_review_v2.py",
         "scripts/hunter_merge_readiness_v2.py",
         "scripts/hunter_readiness_handoff.py",
+        "scripts/hunter_defect_prevention_preflight.py",
+        "scripts/hunter_review_orchestrator.py",
     }
 
     def execution_structure(path: str, payload: bytes, revision: str) -> tuple[str, set[str]]:
@@ -436,7 +438,21 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         raise ValueError("ambiguous or executable definition metadata")
                     seen.add(node.name)
                     if node.name in introduced:
-                        if not postponed or node.args.defaults or any(v is not None for v in node.args.kw_defaults):
+                        defaults = list(zip(node.args.kwonlyargs, node.args.kw_defaults, strict=True))
+                        if (
+                            not postponed
+                            or node.args.defaults
+                            or any(
+                                value is not None
+                                and not (
+                                    node.name == "_functional_module_source"
+                                    and arg.arg in {"literal_commands", "literal_constants"}
+                                    and isinstance(value, ast.Constant)
+                                    and value.value is None
+                                )
+                                for arg, value in defaults
+                            )
+                        ):
                             raise ValueError("introduced helper has unproven initialization")
                         additions.add("helper:" + node.name)
                         continue
@@ -585,6 +601,11 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "_local_effective_package_inputs",
                     "_local_facade_projections",
                     "_registry_selector_source",
+                    "_literal_subcommand_calls",
+                    "_project_literal_subcommands",
+                    "_literal_module_constants",
+                    "_identifier_only_metadata_reference",
+                    "_local_metadata_equivalent",
                 },
             )
         elif path == "scripts/hunter_workflow_state.py":

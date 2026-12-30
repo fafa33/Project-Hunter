@@ -898,11 +898,13 @@ def validate_code_write_policy() -> list[str]:
         return errors + ["CODE_WRITE_POLICY review_progression must be an object"]
     if progression.get("unadmitted_head_state") != "draft":
         errors.append("unadmitted PR heads must be returned to Draft")
-    if progression.get("auto_ready") is not False:
-        errors.append("candidate admission must never auto-promote a PR to Ready")
+    if progression.get("auto_ready") != "trusted-exact-code-admission-only":
+        errors.append(
+            "Ready progression must be limited to the existing protected exact-code admission; no automatic Merge"
+        )
     ready_requires = str(progression.get("ready_requires") or "")
-    if "exact-head" not in ready_requires or "Pre-PR Preflight" not in ready_requires:
-        errors.append("Ready progression must require successful exact-head Pre-PR Preflight")
+    if "exact-head" not in ready_requires or "Trusted Preflight Upgrade" not in ready_requires:
+        errors.append("Ready progression must require successful exact-head Trusted Preflight Upgrade")
     if progression.get("requires_current_head_review_authority") is not False:
         errors.append("Ready progression must not require an external exact-head LLM review authority")
     if progression.get("external_llm_review_required_for_merge") is not False:
@@ -1532,8 +1534,8 @@ def validate_connector_write_ingress(policy: dict[str, Any]) -> list[str]:
     else:
         if admission.get("unadmitted_head_state") != "draft":
             errors.append("connector-written candidates must stay Draft until admitted")
-        if admission.get("auto_ready") is not False:
-            errors.append("connector write ingress must never auto-promote a PR to Ready")
+        if admission.get("auto_ready") != "trusted-exact-code-admission-only":
+            errors.append("connector Ready progression must use protected exact-code admission only")
         if admission.get("auto_merge") is not False:
             errors.append("connector write ingress must never enable automatic merge")
         if not _is_non_empty_str(admission.get("status_context_prefix")):

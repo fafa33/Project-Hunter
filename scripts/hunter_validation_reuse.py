@@ -1875,7 +1875,28 @@ class LocalPreventiveRun:
                         or (
                             descriptor.get("kind") in {"module-surface", "facade-surface"}
                             and (
-                                set(descriptor) != {"kind", "sha256", "symbols"}
+                                set(descriptor) - {"kind", "sha256", "symbols", "literal_commands"}
+                                or not {"kind", "sha256", "symbols"} <= set(descriptor)
+                                or (
+                                    "literal_commands" in descriptor
+                                    and (
+                                        descriptor["kind"] != "module-surface"
+                                        or not isinstance(descriptor["literal_commands"], dict)
+                                        or not descriptor["literal_commands"]
+                                        or set(descriptor["literal_commands"]) != set(descriptor.get("symbols", ()))
+                                        or any(
+                                            not isinstance(commands, (list, tuple))
+                                            or not commands
+                                            or not all(
+                                                isinstance(command, str)
+                                                and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", command)
+                                                for command in commands
+                                            )
+                                            or list(commands) != sorted(set(commands))
+                                            for commands in descriptor["literal_commands"].values()
+                                        )
+                                    )
+                                )
                                 or not isinstance(descriptor.get("symbols"), list)
                                 or not all(isinstance(s, str) and s for s in descriptor["symbols"])
                                 or descriptor["symbols"] != sorted(set(descriptor["symbols"]))
