@@ -29,7 +29,6 @@ REVIEWER_DISPOSITIONS_PATH = ROOT / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json
 
 CONTEXT = "Hunter Merge Readiness"
 GOVERNANCE_CONTEXT = "Hunter Governance Review"
-GOVERNANCE_RECONCILE_WORKFLOW = "Hunter Governance Review Reconcile"
 #: ADR 0039 L11 (Issue #527): a commit-status transport of the fast-path Knowledge Receipt verdict
 #: the trusted "Hunter / Issue Agent Knowledge" workflow derives from the signed knowledge ledger.
 #: This controller only ever reads it at the exact head under evaluation; it is never an
@@ -1481,7 +1480,7 @@ def event_payload() -> dict[str, Any]:
 def _producer_handoff_prs(event: dict[str, Any]) -> tuple[int, ...]:
     """Return the affected PRs a default-branch producer run authenticated for us.
 
-    The producer (Governance Reconcile / Issue Agent Knowledge) publishes a
+    The sole remaining producer (Issue Agent Knowledge) publishes a
     digest-bound handoff artifact naming the PRs it reconciled. We list that run's
     artifacts, download the unique unexpired handoff, and authenticate it with the
     canonical verifier. Any failure returns an empty set (fail closed): the bounded
@@ -1592,7 +1591,6 @@ def _log_workflow_source(event: dict[str, Any]) -> None:
     producer_codes = {
         "CI": "ci",
         "Dependency review": "dependency_review",
-        GOVERNANCE_RECONCILE_WORKFLOW: "governance_reconcile",
         "Hunter / Issue Agent Knowledge": "issue_agent_knowledge",
         "Hunter / Issue Agent Reconcile": "issue_agent_resolution",
         "Hunter / Pre-PR Preflight": "pre_pr_preflight",
@@ -1647,6 +1645,19 @@ def candidate_prs() -> tuple[int, ...]:
     workflow_run = event.get("workflow_run") or {}
     if isinstance(workflow_run, dict):
         name = str(workflow_run.get("name") or "").strip()
+        if name and name not in {
+            "CI",
+            "Dependency review",
+            "Hunter / Issue Agent Knowledge",
+            "Hunter / Issue Agent Reconcile",
+            "Hunter / Trusted Preflight Upgrade",
+            "CodeQL",
+            "CodeQL default setup bridge",
+        }:
+            # Unknown or retired producer cannot fall through to the generic
+            # PR association/commit lookup. The live workflow has this same
+            # event contract; historical artifacts confer no current authority.
+            return ()
         if name == "CodeQL":
             # The native code-scanning rule is the security authority. Native
             # terminal evidence wakes this same evaluator, without rerunning a
@@ -1683,7 +1694,7 @@ def candidate_prs() -> tuple[int, ...]:
                 return ()
             number = pr.get("number")
             return (number,) if type(number) is int and number > 0 else ()
-        if name in {GOVERNANCE_RECONCILE_WORKFLOW, "Hunter / Issue Agent Knowledge"}:
+        if name == "Hunter / Issue Agent Knowledge":
             pull_requests = workflow_run.get("pull_requests") or []
             numbers = [int(item["number"]) for item in pull_requests if isinstance(item, dict) and item.get("number")]
             if numbers:

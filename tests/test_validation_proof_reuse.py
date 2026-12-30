@@ -2404,3 +2404,76 @@ def test_532_opaque_invocation_refines_independent_shared_contract_before_execut
     os.utime(runtime_file, ns=(prior_runtime_stat.st_atime_ns, prior_runtime_stat.st_mtime_ns))
     assert not coupled_run.seal("blocked")
     assert coupled_run.environment_state["terminal_stable"] == "no"
+
+
+def test_532_local_domain_contract_change_reuses_only_independent_signed_body(tmp_path, monkeypatch):
+    """The full definition still changes, but unchanged local test bodies are independent."""
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "scripts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    independent = "tests/test_independent.py"
+    affected = "tests/test_affected.py"
+    (repo / independent).write_text("def test_one(): assert 1 == 1\n")
+    (repo / affected).write_text(
+        "import hunter_readiness_handoff\ndef test_one(): assert hunter_readiness_handoff.VALUE\n"
+    )
+    runner_path = repo / "scripts/hunter_ci_impact.py"
+    runner_path.write_text("def _execute_selector_batch(): return 1\n")
+    domain_path = repo / "scripts/hunter_readiness_handoff.py"
+    domain_path.write_text("VALUE = True\n")
+    key = tmp_path / "fixture-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    monkeypatch.setattr(
+        receipts, "DEFINITION_PATHS", ("scripts/hunter_ci_impact.py", "scripts/hunter_readiness_handoff.py")
+    )
+    git("add", ".")
+    git("commit", "-m", "signed source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    manifests = {
+        file: {"qualified": True, "definition": definition, "environment": "fixed", "collection": [file + "::test_one"]}
+        for file in (independent, affected)
+    }
+    run = reuse.LocalPreventiveRun(repo, source, source, signer, definition, "fixed")
+    for file, manifest in manifests.items():
+        assert run.remember(file, manifest, [[file.removesuffix(".py").replace("/", "."), "test_one"]], passed=True)
+    domain_path.write_text("VALUE = False\n")
+    git("add", ".")
+    git("commit", "-m", "signed domain contract change")
+    head = git("rev-parse", "HEAD")
+    new_definition = receipts.definition_identity(repo)
+    assert new_definition != definition
+    assert receipts.local_preventive_definition_compatible(repo, source, head, definition)
+    assert not receipts.local_preventive_definition_compatible(repo, source, head, "0" * 64)
+    resumed = reuse.LocalPreventiveRun(repo, source, head, signer, new_definition, "fixed")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    resumed.delta_resolver = lambda old: impact._local_preventive_delta(
+        repo, prepared, old, head, definition_gate=resumed.definition_compatible_source
+    )
+    prior = resumed.reuse(independent, {**manifests[independent], "definition": new_definition})
+    assert prior is not None and prior["source_head"] == source and prior["manifest"]["definition"] == definition
+    assert resumed.reuse(affected, {**manifests[affected], "definition": new_definition}) is None
+    runner_path.write_text("def _execute_selector_batch(): return 0\n")
+    git("add", ".")
+    git("commit", "-m", "changed actual native execution")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)

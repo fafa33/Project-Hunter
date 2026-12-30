@@ -1,5 +1,5 @@
 """Trusted scoped handoff of affected PR identities from a default-branch producer
-workflow (Governance Reconcile / Issue Agent Knowledge) to merge readiness.
+workflow (Issue Agent Knowledge) to merge readiness.
 
 A ``workflow_run`` completion from these producers is only a wake-up. Their own
 run is a default-branch run without a ``pull_requests`` association, so the
@@ -38,7 +38,6 @@ HANDOFF_FILE = "readiness-handoff.json"
 #: Producer workflows whose default-branch completion carries affected PR
 #: identities that merge readiness must refresh without a global sweep.
 PRODUCER_WORKFLOWS = {
-    "Hunter Governance Review Reconcile": ".github/workflows/hunter-governance-reconcile.yml",
     "Hunter / Issue Agent Knowledge": ".github/workflows/hunter-issue-agent-knowledge.yml",
 }
 

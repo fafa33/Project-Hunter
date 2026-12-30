@@ -1,6 +1,6 @@
 """Focused proofs for the scoped default-branch producer -> merge-readiness handoff.
 
-Issue #794 / DFF-063 (Codex Finding C, PR #795): a Governance Reconcile / Issue
+Issue #794 / DFF-063 (Codex Finding C, PR #795): an Issue
 Agent Knowledge completion is a default-branch run without a ``pull_requests``
 association. The affected PR identities must be carried through an authenticated,
 digest-bound handoff so merge readiness refreshes them event-driven, without a
@@ -23,10 +23,12 @@ REPOSITORY = "acme/hunter"
 HEAD = "a" * 40
 RUN_ID = 42
 ATTEMPT = 1
-WORKFLOW = "Hunter Governance Review Reconcile"
-PATH = ".github/workflows/hunter-governance-reconcile.yml"
 KNOWLEDGE_WORKFLOW = "Hunter / Issue Agent Knowledge"
 KNOWLEDGE_PATH = ".github/workflows/hunter-issue-agent-knowledge.yml"
+WORKFLOW = KNOWLEDGE_WORKFLOW
+PATH = KNOWLEDGE_PATH
+RETIRED_WORKFLOW = "Hunter Governance Review Reconcile"
+RETIRED_PATH = ".github/workflows/hunter-governance-reconcile.yml"
 
 
 def _archive(pr_numbers: list[int], *, schema: str = handoff.HANDOFF_SCHEMA, workflow: str = WORKFLOW) -> bytes:
@@ -85,7 +87,7 @@ def _artifacts(archive: bytes, *, expired: bool = False, digest: str | None = No
 
 @pytest.mark.parametrize(("workflow", "path"), sorted(handoff.PRODUCER_WORKFLOWS.items()))
 def test_valid_handoff_returns_scoped_prs(workflow: str, path: str) -> None:
-    """Both trusted default-branch producers are authenticated (DFF-063, Issue #794)."""
+    """The current trusted default-branch producer is authenticated (DFF-063, Issue #794)."""
     archive = _archive([102, 101], workflow=workflow)
     numbers = handoff.select_handoff_pull_requests(
         _event(name=workflow, path=path), _artifacts(archive), archive, repository=REPOSITORY, event_name="workflow_run"
@@ -98,7 +100,7 @@ def test_knowledge_producer_name_with_a_different_workflow_path_fails_closed() -
     archive = _archive([101], workflow=KNOWLEDGE_WORKFLOW)
     assert (
         handoff.select_handoff_pull_requests(
-            _event(name=KNOWLEDGE_WORKFLOW, path=PATH), _artifacts(archive), archive, repository=REPOSITORY
+            _event(name=KNOWLEDGE_WORKFLOW, path=RETIRED_PATH), _artifacts(archive), archive, repository=REPOSITORY
         )
         == ()
     )
@@ -110,7 +112,7 @@ def test_knowledge_workflow_builds_an_artifact_the_verifier_accepts(tmp_path) ->
     Executes the workflow's ``Build authenticated readiness handoff`` step with a
     synthetic GitHub context, then feeds the produced bytes through the canonical
     verifier exactly as merge readiness does. This binds the Knowledge producer's
-    identity output to the same artifact contract Governance Reconcile uses.
+    identity output to the existing canonical handoff artifact contract.
     """
     import os
     import subprocess
@@ -287,12 +289,6 @@ def test_every_trusted_producer_publishes_real_handoff(workflow, path, tmp_path)
     builder = builders[0]
     assert upload["if"] == f"steps.{builder['id']}.outputs.handoff_ready == 'true'"
     shell = builder["run"]
-    if builder["id"] == "reconcile":
-        # Exercise the actual handoff tail without performing privileged reconciliation.
-        shell = (
-            'failures=0\nhandoff_pr_numbers="$AFFECTED_PR_NUMBERS"\n'
-            + shell[shell.index('handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"') :]
-        )
     runner_temp = tmp_path / "runner"
     runner_temp.mkdir()
     output = tmp_path / "output"
@@ -323,3 +319,11 @@ def test_every_trusted_producer_publishes_real_handoff(workflow, path, tmp_path)
     assert handoff.select_handoff_pull_requests(
         _event(name=workflow, path=path), _artifacts(archive), archive, repository=REPOSITORY
     ) == (101, 102)
+
+
+def test_532_retired_governance_handoff_is_not_current_authority() -> None:
+    """Historical signed-format evidence is retained, never an active wake-up."""
+    archive = _archive([101], workflow=RETIRED_WORKFLOW)
+    event = _event(name=RETIRED_WORKFLOW, path=RETIRED_PATH)
+    assert handoff.handoff_source(event, repository=REPOSITORY) is None
+    assert handoff.select_handoff_pull_requests(event, _artifacts(archive), archive, repository=REPOSITORY) == ()

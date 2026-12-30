@@ -260,13 +260,15 @@ def definition_identity(root: Path) -> str:
 
 
 def local_preventive_definition_compatible(root: Path, source: str, head: str, source_definition: str) -> bool:
-    """Prove a local selection-only definition migration against exact Git bytes.
+    """Prove compatibility of local test-body execution, not Hosted acceptance.
 
-    This does NOT change full/Hosted definition identity. Only the existing
-    local planning/manifest comparison functions may differ; commands, actual
-    executor, evidence production, imports, configurations and other code
-    must remain identical. The caller separately verifies the signed source,
-    ancestry, unit manifest/digest, environment, new collection and DPM delta.
+    The original whole-lane definition is independently rederived exactly and
+    remains signed. Product and hosted-control inputs are not the global
+    *local test-body executor*: their real per-package consumers remain inputs
+    to DPM's independently verified source/manifest and affected-scope proof.
+    Commands, toolchain, pytest configuration, collection, case attribution,
+    checkpoint signing and execution code remain strict. A planning-only
+    change may select different obligations, never waive current coverage.
     """
     import ast
 
@@ -297,14 +299,36 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
     # Exact, auditable structural boundary. The excluded functions select
     # local evidence; none runs test bodies or attests completed execution.
     # A new or changed execution/producer/security function refuses migration.
-    selection_only = {"_local_preventive_delta", "_local_preventive_manifests", "_local_functional_package_delta"}
+    selection_only = {
+        "_local_preventive_delta",
+        "_local_preventive_manifests",
+        "_local_functional_package_delta",
+        "registry_contract_obligations",
+        "exact_coverage_inventory",
+        "_coverage_observation",
+    }
     editable = {
         "scripts/hunter_ci_impact.py",
         "scripts/hunter_validation_receipt.py",
         "scripts/hunter_validation_reuse.py",
+        "scripts/hunter_workflow_state.py",
+        "scripts/hunter_pre_ready_review.py",
+    }
+    # These are actual product/Hosted contract inputs. They retain their full
+    # definition identity and must revalidate their real package consumers;
+    # neither their presence nor retirement rewrites unrelated test execution.
+    # No local executor, toolchain pin, pytest/configuration, signer or
+    # validation-stage contract belongs to this category.
+    domain_inputs = {
+        ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "docs/CODE_WRITE_POLICY.json",
+        "scripts/hunter_github_contract.py",
+        "scripts/hunter_governance_review_v2.py",
+        "scripts/hunter_merge_readiness_v2.py",
+        "scripts/hunter_readiness_handoff.py",
     }
 
-    def execution_structure(path: str, payload: bytes) -> tuple[str, set[str]]:
+    def execution_structure(path: str, payload: bytes, revision: str) -> tuple[str, set[str]]:
         tree = ast.parse(payload)
         additions: set[str] = set()
 
@@ -429,6 +453,11 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             return result
 
         if path == "scripts/hunter_ci_impact.py":
+            # The existing coverage-plan contract imports this one pure
+            # verifier; no arbitrary additions to executor imports are ignored.
+            for node in tree.body:
+                if isinstance(node, ast.ImportFrom) and node.module == "hunter_workflow_state":
+                    node.names = [alias for alias in node.names if alias.name != "verified_selector_transitions"]
             # Exact observation-only repair: independent coverage inventory
             # remains pre-execution, while optional reason truncation no
             # longer poisons its budget. The native collection, case
@@ -555,8 +584,84 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "_functional_module_source",
                     "_local_effective_package_inputs",
                     "_local_facade_projections",
+                    "_registry_selector_source",
                 },
             )
+        elif path == "scripts/hunter_workflow_state.py":
+            # Existing registry coverage planning is not a test-body
+            # execution mechanism. Only closed pure imports/new helper names
+            # and optional source-readers can differ.
+            allowed_imports = {"ast", "hashlib", "re"}
+            tree.body = [
+                node
+                for node in tree.body
+                if not (
+                    isinstance(node, ast.Import)
+                    and len(node.names) == 1
+                    and node.names[0].name in allowed_imports
+                    and node.names[0].asname is None
+                )
+                and not (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "collections.abc"
+                    and [(alias.name, alias.asname) for alias in node.names] == [("Callable", None), ("Mapping", None)]
+                )
+            ]
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "coverage_requirement_inventory":
+                    if [arg.arg for arg in node.args.kwonlyargs] == ["read_previous", "read_current"]:
+                        if not postponed or any(
+                            not isinstance(default, ast.Constant) or default.value is not None
+                            for default in node.args.kw_defaults
+                        ):
+                            raise ValueError("unproven registry inventory reader default")
+                        node.args.kwonlyargs = []
+                        node.args.kw_defaults = []
+            tree.body = normalize(
+                tree.body,
+                {"coverage_requirement_inventory"},
+                {"verified_selector_transitions", "_transitioned_selectors"},
+            )
+        elif path == "scripts/hunter_pre_ready_review.py":
+            # The existing immutable constant may move into the shared
+            # handoff module; independently read its exact value at this
+            # revision instead of normalizing a candidate-supplied path.
+            value = ".hunter/pre-ready-hostile-review.json"
+            filtered = []
+            for node in tree.body:
+                if (
+                    isinstance(node, ast.Assign)
+                    and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name)
+                    and node.targets[0].id == "REVIEW_RELATIVE_PATH"
+                    and isinstance(node.value, ast.Constant)
+                    and node.value.value == value
+                ):
+                    continue
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "hunter_readiness_handoff"
+                    and [(alias.name, alias.asname) for alias in node.names]
+                    == [("REVIEW_RELATIVE_PATH", "REVIEW_RELATIVE_PATH")]
+                ):
+                    owner = ast.parse(git_bytes("cat-file", "blob", f"{revision}:scripts/hunter_readiness_handoff.py"))
+                    assignments = [
+                        stmt
+                        for stmt in owner.body
+                        if isinstance(stmt, ast.Assign)
+                        and len(stmt.targets) == 1
+                        and isinstance(stmt.targets[0], ast.Name)
+                        and stmt.targets[0].id == "REVIEW_RELATIVE_PATH"
+                    ]
+                    if (
+                        len(assignments) != 1
+                        or not isinstance(assignments[0].value, ast.Constant)
+                        or assignments[0].value.value != value
+                    ):
+                        raise ValueError("shared immutable review path drift")
+                    continue
+                filtered.append(node)
+            tree.body = filtered
         elif path == "scripts/hunter_validation_receipt.py":
             # Exact environment migration: identical old OS/byte evidence
             # remains usable, metadata drift rehashes bytes and now also needs
@@ -734,11 +839,11 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             if hashlib.sha1(f"blob {len(payload)}\0".encode() + payload, usedforsecurity=False).hexdigest() != new_oid:
                 return False
             source_payload = payload if old_oid == new_oid else git_bytes("cat-file", "blob", f"{source}:{path}")
-            if old_oid != new_oid:
+            if old_oid != new_oid and path not in domain_inputs:
                 if path not in editable:
                     return False
-                before_structure, before_additions = execution_structure(path, source_payload)
-                after_structure, after_additions = execution_structure(path, payload)
+                before_structure, before_additions = execution_structure(path, source_payload, source)
+                after_structure, after_additions = execution_structure(path, payload, head)
                 if before_structure != after_structure or not before_additions <= after_additions:
                     return False
             parts.append(f"file:{path}:{hashlib.sha256(source_payload).hexdigest()}")

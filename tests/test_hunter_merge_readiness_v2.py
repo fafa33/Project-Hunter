@@ -750,11 +750,7 @@ def test_sweep_isolates_failure_to_one_pull_request(monkeypatch):
 
 
 def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
-    """The reconcile run with empty PR association must not sweep; it uses the handoff.
-
-    With no authenticated handoff artifact the affected set is empty (fail closed),
-    but the controller must never fall back to a global open-PR sweep.
-    """
+    """Retired Reconcile events must never wake current readiness or inventory."""
     monkeypatch.setattr(
         core,
         "event_payload",
@@ -778,9 +774,7 @@ def test_governance_reconcile_completion_refuses_empty_association(monkeypatch):
         "open_prs_for_head",
         lambda _sha: (_ for _ in ()).throw(AssertionError("default-branch SHA is not a candidate head")),
     )
-    # No handoff artifact is listed: the scoped handoff yields no PRs, never a sweep.
-    monkeypatch.setattr(core, "request_json", lambda *a, **k: {"artifacts": []})
-
+    monkeypatch.setattr(core, "request_json", lambda *a, **k: pytest.fail("retired producer has no API authority"))
     assert core.candidate_prs() == ()
 
 
@@ -864,7 +858,18 @@ def test_trusted_producer_completion_uses_authenticated_handoff(monkeypatch, pro
         lambda: (_ for _ in ()).throw(AssertionError("handoff path must not sweep all PRs")),
     )
 
-    assert core.candidate_prs() == (705, 706)
+    if producer == "Hunter Governance Review Reconcile":
+        # A correctly shaped old artifact or bound PR list is historical,
+        # not current executable authority; refuse before any API reads.
+        monkeypatch.setattr(core, "request_json", lambda *a, **k: pytest.fail("retired producer API read"))
+        monkeypatch.setattr(core.transport, "request_rest_bytes", lambda **k: pytest.fail("retired artifact read"))
+        assert core.candidate_prs() == ()
+        event = core.event_payload()
+        event["workflow_run"]["pull_requests"] = [{"number": 705}]
+        monkeypatch.setattr(core, "event_payload", lambda: event)
+        assert core.candidate_prs() == ()
+    else:
+        assert core.candidate_prs() == (705, 706)
 
 
 def test_ordinary_workflow_completion_without_association_uses_exact_head(monkeypatch):
