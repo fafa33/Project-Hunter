@@ -297,10 +297,9 @@ def test_registry_obligations_cover_real_applicability_and_producer_contracts():
         "tests/test_issue_412_prevention_gate.py::test_dependency_manifests_are_deliberately_outside_the_review_scope"
         in consumers
     )
-    assert (
-        "tests/test_hunter_canonicalization_candidate_pr.py::test_propose_opens_draft_pr_for_confirmed_finding"
-        in consumers
-    )
+    # The canonical mapping owns the relocated path; an assertion literal
+    # must not create an artificial reverse dependency on that test package.
+    assert sum(selector.endswith("::test_propose_opens_draft_pr_for_confirmed_finding") for selector in consumers) == 1
 
 
 def test_consumer_selectors_require_safe_committed_family_evidence(tmp_path):
@@ -392,10 +391,12 @@ def test_852_nested_identity_consumer_is_selected_without_recursion():
 
     obligations, error = impact.load_obligations(impact.ROOT)
     assert not error, error
-    consumer = (
-        "tests/test_hunter_canonicalization_candidate_pr.py::"
-        "test_propose_records_canonicalized_commits_under_the_bound_writer_identity"
-    )
+    (consumer,) = {
+        selector
+        for item in obligations
+        for selector in item.get("consumer_selectors", ())
+        if selector.endswith("::test_propose_records_canonicalized_commits_under_the_bound_writer_identity")
+    }
     direct = "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity"
     for path in ("scripts/hunter_ci_impact.py", ".github/workflows/hunter-trusted-preflight-upgrade.yml"):
         selected = impact.applicable_obligations(obligations, (path,))
@@ -1040,12 +1041,20 @@ def test_dependency_closure_real_852_consumers_without_manual_mapping():
 
     root = Path(impact.ROOT)
     available = {path.relative_to(root).as_posix() for path in (root / "tests").rglob("test_*.py")}
+    obligations, error = impact.load_obligations(root)
+    assert not error
+    (writer_consumer,) = {
+        selector.split("::", 1)[0]
+        for item in obligations
+        for selector in item.get("consumer_selectors", ())
+        if selector.endswith("::test_propose_records_canonicalized_commits_under_the_bound_writer_identity")
+    }
     for path, expected in (
         (
             "scripts/hunter_preflight_reuse_decision.py",
             {"tests/test_hma1_trusted_gate.py", "tests/test_connector_write_ingress.py"},
         ),
-        ("scripts/hunter_ci_impact.py", {"tests/test_hunter_canonicalization_candidate_pr.py"}),
+        ("scripts/hunter_ci_impact.py", {writer_consumer}),
     ):
         _full, selected, _reason = impact.select_tests([path], available, root=root)
         assert expected <= set(selected), (path, expected - set(selected))
@@ -3592,7 +3601,7 @@ def test_532_canonicalization_transport_has_actual_independent_dependency_bounda
         (path,) = {selector.split("::", 1)[0] for selector in known_selectors if selector.endswith("::" + name)}
         return path
 
-    heavy = registered_file("test_propose_opens_draft_pr_for_confirmed_finding")
+    heavy = registered_file("test_read_only_plan_without_writer_credentials")
     transport = registered_file("test_scoped_canonicalization_plan_is_pending_without_signed_receipt")
     contract = next(row for row in obligations if row["id"] == "PO-532-KNOWLEDGE-RECEIPT-TRANSPORT")
     (support,) = {path for path in contract["changed_paths"] if path.endswith("_test_support.py")}

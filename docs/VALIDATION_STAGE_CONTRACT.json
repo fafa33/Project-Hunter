@@ -77,7 +77,7 @@
       "boundary": "human",
       "proof": "Explicit human approval and merge.",
       "full_repository_suite": "never",
-      "must_not": "Automate owner Merge. Safe Draft promotion is an existing deterministic Readiness action after verified code admission; final readiness and authority activation remain separate."
+      "must_not": "Never auto-merge or merge without explicit owner approval. Safe Draft promotion is an existing deterministic Readiness action after verified code admission; final readiness and authority activation remain separate."
     }
   ]
 }

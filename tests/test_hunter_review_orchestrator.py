@@ -872,25 +872,40 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
 
     assert targets == [(535, pushed)]
 
-    # Exercise the real readiness handoff: the orchestrator rebinds the live
-    # head without spending optional CodeQL recovery on a resolver completion.
-    import json
+    # The retired shell no longer wakes orchestration. The existing native
+    # Readiness path authenticates the resolver's actual artifact and scopes
+    # the wake to exactly its PR, without a sweep or an extra CodeQL dispatch.
+    import hunter_merge_readiness_v2 as native
+    import test_issue_agent_resolution_reconcile as rr
 
-    import test_issue_575_workflow_temp_input_contract as shell_contract
+    payload, digest = rr._archive(rr._evidence(pr_numbers=[535]))
+    event = rr._event()
+    artifacts = rr._artifacts(digest=digest)
+    jobs = rr._jobs()
+    reads = []
 
-    payload, digest = shell_contract.rr._archive(shell_contract.rr._evidence(pr_numbers=[535]))
-    completed, gh_calls, _created = shell_contract._run_step(tmp_path, digest=digest, archive=payload)
-    assert completed.returncode == 0, completed.stderr
-    calls = [json.loads(line) for line in (tmp_path / "python-calls.jsonl").read_text().splitlines()]
-    orchestration = [args for args in calls if args and args[0].endswith("/hunter_review_orchestrator.py")]
-    assert len(orchestration) == 1, calls
-    arguments = orchestration[0]
-    assert arguments[1] == "ensure"
-    assert arguments[arguments.index("--pr") + 1] == "535"
-    assert not any(arg == "--head" or arg.startswith("--head=") for arg in arguments)
-    assert any("/pulls/535" in call for call in gh_calls), gh_calls
-    recovery = [args for args in calls if args and args[0].endswith("/hunter_codeql_bridge.py")]
-    assert recovery == []
+    def request(method, path, *_args, **_kwargs):
+        assert method == "GET"
+        reads.append(path)
+        if path == f"actions/runs/{rr.RUN_ID}/artifacts?per_page=100":
+            return artifacts
+        if path == f"actions/runs/{rr.RUN_ID}/attempts/{rr.ATTEMPT}/jobs?per_page=100":
+            return jobs
+        raise AssertionError(path)
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(native, "REPO", rr.REPOSITORY)
+    monkeypatch.setattr(native, "event_payload", lambda: event)
+    monkeypatch.setattr(native, "request_json", request)
+    monkeypatch.setattr(native, "open_pull_requests", lambda: pytest.fail("resolver handoff may not sweep"))
+    monkeypatch.setattr(native.transport, "request_rest_bytes", lambda **_kwargs: payload)
+    assert native.candidate_prs() == (535,)
+    assert reads == [
+        f"actions/runs/{rr.RUN_ID}/artifacts?per_page=100",
+        f"actions/runs/{rr.RUN_ID}/attempts/{rr.ATTEMPT}/jobs?per_page=100",
+    ]
+    with pytest.raises(orchestrator.ReconcileHeadChanged):
+        orchestrator.ensure_current("owner/repo", "token", 535, expected_head="a" * 40)
 
 
 def _assert_draft_pr_starts_no_review(monkeypatch, pr_number):
@@ -2131,8 +2146,25 @@ def test_pr592_defect_registry_never_claims_unverified_findings_prevented():
             for part in (token.strip() for token in evidence.split(";")):
                 file_part, _, selector = part.partition("::")
                 target = REPOSITORY_ROOT / file_part
-                assert target.is_file(), part
-                assert re.search(rf"(def|class)\s+{re.escape(selector)}\b", target.read_text(encoding="utf-8")), part
+                if target.is_file() and re.search(
+                    rf"(def|class)\s+{re.escape(selector)}\b", target.read_text(encoding="utf-8")
+                ):
+                    continue
+                # A retired historical candidate citation remains unchanged
+                # in the ledger. It cannot be counted as prevention; its
+                # current registry entry must remain open and cite real
+                # replacement protection in the canonical path.
+                current = by_id[finding["id"]]
+                assert current["status"] == "open", part
+                replacement = current["test"]
+                assert "::" in replacement and replacement != part and not replacement.startswith("UNVERIFIED"), part
+                replacement_file, _, replacement_selector = replacement.partition("::")
+                replacement_target = REPOSITORY_ROOT / replacement_file
+                assert replacement_target.is_file(), replacement
+                assert re.search(
+                    rf"(def|class)\s+{re.escape(replacement_selector)}\b",
+                    replacement_target.read_text(encoding="utf-8"),
+                ), replacement
 
 
 def test_missing_workflow_permission_baseline_is_detected_in_action_guard():

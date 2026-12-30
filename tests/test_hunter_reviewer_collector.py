@@ -428,7 +428,9 @@ def test_native_codex_wrong_head_is_not_a_response(monkeypatch):
         "body": ("Codex Review: Didn't find any major issues. Nice work!\n\n" "**Reviewed commit:** `bbbbbbbbbb`"),
     }
     monkeypatch.setattr(collector, "_pages", lambda *_a, **_k: [] if "reviews" in _a[2] else [native])
-    assert backend.response_state(POOL["agents"][0], trigger) == "blocking"
+    assert backend.response_state(POOL["agents"][0], trigger) == "waiting"
+    assert trigger["finding_comment_ids"] == [8]
+    assert trigger["incomplete_findings"] is True
 
 
 def test_codex_policy_uses_github_native_review_request_with_bounded_review_budget():
@@ -511,7 +513,9 @@ def test_structured_clear_ack_rejects_mismatched_trigger_id(monkeypatch):
         "body": json.dumps(ack),
     }
     monkeypatch.setattr(collector, "_pages", lambda *_a, **_k: [] if "reviews" in _a[2] else [comment])
-    assert backend.response_state(POOL["agents"][0], trigger) == "blocking"
+    assert backend.response_state(POOL["agents"][0], trigger) == "waiting"
+    assert trigger["finding_comment_ids"] == [8]
+    assert trigger["incomplete_findings"] is True
 
 
 def test_native_codex_clear_with_contradictory_text_is_not_clear(monkeypatch):
@@ -872,12 +876,31 @@ def test_substantive_temporarily_unavailable_phrase_is_blocking(monkeypatch):
     agent = POOL["agents"][0]
     trigger = {"id": 1, "created_at": "2026-09-17T00:00:00Z", "collector_run_id": 123}
     comment = {
+        "id": 2,
         "created_at": "2026-09-17T00:00:01Z",
         "user": {"login": "chatgpt-codex-connector[bot]"},
         "body": "The controller is temporarily unavailable after this transition, which is a blocking finding.",
     }
     monkeypatch.setattr(collector, "_pages", lambda _r, _t, path, *_a: [] if "/reviews" in path else [comment])
+    assert backend.response_state(agent, trigger) == "waiting"
+    assert trigger["finding_comment_ids"] == [2]
+    assert trigger["incomplete_findings"] is True
+
+    # A substantive finding is retained when the actual exact-head review completes.
+    completed = {
+        "id": 3,
+        "created_at": "2026-09-17T00:00:02Z",
+        "user": comment["user"],
+        "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+        + json.dumps({"code_review": {"commit_sha": HEAD, "status": "completed"}})
+        + " -->\n<details><summary>Codex Review Summary</summary></details>",
+    }
+    monkeypatch.setattr(
+        collector, "_pages", lambda _r, _t, path, *_a: [] if "/reviews" in path else [comment, completed]
+    )
     assert backend.response_state(agent, trigger) == "blocking"
+    assert trigger["finding_comment_ids"] == [2]
+    assert trigger["incomplete_findings"] is False
 
 
 def test_groq_authority_verifies_prior_api_exhaustion_from_trusted_collector(monkeypatch):

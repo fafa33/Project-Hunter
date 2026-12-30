@@ -926,10 +926,22 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             stage_consolidation = path == "docs/VALIDATION_STAGE_CONTRACT.json" and (
                 hashlib.sha256(source_payload).hexdigest(),
                 hashlib.sha256(payload).hexdigest(),
-            ) == (
-                "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
-                "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
-            )
+            ) in {
+                (
+                    "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
+                    "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
+                ),
+                # The human Merge prohibition is clarified explicitly. The
+                # current per-package plan still sees the raw document delta.
+                (
+                    "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
+                    "0ff516c310a87659a6e90ae2085502bf06c4b49b85817143d7468f875dd651cc",
+                ),
+                (
+                    "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
+                    "0ff516c310a87659a6e90ae2085502bf06c4b49b85817143d7468f875dd651cc",
+                ),
+            }
             if old_oid != new_oid and path not in domain_inputs and not stage_consolidation:
                 if path not in editable:
                     return False

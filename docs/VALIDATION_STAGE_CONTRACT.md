@@ -265,7 +265,7 @@ declaration. Measured on the same suite, hosted:
 - Create an empty commit to manufacture a new validation identity. A push that
   reports `Everything up-to-date` mutates nothing, so it needs no proof and
   triggers no validation; the pre-push boundary exits without running a gate.
-- Auto-merge, auto-mark Ready, or merge without human owner approval.
+- Auto-merge or merge without explicit human owner approval. Automated Draft promotion is permitted only through the existing protected Readiness path after verified code admission; it is not Merge, final readiness, or authority activation.
 
 ## Local independent validation and first Pre-push
 

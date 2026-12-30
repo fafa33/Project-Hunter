@@ -618,7 +618,7 @@
       "id": "PRH-075",
       "source": "PR #592 Copilot review (Previously missed summary)",
       "status": "open",
-      "test": "UNVERIFIED: targeted regression required"
+      "test": "tests/test_hma1_trusted_gate.py::test_hma1_trusted_validation_originates_from_default_branch"
     },
     {
       "class": "pr592-add-mutation-test-for-job-level-write-all-permissions",
@@ -3015,7 +3015,8 @@
         "PR #473: unreachable validation tail in hunter_governance_review_v2.review_result_observation -- enforcement that reads like enforcement but never runs",
         "PR #473: Codex P1 r4042982311/r4042982318 -- local-ollama enabled at priority 1 with an unimplemented github-workflow trigger aborted ordered collection before any authority reviewer, and the collector and receipt verifier still read the retired single timeout_seconds budget after the pool split it into ack_timeout_seconds/review_timeout_seconds",
         "Issue #532 owner 2026-12-30 approved single protected Readiness and optional external defense-in-depth. Previous DFF-022 mandatory external authority invariant retained immutably in Git Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b and checkpoint fcaf1c1bbad508f5ce3de2775379e4c116b6faea; the active invariant now preserves every authentic reviewer evidence protection without recreating the retired bootstrap availability requirement. Current independent authority and owner Merge protection remain.",
-        "Issue #532 owner 10:29 Rome: one existing native reviewer invocation requests full review of every independently reviewable surface and aggregate findings; partial provider comments are not completed review or clear authority. Authenticated findings are retained by ID, incomplete findings at bounded deadline remain blocking, existing exact-head/claims and native protections preserved. Existing historical authenticated invocation text accepted only for exhaustion proof; no additional publisher or call."
+        "Issue #532 owner 10:29 Rome: one existing native reviewer invocation requests full review of every independently reviewable surface and aggregate findings; partial provider comments are not completed review or clear authority. Authenticated findings are retained by ID, incomplete findings at bounded deadline remain blocking, existing exact-head/claims and native protections preserved. Existing historical authenticated invocation text accepted only for exhaustion proof; no additional publisher or call.",
+        "Issue #532 owner 15:18:53 Rome: exact three Collector fixture consumers now require waiting and retained finding IDs for wrong HEAD, mismatched trigger and partial substantive finding; actual later exact-HEAD completed native summary retains blocking finding, no incomplete review accepted. Three targeted regressions passed in 1.13s; existing ordered native collector and authentic evidence protections unchanged."
       ],
       "title": "merge-readiness-without-current-head-review-authority"
     },
@@ -6371,7 +6372,9 @@
           "scripts/install_opencode_runtime.py",
           "docs/CODE_WRITE_POLICY.json",
           "scripts/hunter_defect_prevention_preflight.py",
-          "scripts/hunter_workflow_state.py"
+          "scripts/hunter_workflow_state.py",
+          "src/hunter/plugins/manager.py",
+          "tests/test_plugins.py"
         ],
         "rationale": "The preventive executor, the preflight gate scheduler, the push boundary and trusted-ref resolution are one execution-cost unit: a change to any of them can reintroduce per-selector interpreter restarts, serial independent gates, or a base ref that disagrees with the canonical remote, and each has a focused regression that pins the invariant."
       },
@@ -6535,7 +6538,9 @@
         "tests/test_validation_proof_reuse.py::test_532_frozen_dispatcher_contract_binds_other_retained_symbols",
         "tests/test_validation_proof_reuse.py::test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffected_body",
         "tests/test_hunter_pre_push.py::test_532_unified_pre_push_executes_unique_workflow_coverage_once",
-        "tests/test_validation_proof_reuse.py::test_532_all_failure_identifiers_are_bounded_and_preserved"
+        "tests/test_validation_proof_reuse.py::test_532_all_failure_identifiers_are_bounded_and_preserved",
+        "tests/test_plugins.py::test_532_builtin_plugin_manager_does_not_import_dynamic_discovery",
+        "tests/test_plugins.py::test_532_configured_dynamic_plugin_and_injected_discovery_remain_supported"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6575,7 +6580,9 @@
         "Issue #532 owner 2026-12-30 10:22/10:32/10:36 Rome: actual signed 80119953 native stopped after 201 successful packages, 69 reused, 12 stale ct.RECORDED fixture failures and 73 pending because the old executor stopped on first independent failure. Signed blocked root fddee3824907c875ff343897bdefe33315407ae9e44fa6e181f1075d6b489e6f preserved. Existing executor now continues independent collectable packages after package-specific failures and persists complete successes, stops only on shared checkpoint/identity refusal, final blocked until all obligations verified. Real signed multi-failure and correction-resume fixture proves two failures and two passes, then two reused and only two corrected bodies. Exact prior and new native test-body definition migration, independent Hosted full identity unchanged. Stable functional keys retained when dynamic uncertainty clears; no coverage waiver. Existing complete source proofs remain required.",
         "Issue #532 actual exact 65fd8e84 plan refused before bodies (185.91s): local native DPM projection can retain multiple explicit imported symbols while only one is a validated literal dispatcher, but freeze_plan still required every retained symbol to be a command-bearing dispatcher. Align existing signed plan validation to exactly one command mapping contained in the retained symbol set, refusing absent/foreign/multiple dispatchers. Existing old-source call proof and complete module surface remain mandatory. Real signed pre-body fixture accepted exact subset, rejected foreign and preserved empty body results; prior 201-success root unchanged.",
         "Issue #532 actual signed 9d4817a8 native continued after eight independently failed packages: 265/280 completed, 257 successful, all 80 authenticated reuse, 2848 valid cases; Gateway transport timed out at its 3600-second ceiling, not a package failure stop. Partial root 5ae12bdac7128e184fe75cb075d1e721fd639554f3eb578d9f586dcb9da955fb independently authenticated and preserved. HMA1 exact Base fixture and two 575 relocated mutation targets proved by failed-only tests. Failure identifiers with spaces formerly dropped and list truncated at 16; existing aggregate diagnostic now records all unsuccessful cases, bounded safe identifiers or exact identity digest, keeping native JUnit attribution and checkpoint acceptance unchanged. Targeted real 18-failure fixture passes, no raw subprocess output. Unified native collect-only on exact 9d HEAD: all 186 Workflow Trigger nodes retained, 181 overlap existing DPM, five unique guards; existing DPM planner unions mapped and workflow coverage in one local signed execution. Base-advance recovery preserves original authenticated source Base/plan, rederives ancestry and exact input/contract/environment rather than relabeling historical proof. Independent Hosted proof and native security remain mandatory; no full-cycle savings or release acceptance asserted.",
-        "Issue #532 owner 12:05 and 12:14 Rome: direct consumers of split Knowledge fixtures and exact Base-bound publisher proof were reconciled before Resume, not hidden by compatibility alias. Four approved files 32 prior unsuccessful cases PASS 56.48s; two additional approved direct consumer files four focused cases PASS 13.98s. Knowledge signed receipt, owner adjudication and fold remain real; native publisher fixture uses exact repository/PR/HEAD/Base, validation job and canonical v2 digest. The former #496 branch workflow success path is not a valid authority. Gateway timeout avoided by existing local tmux session, no validation/test timeout changed. Checkpoint partial 5ae12bdac7128e184fe75cb075d1e721fd639554f3eb578d9f586dcb9da955fb remains independently authenticated. No full-cycle acceptance claim."
+        "Issue #532 owner 12:05 and 12:14 Rome: direct consumers of split Knowledge fixtures and exact Base-bound publisher proof were reconciled before Resume, not hidden by compatibility alias. Four approved files 32 prior unsuccessful cases PASS 56.48s; two additional approved direct consumer files four focused cases PASS 13.98s. Knowledge signed receipt, owner adjudication and fold remain real; native publisher fixture uses exact repository/PR/HEAD/Base, validation job and canonical v2 digest. The former #496 branch workflow success path is not a valid authority. Gateway timeout avoided by existing local tmux session, no validation/test timeout changed. Checkpoint partial 5ae12bdac7128e184fe75cb075d1e721fd639554f3eb578d9f586dcb9da955fb remains independently authenticated. No full-cycle acceptance claim.",
+        "Issue #532 owner 12:41:56 Rome: 40 identical-input dynamic PluginDiscovery packages in actual signed 88fb plan, all executed successfully. Source-level PluginManager no longer imports or constructs dynamic discovery for built-in empty config. Configured real module and explicit injected discovery remain, errors fail closed, dependency validation/lifecycle unchanged. Two focused new tests (real fresh subprocess with no loader import, real on-disk module and bad attribute/injected discovery), Mypy/Ruff/Black PASS. Prior actual 88fb terminal 281 packages, 277 successful, root dcc580049d021a4d41298c08846193dd127acf3abb6b92516fb5085349b8ae1a independently retained; no blanket reuse or acceptance claim.",
+        "Issue #532 owner 15:18:53 Rome: all ten actual terminal failures corrected in authorized source/fixture consumers; 277-package root dcc580049d021a4d41298c08846193dd127acf3abb6b92516fb5085349b8ae1a retained, 13 authenticated source definitions previously verified against staged source corrections. Focused fixture proof only, not current whole-plan, Hosted or operational acceptance."
       ]
     },
     {
@@ -7996,7 +8003,9 @@
         "src/hunter/automation/runner.py",
         "src/hunter/data_ops.py",
         "tests/test_automation.py",
-        "tests/test_data_ops.py"
+        "tests/test_data_ops.py",
+        "src/hunter/plugins/manager.py",
+        "tests/test_plugins.py"
       ],
       "selectors": [
         "tests/test_hunter_canonicalization_receipt_transport.py::test_reader_import_does_not_initialize_writer_workspace",
@@ -8004,7 +8013,9 @@
         "tests/test_hunter_ci_impact.py::test_532_lazy_package_exports_preserve_actual_component_dependency_contract",
         "tests/test_automation.py::test_injected_executor_does_not_load_pipeline",
         "tests/test_data_ops.py::test_read_only_executor_does_not_load_pipeline",
-        "tests/test_market_validation.py::test_missing_upstream_records_cause_abstention_and_no_champion"
+        "tests/test_market_validation.py::test_missing_upstream_records_cause_abstention_and_no_champion",
+        "tests/test_plugins.py::test_532_builtin_plugin_manager_does_not_import_dynamic_discovery",
+        "tests/test_plugins.py::test_532_configured_dynamic_plugin_and_injected_discovery_remain_supported"
       ]
     },
     {
