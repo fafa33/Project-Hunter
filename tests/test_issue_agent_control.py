@@ -285,18 +285,19 @@ def test_any_incomplete_trust_root_is_missing_configuration(tmp_path: Path, docu
 # --- provenance (AT-44) and anchor ---------------------------------------------------------------------
 
 
-RECORDED = {
-    "workflow_path": LIFECYCLE,
-    "job": "bind",
-    "role": "bind",
-    "run_id": 100,
-    "run_attempt": 1,
-    "head_sha": rt.CONTROL,
-}
+def recorded_claim() -> dict[str, Any]:
+    return {
+        "workflow_path": LIFECYCLE,
+        "job": "bind",
+        "role": "bind",
+        "run_id": 100,
+        "run_attempt": 1,
+        "head_sha": rt.CONTROL,
+    }
 
 
 def test_a_record_from_a_trusted_lifecycle_run_is_valid() -> None:
-    assert control.run_provenance(FakeGitHub(), CONFIG)(RECORDED, {}) is True
+    assert control.run_provenance(FakeGitHub(), CONFIG)(recorded_claim(), {}) is True
 
 
 @pytest.mark.parametrize(
@@ -319,16 +320,16 @@ def test_a_record_from_a_trusted_lifecycle_run_is_valid() -> None:
 def test_a_record_from_any_other_run_is_invalid(recorded: dict[str, Any], run_overrides: dict[str, Any]) -> None:
     github = FakeGitHub()
     github.routes[f"/repos/{rt.REPOSITORY}/actions/runs/100/attempts/1"] = run(100, **run_overrides)
-    assert control.run_provenance(github, CONFIG)({**RECORDED, **recorded}, {}) is False
+    assert control.run_provenance(github, CONFIG)({**recorded_claim(), **recorded}, {}) is False
 
 
 def test_a_deleted_run_is_invalid_but_an_outage_is_never_a_verdict() -> None:
     github = FakeGitHub()
     github.routes[f"/repos/{rt.REPOSITORY}/actions/runs/100/attempts/1"] = None
-    assert control.run_provenance(github, CONFIG)(RECORDED, {}) is False
+    assert control.run_provenance(github, CONFIG)(recorded_claim(), {}) is False
     github.routes[f"/repos/{rt.REPOSITORY}/actions/runs/100/attempts/1"] = control.Read("unknown")
     with pytest.raises(control.FactsUnavailable):
-        control.run_provenance(github, CONFIG)(RECORDED, {})
+        control.run_provenance(github, CONFIG)(recorded_claim(), {})
 
 
 def test_an_anchor_mismatch_is_the_global_freeze_and_an_outage_is_a_noop() -> None:
@@ -1095,7 +1096,14 @@ def nonces(*values: str) -> Callable[[], str]:
     return lambda: queue.pop(0)
 
 
-def resume_run(github: FakeGitHub, run_id: int, publish: tuple[str, str] | None, outcome: str | None = None) -> None:
+def resume_run(
+    github: FakeGitHub,
+    run_id: int,
+    publish: tuple[str, str] | None,
+    *,
+    outcome: str | None = None,
+    view: state.AuthorizationView | None = None,
+) -> None:
     """A publication resume run in flight: only its finalize job (the observer itself) is still running."""
 
     base = f"/repos/{rt.REPOSITORY}/actions/runs/{run_id}"
@@ -1107,7 +1115,7 @@ def resume_run(github: FakeGitHub, run_id: int, publish: tuple[str, str] | None,
     github.routes[f"{base}/jobs"] = {"total_count": len(jobs), "jobs": jobs}
     github.routes[f"{base}/artifacts"] = []
     if outcome is not None:
-        view = full_view_cache["view"]
+        assert view is not None, "refusal must use its own exact authorization view"
         name = control.outcome_artifact_name(rt.AUTH, "publication", control._attempt(view, "publication"))
         document = {
             "schema_version": control.OUTCOME_SCHEMA_VERSION,
@@ -1116,9 +1124,6 @@ def resume_run(github: FakeGitHub, run_id: int, publish: tuple[str, str] | None,
             "code": outcome,
         }
         github.routes[f"{base}/artifacts"] = [github.artifact(run_id, name, json.dumps(document).encode())]
-
-
-full_view_cache: dict[str, Any] = {}
 
 
 def publication_world(repos: dict[str, Any]) -> FakeGitHub:
@@ -1137,7 +1142,6 @@ def publication_world(repos: dict[str, Any]) -> FakeGitHub:
 
 
 def finalize_in(repos: dict[str, Any], github: FakeGitHub, run_id: int, *generated: str) -> state.Decision:
-    full_view_cache["view"] = full_view(repos).authorizations[rt.AUTH]
     return control.step(
         github=github,
         configuration=CONFIG,
@@ -1175,8 +1179,13 @@ def started_resume(repos: dict[str, Any], run_id: int = 400, nonce: str = "a" * 
 
 def test_a_definitive_publisher_refusal_in_a_resume_run_terminalizes_in_that_same_run(repos: dict[str, Any]) -> None:
     github = started_resume(repos)
-    full_view_cache["view"] = full_view(repos).authorizations[rt.AUTH]
-    resume_run(github, 400, ("completed", "success"), outcome="PUBLICATION_CONTRACT_REFUSED")
+    resume_run(
+        github,
+        400,
+        ("completed", "success"),
+        outcome="PUBLICATION_CONTRACT_REFUSED",
+        view=full_view(repos).authorizations[rt.AUTH],
+    )
     before = len(github.dispatched)
     decision = finalize_in(repos, github, 400, "b" * 64)
     assert (decision.action, decision.code) == ("fail", "PUBLICATION_CONTRACT_REFUSED")
@@ -1320,3 +1329,29 @@ def test_a2_workflow_run_writer_provenance_admits_only_existing_resolve_job():
     assert verify(recorded, {})
     assert not verify({**recorded, "job": "reconcile"}, {})
     assert not verify({**recorded, "role": "remediate", "job": "reconcile"}, {})
+
+
+class Facts:
+    """Definitive GitHub facts by path; an unlisted path is indefinite, never a silent yes."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, Any] = {}
+        self.dispatched: list[tuple[str, dict[str, str]]] = []
+        self.reads: list[str] = []
+
+    def open_pr(self, number: int = 600, branch: str = BRANCH, head: str = rt.CONTROL) -> Facts:
+        self.routes[f"/repos/{rt.REPOSITORY}/pulls"] = [
+            {"number": number, "draft": True, "head": {"ref": branch, "sha": head}, "base": {"ref": "main"}}
+        ]
+        return self
+
+    def get(self, path: str) -> control.Read:
+        self.reads.append(path)
+        value = self.routes.get(path.split("?", 1)[0], False)
+        if value is False:
+            return control.Read("unknown")
+        return control.Read("absent") if value is None else control.Read("ok", value)
+
+    def dispatch(self, workflow_file: str, inputs: Mapping[str, str]) -> bool:
+        self.dispatched.append((workflow_file, dict(inputs)))
+        return True

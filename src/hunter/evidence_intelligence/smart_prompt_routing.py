@@ -442,30 +442,35 @@ ENGINEERING_IMPLEMENT_ROUTE = PromptTaskRoute(
 
 @dataclass(frozen=True)
 class VerifiedRuntimeCapacity:
-    """Model-neutral, exact runtime evidence captured by trusted bootstrap.
+    """One trusted, model-neutral capacity contract; legacy documents remain exact.
 
-    This is not a provider registry or a claim that arbitrary UTF-8 bytes are
-    tokens. The verified tokenizer's conservative tokens/byte bound includes
-    ordinary text; separately attested request overhead covers non-text and
-    framing. No Issue/model-supplied values are authority. The executor must
-    independently match this same record before consuming its signed plan.
+    A verified tokenizer bound is one accounting mechanism, not a universal
+    runtime dependency. A trusted pre-dispatch byte admission may instead bind
+    a proven complete-rendered-prompt budget and response reserve, including
+    all hidden framing. These values are not estimates; the existing bootstrap
+    must authenticate the real producer evidence and the executor must match
+    the exact invocation and signed contract. Neither this class nor a catalog
+    observation produces the capability evidence.
     """
 
     model_identity: str
     runtime_identity: str
-    tokenizer_identity: str
-    context_tokens: int
-    effective_context_tokens: int
-    overhead_tokens: int
-    response_tokens: int
-    tokens_per_utf8_byte_upper_bound: int
+    tokenizer_identity: str | None
+    context_tokens: int | None
+    effective_context_tokens: int | None
+    overhead_tokens: int | None
+    response_tokens: int | None
+    tokens_per_utf8_byte_upper_bound: int | None
     evidence_sha256: str
     invocation_sha256: str
     observed_at: str
     valid_until: str
+    native_admission_identity: str | None = None
+    native_prompt_bytes: int | None = None
+    native_response_reserve_bytes: int | None = None
 
     def __post_init__(self) -> None:
-        for name in ("model_identity", "runtime_identity", "tokenizer_identity"):
+        for name in ("model_identity", "runtime_identity"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or value != value.strip():
                 raise ValueError("runtime capability identity is missing")
@@ -480,10 +485,34 @@ class VerifiedRuntimeCapacity:
             self.response_tokens,
             self.tokens_per_utf8_byte_upper_bound,
         )
-        if any(type(value) is not int or value <= 0 for value in counts):
-            raise ValueError("runtime capability requires positive verified integer bounds")
-        if self.effective_context_tokens > self.context_tokens or self.maximum_prompt_bytes <= 0:
-            raise ValueError("runtime capability leaves no verified input capacity")
+        if self.native_admission_identity is not None:
+            if (
+                not isinstance(self.native_admission_identity, str)
+                or not self.native_admission_identity.strip()
+                or self.native_admission_identity.strip() != self.native_admission_identity
+                or self.tokenizer_identity is not None
+                or any(value is not None for value in counts)
+                or type(self.native_prompt_bytes) is not int
+                or self.native_prompt_bytes <= 0
+                or type(self.native_response_reserve_bytes) is not int
+                or self.native_response_reserve_bytes <= 0
+            ):
+                raise ValueError(
+                    "native admission requires a verified prompt and response bound without mixed accounting"
+                )
+        else:
+            if (
+                not isinstance(self.tokenizer_identity, str)
+                or not self.tokenizer_identity.strip()
+                or self.tokenizer_identity.strip() != self.tokenizer_identity
+                or self.native_prompt_bytes is not None
+                or self.native_response_reserve_bytes is not None
+                or any(type(value) is not int or value <= 0 for value in counts)
+            ):
+                raise ValueError("runtime capability requires positive verified integer bounds")
+            assert self.effective_context_tokens is not None and self.context_tokens is not None
+            if self.effective_context_tokens > self.context_tokens or self.maximum_prompt_bytes <= 0:
+                raise ValueError("runtime capability leaves no verified input capacity")
         try:
             observed, expiry = datetime.fromisoformat(self.observed_at), datetime.fromisoformat(self.valid_until)
             if observed.tzinfo is None or expiry.tzinfo is None or observed >= expiry:
@@ -493,18 +522,47 @@ class VerifiedRuntimeCapacity:
 
     @property
     def maximum_prompt_bytes(self) -> int:
+        if self.native_admission_identity is not None:
+            assert self.native_prompt_bytes is not None
+            return self.native_prompt_bytes
+        assert self.effective_context_tokens is not None and self.overhead_tokens is not None
+        assert self.response_tokens is not None and self.tokens_per_utf8_byte_upper_bound is not None
         return (
             self.effective_context_tokens - self.overhead_tokens - self.response_tokens
         ) // self.tokens_per_utf8_byte_upper_bound
 
+    @property
+    def response_reserve_bytes(self) -> int:
+        if self.native_admission_identity is not None:
+            assert self.native_response_reserve_bytes is not None
+            return self.native_response_reserve_bytes
+        assert self.response_tokens is not None and self.tokens_per_utf8_byte_upper_bound is not None
+        factor = self.tokens_per_utf8_byte_upper_bound
+        return (self.response_tokens + factor - 1) // factor
+
     def document(self) -> dict[str, Any]:
-        return asdict(self)
+        # Preserve the exact old document, digest and provenance in all old receipts.
+        return {key: value for key, value in asdict(self).items() if value is not None}
 
     @classmethod
     def from_document(cls, document: Any) -> VerifiedRuntimeCapacity:
-        if not isinstance(document, dict) or set(document) != set(cls.__dataclass_fields__):
+        legacy_only = {
+            "tokenizer_identity",
+            "context_tokens",
+            "effective_context_tokens",
+            "overhead_tokens",
+            "response_tokens",
+            "tokens_per_utf8_byte_upper_bound",
+        }
+        native_only = {"native_admission_identity", "native_prompt_bytes", "native_response_reserve_bytes"}
+        fields = set(cls.__dataclass_fields__)
+        if not isinstance(document, dict):
             raise ValueError("runtime capability document schema mismatch")
-        return cls(**document)
+        if set(document) == fields - native_only:
+            return cls(**document)
+        if set(document) == fields - legacy_only:
+            return cls(**document, **dict.fromkeys(legacy_only))
+        raise ValueError("runtime capability document schema mismatch")
 
     def require_current(self, now: datetime) -> None:
         if now.tzinfo is None or not datetime.fromisoformat(self.observed_at) <= now < datetime.fromisoformat(
@@ -533,9 +591,7 @@ def runtime_invocation_digest(argv: Iterable[str]) -> str:
 
 def runtime_engineering_profile(capacity: VerifiedRuntimeCapacity) -> PromptMachineProfile:
     """Use the existing exact-byte allocator with an attested conservative bound."""
-    # Ceiling the response reserve keeps both accounting domains conservative.
-    factor = capacity.tokens_per_utf8_byte_upper_bound
-    reserve = (capacity.response_tokens + factor - 1) // factor
+    reserve = capacity.response_reserve_bytes
     return replace(
         ENGINEERING_IMPLEMENT_PROFILE,
         capability=EvidenceCapabilityConstraint(

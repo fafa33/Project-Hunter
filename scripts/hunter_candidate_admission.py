@@ -79,6 +79,74 @@ def safe_draft(pr: dict, repository: str) -> bool:
     )
 
 
+def promote_verified_candidate(
+    repository: str, token: str, pr_number: int, pr: dict[str, Any], mutation_token: str
+) -> dict[str, Any] | None:
+    """Perform only the existing Ready mutation after a trusted exact decision.
+
+    The caller owns eligibility; this adapter independently rechecks the
+    revision, node and state before mutation and confirms/rolls back afterwards.
+    """
+    if not mutation_token or pr.get("draft") is not True or not safe_draft(pr, repository):
+        return None
+    head_sha = (pr.get("head") or {}).get("sha")
+    if not head_sha:
+        return None
+    latest = governance.read_mergeability(repository, token, pr_number)
+    if (
+        not safe_draft(latest, repository)
+        or latest.get("state") != "open"
+        or latest.get("draft") is not True
+        or (latest.get("head") or {}).get("sha") != head_sha
+        or (latest.get("base") or {}).get("sha") != (pr.get("base") or {}).get("sha")
+        or latest.get("node_id") != pr.get("node_id")
+    ):
+        print(f"PR #{pr_number} stale before Ready transition")
+        return None
+    pull_request_node_id = str(latest.get("node_id") or "").strip()
+    if not pull_request_node_id:
+        print(f"PR #{pr_number} remains Draft: pull-request node id is unavailable")
+        return None
+    # The trusted admission controller owns only the Draft -> Ready transition.
+    # Exact-head/base/fork and current security/evidence checks above are
+    # mandatory; merge remains separately owner-authorized. Treat the mutation
+    # response as advisory and confirm the resulting state through a fresh
+    # primary-token read to handle ambiguous GraphQL outcomes without forging
+    # readiness.
+    mark_ready(mutation_token, pull_request_node_id)
+    try:
+        confirmed = governance.read_mergeability(repository, token, pr_number)
+    except Exception as exc:
+        # The Ready mutation may have succeeded even if the confirmation
+        # read is unavailable. Restore Draft with the already-verified node
+        # id so an API outage cannot leave an unconfirmed candidate Ready.
+        rolled_back = convert_to_draft(mutation_token, pull_request_node_id)
+        outcome = "restored Draft" if rolled_back else "Draft rollback was not confirmed"
+        print(f"PR #{pr_number} Ready confirmation read failed " f"({type(exc).__name__}: {exc}); {outcome}.")
+        return None
+    if (
+        confirmed.get("state") != "open"
+        or confirmed.get("draft") is not False
+        or (confirmed.get("head") or {}).get("sha") != head_sha
+        or (confirmed.get("base") or {}).get("sha") != (pr.get("base") or {}).get("sha")
+        or confirmed.get("node_id") != pr.get("node_id")
+    ):
+        # The privileged mutation may already have taken effect even though the
+        # candidate changed before confirmation. Restore Draft on the still-open
+        # PR so a HEAD/base/node race cannot leave an unadmitted candidate Ready.
+        if confirmed.get("state") == "open" and confirmed.get("draft") is False:
+            rollback_node_id = str(confirmed.get("node_id") or pull_request_node_id).strip()
+            if not convert_to_draft(mutation_token, rollback_node_id):
+                print(f"PR #{pr_number} Ready confirmation raced and Draft rollback was not confirmed")
+            else:
+                print(f"PR #{pr_number} Ready confirmation raced; restored Draft fail-closed")
+        else:
+            print(f"PR #{pr_number} Ready transition was not confirmed on the exact admitted candidate")
+        return None
+    print(f"PR #{pr_number} admitted and promoted Ready on exact head {head_sha}")
+    return confirmed
+
+
 def ready_checks(repository: str, token: str, head_sha: str, mergeable: bool | None, pr_number: int) -> tuple[str, str]:
     """Ready requires the same current code/security/governance checks as merge."""
     import hunter_merge_readiness_v2 as readiness
@@ -99,9 +167,6 @@ def ready_checks(repository: str, token: str, head_sha: str, mergeable: bool | N
 
     try:
         checks = paged(f"commits/{head_sha}/check-runs?filter=all", "check_runs")
-        statuses = paged(f"commits/{head_sha}/statuses")
-        governance_statuses = [s for s in statuses if s.get("context") == readiness.GOVERNANCE_CONTEXT]
-        latest = max(governance_statuses, key=lambda s: int(s.get("id") or 0)) if governance_statuses else None
         # Copilot F6 (PR #737): StaticReadinessObservation no longer defaults this to success, so it
         # must be supplied explicitly -- reusing the statuses already fetched above, never a second
         # commit-status network call, and the same trusted authentication/freshness/PR-binding
@@ -116,7 +181,6 @@ def ready_checks(repository: str, token: str, head_sha: str, mergeable: bool | N
                 mergeable=mergeable,
                 review_authority=("pending", "external LLM review is optional defense-in-depth"),
                 check_runs=tuple(checks),
-                governance_status=latest,
                 knowledge_receipt=knowledge_receipt,
                 issue_acceptance=issue_acceptance,
             )
@@ -170,19 +234,8 @@ def enforce_candidate_admission(
         if not safe_draft(pr, repository):
             print(f"PR #{pr_number} remains Draft: unsafe base/head/fork/mergeability")
             return 1
-        latest = governance.read_mergeability(repository, token, pr_number)
-        if (
-            not safe_draft(latest, repository)
-            or latest.get("state") != "open"
-            or latest.get("draft") is not True
-            or (latest.get("head") or {}).get("sha") != head_sha
-            or (latest.get("base") or {}).get("sha") != (pr.get("base") or {}).get("sha")
-            or latest.get("node_id") != pr.get("node_id")
-        ):
-            print(f"PR #{pr_number} stale before Ready transition")
-            return 1
         pre_ready_state, pre_ready_description = ready_checks(
-            repository, token, head_sha, latest.get("mergeable"), pr_number
+            repository, token, head_sha, pr.get("mergeable"), pr_number
         )
         if pre_ready_state == "pending":
             print(f"PR #{pr_number} remains Draft: pre-Ready checks are pending: {pre_ready_description}")
@@ -190,49 +243,7 @@ def enforce_candidate_admission(
         if pre_ready_state != "success":
             print(f"PR #{pr_number} remains Draft: pre-Ready checks failed: {pre_ready_description}")
             return 1
-
-        pull_request_node_id = str(latest.get("node_id") or "").strip()
-        if not pull_request_node_id:
-            print(f"PR #{pr_number} remains Draft: pull-request node id is unavailable")
-            return 1
-        # The trusted admission controller owns only the Draft -> Ready transition.
-        # Exact-head/base/fork and current security/evidence checks above are
-        # mandatory; merge remains separately owner-authorized. Treat the mutation
-        # response as advisory and confirm the resulting state through a fresh
-        # primary-token read to handle ambiguous GraphQL outcomes without forging
-        # readiness.
-        mark_ready(mutation_token, pull_request_node_id)
-        try:
-            confirmed = governance.read_mergeability(repository, token, pr_number)
-        except Exception as exc:
-            # The Ready mutation may have succeeded even if the confirmation
-            # read is unavailable. Restore Draft with the already-verified node
-            # id so an API outage cannot leave an unconfirmed candidate Ready.
-            rolled_back = convert_to_draft(mutation_token, pull_request_node_id)
-            outcome = "restored Draft" if rolled_back else "Draft rollback was not confirmed"
-            print(f"PR #{pr_number} Ready confirmation read failed " f"({type(exc).__name__}: {exc}); {outcome}.")
-            return 1
-        if (
-            confirmed.get("state") != "open"
-            or confirmed.get("draft") is not False
-            or (confirmed.get("head") or {}).get("sha") != head_sha
-            or (confirmed.get("base") or {}).get("sha") != (pr.get("base") or {}).get("sha")
-            or confirmed.get("node_id") != pr.get("node_id")
-        ):
-            # The privileged mutation may already have taken effect even though the
-            # candidate changed before confirmation. Restore Draft on the still-open
-            # PR so a HEAD/base/node race cannot leave an unadmitted candidate Ready.
-            if confirmed.get("state") == "open" and confirmed.get("draft") is False:
-                rollback_node_id = str(confirmed.get("node_id") or pull_request_node_id).strip()
-                if not convert_to_draft(mutation_token, rollback_node_id):
-                    print(f"PR #{pr_number} Ready confirmation raced and Draft rollback was not confirmed")
-                else:
-                    print(f"PR #{pr_number} Ready confirmation raced; restored Draft fail-closed")
-            else:
-                print(f"PR #{pr_number} Ready transition was not confirmed on the exact admitted candidate")
-            return 1
-        print(f"PR #{pr_number} admitted and promoted Ready on exact head {head_sha}")
-        return 0
+        return 0 if promote_verified_candidate(repository, token, pr_number, pr, mutation_token) else 1
     if admission_state == "success":
         admission_state, description = ready_checks(repository, token, head_sha, pr.get("mergeable"), pr_number)
     if admission_state == "success":

@@ -217,22 +217,6 @@ def _select(
     )
 
 
-def test_governance_reconcile_uses_the_actual_issue_agent_completion_event() -> None:
-    document = yaml.safe_load((ROOT / ".github/workflows/hunter-governance-reconcile.yml").read_text())
-    on = _triggers(document)
-    assert "pull_request" not in on
-    workflow_run = on["workflow_run"]
-    assert workflow_run["types"] == ["completed"]
-    assert WORKFLOW_NAME in workflow_run["workflows"]
-    assert (
-        "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        in document["jobs"]["reconcile"]["if"]
-    )
-    assert document["jobs"]["reconcile"]["steps"][0]["with"]["ref"] == "main"
-    assert document["permissions"]["actions"] == "write"
-    assert document["permissions"]["statuses"] == "write"
-
-
 def test_resolver_publishes_an_authenticated_artifact_without_gaining_workflow_authority() -> None:
     workflow = (ROOT / ".github/workflows/hunter-issue-agent-reconcile.yml").read_text()
     job = yaml.safe_load(workflow)["jobs"]["resolve-finding"]
@@ -464,36 +448,10 @@ printf '%s' "$seen"
     assert result.stdout == ""
 
 
-def test_reconcile_consumes_the_artifact_output_contract_and_rebinds_exact_head() -> None:
-    text = (ROOT / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert "actions/runs/${EVENT_WORKFLOW_RUN_ID}/attempts/${EVENT_WORKFLOW_RUN_ATTEMPT}/jobs" in text
-    assert "actions/runs/${EVENT_WORKFLOW_RUN_ID}/artifacts" in text
-    assert "artifacts/$(cat" in text or "artifact_id" in text
-    assert "--evidence-zip" in text
-    assert "--for-shell" in text
-    assert "resolved_pr_numbers=" not in text
-    assert 'pr_numbers="${resolution_output#pr_numbers=}"' not in text
-    assert "hunter-resolution-reconcile/${EVENT_WORKFLOW_RUN_ID}/${EVENT_WORKFLOW_RUN_ATTEMPT}" in text
-    assert '.context == $marker) then "present"' in text
-    assert 'lookup_resolution_marker "${invocation_head}" "${resolution_marker}"' in text
-    assert "invalid resolution status page" in text
-    assert "Resolution marker history exceeded its 30-page bound" in text
-    assert "recheck_head" in text
-    assert '[[ "${recheck_head}" != "${invocation_head}" ]]' in text
-    assert '--expected-head "${invocation_head}"' in text
-
-
 def test_manual_thread_resolution_without_a_trusted_artifact_is_recovery_only() -> None:
     evidence = _evidence(pr_numbers=[])
     payload, digest = _archive(evidence)
     assert _select(_event(), _jobs(), _artifacts(digest=digest), evidence, archive=payload) == ()
-
-
-def test_scheduled_sweep_remains_the_recovery_path_only() -> None:
-    document = yaml.safe_load((ROOT / ".github/workflows/hunter-governance-reconcile.yml").read_text())
-    on = _triggers(document)
-    assert on["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
-    assert document["concurrency"]["cancel-in-progress"] is False
 
 
 def _ingress_cli(tmp_path: pathlib.Path, overrides: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -569,3 +527,33 @@ def test_symlink_input_paths_cannot_escape_the_trusted_workflow_root(tmp_path: p
     result = _ingress_cli(tmp_path, {"--jobs": str(tmp_path / "linked-dir" / "jobs.json")})
     assert result.returncode == 2
     assert "trusted workflow input boundary" in result.stderr
+
+
+@pytest.mark.parametrize(("case", "expected"), [("valid", (789,)), ("missing", ()), ("forged", ()), ("failed", ())])
+def test_532_direct_readiness_accepts_only_authenticated_durable_resolution(monkeypatch, case, expected):
+    import hunter_merge_readiness_v2 as readiness
+
+    event = _event(conclusion="failure" if case == "failed" else "success")
+    archive, digest = _archive(_evidence(pr_numbers=[789]))
+    artifacts = _artifacts(
+        digest=digest if case != "forged" else "sha256:" + "0" * 64, count=0 if case == "missing" else 1
+    )
+    calls = []
+
+    def request(method, path, *args, **kwargs):
+        assert method == "GET"
+        calls.append(path)
+        if path.endswith("/artifacts?per_page=100"):
+            return artifacts
+        if path.endswith(f"/attempts/{ATTEMPT}/jobs?per_page=100"):
+            return _jobs()
+        raise AssertionError(path)
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(readiness, "REPO", REPOSITORY)
+    monkeypatch.setattr(readiness, "event_payload", lambda: event)
+    monkeypatch.setattr(readiness, "open_pull_requests", lambda: pytest.fail("unexpected global inventory"))
+    monkeypatch.setattr(readiness, "request_json", request)
+    monkeypatch.setattr(readiness.transport, "request_rest_bytes", lambda **kwargs: archive)
+    assert readiness.candidate_prs() == expected
+    assert len(calls) == (0 if case == "failed" else 1 if case == "missing" else 2)

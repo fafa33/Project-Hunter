@@ -20,7 +20,6 @@ from typing import Any
 
 import pytest
 import test_issue_agent_control as ct
-import test_issue_agent_remediation_reconcile as rr
 import test_issue_agent_remediation_resolution as rs
 import test_issue_agent_remediation_roles as rt
 
@@ -41,10 +40,15 @@ from hunter.evidence_intelligence.engineering_context_authority import (
 from hunter.task_scope import TaskScopeContract
 
 KNOWN = "DFF-001"
-NEW_FAMILY = {
-    "title": "guard-accepts-a-repeated-value",
-    "invariant": "a guard rejects a value it has already seen",
-}
+
+
+def new_family() -> dict[str, Any]:
+    return {
+        "title": "guard-accepts-a-repeated-value",
+        "invariant": "a guard rejects a value it has already seen",
+    }
+
+
 TEST = rt.TEST_ID
 OTHER_TEST = rt.OTHER_TEST_ID
 SECOND_AUTHORIZATION = "hunter-issue-agent-authorization:" + "e" * 64
@@ -195,7 +199,7 @@ class Loop:
     def detect(self, known: knowledge.KnowledgeView) -> control.RemediationCandidate:
         """One reconcile pass: a fresh store, then the real eligibility decision at the PR's current head."""
 
-        facts = rr.Facts().open_pr(head=self.head)
+        facts = ct.Facts().open_pr(head=self.head)
         candidate = control.eligible_remediation(
             facts,
             ct.CONFIG,
@@ -536,7 +540,7 @@ def test_a_moved_pull_request_head_is_never_remediated(tmp_path: Path, unprivile
     loop = Loop(tmp_path)
     store = loop.restart("ingest")
     ingest_twice(store, observation(4242, family=KNOWN, reviewed_head=loop.head))
-    facts = rr.Facts().open_pr(head="8" * 40)
+    facts = ct.Facts().open_pr(head="8" * 40)
     assert (
         control.eligible_remediation(facts, ct.CONFIG, read_issue(loop.restart("detect")), loop.known(), rt.ISSUE)
         is None
@@ -554,7 +558,7 @@ def test_an_ambiguous_mapping_is_never_remediated(tmp_path: Path, unprivileged: 
     assert classification is not None and classification["outcome"] == "ambiguous"
     assert (
         control.eligible_remediation(
-            rr.Facts().open_pr(head=loop.head),
+            ct.Facts().open_pr(head=loop.head),
             ct.CONFIG,
             read_issue(loop.restart("detect")),
             known,
@@ -663,7 +667,7 @@ def test_a_new_family_finding_and_the_prevention_knowledge_reach_the_next_task(
 
     run_b = loop.remediate(
         identity_b,
-        {"new_family": NEW_FAMILY},
+        {"new_family": new_family()},
         authorization_id=SECOND_AUTHORIZATION,
         signing_key=signing,
         guard=rt.OTHER_GUARD,
@@ -687,7 +691,7 @@ def test_a_new_family_finding_and_the_prevention_knowledge_reach_the_next_task(
         rt.git(loop.repos["trusted"], "show", f"{run_b['publication'].head_sha}:docs/DEFECT_REGISTRY.json")
     )
     created = next(item for item in registry_b["families"] if item["id"] != KNOWN)
-    assert created["invariant"] == NEW_FAMILY["invariant"]
+    assert created["invariant"] == new_family()["invariant"]
     assert created["lifecycle"] == "regression-tested"
     assert created["regression_evidence"] == [OTHER_TEST]
     dispositions_b = json.loads(
@@ -702,7 +706,7 @@ def test_a_new_family_finding_and_the_prevention_knowledge_reach_the_next_task(
 
     # §5.5: the invariant of the brand-new family is prevention knowledge a later task receives.
     overlay = knowledge.overlay_families(after)
-    assert any(entry["invariant"] == NEW_FAMILY["invariant"] for entry in overlay)
+    assert any(entry["invariant"] == new_family()["invariant"] for entry in overlay)
 
 
 def test_a_later_task_receives_the_open_finding_prevention_before_its_model_runs(

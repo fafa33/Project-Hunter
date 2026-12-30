@@ -43,7 +43,7 @@ def _install_green(monkeypatch, pr: dict | None = None, *, mock_knowledge_receip
         monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda _sha, _number, **_kw: ("success", "verified"))
     monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (501,))
     monkeypatch.setattr(core, "review_authority_state", lambda _sha, _number, **_kwargs: ("success", "reviewed"))
-    monkeypatch.setattr(core, "candidate_admission_state", lambda _sha, _number: ("success", "admitted"))
+    monkeypatch.setattr(core, "candidate_admission_state", lambda _sha, _number, *_mode: ("success", "admitted"))
 
 
 def test_green_current_state_is_merge_ready(monkeypatch):
@@ -1157,7 +1157,7 @@ def test_owner_merge_guard_rejects_dirty_or_unpushed_intended_head(monkeypatch):
 @pytest.mark.parametrize("final_head_matches", [True, False])
 def test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head(monkeypatch, final_head_matches):
     head = _install_owner_evidence(monkeypatch, number=562, final_head=None if final_head_matches else "c" * 40)
-    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture", "b" * 40, ""])
     monkeypatch.setattr(
         core.subprocess, "run", lambda *_args, **_kwargs: type("Result", (), {"stdout": next(outputs)})()
     )
@@ -1228,35 +1228,25 @@ def test_review_disposition_wording_does_not_change_readiness_predicates():
 
 
 def test_merge_readiness_reconciles_both_exact_head_preflight_completions(monkeypatch):
+    # Historical selector name retained: only the existing active producer is
+    # now authoritative. Missing association never wakes a sweep.
     import yaml
 
     workflow = yaml.safe_load(
         (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-merge-readiness.yml").read_text()
     )
-    triggers = workflow.get("on", workflow.get(True))
-    completed = triggers["workflow_run"]["workflows"]
-    assert "Hunter / Pre-PR Preflight" in completed
+    completed = workflow.get("on", workflow.get(True))["workflow_run"]["workflows"]
+    assert "Hunter / Pre-PR Preflight" not in completed
     assert "Hunter / Trusted Preflight Upgrade" in completed
     assert "Hunter / Issue Agent Knowledge" in completed
-    monkeypatch.setattr(
-        core, "event_payload", lambda: {"workflow_run": {"name": "Hunter / Issue Agent Knowledge", "pull_requests": []}}
-    )
-    monkeypatch.setattr(
-        core,
-        "open_pull_requests",
-        lambda: (_ for _ in ()).throw(AssertionError("must not sweep when association is empty")),
-    )
-    # Empty authoritative association returns empty tuple
-    assert core.candidate_prs() == ()
-    assert "|| 'sweep'" in workflow["concurrency"]["group"]
-    for name in ("Hunter / Pre-PR Preflight", "Hunter / Trusted Preflight Upgrade"):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(core, "open_pull_requests", lambda: pytest.fail("unexpected inventory read"))
+    monkeypatch.setattr(core, "open_prs_for_head", lambda *_: pytest.fail("unbound proof must not search"))
+    for name in ("Hunter / Issue Agent Knowledge", "Hunter / Trusted Preflight Upgrade"):
         monkeypatch.setattr(
-            core,
-            "event_payload",
-            lambda name=name: {"workflow_run": {"name": name, "head_sha": "e" * 40, "pull_requests": []}},
+            core, "event_payload", lambda name=name: {"workflow_run": {"name": name, "pull_requests": []}}
         )
-        monkeypatch.setattr(core, "open_prs_for_head", lambda _sha: (582,))
-        assert core.candidate_prs() == (582,)
+        assert core.candidate_prs() == ()
 
 
 @pytest.mark.parametrize("payload", [None, [], "invalid", {}, {"check_runs": "bad"}, {"check_runs": [None]}])
@@ -1604,7 +1594,7 @@ def test_incomplete_hosted_publisher_stops_before_api(monkeypatch):
 @pytest.mark.parametrize(
     "app,head,conclusion,expected",
     [
-        (57789, "a", "success", "pending"),
+        (57789, "a", "success", "success"),
         (15368, "b", "success", "pending"),
         (99999, "a", "success", "pending"),
         (None, "a", "success", "pending"),
@@ -1701,9 +1691,255 @@ def test_scoped_recovery_refuses_unverified_green_status(monkeypatch):
 
 def test_rejected_guard_stops_before_final_read(monkeypatch):
     head = _install_owner_evidence(monkeypatch)
-    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture"])
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture", "b" * 40, ""])
     monkeypatch.setattr(core.subprocess, "run", lambda *a, **kw: type("Result", (), {"stdout": next(outputs)})())
     rejected = core.CompletionVerdict(False, "MERGE_NOT_READY", "missing receipt")
     monkeypatch.setattr(core, "_merge_completion", lambda *a, **kw: rejected)
     monkeypatch.setattr(core, "request_json", lambda *a, **kw: pytest.fail("unnecessary final read"))
     assert core.owner_merge_guard(848) == rejected
+
+
+@pytest.mark.parametrize(
+    ("native_conclusion", "provenance", "expected"),
+    [
+        ("success", True, True),
+        ("failure", True, False),
+        ("success", False, False),
+    ],
+)
+def test_532_readiness_uses_actual_native_rules_without_derived_status_pin(
+    monkeypatch, native_conclusion, provenance, expected
+):
+    import hunter_github_contract as hgcc
+
+    head = _install_owner_evidence(monkeypatch, provenance=provenance)
+    rules = [
+        {
+            "type": "required_status_checks",
+            "parameters": {
+                "required_status_checks": [
+                    {"context": "Quality Gates", "integration_id": 15368},
+                    {"context": "dependency-review"},
+                ]
+            },
+        },
+        {
+            "type": "code_scanning",
+            "parameters": {
+                "code_scanning_tools": [
+                    {"tool": "CodeQL", "security_alerts_threshold": "high_or_higher", "alerts_threshold": "errors"}
+                ]
+            },
+        },
+    ]
+    contract = {
+        "rulesets": [
+            {
+                "target": "branch",
+                "bypass_actors": [],
+                "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+                "rules": rules,
+            }
+        ]
+    }
+    monkeypatch.setattr(hgcc, "observe_contract", lambda *a, **k: contract)
+    runs = [
+        _green_check("Quality Gates", 1) | {"head_sha": head, "app": {"id": 15368}},
+        _green_check("dependency-review", 2) | {"head_sha": head, "app": {"id": 15368}},
+        _green_check("CodeQL", 3) | {"head_sha": head, "app": {"id": 57789}, "conclusion": native_conclusion},
+    ]
+    monkeypatch.setattr(core, "all_check_runs", lambda *a, **k: runs)
+    verdict = core.decide_completion(501)
+    assert verdict is not None and verdict.accepted is expected
+
+
+def test_532_automatic_draft_eligibility_does_not_require_its_own_result(monkeypatch):
+    head = _install_owner_evidence(monkeypatch, provenance=False)
+    pr = _pr() | {"draft": True, "base": {"ref": "main", "sha": "b" * 40}}
+    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda *a, **k: ("pending", "no review receipt yet"))
+    monkeypatch.setattr(core, "issue_acceptance_state", lambda *a, **k: ("pending", "not yet reviewed"))
+    # No ready status may be required to determine whether a Draft can be
+    # promoted. The same canonical protected evidence remains obligatory.
+    admission = core._merge_completion(501, pr, head, token="fixture", prepare_draft=True)
+    assert admission.accepted and admission.state == "CODE_ADMITTED"
+    assert not core._merge_completion(501, pr, head, token="fixture").accepted
+    assert not core._merge_completion(501, pr | {"draft": False}, head, token="fixture").accepted
+
+
+def test_532_only_exact_existing_trusted_event_wakes_readiness_without_sweep(monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
+    monkeypatch.setattr(core, "open_pull_requests", lambda: pytest.fail("unexpected global inventory"))
+    event = {
+        "workflow_run": {
+            "name": "Hunter / Trusted Preflight Upgrade",
+            "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+            "event": "pull_request_target",
+            "head_repository": {"full_name": "fafa33/Project-Hunter"},
+            "head_sha": "a" * 40,
+            "pull_requests": [{"number": 501, "head": {"sha": "a" * 40}, "base": {"ref": "main"}}],
+        }
+    }
+    monkeypatch.setattr(core, "event_payload", lambda: event)
+    assert core.candidate_prs() == (501,)
+    event["workflow_run"]["pull_requests"].append({"number": 502})
+    assert core.candidate_prs() == ()
+    event["workflow_run"]["pull_requests"] = [{"number": 501, "head": {"sha": "a" * 40}, "base": {"ref": "main"}}]
+    event["workflow_run"]["head_repository"]["full_name"] = "foreign/repo"
+    assert core.candidate_prs() == ()
+
+
+def test_532_only_existing_bounded_sweep_can_read_inventory(monkeypatch):
+    calls = []
+
+    def request(method, path):
+        calls.append(path)
+        assert method == "GET"
+        return [{"number": n} for n in range(1, 101)] if path.endswith("page=1") else [{"number": 101}]
+
+    monkeypatch.setattr(core, "request_json", request)
+    assert core.open_pull_requests() == tuple(range(1, 102))
+    assert len(calls) == 2
+
+    def saturated(method, path):
+        page = int(path.rsplit("=", 1)[1])
+        return [{"number": 100 * (page - 1) + n} for n in range(1, 101)]
+
+    monkeypatch.setattr(core, "request_json", saturated)
+    with pytest.raises(RuntimeError, match="bounded page budget"):
+        core.open_pull_requests()
+
+
+@pytest.mark.parametrize("reply", [None, {"not": "an array"}, [{"number": 0}], [{"number": 1}, {"number": 1}]])
+def test_532_inventory_rejects_malformed_or_duplicate_prs(monkeypatch, reply):
+    monkeypatch.setattr(core, "request_json", lambda *_: reply)
+    with pytest.raises(RuntimeError):
+        core.open_pull_requests()
+
+
+def test_532_confirmed_core_quota_stops_before_next_candidate(monkeypatch):
+    attempted = []
+    monkeypatch.setattr(core, "_owner_receipt_run", lambda: None)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(core, "candidate_prs", lambda: (501, 502))
+    monkeypatch.setattr(core, "publish", lambda *_a, **_kw: pytest.fail("quota exhaustion cannot publish"))
+
+    def decide(number, **kwargs):
+        attempted.append(number)
+        raise core.transport.GitHubUnavailable(
+            "quota",
+            attempts=0,
+            last=core.transport.GitHubRequestError("exhausted", category="transient", quota_exhausted=True),
+        )
+
+    monkeypatch.setattr(core, "decide", decide)
+    assert core.main() == 1
+    assert attempted == [501]
+
+
+def test_532_readiness_keeps_native_event_authority_and_scoped_existing_mutation():
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    assert "pull_request" not in events and "repository_dispatch" not in events
+    assert set(events["pull_request_target"]["types"]) == {
+        "opened",
+        "reopened",
+        "synchronize",
+        "ready_for_review",
+        "converted_to_draft",
+    }
+    assert set(events["workflow_run"]["workflows"]) == {
+        "CI",
+        "Dependency review",
+        "Hunter / Issue Agent Knowledge",
+        "Hunter / Issue Agent Reconcile",
+        "Hunter / Trusted Preflight Upgrade",
+        "CodeQL",
+        "CodeQL default setup bridge",
+    }
+    assert events["schedule"] == [{"cron": "7,22,37,52 * * * *"}]
+    assert set(events["workflow_dispatch"]["inputs"]) == {"pr_number"}
+    job = workflow["jobs"]["controller"]
+    assert job["if"].startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+    assert workflow["permissions"]["actions"] == "read"
+    assert workflow["permissions"]["security-events"] == "read"
+    assert {k for k, v in workflow["permissions"].items() if v == "write"} == {"statuses"}
+    steps = job["steps"]
+    checkout = steps[0]
+    assert checkout["with"]["ref"] == "${{ github.workflow_sha }}"
+    assert checkout["with"]["persist-credentials"] is False
+    app = next(step for step in steps if step.get("id") == "admission-token")
+    assert app["with"]["permission-contents"] == app["with"]["permission-pull-requests"] == "write"
+    assert app["with"]["app-id"] == "${{ vars.HUNTER_APP_ID }}"
+    publish_step = next(step for step in steps if step.get("id") == "publish")
+    assert publish_step["run"] == "python scripts/hunter_merge_readiness_v2.py"
+    assert publish_step["env"]["HUNTER_APP_MUTATION_TOKEN"] == "${{ steps.admission-token.outputs.token }}"
+    upload = next(step for step in steps if "actions/upload-artifact@" in step.get("uses", ""))
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert "steps.publish.outputs.receipt_required" in upload["if"]
+    assert upload["with"]["name"] == "hunter-owner-readiness-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert all("hunter_review_orchestrator.py ensure" not in step.get("run", "") for step in steps)
+
+
+def test_532_native_knowledge_handoff_remains_direct_without_retired_shell():
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/hunter-merge-readiness.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    assert "Hunter / Issue Agent Knowledge" in events["workflow_run"]["workflows"]
+    assert "Hunter Governance Review Reconcile" not in events["workflow_run"]["workflows"]
+    condition = workflow["jobs"]["controller"]["if"]
+    assert "github.event.workflow_run.conclusion != 'success'" in condition
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    assert ".github/workflows/hunter-issue-agent-knowledge.yml" in condition
+    assert not (root / ".github/workflows/hunter-governance-reconcile.yml").exists()
+    assert not (root / ".github/workflows/hunter-governance-review.yml").exists()
+
+
+def test_532_protected_automatic_ready_uses_existing_mutation_and_never_greenlights_merge(monkeypatch):
+    import hunter_candidate_admission as admission
+
+    head = _install_owner_evidence(monkeypatch, provenance=False)
+    base = "b" * 40
+    repo = {"full_name": "fafa33/Project-Hunter"}
+    pr = _pr() | {
+        "draft": True,
+        "node_id": "PR_node",
+        "head": {"sha": head, "repo": repo},
+        "base": {"sha": base, "ref": "main", "repo": repo},
+    }
+    observed = core.LiveReadinessObservation(501, pr, head)
+    receipts = {"controller_sha": base, "run_id": 88, "run_attempt": 1, "receipts": []}
+    monkeypatch.setattr(core, "_owner_receipt_run", lambda: receipts)
+    monkeypatch.setattr(core, "candidate_prs", lambda: (501,))
+    monkeypatch.setenv("HUNTER_APP_MUTATION_TOKEN", "scoped-existing-token")
+    monkeypatch.setattr(
+        core,
+        "decide",
+        lambda number, **kw: (kw["observations"].append(observed) or (head, core.Decision("pending", "Draft"))),
+    )
+    states = iter([pr, pr | {"draft": False}])
+    monkeypatch.setattr(admission.governance, "read_mergeability", lambda *a: next(states))
+    mutations = []
+    monkeypatch.setattr(admission, "mark_ready", lambda token, node: mutations.append((token, node)) or True)
+    publications = []
+    monkeypatch.setattr(core, "publish", lambda sha, decision, **kw: publications.append((sha, decision)))
+    assert core.main() == 0
+    assert mutations == [("scoped-existing-token", "PR_node")]
+    assert publications == [
+        (head, core.Decision("pending", "Exact candidate promoted for review; final readiness pending"))
+    ]
+    assert receipts["receipts"] == []
+
+
+def test_532_owner_guard_refuses_candidate_code_as_its_own_controller(monkeypatch):
+    head = _install_owner_evidence(monkeypatch, number=501)
+    outputs = iter(["", head, "topic", f"{head}\trefs/heads/topic", "fixture", head, ""])
+    monkeypatch.setattr(core.subprocess, "run", lambda *a, **k: type("Result", (), {"stdout": next(outputs)})())
+    monkeypatch.setattr(core, "_merge_completion", lambda *a, **k: pytest.fail("candidate became its own authority"))
+    verdict = core.owner_merge_guard(501)
+    assert not verdict.accepted and verdict.state == "UNTRUSTED_CONTROLLER"

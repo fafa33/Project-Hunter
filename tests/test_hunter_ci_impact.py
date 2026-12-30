@@ -1,5 +1,12 @@
+import json
+import subprocess
+from pathlib import Path
+
+import hunter_ci_impact as impact
 import pytest
+from canonicalization_test_support import ReadOnlyRun, _assert_reader_only, _git, _observation, _read_plan, _seed_origin
 from hunter_ci_impact import classify_review_metadata_only, select_tests
+from test_issue_575_root_cause_boundaries import _committed_candidate_repo, _run_preventive_cli
 
 
 def test_class_qualified_selector_matches_junit_classname():
@@ -3590,3 +3597,126 @@ def test_532_canonicalization_transport_has_actual_independent_dependency_bounda
     assert not limited.unknown_paths
     shared = dependency_impact(root, (support,))
     assert {heavy, transport} <= set(shared.affected_paths)
+
+
+@pytest.fixture
+def full_origin_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # Only the actual DPM executable admission contracts need the entire
+    # tracked candidate surface. They remain real full-tree obligations.
+    tracked = tuple(filter(None, subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")))
+    return _seed_origin(tmp_path, monkeypatch, tracked)
+
+
+def test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed(tmp_path: Path) -> None:
+    """The retired nested writer no longer reformats DPM's authoritative diagnostic."""
+    report = tmp_path / "report.xml"
+    report.write_text(
+        '<testsuite tests="3" failures="2" skipped="1">'
+        '<testcase classname="tests.test_contract" name="test_pending"><skipped/></testcase>'
+        '<testcase classname="tests.test_contract" name="test_real"><failure message="untrusted raw detail">'
+        "tests/test_contract.py:51: AssertionError</failure></testcase>"
+        '<testcase classname="tests.test_contract" name="test_foreign"><failure>'
+        "../foreign.py:19: AssertionError</failure></testcase></testsuite>"
+    )
+    outcomes = impact._junit_counts(report, "tests/test_contract.py")["outcomes"]
+    rows = {row["name"]: row for row in outcomes}
+    assert rows["test_real"]["status"] == "failed" and rows["test_real"]["failure_line"] == 51
+    assert rows["test_pending"]["status"] == "skipped" and "failure_line" not in rows["test_pending"]
+    assert rows["test_foreign"]["status"] == "failed" and "failure_line" not in rows["test_foreign"]
+    wire = json.dumps(outcomes)
+    assert len(wire) < 400 and all(value not in wire for value in ("untrusted", "raw detail", "../foreign.py"))
+
+
+def test_candidate_refuses_missing_committed_preventive_selector(full_origin_repo, tmp_path):
+    """The same real canonical DPM executor refuses a missing committed selector."""
+
+    seed = tmp_path / "seed"
+    obligations, error = impact.load_obligations(seed)
+    assert not error
+    selector = next(
+        s
+        for o in obligations
+        for s in o["selectors"]
+        if s.startswith("tests/test_issue_575_preventive_obligations.py::")
+    )
+    _git(["rm", selector.split("::")[0]], cwd=seed)
+    _git(["commit", "-qm", "remove mandatory committed selector"], cwd=seed)
+    record, code = impact.execute_obligations(
+        seed, ({"id": "PO-MISSING", "selectors": (selector,)},), include_consumers=False
+    )
+    assert code != 0 and record["outcome"] == "blocked" and selector in record["selectors"]
+
+
+def test_propose_accepts_registry_extension_sharing_preventive_family(full_origin_repo, tmp_path):
+    """A second valid obligation in one family remains admitted by canonical DPM."""
+
+    seed = tmp_path / "seed"
+    path = seed / "docs/DEFECT_REGISTRY.json"
+    registry = json.loads(path.read_text())
+    original = next(o for o in registry["preventive_obligations"] if o["id"] == "PO-794-REGISTRY-EXTENSION")
+    new_selector = "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence"
+    registry["preventive_obligations"].append({**original, "id": "PO-900-SHARED-FAMILY", "selectors": [new_selector]})
+    pre = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    path.write_text(json.dumps(registry))
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-qm", "valid shared-family obligation extension"], cwd=seed)
+    post = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=seed, text=True).strip()
+    _git(["push", "origin", "main"], cwd=seed)
+    obligations, error = impact.load_obligations(seed)
+    assert not error and {original["id"], "PO-900-SHARED-FAMILY"} <= {o["id"] for o in obligations}
+    selected = impact.registry_contract_obligations(seed, pre, post)
+    assert new_selector in {s for o in selected for s in o["selectors"]}
+    recorder = ReadOnlyRun()
+    result = _read_plan(full_origin_repo, seed, 991, [_observation(991)], recorder)
+    assert result["state"] == "PENDING_DELTA"
+    _assert_reader_only(recorder)
+
+
+def test_discovery_preventive_cli_executes_every_mandatory_selector(tmp_path: Path) -> None:
+    """The registered discovery path must execute both selectors, never skip them."""
+    root = _committed_candidate_repo(tmp_path)
+    record = _run_preventive_cli(root, "src/hunter/discovery/providers.py")
+    assert record["outcome"] == "passed", record
+    # PO-575-E binds the DFF-064 recurrence: a failing network pool endpoint must
+    # be deferred while the rest of the GeckoTerminal scan advances.
+    # PO-575-F binds the DFF-075 identity refresh: bounded rediscovery and pagination provenance.
+    assert {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"} <= set(record["obligations"])
+    # Registry-guarded families add derived obligations for the same guard files;
+    # they extend execution and never replace an authored PO-575 obligation.
+    assert all(
+        item.startswith(impact.DERIVED_OBLIGATION_PREFIX) or item in {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"}
+        for item in record["obligations"]
+    )
+    # 5 authored test_inputs: 2 for PO-575-F selectors + 1 onchain (PO-575-E) + 1 each for PO-575-B,C
+    assert len(record["test_inputs"]) >= 5
+    assert all(item["tests"] > 0 for item in record["test_inputs"])
+    assert all(item["skipped"] == 0 for item in record["test_inputs"])
+    assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
+    assert record["evidence_digest"] == impact.evidence_digest(
+        {key: value for key, value in record.items() if key != "evidence_digest"}
+    )
+
+
+def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path) -> None:
+    """The canonical onchain obligations must execute against real product APIs."""
+    root = _committed_candidate_repo(tmp_path)
+    record = _run_preventive_cli(
+        root,
+        "src/hunter/onchain/engine.py",
+        "src/hunter/onchain/evidence.py",
+        "src/hunter/onchain/repository.py",
+        "tests/test_onchain_capital_flow_acquisition.py",
+    )
+    assert record["outcome"] == "passed", record
+    # PO-575-A (DFF-087) and PO-575-D (DFF-073/DFF-076/DFF-099 recurrences) both apply.
+    assert {"PO-575-A", "PO-575-D"} <= set(record["obligations"])
+    # Derived proofs for the same guard files execute in addition, never instead.
+    assert all(
+        item.startswith(impact.DERIVED_OBLIGATION_PREFIX)
+        or item in {"PO-575-A", "PO-575-D", "PO-587-ONCHAIN-EVIDENCE-PARITY"}
+        for item in record["obligations"]
+    )
+    assert len(record["test_inputs"]) >= 7
+    assert all(item["tests"] > 0 for item in record["test_inputs"])
+    assert all(item["skipped"] == 0 for item in record["test_inputs"])
+    assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])

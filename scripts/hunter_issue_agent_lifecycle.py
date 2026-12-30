@@ -53,6 +53,7 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
 # Only the repository-pinned existing authorization issuer may attest it.
 RUNTIME_CAPACITY_EVIDENCE_ENV = "HUNTER_ISSUE_AGENT_RUNTIME_CAPACITY_EVIDENCE"
 RUNTIME_CAPACITY_DOMAIN = b"hunter-issue-agent-runtime-capacity-v1:"
+RUNTIME_NATIVE_CAPACITY_DOMAIN = b"hunter-issue-agent-runtime-capacity-v2:"
 STATE_SIGNING_KEY_ENV = "HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY"
 HANDOFF_KEY_ENV = "HUNTER_ISSUE_AGENT_HANDOFF_KEY"
 #: ADR 0041 F3: X_FB, held only by the fallback executor environment on the attested Mac.
@@ -118,8 +119,9 @@ def _runtime_capacity_evidence(
             raise ValueError("noncanonical capability evidence")
         claims = {key: value for key, value in envelope.items() if key != "issuer_signature"}
         signature = envelope["issuer_signature"]
+        version = claims["schema_version"]
         if (
-            claims["schema_version"] != "hunter-issue-agent-runtime-capacity-v1"
+            version not in {"hunter-issue-agent-runtime-capacity-v1", "hunter-issue-agent-runtime-capacity-v2"}
             or claims["repository"] != configuration.repository
             or type(claims["repository_id"]) is not int
             or claims["repository_id"] != configuration.repository_id
@@ -127,10 +129,17 @@ def _runtime_capacity_evidence(
             or re.fullmatch(r"[0-9a-f]{128}", signature) is None
         ):
             raise ValueError("capability scope or signature mismatch")
+        domain = (
+            RUNTIME_NATIVE_CAPACITY_DOMAIN
+            if version == "hunter-issue-agent-runtime-capacity-v2"
+            else RUNTIME_CAPACITY_DOMAIN
+        )
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(configuration.authorization_verifying_key)).verify(
-            bytes.fromhex(signature), RUNTIME_CAPACITY_DOMAIN + state.canonical_json(claims)
+            bytes.fromhex(signature), domain + state.canonical_json(claims)
         )
         capacity = VerifiedRuntimeCapacity.from_document(claims["capacity"])
+        if (capacity.native_admission_identity is not None) != (version == "hunter-issue-agent-runtime-capacity-v2"):
+            raise ValueError("runtime admission method does not match signed proof version")
         capacity.require_current(datetime.now(UTC))
         if argv is not None and runtime_invocation_digest(argv) != capacity.invocation_sha256:
             raise ValueError("runtime invocation differs from attestation")

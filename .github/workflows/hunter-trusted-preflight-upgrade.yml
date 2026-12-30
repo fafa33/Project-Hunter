@@ -189,6 +189,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           VALIDATION_RESULT: ${{ needs.validate-candidate.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -311,11 +312,14 @@ jobs:
           else:
               raise RuntimeError("trusted exact-run terminal validation evidence unavailable")
           outcome = "timeout" if conclusion == "timed_out" else state
+          if not all(re.fullmatch(r"[0-9a-f]{40}", os.environ[key]) for key in ("HEAD_SHA", "BASE_SHA")):
+              raise RuntimeError("invalid trusted proof revision")
           claims = {
-              "schema": "hunter.trusted-candidate-outcome/1",
+              "schema": "hunter.trusted-candidate-outcome/2",
               "repository": os.environ["GH_REPO"],
               "pr": int(os.environ["PR_NUMBER"]),
               "head_sha": os.environ["HEAD_SHA"],
+              "base_sha": os.environ["BASE_SHA"],
               "workflow": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
               "run_id": run_id,
               "run_attempt": attempt,

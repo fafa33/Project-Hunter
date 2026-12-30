@@ -31,6 +31,7 @@ from typing import Any
 
 from hunter_resolution_reconcile_ingress import _evidence_document, _parse_pr_numbers, _positive_int
 
+REVIEW_RELATIVE_PATH = ".hunter/pre-ready-hostile-review.json"
 HANDOFF_SCHEMA = "hunter-readiness-handoff-v1"
 HANDOFF_FILE = "readiness-handoff.json"
 

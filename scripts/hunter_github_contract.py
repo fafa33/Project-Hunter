@@ -176,6 +176,35 @@ def required_checks(contract: dict[str, Any], *, target_ref: str | None = None) 
     return result
 
 
+def native_codeql_required(contract: dict[str, Any], *, target_ref: str) -> bool:
+    """Observe the native CodeQL rule; it is not a commit-status context.
+
+    Require at least the existing high-alert/error protection, never treat an
+    unknown/malformed rule or bypass as equivalent. The same native security
+    check must then succeed on the exact candidate by the consumer.
+    """
+    required = False
+    for ruleset in contract["rulesets"]:
+        if not _applies_to_ref(ruleset, target_ref):
+            continue
+        if ruleset.get("bypass_actors") != []:
+            raise ValueError("Applicable ruleset bypass actors must be explicitly empty")
+        for rule in ruleset["rules"]:
+            if rule.get("type") != "code_scanning":
+                continue
+            tools = (rule.get("parameters") or {}).get("code_scanning_tools")
+            if not isinstance(tools, list) or not all(isinstance(tool, dict) for tool in tools):
+                raise ValueError("Malformed native code-scanning contract")
+            for tool in tools:
+                if tool.get("tool") == "CodeQL":
+                    required |= tool.get("security_alerts_threshold") in (
+                        "high_or_higher",
+                        "medium_or_higher",
+                        "all",
+                    ) and tool.get("alerts_threshold") in ("errors", "errors_and_warnings", "all")
+    return required
+
+
 def verify_required_checks(
     contract: dict[str, Any],
     runs: list[dict[str, Any]],

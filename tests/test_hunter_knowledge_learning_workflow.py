@@ -1,6 +1,23 @@
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
+from test_issue_agent_knowledge import (
+    KEY,
+    REVIEWERS,
+    TRUST,
+    ingest_with_receipt,
+    knowledge,
+    receipt_observation,
+    recorded_by,
+    state,
+    trusted,
+    write,
+)
+from test_issue_agent_knowledge import (
+    store as store,
+)
 
 WORKFLOW_PATH = Path(".github/workflows/hunter-knowledge-learning.yml")
 COLLECTOR = Path("scripts/hunter_collect_learning_observations.py").read_text()
@@ -849,3 +866,266 @@ def test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending(
     assert handoff["target"] == target
     assert handoff["pr_numbers"] == ([561] if eligible else [])
     assert "handoff_ready=true" in out.read_text()
+
+
+def _assert_pr788_receipt_promotes(store: state.GitLedgerStore, comment: int, path: str, selector: str) -> None:
+    from hunter_issue_agent_lifecycle import _registry_applicability
+
+    head = "b885e3ff5fd77592a378402e86db783b6ddbc6b9"
+    event = receipt_observation(
+        comment,
+        family="DFF-075",
+        path=path,
+        receipt_affected_path=path,
+        receipt_fix_reference=head,
+        receipt_regression_evidence=[f"tests/test_discovery_identity_handoff.py::{selector}"],
+    )
+    view, _, _ = ingest_with_receipt(store, event, exact_head=head)
+    identity = knowledge.finding_id(1, 561, comment)
+    assert view.findings[identity].receipt["outcome"] == "pending-adjudication"
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [event],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=head,
+    )
+    assert not refusals
+    _, view, _ = write(store, *writes, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is not None
+    assert view.findings[identity].receipt["family_id"] == "DFF-075"
+    assert view.findings[identity].proven is None
+
+    current_head = "265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b"
+    promotion = knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head)
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [{**event, "receipt_fix_reference": current_head}],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=current_head,
+    )
+    assert not refusals
+    assert len(writes) == 1
+    assert writes[0].kind == "knowledge_receipt_superseded"
+    assert writes[0].evidence["previous_receipt_sha256"] == promotion
+    _, view, _ = write(store, *writes, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is None
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=current_head)
+
+
+def test_pr788_engine_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983588, "src/hunter/discovery/engine.py", "test_bounded_rediscovery_preserves_accepted_lifecycle"
+    )
+
+
+def test_pr788_provider_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983595, "src/hunter/discovery/providers.py", "test_paginated_source_refresh_preserves_identity"
+    )
+
+
+def _fixture_registry_commit(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "trusted-registry"
+    repo.mkdir()
+    registry = repo / "docs" / "DEFECT_REGISTRY.json"
+    registry.parent.mkdir()
+    registry.write_bytes(Path("docs/DEFECT_REGISTRY.json").read_bytes())
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "docs/DEFECT_REGISTRY.json"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "test fixture registry",
+        ],
+        check=True,
+    )
+    return registry, subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+
+def test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter(
+    store: state.GitLedgerStore,
+    tmp_path: Path,
+) -> None:
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    registry, writer_head = _fixture_registry_commit(tmp_path)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingestion, refused = knowledge.ingestion_writes(
+        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    assert not refused
+    receipts, refused = knowledge.receipt_writes(
+        view,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    receipt = next(w for w in receipts if w.kind == "knowledge_receipt")
+    assert receipt.evidence["adjudication"]["source"] == raw["owner_adjudication"]
+    assert receipt.evidence["adjudication"]["scoped_clause"]["canonical_clause"].startswith("Endpoint identity")
+    # Default production append has no v2 authorization and must not mutate on this refusal.
+    with pytest.raises(state.LedgerCorruptError, match="v2"):
+        write(store, *ingestion, *receipts, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
+    head, view, written = knowledge.append(
+        store,
+        [*ingestion, *receipts],
+        trust=TRUST,
+        provenance=trusted,
+        signing_key=KEY,
+        recorded_by={**recorded_by(), "role": "knowledge-ingest", "head_sha": writer_head},
+        recorded_at="2026-10-04T12:00:00Z",
+        v2_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert head and written >= 2
+    _, restored = knowledge.read(store, trust=TRUST, provenance=trusted)
+    identity = knowledge.finding_id(1, 861, 5057007273)
+    logical = restored.findings[identity].receipt
+    assert logical is not None and logical["adjudication"] == receipt.evidence["adjudication"]
+    assert restored.findings[identity].receipt_digest == state.sha256_hex(state.canonical_json(dict(receipt.evidence)))
+    assert (
+        knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["source_event_head_sha"]) is None
+    )
+    # Historical scoped learning does not grant live manual resolution to a consumer
+    # that has not independently authenticated the current exact owner reply.
+    assert knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["reviewed_head_sha"]) is None
+    assert (
+        knowledge.verified_manual_adoption_at_head(
+            restored, identity, exact_head=raw["reviewed_head_sha"], owner_adjudication=raw["owner_adjudication"]
+        )
+        == restored.findings[identity].receipt_digest
+    )
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [raw],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "success"
+    )
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "failure"
+    )
+    downgraded = dict(raw)
+    downgraded.pop("owner_adjudication")
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [downgraded],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "failure"
+    )
+
+    # Re-sign a malicious wire fixture after changing the registry bytes and
+    # recomputing its manifest. The Reader must independently reject the
+    # native object proof, before folding the receipt.
+    prefix = knowledge.KnowledgeView(repository_id=1)
+    captured = []
+
+    def capture(record_bytes, load):
+        record = json.loads(record_bytes)
+        attachments = load(knowledge._attachment_layout(record))
+        if record["kind"] == "knowledge_receipt":
+            captured.append((record, attachments))
+        elif not captured:
+            knowledge.apply(prefix, record, trust=TRUST, provenance=trusted, attachments=attachments)
+
+    store.read_knowledge_files(capture)
+    record, attachments = captured[0]
+    witness_bytes = knowledge._hydrate_manifest("registry", record["evidence"]["registry_witness"], attachments)
+    witness = json.loads(witness_bytes)
+    witness["registry"] = witness["registry"].replace("DFF-099", "DFF-098", 1)
+    manifest, replacement = knowledge._pack_manifest("registry", state.canonical_json(witness))
+    record["evidence"]["registry_witness"] = manifest
+    attachments = {k: v for k, v in attachments.items() if not k.startswith("registry-")}
+    attachments.update(replacement)
+    forged_record = state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    with pytest.raises(state.LedgerCorruptError, match="registry blob digest mismatch"):
+        knowledge.apply(prefix, forged_record, trust=TRUST, provenance=trusted, attachments=attachments)
+    assert prefix.findings[identity].receipt is None
+
+
+def test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head(store: state.GitLedgerStore) -> None:
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    registry = Path("docs/DEFECT_REGISTRY.json")
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingestion, _ = knowledge.ingestion_writes(
+        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    receipts, refused = knowledge.receipt_writes(
+        view,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    # The fixture HEAD does not identify a Git commit containing the supplied registry.
+    with pytest.raises(state.LedgerCorruptError, match="registry.*head|registry.*commit"):
+        knowledge.append(
+            store,
+            [*ingestion, *receipts],
+            trust=TRUST,
+            provenance=trusted,
+            signing_key=KEY,
+            recorded_by={**recorded_by(), "role": "knowledge-ingest"},
+            recorded_at="2026-10-04T12:00:00Z",
+            v2_registry=registry,
+            repository="fafa33/Project-Hunter",
+            owner_login="fafa33",
+        )
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None

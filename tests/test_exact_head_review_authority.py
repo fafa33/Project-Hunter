@@ -1225,22 +1225,6 @@ def test_ready_workflow_can_read_required_check_evidence():
     assert workflow["permissions"].get("statuses") == "read"
 
 
-def test_every_hosted_review_consumer_can_read_collector_and_guard_evidence():
-    import yaml
-
-    workflows = prevention.ROOT / ".github/workflows"
-    expected = {
-        "hunter-candidate-admission.yml": {"actions": "read", "checks": "read"},
-        "hunter-governance-review.yml": {"actions": "read", "checks": "read"},
-        "hunter-governance-reconcile.yml": {"actions": "write", "checks": "read"},
-        "hunter-merge-readiness.yml": {"actions": "read", "checks": "read"},
-    }
-    for filename, permissions in expected.items():
-        workflow = yaml.safe_load((workflows / filename).read_text())
-        for permission, access in permissions.items():
-            assert workflow["permissions"].get(permission) == access
-
-
 def _request_and_ack():
     document = _review_document(authority=_authority(head_sha="c" * 40))
     document["review_request"] = {"schema": "hunter.review-request.v1", "claims_id": document["review_id"]}

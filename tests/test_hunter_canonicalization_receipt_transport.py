@@ -11,16 +11,45 @@ import subprocess
 from pathlib import Path
 
 import canonicalization_test_support as support
+import hunter_canonicalization_candidate_pr as candidate_pr
 import pytest
 from canonicalization_test_support import (
     BASE,
     HEAD,
     ReadOnlyRun,
+    _assert_reader_only,
     _git,
     _handoff_fixture,
     _observation,
-    candidate_pr,
+    _read_plan,
 )
+from test_hunter_canonicalization_candidate_pr import origin_repo as origin_repo
+
+
+def test_reader_import_does_not_initialize_writer_workspace():
+    """The read-only entry never loads the actual Writer workspace backend."""
+    import os
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; import hunter_canonicalization_reader; "
+            "assert 'hunter_canonicalization_candidate_pr' not in sys.modules; "
+            "assert 'hunter_pre_ready_review' not in sys.modules; "
+            "import hunter_canonicalization_candidate_pr; "
+            "assert 'hunter.automation.workspace_sqlite_backend' not in sys.modules; "
+            "assert 'hunter.automation.workspace_authority' not in sys.modules",
+        ],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": f"{root / 'src'}:{root / 'scripts'}", "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_reader_orphan_and_fetch_failure_without_writer(tmp_path, monkeypatch):
@@ -557,8 +586,9 @@ def test_b4_wake_native_job_must_bind_reader_and_attempt():
 
 
 def test_b4_signed_replan_after_reader_intake_on_exact_snapshot(tmp_path, monkeypatch):
+    from test_hunter_knowledge_learning_workflow import _fixture_registry_commit
     from test_incremental_knowledge_learning import scoped_dff099_observation
-    from test_issue_agent_knowledge import BY, KEY, REVIEWERS, TRUST, _fixture_registry_commit, trusted
+    from test_issue_agent_knowledge import KEY, REVIEWERS, TRUST, recorded_by, trusted
 
     from hunter.automation import issue_agent_knowledge as knowledge
     from hunter.automation import issue_agent_state as state
@@ -595,7 +625,7 @@ def test_b4_signed_replan_after_reader_intake_on_exact_snapshot(tmp_path, monkey
         trust=TRUST,
         provenance=trusted,
         signing_key=KEY,
-        recorded_by={**BY, "head_sha": writer_head, "role": "knowledge-ingest"},
+        recorded_by={**recorded_by(), "head_sha": writer_head, "role": "knowledge-ingest"},
         recorded_at="2026-10-04T12:00:00Z",
         v2_registry=registry,
         repository="fafa33/Project-Hunter",
@@ -917,3 +947,377 @@ def test_a2_canonical_reader_completed_artifact_drives_exact_closed_target(plan_
     pr["merged"] = False
     with pytest.raises(lifecycle.LifecycleRefused):
         lifecycle.native_learning_target(cfg, gh, event, purpose="reader", archive_reader=lambda _: payload)
+
+
+def _signed_writer_review_fixture(tmp_path, monkeypatch, document):
+    import hashlib
+    from types import SimpleNamespace
+
+    plan = {"main": "d" * 40}
+    for path, key in (
+        (candidate_pr.REGISTRY_RELATIVE_PATH, "planned_registry_sha256"),
+        (candidate_pr.DISPOSITIONS_RELATIVE_PATH, "planned_dispositions_sha256"),
+    ):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"{}")
+        plan[key] = hashlib.sha256(target.read_bytes()).hexdigest()
+    request = tmp_path / candidate_pr.pre_ready.REVIEW_RELATIVE_PATH
+    request.parent.mkdir(parents=True, exist_ok=True)
+    request.write_text(json.dumps(document))
+    monkeypatch.setattr(
+        candidate_pr.pre_ready,
+        "local_changes",
+        lambda *a, **k: [SimpleNamespace(affected_paths=lambda: [candidate_pr.REGISTRY_RELATIVE_PATH])],
+    )
+    monkeypatch.setattr(candidate_pr.pre_ready, "load_families", lambda *a: ((), ""))
+
+    def run(command):
+        assert "verify-commit" in command
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    return plan, "e" * 40, run
+
+
+def test_propose_opens_draft_pr_for_confirmed_finding(origin_repo: Path, tmp_path: Path, monkeypatch) -> None:
+    """Historical selector: the only publication path is the approved handoff."""
+    from contextlib import nullcontext
+
+    recorder = ReadOnlyRun()
+    plan = _read_plan(origin_repo, tmp_path / "seed", 301, [_observation(301)], recorder)
+    assert plan["state"] == "PENDING_DELTA"
+    _assert_reader_only(recorder)
+    signed = "c" * 40
+    state = {"pr": None, "ref": None}
+    calls = []
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(candidate_pr, "_handoff_lock", lambda *a, **k: nullcontext(tmp_path))
+    monkeypatch.setattr(candidate_pr, "_consume_locked", lambda *a, **k: {"action": "PREPARE_DELTA", "plan": plan})
+
+    def verify(root, actual, expected, **kwargs):
+        assert actual == plan and expected == signed and not kwargs["orphan"]
+        calls.append(["verified-signed-head"])
+
+    monkeypatch.setattr(candidate_pr, "_verify_signed_writer", verify)
+
+    def refs(root_runner, root, actual, *, expected_branch):
+        assert actual == plan and expected_branch == state["ref"]
+
+    monkeypatch.setattr(candidate_pr, "_verify_live_writer_refs", refs)
+    monkeypatch.setattr(candidate_pr, "_existing_open_pr_number", lambda *a: state["pr"])
+
+    def run(command):
+        command = list(command)
+        calls.append(command)
+        if "hunter_push.py" in " ".join(command):
+            assert command[-2:] == ["origin", f"HEAD:refs/heads/{plan['branch']}"]
+            state["ref"] = signed
+        if command[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(command, 0, stdout='{"login":"fafa33"}', stderr="")
+        if command[:3] == ["gh", "pr", "create"]:
+            state["pr"] = 901
+        if command[:3] == ["gh", "pr", "view"]:
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=json.dumps(
+                    {
+                        "state": "OPEN",
+                        "headRefOid": signed,
+                        "headRefName": plan["branch"],
+                        "baseRefName": "main",
+                        "isCrossRepository": False,
+                        "headRepositoryOwner": {"login": "fafa33"},
+                    }
+                ),
+                stderr="",
+            )
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    result = candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=signed, run=run)
+    assert result["publication"] == "PUBLISHED_DRAFT" and result["pr_number"] == 901
+    pushes = [c for c in calls if "hunter_push.py" in " ".join(c)]
+    assert len(pushes) == 1 and calls[0] == ["verified-signed-head"]
+    create = next(c for c in calls if c[:3] == ["gh", "pr", "create"])
+    assert create[create.index("--head") + 1] == plan["branch"]
+    assert create[create.index("--base") + 1] == "main" and "--draft" in create
+    assert all(
+        c[:2] != ["git", "push"] and "merge" not in c and not any(a.startswith("--force") for a in c) for c in calls
+    )
+
+
+def test_propose_never_targets_main_for_write_operations(origin_repo: Path, tmp_path: Path) -> None:
+    # Former direct Writer entry must fail before even reading or touching Git.
+    for mode in ({}, {"read_only": False}):
+        recorder = ReadOnlyRun()
+        with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="authenticated owner handoff"):
+            candidate_pr.propose(
+                pr=401,
+                head=HEAD,
+                base=BASE,
+                observations=[_observation(401)],
+                repo=str(origin_repo),
+                repo_root=tmp_path / "seed",
+                run=recorder,
+                **mode,
+            )
+        assert not recorder.calls
+
+
+def test_propose_records_canonicalized_commits_under_the_bound_writer_identity(
+    origin_repo: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """The canonical Writer now refuses hostile provenance rather than minting a second commit."""
+    import hunter_writer_provenance as provenance
+
+    seed = tmp_path / "seed"
+    binding, error = provenance.load_binding(seed / "docs/CODE_WRITE_POLICY.json")
+    assert binding is not None, error
+    writer = binding.identity_for("fafa33")
+    assert writer is not None
+    good = provenance.CommitProvenance(
+        HEAD, writer.canonical_name, writer.canonical_email, writer.canonical_name, writer.canonical_email
+    )
+    assert provenance.evaluate_commit(binding, good).ok
+    for corrupted in (
+        provenance.CommitProvenance(
+            HEAD,
+            "GIT Hostile Author",
+            "git-hostile-author@example.invalid",
+            writer.canonical_name,
+            writer.canonical_email,
+        ),
+        provenance.CommitProvenance(
+            HEAD,
+            writer.canonical_name,
+            writer.canonical_email,
+            "GIT Hostile Committer",
+            "git-hostile-committer@example.invalid",
+        ),
+    ):
+        verdict = provenance.evaluate_commit(binding, corrupted)
+        assert not verdict.ok and "authorization-bound writer identity" in verdict.reason
+    for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.setenv(name, "hostile@example.invalid")
+    recorder = ReadOnlyRun()
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="authenticated owner handoff"):
+        candidate_pr.propose(
+            pr=811,
+            head=HEAD,
+            base=BASE,
+            observations=[_observation(811)],
+            repo=str(origin_repo),
+            repo_root=seed,
+            run=recorder,
+        )
+    assert not recorder.calls
+
+
+def test_governed_review_request_rejects_missing_issue_criteria(tmp_path: Path, monkeypatch) -> None:
+    plan, expected, run = _signed_writer_review_fixture(tmp_path, monkeypatch, {"claims": {"issue": "532"}})
+    monkeypatch.setattr(candidate_pr, "_verify_writer_workspace", lambda *a, **k: "## Acceptance Criteria\n")
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="no verifiable acceptance criteria"):
+        candidate_pr._verify_signed_writer(tmp_path, plan, expected, orphan=False, run=run, api=lambda _: b"{}")
+
+
+def test_candidate_review_request_binds_real_issue_and_never_reuses_603(tmp_path: Path, monkeypatch) -> None:
+    plan, expected, run = _signed_writer_review_fixture(tmp_path, monkeypatch, {"claims": {"issue": "603"}})
+    monkeypatch.setattr(
+        candidate_pr, "_verify_writer_workspace", lambda *a, **k: "## Acceptance Criteria\n- real required criterion\n"
+    )
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="mismatched claim"):
+        candidate_pr._verify_signed_writer(tmp_path, plan, expected, orphan=False, run=run, api=lambda _: b"{}")
+
+
+def test_pr_creation_does_not_inherit_read_only_workflow_token(monkeypatch) -> None:
+    import subprocess
+
+    monkeypatch.setenv("GH_TOKEN", "read-only-workflow-token")
+    monkeypatch.setenv("GITHUB_TOKEN", "read-only-workflow-token")
+    monkeypatch.setenv("GH_HOST", "github.com")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs["env"]))
+        return subprocess.CompletedProcess(command, 0, stdout="ok")
+
+    monkeypatch.setattr(candidate_pr.subprocess, "run", fake_run)
+    candidate_pr._default_run(["gh", "pr", "view", "615"])
+    candidate_pr._default_run(["gh", "pr", "create", "--draft"])
+    assert calls[0][1]["GH_TOKEN"] == "read-only-workflow-token"
+    assert "GH_TOKEN" not in calls[1][1]
+    assert "GITHUB_TOKEN" not in calls[1][1]
+    assert calls[1][1]["GH_HOST"] == "github.com"
+
+
+def test_unified_writer_refuses_mismatched_execution_receipt(tmp_path, monkeypatch):
+    """Neither stale signed-unit evidence nor a canonical pre-push refusal can publish a Draft."""
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+
+    import hunter_validation_receipt as receipts
+    import hunter_validation_reuse as reuse
+
+    moment = datetime.now(UTC)
+    manifest = {
+        "qualified": True,
+        "definition": "d" * 64,
+        "environment": "e" * 64,
+        "inputs": [["tests/test_unit.py", "1" * 40]],
+        "argv": ["tests/test_unit.py::test_case"],
+        "collection": ["tests/test_unit.py::test_case"],
+    }
+    prior = {
+        "result": "passed",
+        "source_head": HEAD,
+        "base": BASE,
+        "source_created_at": moment.isoformat(),
+        "manifest": manifest,
+        "unit_digest": receipts.preventive_unit_digest(manifest),
+        "cases": [["tests.test_unit", "test_case"]],
+    }
+    assert reuse.reusable_preventive_unit(manifest, prior, base=BASE, source_verified=True, now=moment)
+    assert (
+        reuse.reusable_preventive_unit(
+            manifest, {**prior, "unit_digest": "0" * 64}, base=BASE, source_verified=True, now=moment
+        )
+        is None
+    )
+    plan = {"source_pr": 201, "branch": "fix/hunter-canonicalization-" + "d" * 16, "previous_sha": None}
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(candidate_pr, "_handoff_lock", lambda *a, **k: nullcontext(tmp_path))
+    monkeypatch.setattr(candidate_pr, "_consume_locked", lambda *a, **k: {"action": "PREPARE_DELTA", "plan": plan})
+    monkeypatch.setattr(candidate_pr, "_verify_signed_writer", lambda *a, **k: None)
+    monkeypatch.setattr(candidate_pr, "_verify_live_writer_refs", lambda *a, **k: None)
+    calls = []
+
+    def run(command):
+        calls.append(list(command))
+        assert "hunter_push.py" in " ".join(command)
+        raise subprocess.CalledProcessError(2, command, output="", stderr="preventive evidence identity refused")
+
+    with pytest.raises(candidate_pr.CanonicalizationCandidatePrError, match="preventive evidence identity refused"):
+        candidate_pr.complete_approved_handoff(8001, root=tmp_path, expected_head=HEAD, run=run)
+    assert len(calls) == 1 and not any(c[:3] == ["gh", "pr", "create"] for c in calls)
+
+
+def test_canonicalization_python_setup_is_portable_across_runner_accounts():
+    """The self-hosted macOS canonicalization job must not assume `/Users/runner`.
+
+    `actions/setup-python` with `cache: pip` resolves its *pip* cache directory from
+    the runner account's home -- fixed below via `PIP_CACHE_DIR`. That is a separate
+    mechanism from the action's own tool-cache installer, which downloads and installs
+    the Python interpreter itself (before pip ever runs) into whatever `RUNNER_TOOL_CACHE`
+    names, asserting that variable is defined (confirmed directly from the action's own
+    vendored source) and otherwise falling back to a runner-agent default that is not
+    guaranteed writable by this runner's actual account. The quoted production failure --
+    `Creating Python hostedtoolcache folder... mkdir: /Users/runner: Permission denied` --
+    is exactly that tool-cache path, not the pip cache; a prior fix that pinned only
+    `PIP_CACHE_DIR` left this one, real failure mode unguarded. Both are now pinned to
+    `runner.temp`, which every runner supplies, so no user-specific home is assumed.
+    """
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    path = root / ".github" / "workflows" / "hunter-canonicalization-auto.yml"
+    workflow = yaml.safe_load(path.read_text())
+    source = path.read_text()
+
+    setup = next(
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("name") == "Set up Python"
+    )
+
+    assert (setup.get("with") or {}).get("cache") == "pip"
+    env = setup.get("env") or {}
+    pip_cache = env.get("PIP_CACHE_DIR")
+    assert pip_cache, "the pip-caching step must pin a portable cache directory"
+    assert "${{ runner.temp }}" in pip_cache
+
+    tool_cache = env.get("RUNNER_TOOL_CACHE")
+    assert tool_cache, "the Python interpreter tool-cache installer must pin a portable directory too"
+    assert "${{ runner.temp }}" in tool_cache
+    assert tool_cache != pip_cache, "the tool cache and the pip cache must not collide on one directory"
+
+    # No absolute user-home path is assumed by any executable statement. Comments
+    # are excluded deliberately: this test guards the runner configuration, and the
+    # step's own comment names the failure it prevents.
+    executable = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+    assert "/Users/" not in executable
+    assert "farhadafshari" not in executable
+
+
+def test_canonicalization_provisions_pre_push_toolchain_from_setup_python():
+    """Canonicalization must not inherit broken tool shims from a self-hosted runner."""
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-canonicalization-auto.yml"
+    workflow = yaml.safe_load(path.read_text())
+    install = next(
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("name") == "Install trusted canonicalization engine"
+    )
+    command = install.get("run") or ""
+    assert "'.[dev]'" in command
+    assert 'sysconfig.get_path("scripts")' in command
+    assert '>> "$GITHUB_PATH"' in command
+
+
+def _reader_step():
+    import yaml
+
+    workflow = yaml.safe_load(Path(".github/workflows/hunter-canonicalization-auto.yml").read_text())
+    job = workflow["jobs"]["canonicalize"]
+    step = next(s for s in job["steps"] if s["name"] == "Plan canonical knowledge with read-only authority")
+    return workflow, job, step
+
+
+def test_canonicalization_provisions_github_ssh_host_key_before_push():
+    # Historical selector retained: hosted reader must not use a writer SSH key.
+    workflow, job, step = _reader_step()
+    assert job["runs-on"] == ["self-hosted", "macOS", "hunter-reviewer"]
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert "git@github.com" not in step["run"]
+    assert "--read-only" in step["run"]
+    assert "git remote get-url origin" in step["run"]
+
+
+def test_canonicalization_binds_the_push_to_the_exact_known_hosts_file_it_just_verified():
+    _, _, step = _reader_step()
+    assert step["env"]["GIT_CONFIG_KEY_2"] == "http.followRedirects"
+    assert step["env"]["GIT_CONFIG_VALUE_2"] == "false"
+    assert step["env"]["GIT_CONFIG_KEY_3"] == "protocol.allow"
+    assert step["env"]["GIT_CONFIG_VALUE_3"] == "never"
+    assert "protocol.https.allow" in step["run"]
+
+
+def test_canonicalization_binds_identity_files_under_home_without_removing_defaults():
+    _, _, step = _reader_step()
+    assert step["env"]["GIT_CONFIG_KEY_0"] == "credential.helper"
+    assert step["env"]["GIT_CONFIG_VALUE_0"] == ""
+    assert step["env"]["GIT_CONFIG_KEY_1"] == "credential.https://github.com.helper"
+    assert step["env"]["GIT_CONFIG_VALUE_1"] == "!gh auth git-credential"
+    assert step["env"]["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_automatic_canonicalization_proposal_has_read_only_graphql_auth() -> None:
+    """The trusted proposal step must authenticate gh GraphQL without granting write scope."""
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github/workflows/hunter-canonicalization-auto.yml"
+    workflow = yaml.safe_load(path.read_text())
+    job = workflow["jobs"]["canonicalize"]
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    assert "permissions" not in job
+    steps = {step["name"]: step for step in job["steps"]}
+    proposal = steps["Plan canonical knowledge with read-only authority"]
+    assert proposal["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert "GITHUB_TOKEN" not in proposal["env"]
+    assert "hunter_canonicalization_candidate_pr.py" in proposal["run"]
+    assert "--read-only" in proposal["run"]
+    assert "git@github.com" not in proposal["run"]

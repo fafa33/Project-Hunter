@@ -2022,6 +2022,31 @@ def test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed():
         != profile.profile_identity
     )
     assert VerifiedRuntimeCapacity.from_document(evidence.document()) == evidence
+    assert "native_admission_identity" not in evidence.document()
+    native = replace(
+        evidence,
+        tokenizer_identity=None,
+        context_tokens=None,
+        effective_context_tokens=None,
+        overhead_tokens=None,
+        response_tokens=None,
+        tokens_per_utf8_byte_upper_bound=None,
+        native_admission_identity="trusted-runtime-admission@fixture",
+        native_prompt_bytes=65_000,
+        native_response_reserve_bytes=20_000,
+    )
+    native_profile = runtime_engineering_profile(native)
+    assert native_profile.capability.available_input_bytes == 65_000
+    assert native_profile.capability.reserved_completion_bytes == 20_000
+    assert "tokenizer_identity" not in native.document()
+    assert VerifiedRuntimeCapacity.from_document(native.document()) == native
+    assert native.identity != evidence.identity
+    with pytest.raises(ValueError):
+        replace(native, native_response_reserve_bytes=0)
+    with pytest.raises(ValueError):
+        replace(native, tokenizer_identity="mixed-mechanisms")
+    with pytest.raises(ValueError):
+        VerifiedRuntimeCapacity.from_document({**native.document(), "overhead_tokens": 1})
     with pytest.raises(ValueError):
         replace(evidence, tokenizer_identity="")
     with pytest.raises(ValueError):

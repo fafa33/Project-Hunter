@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
-import hunter_canonicalization_candidate_pr as candidate_pr
+import hunter_canonicalization_reader as candidate_pr
+import hunter_readiness_handoff as handoff_transport
+import pytest
 
 REGISTRY = Path("docs/DEFECT_REGISTRY.json")
 DISPOSITIONS = Path("docs/REVIEWER_FINDING_DISPOSITIONS.json")
@@ -144,7 +147,7 @@ def _handoff_fixture(plan, raw, reader_sha):
     import io
     import zipfile
 
-    manifest = candidate_pr.make_handoff(
+    manifest = handoff_transport.make_handoff(
         plan,
         raw,
         repository="fafa33/Project-Hunter",
@@ -197,3 +200,55 @@ def _handoff_fixture(plan, raw, reader_sha):
         raise AssertionError(endpoint)
 
     return manifest, payload, meta, run, api
+
+
+def _seed_origin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tracked: tuple[str, ...]) -> Path:
+    """A separate real local Git history for precisely the input contract."""
+
+    # This fixture is a local replica of the canonical repository. Its
+    # filesystem remotes intentionally cannot identify a GitHub owner.
+    # Supply the independently fixed fixture repository identity to nested
+    # real guards, never derive the owner claim from candidate policy.
+    monkeypatch.setenv("GITHUB_REPOSITORY", "fafa33/Project-Hunter")
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    origin.mkdir()
+    _git(["init", "-q", "--bare", "-b", "main"], cwd=origin)
+    _git(["init", "-q", "-b", "main"], cwd=seed)
+    _git(["config", "user.email", "fixture@example.invalid"], cwd=seed)
+    _git(["config", "user.name", "Fixture"], cwd=seed)
+    for relative in tracked:
+        source = Path(relative)
+        if not source.is_file():
+            continue
+        target = seed / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    _git(["add", "."], cwd=seed)
+    _git(["commit", "-q", "-m", "seed"], cwd=seed)
+    _git(["remote", "add", "origin", str(origin)], cwd=seed)
+    _git(["push", "-q", "origin", "main"], cwd=seed)
+    return origin
+
+
+def _read_plan(origin_repo, seed, pr, observations, recorder):
+    return json.loads(
+        candidate_pr.propose(
+            pr=pr,
+            head=HEAD,
+            base=BASE,
+            observations=observations,
+            repo=str(origin_repo),
+            repo_root=seed,
+            run=recorder,
+            read_only=True,
+        )
+    )
+
+
+def _assert_reader_only(recorder):
+    assert recorder.pr_create_calls == 0
+    assert not any(
+        "push" in c or ("commit" in c and "git" in c) or c[:3] == ["gh", "pr", "create"] for c in recorder.calls
+    )

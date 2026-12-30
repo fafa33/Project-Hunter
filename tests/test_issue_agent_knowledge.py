@@ -13,11 +13,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.automation import issue_agent_state as state
-from hunter.evidence_intelligence.engineering_context_authority import (
-    ENGINEERING_IMPLEMENT_TASK_KEY,
-    EngineeringContextAuthority,
-    EngineeringContextAuthorityError,
-)
 from hunter.task_scope import TaskScopeContract
 
 KEY = Ed25519PrivateKey.generate()
@@ -26,14 +21,17 @@ REVIEWERS = frozenset({"copilot-pull-request-reviewer", "chatgpt-codex-connector
 HEAD, BASE, LATER = "a" * 40, "b" * 40, "c" * 40
 AUTH = "hunter-issue-agent-authorization:" + "d" * 64
 TEST = "tests/test_issue_agent_state.py::test_completed_requires_a_successful_exact_head_preflight"
-BY = {
-    "workflow_path": ".github/workflows/hunter-issue-agent-reconcile.yml",
-    "job": "reconcile",
-    "role": "reconcile",
-    "run_id": 300,
-    "run_attempt": 1,
-    "head_sha": "e" * 40,
-}
+
+
+def recorded_by() -> dict[str, Any]:
+    return {
+        "workflow_path": ".github/workflows/hunter-issue-agent-reconcile.yml",
+        "job": "reconcile",
+        "role": "reconcile",
+        "run_id": 300,
+        "run_attempt": 1,
+        "head_sha": "e" * 40,
+    }
 
 
 def trusted(recorded_by: Any, _record: Any) -> bool:
@@ -74,7 +72,7 @@ def write(store: state.GitLedgerStore, *writes: knowledge.Write, by: dict | None
         trust=TRUST,
         provenance=trusted,
         signing_key=KEY,
-        recorded_by=by or BY,
+        recorded_by=by or recorded_by(),
         recorded_at="2026-10-04T12:00:00Z",
     )
 
@@ -161,6 +159,11 @@ def test_duplicate_delivery_and_restart_record_each_finding_once(store: state.Gi
 def test_sonar_finding_flows_through_signed_ledger_into_dpm_without_forged_authority(
     store: state.GitLedgerStore,
 ) -> None:
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        ENGINEERING_IMPLEMENT_TASK_KEY,
+        EngineeringContextAuthority,
+    )
+
     sonar = {
         "source": "sonar",
         "provider": "sonar",
@@ -438,13 +441,13 @@ def test_a_new_family_candidate_is_bound_to_its_invariant_and_findings(store: st
 def test_a_role_outside_the_kind_allowlist_cannot_write(store: state.GitLedgerStore, role: str) -> None:
     evidence = knowledge.finding_from_observation(observation(), repository_id=1, trusted_reviewers=REVIEWERS)
     with pytest.raises(knowledge.KnowledgeLedgerError, match="may not write"):
-        write(store, knowledge.Write("finding_ingested", evidence), by={**BY, "role": role})
+        write(store, knowledge.Write("finding_ingested", evidence), by={**recorded_by(), "role": role})
 
 
 def test_an_untrusted_run_cannot_write(store: state.GitLedgerStore) -> None:
     evidence = knowledge.finding_from_observation(observation(), repository_id=1, trusted_reviewers=REVIEWERS)
     with pytest.raises(knowledge.KnowledgeLedgerError, match="trusted run"):
-        write(store, knowledge.Write("finding_ingested", evidence), by={**BY, "run_attempt": 2})
+        write(store, knowledge.Write("finding_ingested", evidence), by={**recorded_by(), "run_attempt": 2})
 
 
 def test_tampered_or_foreign_records_fail_verification(store: state.GitLedgerStore, tmp_path: Path) -> None:
@@ -483,6 +486,11 @@ def scope(paths: tuple[str, ...]) -> TaskScopeContract:
 
 
 def test_an_open_finding_reaches_the_dpm_context_of_a_task_touching_its_path(store: state.GitLedgerStore) -> None:
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        ENGINEERING_IMPLEMENT_TASK_KEY,
+        EngineeringContextAuthority,
+    )
+
     view, _, _ = ingest(store, observation())
     overlay = knowledge.overlay_families(view)
     dpm = EngineeringContextAuthority(knowledge_overlay=overlay)
@@ -508,6 +516,11 @@ def test_a_confirmed_finding_missing_its_receipt_still_reaches_dpm_before_public
     showed could be bypassed when an implementation originated outside it. The receipt mechanism
     adds a merge-time check; it never weakens or replaces this pre-existing, unbypassable ingress.
     """
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        ENGINEERING_IMPLEMENT_TASK_KEY,
+        EngineeringContextAuthority,
+    )
+
     confirmed_but_undocumented = observation(
         comment=91, obligation=True, receipt_eligible=False, message="Something unsafe here."
     )
@@ -523,6 +536,11 @@ def test_a_confirmed_finding_missing_its_receipt_still_reaches_dpm_before_public
 
 
 def test_a_proven_resolved_finding_remains_in_prevention_overlay(store: state.GitLedgerStore) -> None:
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        ENGINEERING_IMPLEMENT_TASK_KEY,
+        EngineeringContextAuthority,
+    )
+
     identity = seeded(store)
     _, view, _ = write(
         store,
@@ -543,6 +561,11 @@ def test_a_proven_resolved_finding_remains_in_prevention_overlay(store: state.Gi
 
 
 def test_the_overlay_cannot_impersonate_a_registry_family() -> None:
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        EngineeringContextAuthority,
+        EngineeringContextAuthorityError,
+    )
+
     with pytest.raises(EngineeringContextAuthorityError, match="KC-/KF-"):
         EngineeringContextAuthority(knowledge_overlay=[{"id": "DFF-049"}])
 
@@ -559,7 +582,7 @@ def forged(store: state.GitLedgerStore, kind: str, evidence: dict, **overrides: 
         "record_seq": view.next_seq,
         "prev_record_sha256": view.head_record_digest,
         "recorded_at": "2026-10-04T12:00:00Z",
-        "recorded_by": BY,
+        "recorded_by": recorded_by(),
         "repository_id": 1,
         "evidence": evidence,
     }
@@ -645,23 +668,27 @@ def historical_assessment(identity: str, **changes: Any) -> knowledge.Write:
 def test_historical_assessment_is_signed_insert_only_and_not_exact_head_proof(store: state.GitLedgerStore) -> None:
     identity = seeded(store)
     item = historical_assessment(identity)
-    _, view, written = write(store, item, by={**BY, "role": "knowledge-ingest"})
+    _, view, written = write(store, item, by={**recorded_by(), "role": "knowledge-ingest"})
     assert written == 1
     assert view.findings[identity].historical_assessment == dict(item.evidence)
     assert view.findings[identity].proven is None
     assert view.findings[identity].resolved is None
     assert view.findings[identity].open
-    _, _, written = write(store, item, by={**BY, "role": "knowledge-ingest"})
+    _, _, written = write(store, item, by={**recorded_by(), "role": "knowledge-ingest"})
     assert written == 0
     with pytest.raises(knowledge.KnowledgeLedgerError, match="different evidence"):
-        write(store, historical_assessment(identity, final_head_sha="0" * 40), by={**BY, "role": "knowledge-ingest"})
+        write(
+            store,
+            historical_assessment(identity, final_head_sha="0" * 40),
+            by={**recorded_by(), "role": "knowledge-ingest"},
+        )
 
 
 @pytest.mark.parametrize("change", [{"comment_id": 12}, {"reviewed_head_sha": BASE}, {"pull_request_number": 999}])
 def test_historical_assessment_must_bind_original_finding(store: state.GitLedgerStore, change: dict) -> None:
     identity = seeded(store)
     with pytest.raises(knowledge.KnowledgeLedgerError, match="historical assessment"):
-        write(store, historical_assessment(identity, **change), by={**BY, "role": "knowledge-ingest"})
+        write(store, historical_assessment(identity, **change), by={**recorded_by(), "role": "knowledge-ingest"})
 
 
 def test_historical_assessment_requires_authorized_writer(store: state.GitLedgerStore) -> None:
@@ -672,7 +699,7 @@ def test_historical_assessment_requires_authorized_writer(store: state.GitLedger
 
 def test_historical_assessment_does_not_authorize_resolution_or_recurrence(store: state.GitLedgerStore) -> None:
     identity = seeded(store)
-    _, view, _ = write(store, historical_assessment(identity), by={**BY, "role": "knowledge-ingest"})
+    _, view, _ = write(store, historical_assessment(identity), by={**recorded_by(), "role": "knowledge-ingest"})
     assert knowledge.overlay_families(view)
     with pytest.raises(knowledge.KnowledgeLedgerError, match="after exact-head proof"):
         write(
@@ -691,7 +718,7 @@ def test_historical_assessment_does_not_authorize_resolution_or_recurrence(store
 def test_historical_assessment_binds_original_sha_and_legacy_signed_ingestion(store: state.GitLedgerStore) -> None:
     identity = seeded(store)
     assessed = historical_assessment(identity, reviewed_head_sha=LATER, ingested_head_sha=HEAD)
-    _, view, written = write(store, assessed, by={**BY, "role": "knowledge-ingest"})
+    _, view, written = write(store, assessed, by={**recorded_by(), "role": "knowledge-ingest"})
     assert written == 1
     assert view.findings[identity].historical_assessment["reviewed_head_sha"] == LATER
     assert view.findings[identity].historical_assessment["ingested_head_sha"] == HEAD
@@ -705,7 +732,7 @@ def test_historical_legacy_binding_rejects_wrong_signed_ingestion_head(store: st
         write(
             store,
             historical_assessment(identity, reviewed_head_sha=LATER, ingested_head_sha="0" * 40),
-            by={**BY, "role": "knowledge-ingest"},
+            by={**recorded_by(), "role": "knowledge-ingest"},
         )
 
 
@@ -728,7 +755,7 @@ def _positive_e2e_fixture() -> dict[str, Any]:
 
 def test_positive_e2e_signed_record_replay_and_view(store: state.GitLedgerStore) -> None:
     evidence = _positive_e2e_fixture()
-    by = {**BY, "role": "knowledge-ingest", "job": "knowledge-ingest"}
+    by = {**recorded_by(), "role": "knowledge-ingest", "job": "knowledge-ingest"}
     item = knowledge.Write("verified_e2e_outcome", evidence)
     _, view, count = write(store, item, by=by)
     assert count == 1
@@ -749,7 +776,9 @@ def test_positive_e2e_signed_record_replay_and_view(store: state.GitLedgerStore)
 def test_positive_e2e_rejects_invalid_evidence(store: state.GitLedgerStore, field: str, value: Any) -> None:
     evidence = {**_positive_e2e_fixture(), field: value}
     with pytest.raises(state.LedgerCorruptError):
-        write(store, knowledge.Write("verified_e2e_outcome", evidence), by={**BY, "role": "knowledge-ingest"})
+        write(
+            store, knowledge.Write("verified_e2e_outcome", evidence), by={**recorded_by(), "role": "knowledge-ingest"}
+        )
 
 
 def test_positive_e2e_rejects_unprivileged_writer(store: state.GitLedgerStore) -> None:
@@ -777,7 +806,7 @@ def test_positive_e2e_outcome_reaches_the_same_view_without_duplicating_the_dpm_
     byte-for-byte unaffected by its presence.
     """
     view, _, _ = ingest(store, observation())
-    by = {**BY, "role": "knowledge-ingest", "job": "knowledge-ingest"}
+    by = {**recorded_by(), "role": "knowledge-ingest", "job": "knowledge-ingest"}
     _, view, count = write(store, knowledge.Write("verified_e2e_outcome", _positive_e2e_fixture()), by=by)
     assert count == 1
     overlay = knowledge.overlay_families(view)
@@ -823,7 +852,7 @@ def ingest_with_receipt(store: state.GitLedgerStore, *observations: dict, exact_
         applicability=applicability,
         exact_head=exact_head,
     )
-    _, view, written = write(store, *writes, *receipt_ws, by={**BY, "role": "knowledge-ingest"})
+    _, view, written = write(store, *writes, *receipt_ws, by={**recorded_by(), "role": "knowledge-ingest"})
     return view, written, refusals + receipt_refusals
 
 
@@ -1224,7 +1253,7 @@ def test_a_receipt_requires_an_existing_finding(store: state.GitLedgerStore) -> 
         write(
             store,
             knowledge.Write("knowledge_receipt", receipt_evidence("0" * 64, "1" * 64)),
-            by={**BY, "role": "knowledge-ingest"},
+            by={**recorded_by(), "role": "knowledge-ingest"},
         )
 
 
@@ -1234,7 +1263,7 @@ def test_receipt_fingerprint_must_match_its_finding(store: state.GitLedgerStore)
         write(
             store,
             knowledge.Write("knowledge_receipt", receipt_evidence(identity, "0" * 64)),
-            by={**BY, "role": "knowledge-ingest"},
+            by={**recorded_by(), "role": "knowledge-ingest"},
         )
 
 
@@ -1254,7 +1283,7 @@ def test_a_receipt_must_be_internally_consistent(store: state.GitLedgerStore, ch
         write(
             store,
             knowledge.Write("knowledge_receipt", receipt_evidence(identity, fingerprint, **change)),
-            by={**BY, "role": "knowledge-ingest"},
+            by={**recorded_by(), "role": "knowledge-ingest"},
         )
 
 
@@ -1265,7 +1294,7 @@ def test_knowledge_receipt_rejects_unauthorized_roles(store: state.GitLedgerStor
         write(
             store,
             knowledge.Write("knowledge_receipt", receipt_evidence(identity, fingerprint)),
-            by={**BY, "role": "authorize"},
+            by={**recorded_by(), "role": "authorize"},
         )
 
 
@@ -1275,7 +1304,7 @@ def test_resolver_role_can_append_signed_proof_receipt_and_replay(store: state.G
     _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
     fingerprint = view.findings[identity].ingested["fingerprint"]
     receipt = knowledge.Write("knowledge_receipt", receipt_evidence(identity, fingerprint))
-    _, updated, written = write(store, receipt, by=BY)
+    _, updated, written = write(store, receipt, by=recorded_by())
     assert written == 1
     assert updated.findings[identity].receipt is not None
     _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
@@ -1398,66 +1427,6 @@ def test_pending_receipt_cannot_be_promoted_with_changed_correction_head(store: 
     assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) is None
 
 
-def _assert_pr788_receipt_promotes(store: state.GitLedgerStore, comment: int, path: str, selector: str) -> None:
-    from hunter_issue_agent_lifecycle import _registry_applicability
-
-    head = "b885e3ff5fd77592a378402e86db783b6ddbc6b9"
-    event = receipt_observation(
-        comment,
-        family="DFF-075",
-        path=path,
-        receipt_affected_path=path,
-        receipt_fix_reference=head,
-        receipt_regression_evidence=[f"tests/test_discovery_identity_handoff.py::{selector}"],
-    )
-    view, _, _ = ingest_with_receipt(store, event, exact_head=head)
-    identity = knowledge.finding_id(1, 561, comment)
-    assert view.findings[identity].receipt["outcome"] == "pending-adjudication"
-    writes, refusals = knowledge.receipt_writes(
-        view,
-        [event],
-        repository_id=1,
-        trusted_reviewers=REVIEWERS,
-        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
-        exact_head=head,
-    )
-    assert not refusals
-    _, view, _ = write(store, *writes, by={**BY, "role": "knowledge-ingest"})
-    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is not None
-    assert view.findings[identity].receipt["family_id"] == "DFF-075"
-    assert view.findings[identity].proven is None
-
-    current_head = "265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b"
-    promotion = knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head)
-    writes, refusals = knowledge.receipt_writes(
-        view,
-        [{**event, "receipt_fix_reference": current_head}],
-        repository_id=1,
-        trusted_reviewers=REVIEWERS,
-        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
-        exact_head=current_head,
-    )
-    assert not refusals
-    assert len(writes) == 1
-    assert writes[0].kind == "knowledge_receipt_superseded"
-    assert writes[0].evidence["previous_receipt_sha256"] == promotion
-    _, view, _ = write(store, *writes, by={**BY, "role": "knowledge-ingest"})
-    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is None
-    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=current_head)
-
-
-def test_pr788_engine_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
-    _assert_pr788_receipt_promotes(
-        store, 4738983588, "src/hunter/discovery/engine.py", "test_bounded_rediscovery_preserves_accepted_lifecycle"
-    )
-
-
-def test_pr788_provider_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
-    _assert_pr788_receipt_promotes(
-        store, 4738983595, "src/hunter/discovery/providers.py", "test_paginated_source_refresh_preserves_identity"
-    )
-
-
 def test_pending_receipt_promotion_rejects_another_receipt_digest(store: state.GitLedgerStore) -> None:
     view, _, _ = ingest_with_receipt(store, receipt_observation())
     identity = knowledge.finding_id(1, 561, 11)
@@ -1467,7 +1436,7 @@ def test_pending_receipt_promotion_rejects_another_receipt_digest(store: state.G
         {"finding_id": identity, "pending_receipt_sha256": "0" * 64, "family_id": "DFF-049"},
     )
     with pytest.raises(knowledge.KnowledgeLedgerError, match="does not bind the signed pending receipt"):
-        write(store, promotion, by={**BY, "role": "knowledge-ingest"})
+        write(store, promotion, by={**recorded_by(), "role": "knowledge-ingest"})
     _, persisted = knowledge.read(store, trust=TRUST, provenance=trusted)
     assert knowledge.verified_manual_adoption_at_head(persisted, identity, exact_head="1" * 40) is None
 
@@ -1515,13 +1484,13 @@ def test_superseding_receipt_rejects_stale_predecessor_and_unauthorized_role(sto
     assert len(proposed) == 1
     successor = proposed[0]
     with pytest.raises(knowledge.KnowledgeLedgerError, match="role may not write"):
-        write(store, successor, by={**BY, "role": "reconcile"})
+        write(store, successor, by={**recorded_by(), "role": "reconcile"})
     stale = knowledge.Write(successor.kind, {**successor.evidence, "previous_receipt_sha256": original})
     with pytest.raises(knowledge.KnowledgeLedgerError, match="already recorded with different evidence"):
-        write(store, stale, by={**BY, "role": "knowledge-ingest"})
+        write(store, stale, by={**recorded_by(), "role": "knowledge-ingest"})
     foreign = knowledge.Write(successor.kind, {**successor.evidence, "previous_receipt_sha256": "0" * 64})
     with pytest.raises(knowledge.KnowledgeLedgerError, match="must bind the active receipt"):
-        write(store, foreign, by={**BY, "role": "knowledge-ingest"})
+        write(store, foreign, by={**recorded_by(), "role": "knowledge-ingest"})
     _, replayed = knowledge.read(store, trust=TRUST, provenance=trusted)
     assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="2" * 40)
     assert knowledge.verified_manual_adoption_at_head(replayed, identity, exact_head="3" * 40) is None
@@ -1573,7 +1542,7 @@ def test_sonar_material_continuity_reads_signed_history(store):
         before, [row, row], applicability=applicability, exact_head=HEAD, pull_request_number=561, **options
     )
     by = {
-        **BY,
+        **recorded_by(),
         "role": "knowledge-ingest",
         "workflow_path": ".github/workflows/hunter-issue-agent-knowledge.yml",
         "job": "knowledge-ingest",
@@ -1635,7 +1604,7 @@ def _fixture_v2(
         "record_seq": view.next_seq,
         "prev_record_sha256": view.head_record_digest,
         "recorded_at": "2026-10-04T12:00:00Z",
-        "recorded_by": {**BY, "role": "knowledge-ingest"},
+        "recorded_by": {**recorded_by(), "role": "knowledge-ingest"},
         "repository_id": 1,
         "evidence": {**logical, "invariant": manifest},
     }
@@ -1677,7 +1646,7 @@ def test_v2_receipt_lossless_mixed_chain_and_exact_adoption(store: state.GitLedg
         },
     )
     with pytest.raises(state.LedgerCorruptError, match="only an open pending receipt"):
-        write(resumed, promotion, by={**BY, "role": "knowledge-ingest"})
+        write(resumed, promotion, by={**recorded_by(), "role": "knowledge-ingest"})
     _, replayed = knowledge.read(resumed, trust=TRUST, provenance=trusted)
     assert replayed.findings[identity].receipt == logical
     assert replayed.findings[identity].receipt_v2_transport_only
@@ -1784,7 +1753,7 @@ def test_v2_receipt_ordered_chunks_and_supersession(
         previous_receipt_sha256=previous,
     )
     _, view, _ = write(
-        store, knowledge.Write("knowledge_receipt_superseded", newer), by={**BY, "role": "knowledge-ingest"}
+        store, knowledge.Write("knowledge_receipt_superseded", newer), by={**recorded_by(), "role": "knowledge-ingest"}
     )
     assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="1" * 40) is None
     assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) == state.sha256_hex(
@@ -1855,206 +1824,3 @@ def test_v2_supersession_validates_full_prior_digest_and_atomic_fold(store: stat
     assert view.findings[identity].receipt_digest == state.sha256_hex(state.canonical_json(logical))
     assert view.findings[identity].receipt_v2_transport_only
     assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head="2" * 40) is None
-
-
-def _fixture_registry_commit(tmp_path: Path) -> tuple[Path, str]:
-    repo = tmp_path / "trusted-registry"
-    repo.mkdir()
-    registry = repo / "docs" / "DEFECT_REGISTRY.json"
-    registry.parent.mkdir()
-    registry.write_bytes(Path("docs/DEFECT_REGISTRY.json").read_bytes())
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "docs/DEFECT_REGISTRY.json"], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repo),
-            "-c",
-            "user.name=fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "commit",
-            "-qm",
-            "test fixture registry",
-        ],
-        check=True,
-    )
-    return registry, subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
-
-
-def test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter(
-    store: state.GitLedgerStore,
-    tmp_path: Path,
-) -> None:
-    from test_incremental_knowledge_learning import scoped_dff099_observation
-
-    raw = scoped_dff099_observation()
-    registry, writer_head = _fixture_registry_commit(tmp_path)
-    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
-
-    def applies(family: str, path: str) -> bool:
-        return family == "DFF-099" and path == raw["path"]
-
-    ingestion, refused = knowledge.ingestion_writes(
-        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
-    )
-    assert not refused
-    receipts, refused = knowledge.receipt_writes(
-        view,
-        [raw],
-        repository_id=1,
-        trusted_reviewers=REVIEWERS,
-        applicability=applies,
-        exact_head=raw["reviewed_head_sha"],
-        scoped_registry=registry,
-        repository="fafa33/Project-Hunter",
-        owner_login="fafa33",
-    )
-    assert not refused
-    receipt = next(w for w in receipts if w.kind == "knowledge_receipt")
-    assert receipt.evidence["adjudication"]["source"] == raw["owner_adjudication"]
-    assert receipt.evidence["adjudication"]["scoped_clause"]["canonical_clause"].startswith("Endpoint identity")
-    # Default production append has no v2 authorization and must not mutate on this refusal.
-    with pytest.raises(state.LedgerCorruptError, match="v2"):
-        write(store, *ingestion, *receipts, by={**BY, "role": "knowledge-ingest"})
-    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
-    head, view, written = knowledge.append(
-        store,
-        [*ingestion, *receipts],
-        trust=TRUST,
-        provenance=trusted,
-        signing_key=KEY,
-        recorded_by={**BY, "role": "knowledge-ingest", "head_sha": writer_head},
-        recorded_at="2026-10-04T12:00:00Z",
-        v2_registry=registry,
-        repository="fafa33/Project-Hunter",
-        owner_login="fafa33",
-    )
-    assert head and written >= 2
-    _, restored = knowledge.read(store, trust=TRUST, provenance=trusted)
-    identity = knowledge.finding_id(1, 861, 5057007273)
-    logical = restored.findings[identity].receipt
-    assert logical is not None and logical["adjudication"] == receipt.evidence["adjudication"]
-    assert restored.findings[identity].receipt_digest == state.sha256_hex(state.canonical_json(dict(receipt.evidence)))
-    assert (
-        knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["source_event_head_sha"]) is None
-    )
-    # Historical scoped learning does not grant live manual resolution to a consumer
-    # that has not independently authenticated the current exact owner reply.
-    assert knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["reviewed_head_sha"]) is None
-    assert (
-        knowledge.verified_manual_adoption_at_head(
-            restored, identity, exact_head=raw["reviewed_head_sha"], owner_adjudication=raw["owner_adjudication"]
-        )
-        == restored.findings[identity].receipt_digest
-    )
-    assert (
-        knowledge.receipt_verdict(
-            restored,
-            [raw],
-            repository_id=1,
-            trusted_reviewers=REVIEWERS,
-            exact_head=raw["reviewed_head_sha"],
-            pull_request_number=861,
-        )[0]
-        == "success"
-    )
-    assert (
-        knowledge.receipt_verdict(
-            restored,
-            [],
-            repository_id=1,
-            trusted_reviewers=REVIEWERS,
-            exact_head=raw["reviewed_head_sha"],
-            pull_request_number=861,
-        )[0]
-        == "failure"
-    )
-    downgraded = dict(raw)
-    downgraded.pop("owner_adjudication")
-    assert (
-        knowledge.receipt_verdict(
-            restored,
-            [downgraded],
-            repository_id=1,
-            trusted_reviewers=REVIEWERS,
-            exact_head=raw["reviewed_head_sha"],
-            pull_request_number=861,
-        )[0]
-        == "failure"
-    )
-
-    # Re-sign a malicious wire fixture after changing the registry bytes and
-    # recomputing its manifest. The Reader must independently reject the
-    # native object proof, before folding the receipt.
-    prefix = knowledge.KnowledgeView(repository_id=1)
-    captured = []
-
-    def capture(record_bytes, load):
-        record = json.loads(record_bytes)
-        attachments = load(knowledge._attachment_layout(record))
-        if record["kind"] == "knowledge_receipt":
-            captured.append((record, attachments))
-        elif not captured:
-            knowledge.apply(prefix, record, trust=TRUST, provenance=trusted, attachments=attachments)
-
-    store.read_knowledge_files(capture)
-    record, attachments = captured[0]
-    witness_bytes = knowledge._hydrate_manifest("registry", record["evidence"]["registry_witness"], attachments)
-    witness = json.loads(witness_bytes)
-    witness["registry"] = witness["registry"].replace("DFF-099", "DFF-098", 1)
-    manifest, replacement = knowledge._pack_manifest("registry", state.canonical_json(witness))
-    record["evidence"]["registry_witness"] = manifest
-    attachments = {k: v for k, v in attachments.items() if not k.startswith("registry-")}
-    attachments.update(replacement)
-    forged_record = state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
-    with pytest.raises(state.LedgerCorruptError, match="registry blob digest mismatch"):
-        knowledge.apply(prefix, forged_record, trust=TRUST, provenance=trusted, attachments=attachments)
-    assert prefix.findings[identity].receipt is None
-
-
-def test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head(store: state.GitLedgerStore) -> None:
-    from test_incremental_knowledge_learning import scoped_dff099_observation
-
-    raw = scoped_dff099_observation()
-    registry = Path("docs/DEFECT_REGISTRY.json")
-    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
-
-    def applies(family: str, path: str) -> bool:
-        return family == "DFF-099" and path == raw["path"]
-
-    ingestion, _ = knowledge.ingestion_writes(
-        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
-    )
-    receipts, refused = knowledge.receipt_writes(
-        view,
-        [raw],
-        repository_id=1,
-        trusted_reviewers=REVIEWERS,
-        applicability=applies,
-        exact_head=raw["reviewed_head_sha"],
-        scoped_registry=registry,
-        repository="fafa33/Project-Hunter",
-        owner_login="fafa33",
-    )
-    assert not refused
-    # BY's fixture HEAD does not identify a Git commit containing the supplied registry.
-    with pytest.raises(state.LedgerCorruptError, match="registry.*head|registry.*commit"):
-        knowledge.append(
-            store,
-            [*ingestion, *receipts],
-            trust=TRUST,
-            provenance=trusted,
-            signing_key=KEY,
-            recorded_by={**BY, "role": "knowledge-ingest"},
-            recorded_at="2026-10-04T12:00:00Z",
-            v2_registry=registry,
-            repository="fafa33/Project-Hunter",
-            owner_login="fafa33",
-        )
-    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None

@@ -232,5 +232,56 @@ def test_532_lifecycle_authorizer_accepts_only_current_owner_signed_runtime_evid
     )
     with pytest.raises(lifecycle.LifecycleRefused):
         lifecycle._runtime_capacity_evidence(configuration)
+    # Contract-only fixture: this is not a real provider qualification.
+    native = replace(
+        capacity,
+        tokenizer_identity=None,
+        context_tokens=None,
+        effective_context_tokens=None,
+        overhead_tokens=None,
+        response_tokens=None,
+        tokens_per_utf8_byte_upper_bound=None,
+        native_admission_identity="trusted-native-pre-dispatch@fixture",
+        native_prompt_bytes=65_000,
+        native_response_reserve_bytes=20_000,
+    )
+    native_claims = {
+        **claims,
+        "schema_version": "hunter-issue-agent-runtime-capacity-v2",
+        "capacity": native.document(),
+    }
+    native_envelope = {
+        **native_claims,
+        "issuer_signature": ISSUER_KEY.sign(
+            b"hunter-issue-agent-runtime-capacity-v2:" + state.canonical_json(native_claims)
+        ).hex(),
+    }
+    monkeypatch.setenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV, state.canonical_json(native_envelope).decode())
+    assert lifecycle._runtime_capacity_evidence(configuration, argv=argv) == native
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv[:-1] + ("substitute",))
+    # Neither a legacy domain nor a tampered signed bound is an authorization.
+    legacy_native = {**native_claims, "schema_version": "hunter-issue-agent-runtime-capacity-v1"}
+    monkeypatch.setenv(
+        lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV,
+        state.canonical_json(
+            {
+                **legacy_native,
+                "issuer_signature": ISSUER_KEY.sign(
+                    b"hunter-issue-agent-runtime-capacity-v1:" + state.canonical_json(legacy_native)
+                ).hex(),
+            }
+        ).decode(),
+    )
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv)
+    monkeypatch.setenv(
+        lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV,
+        state.canonical_json(
+            {**native_envelope, "capacity": {**native.document(), "native_prompt_bytes": 100_000}}
+        ).decode(),
+    )
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv)
     monkeypatch.delenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV)
     assert lifecycle._runtime_capacity_evidence(configuration) is None

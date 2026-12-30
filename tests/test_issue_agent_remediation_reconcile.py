@@ -12,11 +12,13 @@ import json
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import pytest
 import test_issue_agent_control as ct
 import test_issue_agent_roles as rt
+from test_issue_agent_control import Facts as Facts
 
 from hunter.automation import issue_agent_control as control
 from hunter.automation import issue_agent_knowledge as knowledge
@@ -35,52 +37,30 @@ KEY = rt.KEY
 TRUST = rt.TRUST
 
 #: A finding on the pull request whose head is the one the parent authorization published.
-OBSERVATION = {
-    "source": "github-review",
-    "provider": "github-review",
-    "event_id": "review-comment-4242",
-    "source_pr": PULL_REQUEST,
-    "reviewed_head_sha": HEAD,
-    "reviewed_base_sha": "b" * 40,
-    "source_event_head_sha": HEAD,
-    "reviewer": "chatgpt-codex-connector[bot]",
-    "path": GUARD,
-    "line": 812,
-    "message": "**[P1] This fast-forward overwrites a moved head** The push uses an empty lease.",
-    "availability": "available",
-}
-OTHER_PR = {
-    **OBSERVATION,
-    "event_id": "review-comment-4243",
-    "source_pr": 601,
-    "message": "**[P1] An unrelated finding** This is on another pull request entirely.",
-}
-
-
-class Facts:
-    """Definitive GitHub facts by path; an unlisted path is indefinite, never a silent yes."""
-
-    def __init__(self) -> None:
-        self.routes: dict[str, Any] = {}
-        self.dispatched: list[tuple[str, dict[str, str]]] = []
-        self.reads: list[str] = []
-
-    def open_pr(self, number: int = PULL_REQUEST, branch: str = BRANCH, head: str = HEAD) -> Facts:
-        self.routes[f"/repos/{REPOSITORY}/pulls"] = [
-            {"number": number, "draft": True, "head": {"ref": branch, "sha": head}, "base": {"ref": "main"}}
-        ]
-        return self
-
-    def get(self, path: str) -> control.Read:
-        self.reads.append(path)
-        value = self.routes.get(path.split("?", 1)[0], False)
-        if value is False:
-            return control.Read("unknown")
-        return control.Read("absent") if value is None else control.Read("ok", value)
-
-    def dispatch(self, workflow_file: str, inputs: Mapping[str, str]) -> bool:
-        self.dispatched.append((workflow_file, dict(inputs)))
-        return True
+OBSERVATION = MappingProxyType(
+    {
+        "source": "github-review",
+        "provider": "github-review",
+        "event_id": "review-comment-4242",
+        "source_pr": PULL_REQUEST,
+        "reviewed_head_sha": HEAD,
+        "reviewed_base_sha": "b" * 40,
+        "source_event_head_sha": HEAD,
+        "reviewer": "chatgpt-codex-connector[bot]",
+        "path": GUARD,
+        "line": 812,
+        "message": "**[P1] This fast-forward overwrites a moved head** The push uses an empty lease.",
+        "availability": "available",
+    }
+)
+OTHER_PR = MappingProxyType(
+    {
+        **OBSERVATION,
+        "event_id": "review-comment-4243",
+        "source_pr": 601,
+        "message": "**[P1] An unrelated finding** This is on another pull request entirely.",
+    }
+)
 
 
 def _pull_request(number: int = PULL_REQUEST, branch: str = BRANCH, head: str = HEAD) -> dict[str, Any]:
