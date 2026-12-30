@@ -3905,3 +3905,57 @@ def test_532_management_reference_requires_positive_nonreading_contract():
         )
         is None
     )
+
+
+def test_532_exact_git_retirement_uses_signed_package_input_boundary(tmp_path):
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _build_dependency_graph,
+        _capture_dependency_snapshot,
+    )
+
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    obsolete = "scripts/obsolete.py"
+    test = "tests/test_independent.py"
+    (tmp_path / obsolete).write_text("value = 1\n")
+    (tmp_path / test).write_text("def test_independent(): assert True\n")
+    _init_obligation_repo(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    source = git("rev-parse", "HEAD")
+    old_test = git("ls-tree", source, test).split("\t")[0]
+    old_obsolete = git("ls-tree", source, obsolete).split("\t")[0]
+    git("rm", obsolete)
+    git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "retire producer",
+    )
+    head = git("rev-parse", "HEAD")
+    snap = _capture_dependency_snapshot(tmp_path)
+    graph = _build_dependency_graph(snap)
+    affected, unknown = impact._local_preventive_delta(tmp_path, (snap, graph), source, head)
+    assert not unknown and test in affected
+    current_inputs = {test: old_test}
+    manifest = {
+        "test_file": test,
+        "collection": [test + "::test_independent"],
+        "_prior_manifest": {},
+        "_projection_cache": {},
+        "_prior_inputs": current_inputs,
+        "_current_inputs": current_inputs,
+    }
+    assert impact._local_functional_package_delta(tmp_path, (snap, graph), source, head, manifest)
+    # An authentic removed producer in the prior input must refuse even with
+    # a fabricated narrow projection descriptor or globally equal HEAD fields.
+    manifest["_prior_inputs"] = {**current_inputs, obsolete: old_obsolete}
+    manifest["source_projections"] = {test: {"kind": "selected-test", "sha256": "0" * 64}}
+    assert not impact._local_functional_package_delta(tmp_path, (snap, graph), source, head, manifest)

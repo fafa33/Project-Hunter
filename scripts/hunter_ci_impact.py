@@ -3146,8 +3146,19 @@ def _local_preventive_delta(
         # only packages that could execute that input are unproven. Include
         # even otherwise-unreached dynamic owners, since they might load a
         # changed producer at runtime. Hosted's full_required is unchanged.
-        if set(closure.unknown_paths) - graph.uncertain:
+        # A Git-authenticated removal is not an unmapped change: its former
+        # consumers are in the signed source package input table. Current-only
+        # reverse indexing cannot see that path. Route all local packages to
+        # that independent per-unit proof, never to an automatic PASS.
+        removed = {
+            change.path
+            for change in review.target_changes(changes)
+            if change.status == "removed" and change.path not in graph.safe_paths
+        }
+        if set(closure.unknown_paths) - graph.uncertain - removed:
             return frozenset(affected), True
+        if removed:
+            affected.update(path for path in graph.safe_paths if path.startswith("tests/") and path.endswith(".py"))
         if graph.uncertain:
             dynamic_scope = _dependency_query(snapshot, graph, tuple(graph.uncertain))
             if set(dynamic_scope.unknown_paths) - graph.uncertain:
@@ -3378,6 +3389,10 @@ def _local_functional_package_delta(
             or not receipts.is_object_sha(head)
             or not new_inputs
             or not set(new_inputs) <= set(old_inputs)
+            # A removed path present in the authenticated prior package is
+            # actual prior input, not a removable implicit dependency. Current
+            # absence cannot prove its consumer unaffected.
+            or bool(set(old_inputs) - graph.safe_paths)
         ):
             return False
         projections = manifest.get("source_projections", {})
