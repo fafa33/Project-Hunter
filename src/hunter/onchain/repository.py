@@ -95,7 +95,7 @@ class OnChainRepository:
                 return
             if signing_key is None:
                 raise ValueError("acquisition redo requires configured signer")
-            from hunter.automation.issue_agent_state import sign_record
+            from hunter.record_signing import sign_record
 
             payload = json.loads(
                 json.dumps(
@@ -130,8 +130,8 @@ class OnChainRepository:
             pending = db.execute("SELECT payload FROM pending WHERE id=1").fetchone()
             if pending is None:
                 return
-            from hunter.automation.issue_agent_state import public_key_id, verify_record_signature
             from hunter.onchain.evidence import as_observation, configured_signing_key, load_trust
+            from hunter.record_signing import public_key_id, verify_record_signature
 
             payload = json.loads(pending[0])
             key = self._redo_key or configured_signing_key()
@@ -153,8 +153,8 @@ class OnChainRepository:
         surface: OnChainSurface | None = None,
         signing_key: Ed25519PrivateKey | None = None,
     ) -> dict[str, dict[str, Any]]:
-        from hunter.automation.issue_agent_state import canonical_json
         from hunter.onchain.evidence import signature_id as observation_id
+        from hunter.record_signing import canonical_json
 
         existing = {str(row["signature_id"]): row for row in self.evidence_signatures()}
         incoming = {observation_id(item): item for item in observations if item.event_type == "erc20_transfer"}

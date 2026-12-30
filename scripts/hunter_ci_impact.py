@@ -3527,6 +3527,204 @@ def _local_metadata_equivalent(
         return False
 
 
+# Exact historical source anchor from the independently authenticated 79-package
+# inventory at #532: old state initialization consists of declarations,
+# closed validation constructors, regexes, dataclasses and its pure fallback
+# policy. Its actual shared signing functions are transferred, never copied.
+# The anchor does not qualify any new source or infer semantic reuse by name.
+_RECORD_SIGNING_SOURCE_BLOB = "100644 blob 7c37da014eaa15bafe183b9a4de5d5fdfdc3ae2a"
+_RECORD_SIGNING_FALLBACK_BLOB = "100644 blob 3377e8bfca9c4083923c8e68e2356c64212889b4"
+_RECORD_SIGNING_FACADE_BLOB = "100644 blob 4ccc60abd69741445b77cb17d75a2fa65e13d4b6"
+
+
+def _local_record_signing_relocation(
+    workspace: Path,
+    prepared: tuple[Any, Any],
+    source: str,
+    head: str,
+    old_inputs: Mapping[str, str],
+    new_inputs: Mapping[str, str],
+    previous_manifest: Mapping[str, Any],
+    cache: dict[Any, Any],
+) -> frozenset[str] | None:
+    """Prove the exact approved primitive move against both signed input tables.
+
+    This is an instance of the existing per-package provenance proof, not an
+    admission override. Only the inspected historical initialization, exact
+    neutral declarations/imports and byte-identical consumer redirect qualify.
+    Unknown dynamic receivers and any other added/dropped/changed input fail
+    closed in the current package resolver.
+    """
+    _, graph = prepared
+    old_module = "src/hunter/automation/issue_agent_state.py"
+    neutral = "src/hunter/record_signing.py"
+    fallback = "src/hunter/automation/issue_agent_fallback_policy.py"
+    facade = "src/hunter/automation/__init__.py"
+    consumers = {"src/hunter/onchain/evidence.py", "src/hunter/onchain/repository.py"}
+    retained = set(new_inputs)
+    dropped = set(old_inputs) - retained
+    active = consumers & retained
+    if (
+        old_inputs.get(old_module) != _RECORD_SIGNING_SOURCE_BLOB
+        or old_module not in dropped
+        or dropped - {old_module, fallback, facade}
+        or retained - set(old_inputs) != {neutral}
+        or not active
+        or not active <= old_inputs.keys()
+        or retained & (graph.uncertain | graph.unreadable)
+        or set(graph.reverse.get(old_module, ())) & retained
+        or set(graph.reverse.get(neutral, ())) & retained != active
+    ):
+        return None
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+
+    def read(revision: str, path: str, expected: str | None) -> str:
+        # Bind the actual immutable Git tree entry and its contents, not
+        # a manifest assertion, path spelling, or working-tree bytes.
+        key = ("record-signing-relocation", revision, path)
+        if key not in cache:
+            raw = subprocess.check_output(
+                ("git", "--no-replace-objects", "ls-tree", "-z", "--end-of-options", revision, "--", path),
+                cwd=workspace,
+                env=env,
+            ).decode("utf-8")
+            metadata, name = raw.removesuffix("\0").split("\t", 1)
+            if name != path or not re.fullmatch(r"100644 blob [0-9a-f]{40}", metadata):
+                raise ValueError("noncanonical relocation input")
+            data = subprocess.check_output(
+                ("git", "--no-replace-objects", "cat-file", "blob", f"{revision}:{path}"),
+                cwd=workspace,
+                env=env,
+            )
+            oid = hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+            if metadata != f"100644 blob {oid}":
+                raise ValueError("relocation source blob differs")
+            cache[key] = (metadata, data.decode("utf-8"))
+        metadata, text = cache[key]
+        if expected is not None and metadata != expected:
+            raise ValueError("relocation table differs from immutable source")
+        return text
+
+    moved = {
+        "STATE_SIGNATURE_DOMAIN",
+        "LedgerError",
+        "LedgerCorruptError",
+        "canonical_json",
+        "sha256_hex",
+        "public_key_id",
+        "_unsigned",
+        "_signature_prefix",
+        "sign_record",
+        "verify_record_signature",
+    }
+    exported = {"LedgerError", "canonical_json", "public_key_id", "sign_record", "verify_record_signature"}
+    imports = {
+        ("", "hashlib"),
+        ("", "json"),
+        ("__future__", "annotations"),
+        ("collections.abc", "Mapping"),
+        ("typing", "Any"),
+        ("typing", "Final"),
+        ("cryptography.exceptions", "InvalidSignature"),
+        ("cryptography.hazmat.primitives.asymmetric.ed25519", "Ed25519PrivateKey"),
+        ("cryptography.hazmat.primitives.asymmetric.ed25519", "Ed25519PublicKey"),
+        ("cryptography.hazmat.primitives.serialization", "Encoding"),
+        ("cryptography.hazmat.primitives.serialization", "PublicFormat"),
+    }
+
+    def declarations(tree: ast.Module, *, neutral_only: bool) -> tuple[dict[str, str], set[tuple[str, str]]]:
+        nodes: dict[str, str] = {}
+        bindings: set[tuple[str, str]] = set()
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                module = (node.module or "") if isinstance(node, ast.ImportFrom) else ""
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    if neutral_only:
+                        raise ValueError("relative primitive import")
+                    continue
+                for item in node.names:
+                    if item.asname is None:
+                        bindings.add((module, item.name))
+                    elif neutral_only:
+                        raise ValueError("aliased primitive import")
+                continue
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                continue
+            ident = (
+                node.name
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                else (node.target.id if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) else None)
+            )
+            if ident in moved:
+                if ident in nodes:
+                    raise ValueError("duplicate relocated declaration")
+                nodes[ident] = ast.dump(node, include_attributes=False)
+            elif neutral_only:
+                raise ValueError("unexpected neutral initializer or declaration")
+        return nodes, bindings
+
+    try:
+        # Both signed package tables point to this exact historical state
+        # blob; its import-time initialization was inspected at #532.
+        old = ast.parse(read(source, old_module, old_inputs[old_module]))
+        new = ast.parse(read(head, neutral, new_inputs[neutral]))
+        old_nodes, old_imports = declarations(old, neutral_only=False)
+        new_nodes, new_imports = declarations(new, neutral_only=True)
+        if set(old_nodes) != moved or old_nodes != new_nodes or new_imports != imports or not imports <= old_imports:
+            return None
+        for consumer in active:
+            before = read(source, consumer, old_inputs[consumer])
+            after = read(head, consumer, new_inputs[consumer])
+            redirects = [
+                node
+                for node in ast.walk(ast.parse(before))
+                if isinstance(node, ast.ImportFrom) and node.module == "hunter.automation.issue_agent_state"
+            ]
+            if not redirects or any(
+                node.level or any(alias.asname is not None or alias.name not in exported for alias in node.names)
+                for node in redirects
+            ):
+                return None
+            if (
+                before.replace("from hunter.automation.issue_agent_state import", "from hunter.record_signing import")
+                != after
+            ):
+                return None
+        if fallback in dropped:
+            if old_inputs[fallback] != _RECORD_SIGNING_FALLBACK_BLOB:
+                return None
+            read(source, fallback, old_inputs[fallback])
+        if facade in dropped:
+            from hunter.evidence_intelligence.engineering_context_authority import _lazy_export_contract
+
+            old_facade = old_inputs[facade]
+            if old_facade == _RECORD_SIGNING_FACADE_BLOB:
+                initializer = read(source, facade, old_facade)
+            else:
+                descriptor = previous_manifest.get("source_projections", {}).get(facade)
+                empty_export = receipts.preventive_unit_digest(
+                    {"schema": "hunter.lazy-export-surface.v1", "exports": {}}
+                )
+                if (
+                    old_facade != f"functional-python {empty_export}"
+                    or not isinstance(descriptor, dict)
+                    or descriptor.get("kind") != "facade-surface"
+                    or descriptor.get("symbols") != []
+                ):
+                    return None
+                initializer = read(source, facade, None)
+            if _lazy_export_contract(facade, initializer) is None:
+                return None
+        return frozenset({neutral, *active})
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
+        return None
+
+
 def _local_functional_package_delta(
     workspace: Path,
     prepared: tuple[Any, Any],
@@ -3561,13 +3759,20 @@ def _local_functional_package_delta(
             or not receipts.is_object_sha(source)
             or not receipts.is_object_sha(head)
             or not new_inputs
-            or not set(new_inputs) <= set(old_inputs)
             # A removed path present in the authenticated prior package is
             # actual prior input, not a removable implicit dependency. Current
             # absence cannot prove its consumer unaffected.
             or bool(set(old_inputs) - graph.safe_paths)
         ):
             return False
+        relocated: frozenset[str] = frozenset()
+        if not set(new_inputs) <= set(old_inputs):
+            relocation = _local_record_signing_relocation(
+                workspace, prepared, source, head, old_inputs, new_inputs, previous_manifest, cache
+            )
+            if relocation is None:
+                return False
+            relocated = relocation
         projections = manifest.get("source_projections", {})
         if not isinstance(projections, dict):
             return False
@@ -3583,6 +3788,10 @@ def _local_functional_package_delta(
         # this local proof must never bypass the conservative DPM scope.
         try:
             for name, value in new_inputs.items():
+                if name in relocated:
+                    # Each relocated entry was re-read from both immutable Git
+                    # trees and checked against the exact authenticated tables.
+                    continue
                 if not value.startswith("functional-python "):
                     if name in graph.uncertain:
                         return False
@@ -3719,7 +3928,7 @@ def _local_functional_package_delta(
             # A dropped input requires an actual identical selected/module
             # projection. Otherwise only exact equal inventories can establish
             # an unaffected package despite a coarse transitive DPM edge.
-            return set(old_inputs) == set(new_inputs) or bool(projections)
+            return set(old_inputs) == set(new_inputs) or bool(projections) or bool(relocated)
         except (
             OSError,
             ValueError,

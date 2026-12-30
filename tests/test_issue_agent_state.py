@@ -1068,3 +1068,27 @@ def test_532_stage_receipt_is_not_mission_completion_and_claims_exact_nonce() ->
         == "resume"
     )
     reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, checkpoint, _by("bind", 101)), "nonce")
+
+
+def test_532_shared_record_signing_preserves_domains_and_error_identity() -> None:
+    from hunter import record_signing as signing
+
+    payload = {"z": "داده", "a": [1, True]}
+    key = Ed25519PrivateKey.from_private_bytes(b"\x19" * 32)
+    public = key.public_key()
+    expected = '{"a":[1,true],"z":"داده"}'.encode()
+    for domain in (state.STATE_SIGNATURE_DOMAIN, "hunter-onchain-evidence-test-v1", "redo-domain-fixture"):
+        signed = signing.sign_record(payload, key, domain=domain)
+        assert signing.canonical_json(payload) == expected
+        assert signed["signature"]["domain"] == domain
+        assert signed["signature"]["value"] == key.sign(domain.encode() + b"\0" + expected).hex()
+        assert signed == state.sign_record(payload, key, domain=domain)
+        keys = {signing.public_key_id(public): public}
+        signing.verify_record_signature(signed, keys, domain=domain)
+        with pytest.raises(state.LedgerCorruptError):
+            signing.verify_record_signature({**signed, "a": [2, True]}, keys, domain=domain)
+        with pytest.raises(state.LedgerError):
+            signing.verify_record_signature(signed, keys, domain=domain + "-wrong")
+    assert state.sign_record is signing.sign_record
+    assert state.verify_record_signature is signing.verify_record_signature
+    assert state.LedgerError is signing.LedgerError and state.LedgerCorruptError is signing.LedgerCorruptError

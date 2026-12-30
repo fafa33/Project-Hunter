@@ -4151,3 +4151,75 @@ def status(args):
         )
         is None
     )
+
+
+def test_532_record_signing_source_relocation_is_exact_and_fail_closed(tmp_path, monkeypatch):
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    old_module = "src/hunter/automation/issue_agent_state.py"
+    neutral = "src/hunter/record_signing.py"
+    consumer = "src/hunter/onchain/evidence.py"
+    test = "tests/test_onchain_consumer.py"
+    exact = (Path(impact.__file__).resolve().parents[1] / neutral).read_text()
+    for path in (old_module, consumer, test):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / old_module).write_text(exact + "\n\ndef unrelated_controller(): return 'controller'\n")
+    body = "def encode(value):\n    from hunter.automation.issue_agent_state import canonical_json\n    return canonical_json(value)\n"
+    (tmp_path / consumer).write_text(body)
+    (tmp_path / test).write_text(
+        "from hunter.onchain.evidence import encode\ndef test_example(): assert encode({'x': 1}) == b'{\"x\":1}'\n"
+    )
+    _init_obligation_repo(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    def entry(revision, path):
+        return git("ls-tree", revision, "--", path).split("\t")[0]
+
+    def commit(message):
+        git("add", ".")
+        git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            message,
+        )
+        return git("rev-parse", "HEAD")
+
+    source = git("rev-parse", "HEAD")
+    old = {name: entry(source, name) for name in (old_module, consumer, test)}
+    monkeypatch.setattr(impact, "_RECORD_SIGNING_SOURCE_BLOB", old[old_module], raising=False)
+    (tmp_path / neutral).write_text(exact)
+    (tmp_path / consumer).write_text(body.replace("hunter.automation.issue_agent_state", "hunter.record_signing"))
+    head = commit("exact relocation")
+
+    def proof(head):
+        snap = _capture_dependency_snapshot(tmp_path)
+        graph = _prepared_graph(snap)
+        new = {name: entry(head, name) for name in (neutral, consumer, test)}
+        manifest = {
+            "test_file": test,
+            "collection": [test + "::test_example"],
+            "_prior_manifest": {},
+            "_projection_cache": {},
+            "_prior_inputs": old,
+            "_current_inputs": new,
+        }
+        return impact._local_functional_package_delta(tmp_path, (snap, graph), source, head, manifest)
+
+    assert proof(head)
+    (tmp_path / neutral).write_text(exact.replace("sort_keys=True", "sort_keys=False"))
+    assert not proof(commit("changed canonical signing data"))
+    (tmp_path / neutral).write_text(exact)
+    (tmp_path / consumer).write_text(
+        body.replace("hunter.automation.issue_agent_state", "hunter.record_signing").replace(
+            "canonical_json(value)", "canonical_json({})"
+        )
+    )
+    assert not proof(commit("changed consumer behavior"))

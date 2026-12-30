@@ -644,6 +644,26 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 if isinstance(node, ast.FunctionDef) and node.name == "_push_stage_focus":
                     if fingerprint(node) != "2c0ec39d3063f8dc7502f158472520f304a59ec162944e3739bfc8969e517f9f":
                         raise ValueError("unproven local stage inventory collector")
+            # Exact #532 source-relocation witness only: planning/provenance
+            # metadata and its verified helper do not execute or attest a
+            # prior package. Other changes still fail the strict comparison.
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "_local_record_signing_relocation":
+                    if fingerprint(node) != "22c5d9a7615be4ba3408f51677b41ff8bf6c51f3bf3747dfb086bd4b12e8582b":
+                        raise ValueError("unproven signing relocation helper")
+            tree.body = [
+                node
+                for node in tree.body
+                if not (
+                    isinstance(node, ast.Assign)
+                    and fingerprint(node)
+                    in {
+                        "2788a632e8ca0e4007b244e5cad8562c667955227fc0b974e7e05216a9dd39d8",
+                        "412436f5f7a982efdd50baa7a6b9f277fa5e2fcdfb30af90dea4ab7b3b54a29a",
+                        "de2123056f67c71cb88c3094ebcc1738e01617f9b0d3101b15489ff6f02ed01a",
+                    }
+                )
+            ]
             tree.body = normalize(
                 tree.body,
                 selection_only,
@@ -661,6 +681,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "_literal_namespace_reads",
                     "_identifier_only_metadata_reference",
                     "_local_metadata_equivalent",
+                    "_local_record_signing_relocation",
                 },
             )
         elif path == "scripts/hunter_workflow_state.py":
