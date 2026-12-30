@@ -36,6 +36,7 @@ from hunter_workflow_state import (
 from hunter_workflow_state import (
     coverage_requirement_inventory,
     path_matches_scope_entry,
+    verified_selector_transitions,
 )
 from hunter_workflow_state import (
     load_preventive_obligations_with_derived as load_obligations,
@@ -3867,7 +3868,14 @@ def exact_coverage_inventory(
             digests.append(hashlib.sha256(blob).hexdigest())
     except (OSError, ValueError, UnicodeError, subprocess.CalledProcessError) as exc:
         raise ValueError("exact registry coverage source unavailable") from exc
-    inventory = coverage_requirement_inventory(documents[0], documents[1], changed_paths, tuple(affected_paths))
+    inventory = coverage_requirement_inventory(
+        documents[0],
+        documents[1],
+        changed_paths,
+        tuple(affected_paths),
+        read_previous=_registry_selector_source(workspace, revisions[0]),
+        read_current=_registry_selector_source(workspace, revisions[1]),
+    )
     return {
         **inventory,
         "base": revisions[0],
@@ -4046,6 +4054,11 @@ def _coverage_observation(record: dict[str, Any], trace: SelectionTrace, workspa
         "content_identity": record["content_identity"],
         "registry_sha256": inventory.get("registry_sha256", {}),
         "scope_sha256": inventory.get("scope_sha256"),
+        **(
+            {"selector_transition_witness": inventory["selector_transition_witness"]}
+            if "selector_transition_witness" in inventory
+            else {}
+        ),
         "state": "execution_witness_complete" if complete else "incomplete",
         "coverage_claim": "mapped_execution_only",
         "inventory_error": bool(inventory.get("error")),
@@ -4126,6 +4139,26 @@ def decode_coverage_observation(
     return actual
 
 
+def _registry_selector_source(workspace: Path, commit: str) -> Callable[[str], bytes | None]:
+    """Read an immutable regular Git blob; missing is distinct from Git failure."""
+    env = repository_independent_environment()
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+
+    def read(path: str) -> bytes | None:
+        raw = subprocess.check_output(("git", "ls-tree", "-z", commit, "--", path), cwd=workspace, env=env)
+        if not raw:
+            return None
+        fields = raw.removesuffix(b"\0").split(b"\t")
+        if len(fields) != 2 or fields[1] != path.encode():
+            raise ValueError("ambiguous selector Git source")
+        mode, kind, oid = fields[0].split()
+        if mode not in (b"100644", b"100755") or kind != b"blob":
+            raise ValueError("selector Git source is not a regular file")
+        return subprocess.check_output(("git", "cat-file", "blob", oid.decode()), cwd=workspace, env=env)
+
+    return read
+
+
 def registry_contract_obligations(
     workspace: Path,
     base: str,
@@ -4138,9 +4171,13 @@ def registry_contract_obligations(
     Path applicability alone cannot notice an edit to applicability itself.
     Compare immutable registry blobs for selection and rendered-rule content; source-only citations are not capacity changes.
     Retain prior selectors so removing an obligation cannot erase its own check.
+    A verified registry transition retires only its exact historical selector
+    in favor of its actual currently registered successor contract.
     """
     documents = []
     versions = []
+    raw_documents = []
+    revisions = []
     for revision in (base, head):
         commit = _exact_commit_id(workspace, revision)
         env = repository_independent_environment()
@@ -4151,6 +4188,8 @@ def registry_contract_obligations(
             trace.registry_blob(role, blob)
         raw = blob.decode("utf-8")
         document = json.loads(raw)
+        raw_documents.append(document)
+        revisions.append(commit)
         with tempfile.TemporaryDirectory(prefix="hunter-registry-contract-") as directory:
             root = Path(directory)
             (root / "docs").mkdir()
@@ -4160,6 +4199,12 @@ def registry_contract_obligations(
             raise ValueError(error)
         documents.append({family["id"]: family for family in document["families"]})
         versions.append({item["id"]: item for item in loaded})
+    migrations = verified_selector_transitions(
+        raw_documents[0],
+        raw_documents[1],
+        read_previous=_registry_selector_source(workspace, revisions[0]),
+        read_current=_registry_selector_source(workspace, revisions[1]),
+    )
     selected = []
     for ident in sorted(versions[0].keys() | versions[1].keys()):
         old, new = versions[0].get(ident), versions[1].get(ident)
@@ -4176,15 +4221,29 @@ def registry_contract_obligations(
             continue
         if trace is not None:
             if old is not None:
-                trace.register(old, "registry_previous", "docs/DEFECT_REGISTRY.json")
+                trace.register(
+                    {
+                        **old,
+                        "selectors": tuple(s for s in old["selectors"] if s not in migrations),
+                        "consumer_selectors": tuple(
+                            s for s in old.get("consumer_selectors", ()) if s not in migrations
+                        ),
+                    },
+                    "registry_previous",
+                    "docs/DEFECT_REGISTRY.json",
+                )
             if new is not None:
                 trace.register(new, "registry_current", "docs/DEFECT_REGISTRY.json")
         selected.append(
             {
                 **entries[-1],
-                "selectors": tuple(dict.fromkeys(s for item in entries for s in item["selectors"])),
+                "selectors": tuple(
+                    dict.fromkeys(s for item in entries for s in item["selectors"] if s not in migrations)
+                ),
                 "consumer_selectors": tuple(
-                    dict.fromkeys(s for item in entries for s in item.get("consumer_selectors", ()))
+                    dict.fromkeys(
+                        s for item in entries for s in item.get("consumer_selectors", ()) if s not in migrations
+                    )
                 ),
             }
         )

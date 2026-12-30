@@ -3720,3 +3720,128 @@ def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path
     assert all(item["tests"] > 0 for item in record["test_inputs"])
     assert all(item["skipped"] == 0 for item in record["test_inputs"])
     assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
+
+
+@pytest.mark.parametrize(
+    "case",
+    (
+        "relocation",
+        "supersession",
+        "unmapped",
+        "old_digest",
+        "new_digest",
+        "missing_source",
+        "live_source",
+        "unregistered",
+        "lost_obligation",
+        "changed_relocation",
+    ),
+)
+def test_532_registry_selector_transition_requires_exact_registered_replacement(tmp_path, case):
+    """Actual old/new immutable Git inventory, never a candidate's missing-name assertion."""
+    import ast
+    import hashlib
+    import json
+    import subprocess
+
+    import hunter_ci_impact as ci
+
+    def git(*args):
+        return subprocess.check_output(
+            ("git", *args), cwd=tmp_path, env=ci.repository_independent_environment(), text=True
+        ).strip()
+
+    def node_sha(raw):
+        return hashlib.sha256(ast.dump(ast.parse(raw).body[0], include_attributes=False).encode()).hexdigest()
+
+    old_file = "tests/test_old_contract.py"
+    new_file = "tests/test_new_contract.py"
+    old = old_file + "::test_case"
+    new = new_file + "::test_case"
+    old_source = b"def test_case():\n    assert 2 + 2 == 4\n"
+    new_source = (
+        b"def test_case():\n    assert 4 == 2 + 2\n" if case in {"supersession", "changed_relocation"} else old_source
+    )
+    registry = {
+        "families": [
+            {
+                "id": "DFF-MOVE",
+                "invariant": "exact original protection",
+                "lifecycle": "regression-tested",
+                "applicability": {"changed_paths": ["product.py"]},
+                "regression_evidence": [old],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-MOVE",
+                "finding_ids": ["historical-finding"],
+                "families": ["DFF-MOVE"],
+                "changed_paths": ["product.py"],
+                "selectors": [old],
+                "consumer_selectors": [],
+            }
+        ],
+    }
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    registry_path = tmp_path / "docs/DEFECT_REGISTRY.json"
+    registry_path.write_text(json.dumps(registry))
+    (tmp_path / old_file).write_bytes(old_source)
+    git("init", "-q")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    if case != "live_source":
+        (tmp_path / old_file).unlink()
+    if case != "missing_source":
+        (tmp_path / new_file).write_bytes(new_source)
+    registry["families"][0]["regression_evidence"] = [new]
+    registry["preventive_obligations"][0]["selectors"] = [new]
+    if case == "unregistered":
+        registry["families"][0]["regression_evidence"] = ["tests/test_other.py::test_other"]
+        registry["preventive_obligations"][0]["selectors"] = ["tests/test_other.py::test_other"]
+    if case == "lost_obligation":
+        registry["preventive_obligations"][0]["id"] = "PO-DIFFERENT"
+    if case != "unmapped":
+        registry["selector_transitions"] = [
+            {
+                "source": old,
+                "source_sha256": ["0" * 64 if case == "old_digest" else node_sha(old_source)],
+                "kind": "supersession" if case == "supersession" else "relocation",
+                "successors": {new: "0" * 64 if case == "new_digest" else node_sha(new_source)},
+                "reason": "exact source transfer or reviewed contract supersession; successor execution required",
+            }
+        ]
+    registry_path.write_text(json.dumps(registry))
+    git("add", ".")
+    git("commit", "-qm", "candidate transition")
+    head = git("rev-parse", "HEAD")
+    if case in {"relocation", "supersession", "unmapped"}:
+        # A dirty working tree cannot substitute for either immutable source.
+        (tmp_path / new_file).write_bytes(b"def test_case():\n    assert False\n")
+        selected = ci.registry_contract_obligations(tmp_path, base, head)
+        names = {name for row in selected for name in row["selectors"]}
+        inventory = ci.exact_coverage_inventory(tmp_path, base, head, ("product.py",), ())
+        assert new in names
+        if case == "unmapped":
+            assert old in names
+            assert inventory["families"]["DFF-MOVE"]["removed"] is True
+            assert "selector_transition_witness" not in inventory
+        else:
+            assert old not in names
+            assert inventory["families"]["DFF-MOVE"]["required_selectors"] == [new]
+            assert inventory["families"]["DFF-MOVE"]["removed"] is False
+            assert inventory["obligations"]["PO-MOVE"]["removed"] is False
+            assert inventory["selector_transition_witness"]["count"] == 1
+            # Later identical registry generations retain historical knowledge,
+            # without demanding the already retired test reappear.
+            assert ci.registry_contract_obligations(tmp_path, head, head) == ()
+    else:
+        with pytest.raises(ValueError, match="selector transition|selector relocation"):
+            ci.registry_contract_obligations(tmp_path, base, head)
+        with pytest.raises(ValueError, match="selector transition|selector relocation"):
+            ci.exact_coverage_inventory(tmp_path, base, head, ("product.py",), ())

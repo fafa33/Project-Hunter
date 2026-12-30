@@ -34,8 +34,12 @@ agent runs against itself, not a new merge gate.
 from __future__ import annotations
 
 import argparse
+import ast
+import hashlib
 import json
+import re
 import sys
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum
 from fnmatch import fnmatch
@@ -263,11 +267,149 @@ def _registry_obligations_with_derived(registry: Any) -> tuple[tuple[dict[str, A
     return explicit + tuple(derived), ""
 
 
+def verified_selector_transitions(
+    previous: dict[str, Any],
+    current: dict[str, Any],
+    *,
+    read_previous: Callable[[str], bytes | None],
+    read_current: Callable[[str], bytes | None],
+) -> dict[str, tuple[str, ...]]:
+    """Resolve existing registry contract migrations against immutable test source.
+
+    A history entry is not authority to delete a current obligation. Only a
+    prior registered, actually absent selector with exact old source and
+    executable, currently registered successors in every affected family
+    and obligation can migrate. Changed assertions are a supersession, not
+    a claim that the old body ran. The existing independent exact-head review
+    still owns semantic equivalence; local evidence only covers the actual
+    successor execution. No entry means the old requirement remains due.
+    """
+    before, error = _registry_obligations_with_derived(previous)
+    if error:
+        raise ValueError(error)
+    after, error = _registry_obligations_with_derived(current)
+    if error:
+        raise ValueError(error)
+    old_families = {item["id"]: item for item in previous["families"]}
+    new_families = {item["id"]: item for item in current["families"]}
+    new_obligations = {item["id"]: item for item in after}
+    old_registered = {s for f in old_families.values() for s in f.get("regression_evidence", ())}
+    new_registered = {s for f in new_families.values() for s in f.get("regression_evidence", ())}
+    entries = current.get("selector_transitions", [])
+    if not isinstance(entries, list):
+        raise ValueError("invalid registry selector transitions")
+    seen: set[str] = set()
+    result: dict[str, tuple[str, ...]] = {}
+    trees: dict[tuple[int, str], ast.Module | None] = {}
+
+    def source_digest(reader: Callable[[str], bytes | None], selector: str) -> str | None:
+        path, *parts = selector.split("::")
+        key = (id(reader), path)
+        if key not in trees:
+            data = reader(path)
+            trees[key] = None if data is None else ast.parse(data, filename=path)
+        tree = trees[key]
+        if tree is None:
+            return None
+        body = tree.body
+        node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+        for name in parts:
+            matches = [
+                candidate
+                for candidate in body
+                if isinstance(candidate, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and candidate.name == name
+            ]
+            if not matches:
+                return None
+            if len(matches) != 1:
+                raise ValueError("ambiguous selector source")
+            node = matches[0]
+            body = node.body
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            raise ValueError("selector does not name an executable test body")
+        return hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+
+    def digest(value: object) -> bool:
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+    for row in entries:
+        if not isinstance(row, dict) or set(row) != {"source", "source_sha256", "kind", "successors", "reason"}:
+            raise ValueError("malformed registry selector transition")
+        source, hashes, kind, successors, reason = (
+            row["source"],
+            row["source_sha256"],
+            row["kind"],
+            row["successors"],
+            row["reason"],
+        )
+        if (
+            not _executable_selector(source)
+            or source in seen
+            or not isinstance(hashes, list)
+            or not hashes
+            or not all(digest(value) for value in hashes)
+            or len(set(hashes)) != len(hashes)
+            or kind not in {"relocation", "supersession"}
+            or not isinstance(reason, str)
+            or not reason.strip()
+            or not isinstance(successors, dict)
+            or not successors
+            or source in successors
+            or not all(_executable_selector(value) and digest(sha) for value, sha in successors.items())
+        ):
+            raise ValueError("invalid registry selector transition")
+        seen.add(source)
+        # Retain historical transitions across later generations, without
+        # requiring already retired test bodies to reappear or freezing the
+        # future evolution of their successors.
+        if source not in old_registered:
+            continue
+        if source in new_registered or source_digest(read_current, source) is not None:
+            raise ValueError(f"selector transition would hide an active selector: {source}")
+        old_digest = source_digest(read_previous, source)
+        if old_digest is None or old_digest not in hashes:
+            raise ValueError(f"selector transition source evidence mismatch: {source}")
+        targets = set(successors)
+        if not targets <= new_registered:
+            raise ValueError(f"selector transition has unregistered successor: {source}")
+        if any(source_digest(read_current, target) != sha for target, sha in successors.items()):
+            raise ValueError(f"selector transition successor source mismatch: {source}")
+        if kind == "relocation" and (len(successors) != 1 or next(iter(successors.values())) != old_digest):
+            raise ValueError(f"selector relocation changed its executable body: {source}")
+        for ident, family in old_families.items():
+            if source not in family.get("regression_evidence", ()):
+                continue
+            successor_family = new_families.get(ident)
+            if successor_family is None or not targets <= set(successor_family.get("regression_evidence", ())):
+                raise ValueError(f"selector transition loses family coverage: {source} ({ident})")
+        for obligation in before:
+            if source not in (*obligation["selectors"], *obligation["consumer_selectors"]):
+                continue
+            successor_obligation = new_obligations.get(obligation["id"])
+            if (
+                successor_obligation is None
+                or not set(obligation["families"]) <= set(successor_obligation["families"])
+                or not set(obligation["finding_ids"]) <= set(successor_obligation["finding_ids"])
+                or not targets <= set((*successor_obligation["selectors"], *successor_obligation["consumer_selectors"]))
+            ):
+                raise ValueError(f"selector transition loses obligation coverage: {source} ({obligation['id']})")
+        result[source] = tuple(sorted(targets))
+    return result
+
+
+def _transitioned_selectors(selectors: set[str], transitions: Mapping[str, tuple[str, ...]]) -> set[str]:
+    return {target for selector in selectors for target in transitions.get(selector, (selector,))}
+
+
 def coverage_requirement_inventory(
     previous: dict[str, Any],
     current: dict[str, Any],
     changed_paths: tuple[str, ...],
     affected_paths: tuple[str, ...],
+    *,
+    read_previous: Callable[[str], bytes | None] | None = None,
+    read_current: Callable[[str], bytes | None] | None = None,
 ) -> dict[str, Any]:
     """Inventory applicable registry contracts independently of test selection.
 
@@ -275,6 +417,11 @@ def coverage_requirement_inventory(
     from the denominator. The inventory includes recorded families and missing
     mappings, not merely those the executor already knows how to select.
     """
+    transitions = (
+        verified_selector_transitions(previous, current, read_previous=read_previous, read_current=read_current)
+        if read_previous is not None and read_current is not None
+        else {}
+    )
     paths = set(changed_paths) | set(affected_paths)
     families: list[dict[str, Any]] = []
     obligations: list[dict[str, Any]] = []
@@ -334,6 +481,7 @@ def coverage_requirement_inventory(
             selectors.update(strings(item.get("consumer_selectors", [])))
         if not members or not selectors or not members <= (families[0].keys() | families[1].keys()):
             raise ValueError("invalid coverage obligation relation")
+        selectors = _transitioned_selectors(selectors, transitions)
         current_members = strings(after["families"]) if after is not None else set()
         current_selectors = (
             strings(after["selectors"]) | strings(after.get("consumer_selectors", [])) if after is not None else set()
@@ -357,7 +505,9 @@ def coverage_requirement_inventory(
             relevant = relevant or matches(strings(applicability.get("changed_paths")))
         if not relevant and ident not in obligation_members:
             continue
-        required = set().union(*(strings(item.get("regression_evidence", [])) for item in entries))
+        required = _transitioned_selectors(
+            set().union(*(strings(item.get("regression_evidence", [])) for item in entries)), transitions
+        )
         mapped: set[str] = set()
         links = []
         removed_mapping = False
@@ -368,7 +518,9 @@ def coverage_requirement_inventory(
                     mapped.update(obligation["current_selectors"])
                 removed_mapping = removed_mapping or obligation["removed"]
         after_selectors = strings(after.get("regression_evidence", [])) if after is not None else set()
-        before_selectors = strings(before.get("regression_evidence", [])) if before is not None else set()
+        before_selectors = _transitioned_selectors(
+            strings(before.get("regression_evidence", [])) if before is not None else set(), transitions
+        )
         result[ident] = {
             "required_selectors": sorted(required),
             "mapped_selectors": sorted(mapped & required),
@@ -376,7 +528,15 @@ def coverage_requirement_inventory(
             "removed": after is None or not before_selectors <= after_selectors or removed_mapping,
             "lifecycle": after.get("lifecycle") if after is not None else None,
         }
-    return {"families": result, "obligations": applicable_obligations}
+    inventory = {"families": result, "obligations": applicable_obligations}
+    if transitions:
+        inventory["selector_transition_witness"] = {
+            "count": len(transitions),
+            "sha256": hashlib.sha256(
+                json.dumps(transitions, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest(),
+        }
+    return inventory
 
 
 def preventive_selector_requirements(
