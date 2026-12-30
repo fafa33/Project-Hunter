@@ -23,7 +23,7 @@ sequenceDiagram
     participant Dev as Implementation agent
     participant Hook as .githooks/pre-push
     participant PrePR as Hunter / Pre-PR Preflight
-    participant Admit as Candidate Admission
+    participant Admit as Existing Readiness code-admission capability
     participant CI as CI / Quality Gates
     participant Ready as Hunter Merge Readiness
     participant Owner as Repository owner
@@ -33,6 +33,8 @@ sequenceDiagram
     Dev->>Hook: git push
     Hook->>Hook: clean tree, exact-head binding, writer provenance,<br/>receipt freshness, mode validity
     Hook->>Hook: Architecture Index / Artifact / Defect Prevention<br/>guards, Ruff, Black, Mypy
+    Hook->>Hook: one signed DPM plan for mapped, workflow-trigger and preventive contracts
+    Note over Hook: independent failures aggregate; signed successes survive Resume
     Note over Hook: never the full repository suite
     Hook-->>PrePR: authorized network push
     PrePR->>PrePR: full canonical normal preflight on the exact head
@@ -58,7 +60,7 @@ sequenceDiagram
 | `pre-push-safety` | `.githooks/pre-push` → `scripts/hunter_pre_push.py` | never |
 | `hosted-full-exact-head-proof` | `Hunter / Pre-PR Preflight` | always |
 | `trusted-preflight-upgrade-lane` | `Hunter / Trusted Preflight Upgrade` | only when the candidate changes a trusted validation-definition path |
-| `candidate-admission` | `scripts/hunter_candidate_admission.py` | never |
+| `candidate-admission` | existing Merge Readiness code-admission capability (historical stage ID; no separate controller) | never |
 | `pull-request-integration-compatibility` | `CI / Quality Gates` | only when the integration tree differs |
 | `merge-readiness` | `Hunter Merge Readiness` | never |
 | `human-merge-approval` | repository owner | never |
@@ -137,7 +139,7 @@ consumer when identity matches and an independent validator when it does not.
 
 ## Merge-gate consolidation
 
-`Hunter Merge Readiness` is the single final aggregator. It directly consumes canonical candidate-admission proof, current mergeability, unresolved review findings, exact-head review authority, and the required code/security evidence. `Hunter Governance Review` remains a compatibility publisher only during the production cutover and is not an input to the canonical readiness decision. After the successor is authoritative on `main`, the target ruleset in `configs/governance_cutover_target.json` retires that legacy required status atomically. Internal preflight, admission, reconcile, collector, and shadow workflows produce or recover evidence; they are not additional merge gates.
+The existing `Hunter Merge Readiness` is the single final aggregator and publisher. It owns the retained exact code-admission capability and safe Draft promotion/demotion, current mergeability, unresolved validated findings, authenticated review evidence, and required native code/security protections. The former Governance, Reconcile and independent Candidate Admission controllers are retired; their unique provenance, recovery and protection contracts are retained in the single path. Trusted Preflight and Canonical Proof Authority remain separate independent proof sources, not competing publishers. The owner alone decides Merge.
 
 ## Proof identity and invalidation
 
@@ -264,3 +266,7 @@ declaration. Measured on the same suite, hosted:
   reports `Everything up-to-date` mutates nothing, so it needs no proof and
   triggers no validation; the pre-push boundary exits without running a gate.
 - Auto-merge, auto-mark Ready, or merge without human owner approval.
+
+## Local independent validation and first Pre-push
+
+The existing DPM path freezes the actual native collection and equivalent per-package inputs and contracts before bodies. Mapped, workflow-trigger and preventive requirements are unioned, not separate test runs. A local package or review finding does not stop independently executable work; record every failure and preserve signed successes. A shared security, invalid environment or checkpoint refusal blocks unsafe execution. Final incomplete or failed proof never passes. The first Pre-push and the whole correction/resume cycle must both demonstrate actual proportional cost, including evidence overhead. A prior signed Base/source-plan witness is reusable only with independently verified lineage, exact effective inputs, collection, contracts and environment. Local proof never replaces independent Hosted exact-head acceptance. Safe Draft promotion belongs to the existing Readiness path; the owner alone decides Merge.

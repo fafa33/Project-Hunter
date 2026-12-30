@@ -1225,6 +1225,7 @@ def test_a2_native_ingest_real_signed_v2_and_identity_only_wake(tmp_path, monkey
 
     import hunter_collect_learning_observations as collector
     import test_issue_agent_knowledge as kt
+    from test_hunter_knowledge_learning_workflow import _fixture_registry_commit
     from test_incremental_knowledge_learning import scoped_dff099_observation
 
     from hunter.automation import issue_agent_control as control
@@ -1242,10 +1243,10 @@ def test_a2_native_ingest_real_signed_v2_and_identity_only_wake(tmp_path, monkey
     )
     cfg, gh, event, _, _, _, _, _, calls = _a2_native_fixture(observation=raw)
     cfg.trust = kt.TRUST
-    registry, writer_head = kt._fixture_registry_commit(tmp_path)
+    registry, writer_head = _fixture_registry_commit(tmp_path)
     store = kt.store.__wrapped__(tmp_path)
     writer = {
-        **kt.BY,
+        **kt.recorded_by(),
         "workflow_path": control.KNOWLEDGE_WORKFLOW,
         "job": "knowledge-ingest",
         "role": "knowledge-ingest",
@@ -1337,7 +1338,12 @@ def test_a2_native_resolve_only_exact_target_with_real_signed_fold(tmp_path, mon
     monkeypatch.setattr(world, "download_archive", native_gh.download_archive, raising=False)
 
     cfg = replace(ct.CONFIG, state_keys=kt.TRUST.state_keys)
-    writer = {**kt.BY, "workflow_path": control.RECONCILE_WORKFLOW, "job": "resolve-finding", "role": "reconcile"}
+    writer = {
+        **kt.recorded_by(),
+        "workflow_path": control.RECONCILE_WORKFLOW,
+        "job": "resolve-finding",
+        "role": "reconcile",
+    }
     monkeypatch.setattr(lifecycle, "_writer", lambda *_a: SimpleNamespace(recorded_by=lambda: writer))
     monkeypatch.setattr(lifecycle, "_github", lambda *_a: world)
     monkeypatch.setattr(lifecycle, "_native_event", lambda: event)

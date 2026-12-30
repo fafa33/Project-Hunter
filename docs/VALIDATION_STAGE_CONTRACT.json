@@ -9,8 +9,8 @@
     "only-when-trusted-definition-changes": "This stage executes the full repository test suite only when the candidate changes a trusted validation-definition path that the hosted exact-head proof cannot self-attest. A candidate changing none of those paths reuses the authoritative hosted proof for the same immutable head."
   },
   "reuse_semantics": {
-    "identity": "Reuse is keyed to immutable content identity (a Git tree object), the validation-definition identity, and the executing toolchain identity. Mutable notions such as a run number or 'latest green' are never reuse authority.",
-    "fail_closed": "A changed head, a foreign head, a changed validation definition, a changed toolchain, a stale receipt, a malformed receipt, an unsuccessful result, and unavailable evidence all refuse reuse and fall back to executing the full lane.",
+    "identity": "Hosted full proof remains exact immutable content, validation-definition and toolchain identity. Local DPM independently binds each native package's signed source Base/HEAD/tree, source plan, actual inputs, contracts, collection, environment and verified lineage to the new plan. A HEAD change alone cannot invalidate a proven unaffected unit.",
+    "fail_closed": "Unverified, affected, failed, unrun, stale or uncertain local evidence requires execution; incomplete local or independent Hosted evidence never grants final acceptance. Hosted reuse still requires exact content/definition/toolchain, successful trusted provenance and immutable proof. Changed trusted definitions require the independent trusted upgrade lane.",
     "authority": "scripts/hunter_validation_receipt.py"
   },
   "stages": [
@@ -26,9 +26,9 @@
       "id": "pre-push-safety",
       "owner": ".githooks/pre-push -> scripts/hunter_pre_push.py",
       "boundary": "local-pre-push",
-      "proof": "Everything whose discovery after publication would require rewriting history or force-pushing: a clean working tree, the pushed branch SHA bound to the checked-out exact HEAD, writer provenance over the governed range, connector authorization receipt freshness, governance-evidence path protection, and preflight-mode validity. Plus the cheap deterministic gates -- Architecture Index Guard, Artifact Guard, Defect Prevention Guard, Ruff, Black and Mypy -- which fail fast before any expensive work.",
+      "proof": "Exact clean Writer publication safety, immutable HEAD/Base/provenance and receipt controls, cheap deterministic guards, and the single signed DPM native plan of mapped changes, workflow-trigger contracts and required preventive obligations. Execute each equivalent package once; continue independent collectable packages after a local failure, aggregate failures and retain signed successful evidence. Shared security/identity/checkpoint refusal stops unsafe execution.",
       "full_repository_suite": "never",
-      "must_not": "Re-run the full repository test suite. Nothing that suite discovers requires a history rewrite to repair, and the hosted exact-head proof is what trusted candidate admission actually requires.",
+      "must_not": "Re-run a full repository suite or separate mapped/workflow-trigger bodies already owned by the exact DPM plan. Local proof cannot replace independent Hosted exact-head proof; missing or failed required coverage is not PASS.",
       "exception": "A committed .hunter-preflight-mode declaring tests-first-red runs Pytest here, because the declared RED result is itself the proof being made. It is a Draft hygiene signal and never full repository proof."
     },
     {
@@ -49,9 +49,9 @@
     },
     {
       "id": "candidate-admission",
-      "owner": "scripts/hunter_candidate_admission.py via hunter_governance_review_v2.candidate_admission",
+      "owner": "Hunter Merge Readiness existing exact code-admission capability (historical stage identifier; not an independent controller or publisher)",
       "boundary": "hosted-gate",
-      "proof": "Trusted default-branch verification that a successful exact-head hosted proof, valid preflight mode, code-write ingress provenance and pre-ready hostile review all exist for the exact candidate head. Fails closed and returns the candidate to Draft otherwise.",
+      "proof": "Exact current candidate code eligibility and safe Draft promotion/demotion through existing Merge Readiness; protected trusted proof, ingress provenance and required current evidence retained. Code acceptance does not activate candidate authority or establish final readiness.",
       "full_repository_suite": "never",
       "must_not": "Accept a run that does not belong to the exact candidate head, or accept a proof asserted by the candidate rather than recorded by the trusted controller."
     },
@@ -67,7 +67,7 @@
       "id": "merge-readiness",
       "owner": "Hunter Merge Readiness (scripts/hunter_merge_readiness_v2.py)",
       "boundary": "merge-gate",
-      "proof": "Current GitHub state: Draft state, mergeability, unresolved substantive review threads, current CHANGES_REQUESTED, canonical candidate-admission proof, exact-head review authority, and the required Quality Gates, dependency-review and CodeQL checks on the exact head. Legacy Hunter Governance Review is compatibility-only during cutover and is not a second prerequisite.",
+      "proof": "Current GitHub state, independently verified canonical proof, scope/ingress/signature provenance, exact code admission, required native checks, unresolved findings and current review evidence through the single protected publication path. No independent Governance, Reconcile or Candidate Admission publisher.",
       "full_repository_suite": "never",
       "must_not": "Substitute process history, PR prose, or a superseded run for current state."
     },
@@ -77,7 +77,7 @@
       "boundary": "human",
       "proof": "Explicit human approval and merge.",
       "full_repository_suite": "never",
-      "must_not": "Be automated. No auto-merge, no auto-Ready, and no agent merge."
+      "must_not": "Automate owner Merge. Safe Draft promotion is an existing deterministic Readiness action after verified code admission; final readiness and authority activation remain separate."
     }
   ]
 }

@@ -1720,7 +1720,24 @@ class LocalPreventiveRun:
             receipts.preventive_checkpoint_path(root).exists() or receipts.preventive_checkpoint_path(root).is_symlink()
         ):
             raise receipts.ValidationEvidenceUnavailable("existing signed checkpoint failed authentication")
-        prior_valid = prior is not None and prior.get("base") == base and prior.get("workspace") == self.workspace
+        prior_valid = False
+        if prior is not None and prior.get("workspace") == self.workspace:
+            prior_base = prior.get("base")
+            # An independently authenticated previous checkpoint may span a
+            # canonical Base advance. Preserve original per-unit Base and
+            # plan identities; only an exact ancestor relation admits it.
+            try:
+                prior_valid = (
+                    isinstance(prior_base, str)
+                    and receipts.is_object_sha(prior_base)
+                    and receipts.is_object_sha(base)
+                    and (
+                        prior_base == base
+                        or receipts._run_preventive_git(root, "merge-base", prior_base, base) == prior_base
+                    )
+                )
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                prior_valid = False
         self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
         if not prior_valid:
             self.checkpoint_writer.reset_inputs()
@@ -1809,7 +1826,35 @@ class LocalPreventiveRun:
 
     def _source_valid(self, row: Mapping[str, Any]) -> bool:
         source = row.get("source_head")
-        if not isinstance(source, str) or not receipts.is_object_sha(source):
+        source_base = row.get("base")
+        if (
+            not isinstance(source, str)
+            or not receipts.is_object_sha(source)
+            or not isinstance(source_base, str)
+            or not receipts.is_object_sha(source_base)
+        ):
+            return False
+        # The signed unit's original Base is never relabelled. Admit only
+        # independently verified ancestry of both source and current Base.
+        # Cache each exact pair, separately from the verified source tree.
+        bases = self.__dict__.setdefault("_verified_source_bases", {})
+        pair = (source_base, source)
+        if pair not in bases:
+            try:
+                if source_base != self.base and "_current_base_verified" not in self.__dict__:
+                    self._current_base_verified = (
+                        receipts._run_preventive_git(self.root, "merge-base", self.base, self.head) == self.base
+                    )
+                bases[pair] = (
+                    source_base == self.base
+                    or (
+                        self._current_base_verified
+                        and receipts._run_preventive_git(self.root, "merge-base", source_base, self.base) == source_base
+                    )
+                ) and receipts._run_preventive_git(self.root, "merge-base", source_base, source) == source_base
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                bases[pair] = False
+        if not bases[pair]:
             return False
         if source not in self.sources:
             try:
@@ -1828,8 +1873,7 @@ class LocalPreventiveRun:
                 )
                 self.sources[source] = (
                     receipts.tree_identity(receipts._run_preventive_git(self.root, "rev-parse", f"{source}^{{tree}}"))
-                    if receipts._run_preventive_git(self.root, "merge-base", self.base, source) == self.base
-                    and receipts._run_preventive_git(self.root, "merge-base", source, self.head) == source
+                    if receipts._run_preventive_git(self.root, "merge-base", source, self.head) == source
                     else None
                 )
             except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
@@ -2005,7 +2049,7 @@ class LocalPreventiveRun:
             # Authentic historical units predate the aggregate pre-plan.
             # They remain eligible only through ordinary source/manifest and
             # strict execution-definition migration verification.
-            return "source_package_id" not in row
+            return row.get("base") == self.base and "source_package_id" not in row
         if not isinstance(digest, str):
             return False
         plan = self.source_plans.get(digest)
@@ -2016,7 +2060,7 @@ class LocalPreventiveRun:
             isinstance(package, dict)
             and plan.get("head") == row.get("source_head")
             and plan.get("tree") == row.get("source_tree")
-            and plan.get("base") == self.base
+            and plan.get("base") == row.get("base")
             and package.get("manifest_sha256") == row.get("unit_digest")
             and package.get("package_id") == row.get("source_package_id")
         )
@@ -2082,7 +2126,10 @@ class LocalPreventiveRun:
                 # Keep the original signed definition and unit digest intact.
                 # All other current manifest fields must still match exactly.
                 admitted_manifest = {**manifest, "definition": old_manifest["definition"]}
-            prior = reusable_preventive_unit(admitted_manifest, row, base=self.base, source_verified=source_verified)
+            source_base = row.get("base")
+            if not isinstance(source_base, str):
+                return None
+            prior = reusable_preventive_unit(admitted_manifest, row, base=source_base, source_verified=source_verified)
             source = row.get("source_head")
             if not isinstance(source, str):
                 return None
@@ -2120,7 +2167,7 @@ class LocalPreventiveRun:
                         }
                         if prior is None:
                             prior = reusable_preventive_unit(
-                                old_manifest, row, base=self.base, source_verified=source_verified
+                                old_manifest, row, base=source_base, source_verified=source_verified
                             )
                             migrated = prior is not None
             if prior is None:

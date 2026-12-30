@@ -185,69 +185,7 @@ def _test_subprocess_environment() -> dict[str, str]:
     return impact.repository_independent_environment()
 
 
-def _run_workflow_trigger_contracts(head_sha: str) -> int:
-    """Validate workflow-trigger invariants only when workflow definitions change."""
-    base = provenance.resolve_governed_base(head_sha)
-    changed = subprocess.run(
-        ("git", "diff", "--name-status", "-z", "--diff-filter=ACDMRTUXB", base, head_sha, "--"),
-        capture_output=True,
-        check=False,
-    )
-    if changed.returncode:
-        raise RuntimeError("workflow trigger contract diff is unavailable")
-    # A rename/copy out of .github/workflows must still run the trigger
-    # contract tests: --name-only reports only the destination in that case.
-    fields = changed.stdout.split(b"\0")
-    if fields[-1:] == [b""]:
-        fields.pop()
-    paths: list[bytes] = []
-    index = 0
-    while index < len(fields):
-        status = fields[index]
-        width = 3 if status.startswith((b"R", b"C")) else 2
-        if (
-            not status
-            or status[:1] not in (b"A", b"C", b"D", b"M", b"R", b"T", b"U", b"X", b"B")
-            or index + width > len(fields)
-        ):
-            raise RuntimeError("workflow trigger contract diff is malformed")
-        paths.extend(fields[index + 1 : index + width])
-        index += width
-    if not any(path.startswith(b".github/workflows/") for path in paths):
-        return 0
-    return subprocess.run(
-        (
-            sys.executable,
-            "-m",
-            "pytest",
-            "-q",
-            "tests/test_issue_agent_trigger_workflow_guard.py",
-            "tests/test_issue_agent_workflows.py",
-            "tests/test_hunter_review_orchestrator.py",
-            "-k",
-            "workflow or trigger",
-        ),
-        check=False,
-        env=_test_subprocess_environment(),
-    ).returncode
-
-
-def _run_mapped_regressions(head_sha: str) -> int:
-    """Run only deterministically mapped changed-file regressions before publication.
-
-    An unmapped/cross-cutting change remains the hosted full-proof owner's
-    responsibility; it must never be interpreted as a local proof exemption.
-    """
-    base = provenance.resolve_governed_base(head_sha)
-    completed = subprocess.run(
-        (sys.executable, "scripts/hunter_ci_impact.py", "--base", base, "--head", head_sha, "--run-focused"),
-        check=False,
-        env=_test_subprocess_environment(),
-    )
-    return completed.returncode
-
-
-def _run_preventive_obligations(head_sha: str) -> int:
+def _run_preventive_obligations(head_sha: str, *, include_local_stage_contracts: bool = True) -> int:
     """Execute applicable known-defect obligations at the existing push boundary.
 
     This is not a new gate and not trusted proof: it is the deterministic local
@@ -256,7 +194,9 @@ def _run_preventive_obligations(head_sha: str) -> int:
     verification remains independently authoritative.
     """
     base = provenance.resolve_governed_base(head_sha)
-    return impact.enforce_preventive_obligations(base, head_sha)
+    return impact.enforce_preventive_obligations(
+        base, head_sha, include_local_stage_contracts=include_local_stage_contracts
+    )
 
 
 def _lane_label(mode: str) -> str:
@@ -575,7 +515,7 @@ def enforce_credential_free_candidate_safety(lines: Iterable[str]) -> int:
     result = _run_push_safety_lane()
     if result != 0:
         return result or 1
-    preventive = _run_preventive_obligations(head)
+    preventive = _run_preventive_obligations(head, include_local_stage_contracts=False)
     if preventive != 0:
         return preventive or 1
     _require_clean_tree()
@@ -640,14 +580,6 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
         return returncode or 1
 
     if mode == NORMAL_MODE:
-        workflow_result = _run_workflow_trigger_contracts(before_head)
-        if workflow_result != 0:
-            print("[Hunter Pre-Push] BLOCKED: workflow trigger contract tests failed", file=sys.stderr)
-            return workflow_result
-        mapped_result = _run_mapped_regressions(before_head)
-        if mapped_result != 0:
-            print("[Hunter Pre-Push] BLOCKED: mapped regression tests failed", file=sys.stderr)
-            return mapped_result
         preventive_result = _run_preventive_obligations(before_head)
         if preventive_result != 0:
             print("[Hunter Pre-Push] BLOCKED: applicable preventive obligations failed", file=sys.stderr)

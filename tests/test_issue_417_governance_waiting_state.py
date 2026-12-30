@@ -117,17 +117,22 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     monkeypatch.setattr(core, "verify_code_write_ingress_provenance", lambda *_a: ("success", "ingress ok"))
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_a: ((), None))
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_a: ("success", "reviewed"))
+    base = "c" * 40
+    proof_reads = []
+    monkeypatch.setattr(core, "_governance_policy_admission", lambda *_a, **_kw: ("success", "policy ok"))
     monkeypatch.setattr(
         core,
         "read_trusted_upgrade_status",
-        lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
+        lambda *_a: proof_reads.append(_a) or ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
     )
 
     monkeypatch.setattr(
         core,
         "request_json",
         lambda _repo, _token, method, path, *_a: (
-            {"head": {"sha": HEAD}} if method == "GET" and path.startswith("pulls/") else {}
+            {"head": {"sha": HEAD, "ref": "feature"}, "base": {"ref": "main", "sha": base}}
+            if method == "GET" and path == f"pulls/{PR}"
+            else {}
         ),
     )
     state, description = core.candidate_admission(REPO, "token", HEAD, PR)
@@ -135,6 +140,7 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     assert state == "pending"
     assert state != "success"
     assert description == core.TRUSTED_PROOF_WAITING_DESCRIPTION
+    assert proof_reads == [(REPO, "token", HEAD, PR, base)]
 
 
 # --------------------------------------------------------------------------

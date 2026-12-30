@@ -524,6 +524,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "enforce_preventive_obligations": {
                     "614126d8eb5e9ffe85f2952f2287f37655e31af9a4f0ec588a601ce1dc230ad5",
                     "722900fddf85e95298beaeeea39b6ed36cb7898c0dc35f99da4c292be5f7d9e0",
+                    "0e05c75febb3125d572fc700a24a2f6a462dd831f8eba2626e36207594f9e565",
                 },
             }
             tree.body = [
@@ -539,6 +540,12 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 if isinstance(node, ast.FunctionDef):
                     if fingerprint(node) in coverage_repairs.get(node.name, set()):
                         node.body = [ast.Pass()]
+                        if (
+                            node.name == "enforce_preventive_obligations"
+                            and node.args.kwonlyargs[-1].arg == "include_local_stage_contracts"
+                        ):
+                            node.args.kwonlyargs.pop()
+                            node.args.kw_defaults.pop()
                     elif node.name == "execute_obligations":
                         for member in node.body:
                             if (
@@ -592,6 +599,12 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             # again against the current exact native collection; arbitrary
             # future parser edits fail the definition migration comparison.
             identity_repairs = {
+                # Exact failure-identifier reporting only; body invocation,
+                # attribution, success predicates and signed cases are unchanged.
+                "_execute_selector_batch": {
+                    "b5a8174fade922c9384f8c89c74648971f2be69183841d2650d218f29d065ad0",
+                    "68ed4a945baf0e66d2e896f5f3defbac37236b2c80537f2823801ff4f034ad4a",
+                },
                 "_environment_deferred_focus": {
                     "7cf95db31c4c94abf7aaa4dfc27378bcefecaa67405d4c7806ef1d58f5a68417",
                     "85ec3e8f4eb3b0d2d6c564e86769614eaf00b9cb5c72303b2272f91293bc64b8",
@@ -627,10 +640,15 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         "ec44e24567c41f37bc646039a6e34912e106bc80aaed7fa130c841eccc021e72",
                     }:
                         raise ValueError("unproven opaque contract refinement")
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "_push_stage_focus":
+                    if fingerprint(node) != "2c0ec39d3063f8dc7502f158472520f304a59ec162944e3739bfc8969e517f9f":
+                        raise ValueError("unproven local stage inventory collector")
             tree.body = normalize(
                 tree.body,
                 selection_only,
                 {
+                    "_push_stage_focus",
                     "_refine_opaque_functional_partitions",
                     "_selected_test_source",
                     "_functional_module_source",
@@ -828,13 +846,18 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 },
             )
         elif path == "scripts/hunter_validation_reuse.py":
-            # Exact transport-only session/dirty-record revisions; old
-            # immutable unit fields, signature/source checks and admission
-            # criteria are retained. Anything outside the reviewed ASTs fails.
+            # Exactly reviewed session/dirty-record and Base-lineage revisions.
+            # Immutable unit fields, signatures, independently verified source
+            # plans and ancestry remain strict; arbitrary revisions refuse.
             checkpoint_transport = {
                 "__init__": {
                     "71b24892259e166bbc3421052efe3cb836aa5a1a94b6b86c9defc5561eaf0f7b",
                     "b0856ce1c95166763e153d9174fc2aad81362ae09493ff80e2e0b34e8ac9c72d",
+                    "7d40b8b1e24f4e60938bb76a1a3620102294e124e6cf84c67e1c6d67d43d8331",
+                },
+                "_source_valid": {
+                    "11e16617e2ea39081878ec00eff69298907f564ad2cdd01aa06dbbcd49b92edb",
+                    "25523d39b2443c3e3d7cfd5df98f04dcab67eca3f6b0b39c25ddda05a89c8892",
                 },
                 "remember": {
                     "0be34ef58bf85a35bf89e832c5026f1c7c369ecaebb3ed1bf059b6d36a038966",
@@ -897,7 +920,17 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             if hashlib.sha1(f"blob {len(payload)}\0".encode() + payload, usedforsecurity=False).hexdigest() != new_oid:
                 return False
             source_payload = payload if old_oid == new_oid else git_bytes("cat-file", "blob", f"{source}:{path}")
-            if old_oid != new_oid and path not in domain_inputs:
+            # The exact documented #532 local stage consolidation changes
+            # planning responsibility, not test-body execution. No arbitrary
+            # validation-stage document changes may claim local compatibility.
+            stage_consolidation = path == "docs/VALIDATION_STAGE_CONTRACT.json" and (
+                hashlib.sha256(source_payload).hexdigest(),
+                hashlib.sha256(payload).hexdigest(),
+            ) == (
+                "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
+                "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
+            )
+            if old_oid != new_oid and path not in domain_inputs and not stage_consolidation:
                 if path not in editable:
                     return False
                 before_structure, before_additions = execution_structure(path, source_payload, source)

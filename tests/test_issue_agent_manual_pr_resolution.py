@@ -863,10 +863,11 @@ def test_new_equivalent_thread_blocks_mutation_after_adoption_proof(
 def scoped_resolution(store: state.GitLedgerStore, tmp_path: Path) -> Any:
     """The actual signed v2 receipt reader, with an isolated hypothetical open PR."""
     import test_issue_agent_knowledge as kt
+    from test_hunter_knowledge_learning_workflow import _fixture_registry_commit
     from test_incremental_knowledge_learning import scoped_dff099_observation
 
     raw = scoped_dff099_observation()
-    registry, writer_head = kt._fixture_registry_commit(tmp_path)
+    registry, writer_head = _fixture_registry_commit(tmp_path)
     _, view = knowledge.read(store, trust=kt.TRUST, provenance=kt.trusted)
 
     def applies(family: str, path: str) -> bool:
@@ -894,7 +895,7 @@ def scoped_resolution(store: state.GitLedgerStore, tmp_path: Path) -> Any:
         trust=kt.TRUST,
         provenance=kt.trusted,
         signing_key=kt.KEY,
-        recorded_by={**kt.BY, "role": "knowledge-ingest", "head_sha": writer_head},
+        recorded_by={**kt.recorded_by(), "role": "knowledge-ingest", "head_sha": writer_head},
         recorded_at="2026-10-04T12:00:00Z",
         v2_registry=registry,
         repository="fafa33/Project-Hunter",
@@ -990,7 +991,7 @@ def test_a1_scoped_signed_receipt_resolves_and_folds_exact_owner_reply(
         provenance=kt.trusted,
         signing_key=kt.KEY,
         recorded_by={
-            **kt.BY,
+            **kt.recorded_by(),
             "workflow_path": control.RECONCILE_WORKFLOW,
             "job": "resolve-finding",
             "role": "reconcile",
@@ -1060,7 +1061,12 @@ def test_a1_lifecycle_carries_scoped_proof_to_signed_fold(
     monkeypatch.setattr(lifecycle, "_knowledge_view", lambda *_a, **_kw: view)
     monkeypatch.setattr(lifecycle, "_active_issues", lambda _cfg: [])
     monkeypatch.setattr(lifecycle, "_ed25519", lambda *_a: kt.KEY)
-    writer = {**kt.BY, "workflow_path": control.RECONCILE_WORKFLOW, "job": "resolve-finding", "role": "reconcile"}
+    writer = {
+        **kt.recorded_by(),
+        "workflow_path": control.RECONCILE_WORKFLOW,
+        "job": "resolve-finding",
+        "role": "reconcile",
+    }
     monkeypatch.setattr(lifecycle, "_writer", lambda *_a: SimpleNamespace(recorded_by=lambda: writer))
     monkeypatch.setattr(lifecycle, "_timestamp", lambda: "2026-10-04T12:01:00Z")
     monkeypatch.setattr(control, "require_anchor", lambda *_a: None)
@@ -1113,7 +1119,7 @@ def test_a1_signed_fold_refuses_forged_scoped_resolution(
             provenance=kt.trusted,
             signing_key=kt.KEY,
             recorded_by={
-                **kt.BY,
+                **kt.recorded_by(),
                 "workflow_path": control.RECONCILE_WORKFLOW,
                 "job": "resolve-finding",
                 "role": "reconcile",

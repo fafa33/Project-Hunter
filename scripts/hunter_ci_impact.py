@@ -1653,7 +1653,14 @@ def _execute_selector_batch(
             counts = _junit_counts(report, selector_file)
             error = ""
         except RuntimeError as exc:
-            counts = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "cases": [], "outcomes": []}
+            counts = {
+                "tests": 0,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "cases": [],
+                "outcomes": [],
+            }
             error = str(exc)
     outcomes = counts.get("outcomes") if isinstance(counts.get("outcomes"), list) else []
     results: list[dict[str, Any]] = []
@@ -1692,19 +1699,26 @@ def _execute_selector_batch(
         for item in results:
             item["outcome"] = "blocked"
             item["error"] = f"pytest exited {completed.returncode} without an attributable selector failure"
-    # Bounded identifiers only, never raw subprocess output or assertion text.
+    # Keep every unsuccessful case as bounded identifiers, never raw
+    # subprocess output or assertion text. For an unsafe or long parameter
+    # label retain the test function and a digest of its exact identity.
     failed_cases = []
     for case in outcomes:
+        if case.get("status") not in {"failed", "error", "skipped"}:
+            continue
         name = str(case.get("name", ""))
-        if case.get("status") in {"failed", "error", "skipped"} and re.fullmatch(r"[A-Za-z0-9_:.\[\]-]{1,160}", name):
-            row = {"node": f"{selector_file}::{name}", "status": case["status"]}
-            line = case.get("failure_line")
-            if type(line) is int and 0 < line <= 999999:
-                row["line"] = line
-            failed_cases.append(row)
+        if not re.fullmatch(r"[A-Za-z0-9_:.\[\] ,()-]{1,160}", name):
+            function = re.match(r"[A-Za-z0-9_:.]{1,100}", name)
+            digest = hashlib.sha256(name.encode("utf-8", errors="surrogatepass")).hexdigest()
+            name = f"{function.group() if function else 'case'}[sha256:{digest}]"
+        row = {"node": f"{selector_file}::{name}", "status": case["status"]}
+        line = case.get("failure_line")
+        if type(line) is int and 0 < line <= 999999:
+            row["line"] = line
+        failed_cases.append(row)
     return tuple(results), {
         "selector_file": selector_file,
-        **({"failed_cases": failed_cases[:16], "failed_case_count": len(failed_cases)} if failed_cases else {}),
+        **({"failed_cases": failed_cases, "failed_case_count": len(failed_cases)} if failed_cases else {}),
         "selectors": len(ordered),
         "pytest_returncode": completed.returncode,
         "tests": counts.get("tests", 0),
@@ -5441,7 +5455,64 @@ def incremental_shadow_bundle(
     )
 
 
-def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = None) -> int:
+def _push_stage_focus(
+    workspace: Path, changed_paths: Sequence[str], mapped_paths: Sequence[str], prepared: tuple[Any, Any]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Fold the retired local trigger/mapped invocations into the native plan.
+
+    The old workflow-trigger keyword filter is collected natively; therefore
+    no distinct body invocation or synthetic coverage claim remains. The
+    mapped lane's old full-required result remains Hosted-owned. Use the same
+    already prepared DPM graph, not a second repository discovery.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
+
+    snapshot, graph = prepared
+    available = {path for path in snapshot.paths if path.startswith("tests/") and Path(path).match("test_*.py")}
+    legacy_full, legacy_files, _reason = select_tests(list(mapped_paths), available)
+    mapped: tuple[str, ...] = ()
+    if not legacy_full:
+        mapped_impact = _dependency_query(snapshot, graph, tuple(mapped_paths))
+        selected = available.intersection(mapped_impact.affected_paths).union(legacy_files)
+        if selected and not mapped_impact.full_required:
+            mapped = tuple(sorted(selected))
+    if not any(path.startswith(".github/workflows/") for path in changed_paths):
+        return mapped, ()
+    trigger_files = (
+        "tests/test_issue_agent_trigger_workflow_guard.py",
+        "tests/test_issue_agent_workflows.py",
+        "tests/test_hunter_review_orchestrator.py",
+    )
+    if not set(trigger_files) <= available:
+        raise receipts.ValidationEvidenceUnavailable("mandatory workflow trigger test inventory is missing")
+    # The exact prior protected selector expression, with collection only.
+    # A missing/invalid mandatory trigger contract cannot authorize a plan.
+    with tempfile.TemporaryDirectory(prefix="hunter-trigger-collection-") as directory:
+        command = (
+            *_batch_command(Path(directory) / "junit.xml", trigger_files, collect_only=True),
+            "-k",
+            "workflow or trigger",
+        )
+        result = subprocess.run(
+            command,
+            cwd=workspace,
+            env=preventive_environment(),
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    nodes = tuple(
+        line for line in result.stdout.splitlines() if any(line.startswith(path + "::") for path in trigger_files)
+    )
+    if result.returncode or not nodes or len(set(nodes)) != len(nodes):
+        raise receipts.ValidationEvidenceUnavailable("mandatory workflow trigger collection refused")
+    return mapped, tuple(sorted(nodes))
+
+
+def enforce_preventive_obligations(
+    base: str, head: str, *, cwd: Path | None = None, include_local_stage_contracts: bool = False
+) -> int:
     """Existing push-boundary seam: derive and execute exact-content obligations."""
     started = time.monotonic()
     workspace = cwd or ROOT
@@ -5512,6 +5583,29 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         changed_symbols=changed_python_symbols(workspace, base, head, changed_paths),
         observer=trace,
     )
+    push_files: tuple[str, ...] = ()
+    if include_local_stage_contracts:
+        try:
+            # The old mapped --name-only lane used the actual destination
+            # path, including Finalizer metadata. Workflow contracts retain
+            # both renamed sides of the canonical change.
+            push_files, push_nodes = _push_stage_focus(
+                workspace,
+                tuple(sorted({path for item in changes for path in item.affected_paths()})),
+                tuple(sorted({item.path for item in changes})),
+                prepared,
+            )
+        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError, receipts.ValidationEvidenceUnavailable):
+            print(
+                "[Hunter Preventive Obligations] BLOCKED: mandatory local stage inventory unverifiable", file=sys.stderr
+            )
+            return 2
+        focus = tuple(sorted(set(focus) | set(push_nodes)))
+        print(
+            "[Hunter Preventive Local Stage] "
+            + json.dumps({"mapped_files": len(push_files), "workflow_trigger_nodes": len(push_nodes)}, sort_keys=True),
+            flush=True,
+        )
     print(
         f"[Hunter Preventive Obligations] early_nodes={len(focus)} unresolved_test_files={len(unresolved_tests)}",
         flush=True,
@@ -5530,7 +5624,7 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         # coverage inventory must never be reported as adequate coverage.
         trace.coverage_inventory = {"error": str(exc)}
     trace._charge(coverage_started)
-    if not applicable and not focus:
+    if not applicable and not focus and not push_files:
         # Preserve the ordinary zero-selected path: no new execution or
         # toolchain gate. It cannot certify coverage or emit executed evidence.
         inventory = trace.coverage_inventory or {}
@@ -5550,7 +5644,13 @@ def enforce_preventive_obligations(base: str, head: str, *, cwd: Path | None = N
         )
         return 0
     record, code = execute_obligations(
-        workspace, applicable, cwd=workspace, focused_nodes=focus, trace=trace, preventive_snapshot=prepared
+        workspace,
+        applicable,
+        cwd=workspace,
+        focused_files=push_files,
+        focused_nodes=focus,
+        trace=trace,
+        preventive_snapshot=prepared,
     )
     _emit_preventive_record(record, code, trace=trace, workspace=workspace)
     return code

@@ -38,8 +38,6 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 PR788_UNRELATED_OBJECT = "332638330f8b0a97dc40245e7e315239cd655168"
-WORKFLOW = ROOT / ".github" / "workflows" / "hunter-governance-reconcile.yml"
-WORKFLOW_STEP = "Refresh lightweight governance status"
 
 
 def _application_checkout(tmp_path: Path) -> Path:
@@ -199,7 +197,7 @@ ABC_MUTANTS: tuple[tuple[mutation.Mutant, str], ...] = (
             "    if False:\n",
             note="a failed pytest process is accepted as proof",
         ),
-        "tests/test_issue_575_preventive_obligations.py::"
+        "tests/test_issue_575_root_cause_boundaries.py::"
         "test_junit_acceptance_rejects_failed_or_substituted_evidence",
     ),
     (
@@ -211,7 +209,7 @@ ABC_MUTANTS: tuple[tuple[mutation.Mutant, str], ...] = (
             "        if False:",
             note="an unknown preventive family mapping is silently admitted",
         ),
-        "tests/test_issue_575_preventive_obligations.py::" "test_unknown_preventive_family_mapping_fails_closed",
+        "tests/test_issue_575_root_cause_boundaries.py::" "test_unknown_preventive_family_mapping_fails_closed",
     ),
 )
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 from pathlib import Path
@@ -16,6 +17,7 @@ transport = importlib.import_module("hunter_github_transport")
 
 HEAD_A = "a" * 40
 HEAD_B = "b" * 40
+BASE = "c" * 40
 TRUSTED_RUN_ID = 3760
 
 
@@ -40,6 +42,25 @@ def _trusted_run(pr_number: int) -> dict:
         "conclusion": "success",
         "pull_requests": [{"number": pr_number, "head": {"sha": HEAD_A}}],
     }
+
+
+def _exact_receipt_description(pr_number: int, attempt: int, validation_attempt: int, job_id: int) -> str:
+    claims = {
+        "schema": "hunter.trusted-candidate-outcome/2",
+        "repository": "fafa33/Project-Hunter",
+        "pr": pr_number,
+        "head_sha": HEAD_A,
+        "base_sha": BASE,
+        "workflow": governance.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "run_id": TRUSTED_RUN_ID,
+        "run_attempt": attempt,
+        "validation_attempt": validation_attempt,
+        "job_id": job_id,
+        "conclusion": "success",
+        "provenance": "github-actions-api",
+    }
+    digest = hashlib.sha256(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return f"Trusted proof success; attempt={attempt}; validation={validation_attempt}; job={job_id}; sha256={digest}"
 
 
 def _query_page(path: str) -> str:
@@ -135,9 +156,28 @@ def test_protected_preflight_requires_exact_head_pr_bound_status(monkeypatch) ->
         if "contents/.hunter-preflight-mode" in path:
             return {"message": "Not Found"}
         if f"commits/{HEAD_A}/statuses" in path:
-            return [{**_trusted_status(376), "id": 12}]
+            return [{**_trusted_status(376), "id": 12, "description": _exact_receipt_description(376, 1, 1, 13)}]
         if path == f"actions/runs/{TRUSTED_RUN_ID}":
-            return _trusted_run(376)
+            return {
+                **_trusted_run(376),
+                "head_repository": {"full_name": "fafa33/Project-Hunter"},
+                "run_attempt": 1,
+                "pull_requests": [{"number": 376, "head": {"sha": HEAD_A}, "base": {"ref": "main", "sha": BASE}}],
+            }
+        if path == f"actions/runs/{TRUSTED_RUN_ID}/attempts/1/jobs?per_page=100":
+            return {
+                "total_count": 1,
+                "jobs": [
+                    {
+                        "name": "Trusted Candidate Preflight Validation",
+                        "run_id": TRUSTED_RUN_ID,
+                        "run_attempt": 1,
+                        "id": 13,
+                        "status": "completed",
+                        "conclusion": "success",
+                    }
+                ],
+            }
         if "pulls/376/commits" in path:
             return [
                 {
@@ -151,7 +191,7 @@ def test_protected_preflight_requires_exact_head_pr_bound_status(monkeypatch) ->
         # authorization receipt, so this case keeps testing exactly the
         # protected-preflight contract it was written for.
         if path.startswith("pulls/376"):
-            return {"head": {"ref": "claude/clone-written", "sha": HEAD_A}, "base": {"ref": "main"}}
+            return {"head": {"ref": "claude/clone-written", "sha": HEAD_A}, "base": {"ref": "main", "sha": BASE}}
         if path.startswith("contents/.hunter/"):
             raise transport.GitHubRequestError("Not Found", category="permanent", status_code=404)
         raise AssertionError(path)
@@ -166,6 +206,7 @@ def test_protected_preflight_requires_exact_head_pr_bound_status(monkeypatch) ->
 
     assert state == "success"
     assert f"actions/runs/{TRUSTED_RUN_ID}" in requests
+    assert f"actions/runs/{TRUSTED_RUN_ID}/attempts/1/jobs?per_page=100" in requests
 
 
 def test_unknown_code_write_path_is_rejected(monkeypatch, tmp_path) -> None:
@@ -464,6 +505,7 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
         "GH_REPO": "fafa33/Project-Hunter",
         "GITHUB_TOKEN": "test",
         "HEAD_SHA": HEAD_A,
+        "BASE_SHA": BASE,
         "PR_NUMBER": "376",
         "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
     }.items():
@@ -506,7 +548,7 @@ def test_trusted_publisher_waits_for_exact_attempt_terminal_evidence(monkeypatch
         if expected:
             exec(compile(script, "trusted-publisher", "exec"), {})
             assert len(posts) == 1
-            assert "attempt=2; validation=2; job=12;" in posts[0]["description"]
+            assert posts[0]["description"] == _exact_receipt_description(376, 2, 2, 12)
             assert sleeps == [5, 5]
         else:
             with pytest.raises(RuntimeError):
@@ -567,6 +609,7 @@ def test_trusted_publisher_fails_closed_without_a_confirmed_publication(monkeypa
         "GH_REPO": "fafa33/Project-Hunter",
         "GITHUB_TOKEN": "fixture",
         "HEAD_SHA": HEAD_A,
+        "BASE_SHA": BASE,
         "PR_NUMBER": "376",
         "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
     }.items():
@@ -694,6 +737,7 @@ def test_532_publisher_only_rerun_reuses_authenticated_validation(monkeypatch, f
         "GH_REPO": "fafa33/Project-Hunter",
         "GITHUB_TOKEN": "fixture",
         "HEAD_SHA": HEAD_A,
+        "BASE_SHA": BASE,
         "PR_NUMBER": "376",
         "RUN_URL": "https://github.com/fafa33/Project-Hunter/actions/runs/3760",
     }.items():
@@ -737,4 +781,4 @@ def test_532_publisher_only_rerun_reuses_authenticated_validation(monkeypatch, f
     monkeypatch.setenv("RUN_ATTEMPT", "2")
     exec(compile(script, "trusted-publisher", "exec"), {})
     assert len(posts) == 1
-    assert "attempt=2; validation=1; job=11;" in posts[0]["description"]
+    assert posts[0]["description"] == _exact_receipt_description(376, 2, 1, 11)

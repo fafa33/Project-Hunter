@@ -364,7 +364,20 @@ def test_readiness_does_not_hide_unrelated_bridge_failure(monkeypatch):
     monkeypatch.setattr(readiness, "request_json", api)
     monkeypatch.setattr(readiness, "REPO", REPO)
     live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
-    assert live.codeql_evidence is None
+    assert live.codeql_evidence == (
+        "success",
+        "Native CodeQL security policy succeeded",
+    )
+    assert tuple(row["id"] for row in live.required_codeql_runs()) == (api.native["id"],)
+
+    # A bridge selected by the existing live protection still cannot hide its
+    # unrelated application failure behind successful native analysis.
+    pinned = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    pinned.codeql_publisher_id = module().ACTIONS_APP
+    assert pinned.codeql_evidence is None
+    assert any(
+        row["id"] == api.bridge["id"] and row["conclusion"] == "failure" for row in pinned.required_codeql_runs()
+    )
 
 
 def test_native_security_failure_vetoes_successful_bridge_in_readiness(monkeypatch):
@@ -487,7 +500,11 @@ def test_processed_sarif_cannot_bypass_native_security_verdict(monkeypatch, stat
     if expected != "success":
         assert live.codeql_evidence[0] == expected
     else:
-        assert live.codeql_evidence is None
+        assert live.codeql_evidence == (
+            "success",
+            "Native CodeQL security policy succeeded",
+        )
+        assert tuple(row["id"] for row in live.required_codeql_runs()) == (api.native["id"],)
 
 
 def test_partial_head_does_not_hide_complete_current_merge_evidence():

@@ -440,8 +440,7 @@ def test_deterministic_preflight_failure_cannot_cross_normal_push_boundary(tmp_p
     lane = Mock(return_value=124)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lane)
     downstream = Mock(side_effect=AssertionError("a failed safety lane must stop publication"))
-    for boundary in ("_run_workflow_trigger_contracts", "_run_mapped_regressions", "_run_preventive_obligations"):
-        monkeypatch.setattr(hunter_pre_push, boundary, downstream)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", downstream)
 
     update = [f"refs/heads/main {'a'*40} refs/heads/main {'0'*40}\n"]
     exit_code = hunter_pre_push.enforce_pre_push(update)

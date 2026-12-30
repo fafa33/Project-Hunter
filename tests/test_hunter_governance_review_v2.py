@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
+import json
 from pathlib import Path
 
 import pytest
@@ -197,6 +199,23 @@ SUCCESSFUL_RUN = {
     "id": 100,
 }
 TRUSTED_RUN_ID = 207
+TRUSTED_BASE = "c" * 40
+TRUSTED_JOB = 208
+TRUSTED_CLAIMS = {
+    "schema": "hunter.trusted-candidate-outcome/2",
+    "repository": "fafa33/Project-Hunter",
+    "pr": 501,
+    "head_sha": HEAD,
+    "base_sha": TRUSTED_BASE,
+    "workflow": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+    "run_id": TRUSTED_RUN_ID,
+    "run_attempt": 1,
+    "validation_attempt": 1,
+    "job_id": TRUSTED_JOB,
+    "conclusion": "success",
+    "provenance": "github-actions-api",
+}
+TRUSTED_DIGEST = hashlib.sha256(json.dumps(TRUSTED_CLAIMS, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 TRUSTED_UPGRADE_RUN = {
     "id": TRUSTED_RUN_ID,
     "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
@@ -205,7 +224,15 @@ TRUSTED_UPGRADE_RUN = {
     "head_sha": HEAD,
     "status": "completed",
     "conclusion": "success",
-    "pull_requests": [{"number": 501, "head": {"sha": HEAD}}],
+    "head_repository": {"full_name": "fafa33/Project-Hunter"},
+    "run_attempt": 1,
+    "pull_requests": [
+        {
+            "number": 501,
+            "head": {"sha": HEAD},
+            "base": {"sha": TRUSTED_BASE, "ref": "main"},
+        }
+    ],
 }
 
 
@@ -225,19 +252,34 @@ def _unsigned(sha: str, signer: str = "fafa33") -> dict:
     }
 
 
-def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, policy=None, extra=None):
+def _admission(
+    monkeypatch,
+    commits: list[dict],
+    *,
+    hosted_ci: bool = False,
+    policy=None,
+    extra=None,
+):
     """Drive candidate_admission over a stubbed PR commit range."""
     monkeypatch.setattr(
         core,
         "read_pr_changed_files",
-        lambda *_args: (True, (core.PullRequestFile("modified", "src/hunter/cli.py", blob_sha="a" * 40),), None),
+        lambda *_args: (
+            True,
+            (core.PullRequestFile("modified", "src/hunter/cli.py", blob_sha="a" * 40),),
+            None,
+        ),
     )
-    monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, ("src/hunter/cli.py",), None))
+    monkeypatch.setattr(
+        core,
+        "read_pr_changed_paths",
+        lambda *_args: (True, ("src/hunter/cli.py",), None),
+    )
     monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("normal", None))
     monkeypatch.setattr(
         core,
         "load_ingress_provenance_policy",
-        lambda: policy if policy is not None else (frozenset({"claude", "fafa33"}), "", None),
+        lambda: (policy if policy is not None else (frozenset({"claude", "fafa33"}), "", None)),
     )
 
     def fake_request(_repo, _token, _method, path, _payload=None):
@@ -253,7 +295,10 @@ def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, pol
         # connector check is a no-op and these cases keep testing exactly the
         # signature/branch-preflight contract they were written for.
         if path.startswith("pulls/501"):
-            return {"head": {"ref": "claude/clone-written", "sha": HEAD}, "base": {"ref": "main"}}
+            return {
+                "head": {"ref": "claude/clone-written", "sha": HEAD},
+                "base": {"ref": "main", "sha": TRUSTED_BASE},
+            }
         if path.startswith("contents/.hunter/"):
             raise transport.GitHubRequestError("Not Found", category="permanent", status_code=404)
         if "statuses" in path:
@@ -266,10 +311,25 @@ def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, pol
                     "state": "success",
                     "creator": {"login": core.TRUSTED_STATUS_CREATOR, "type": "Bot"},
                     "target_url": f"https://github.com/fafa33/Project-Hunter/actions/runs/{TRUSTED_RUN_ID}",
+                    "description": f"Trusted proof success; attempt=1; validation=1; job={TRUSTED_JOB}; sha256={TRUSTED_DIGEST}",
                 }
             ]
         if path == f"actions/runs/{TRUSTED_RUN_ID}":
             return TRUSTED_UPGRADE_RUN
+        if path == f"actions/runs/{TRUSTED_RUN_ID}/attempts/1/jobs?per_page=100":
+            return {
+                "total_count": 1,
+                "jobs": [
+                    {
+                        "id": TRUSTED_JOB,
+                        "run_id": TRUSTED_RUN_ID,
+                        "run_attempt": 1,
+                        "name": "Trusted Candidate Preflight Validation",
+                        "status": "completed",
+                        "conclusion": "success",
+                    }
+                ],
+            }
         if hosted_ci and "actions/runs" in path:
             return {"workflow_runs": [SUCCESSFUL_RUN]}
         raise AssertionError(path)
@@ -376,7 +436,7 @@ def test_clone_capable_provenance_for_every_commit_progresses(monkeypatch) -> No
     state, description = _admission(monkeypatch, [_signed(ANCESTOR), _signed(HEAD)], hosted_ci=True)
 
     assert state == "success"
-    assert "Exact-head branch preflight passed" in description
+    assert "Exact-head trusted candidate preflight validation passed" in description
 
 
 def test_commits_reachable_from_declared_floor_predate_the_regime(monkeypatch) -> None:
@@ -396,7 +456,7 @@ def test_commits_reachable_from_declared_floor_predate_the_regime(monkeypatch) -
     )
 
     assert state == "success"
-    assert "Exact-head branch preflight passed" in description
+    assert "Exact-head trusted candidate preflight validation passed" in description
 
 
 def test_declared_floor_does_not_exempt_commits_beyond_it(monkeypatch) -> None:

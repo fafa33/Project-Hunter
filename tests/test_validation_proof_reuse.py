@@ -2648,3 +2648,131 @@ def test_532_frozen_dispatcher_contract_binds_other_retained_symbols(tmp_path):
     assert root["current"]["state"] == "planned"
     assert root["current"]["plan"]["packages"][test]["tests"] == collection
     assert root["current"]["units"] == {}
+
+
+def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffected_body(tmp_path):
+    import time
+
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    for name in ("a", "b"):
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    key = tmp_path / "fixture-base-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed original base")
+    old_base = git("rev-parse", "HEAD")
+    (repo / "base-note").write_text("trusted base advances")
+    git("add", "base-note")
+    git("commit", "-m", "signed source and next base")
+    new_base = git("rev-parse", "HEAD")
+    files = ("tests/test_a.py", "tests/test_b.py")
+    collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, ("a", "b"), strict=True)}
+    selectors = tuple(node for nodes in collection.values() for node in nodes)
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": collection[file], "consumer_selectors": []}
+        for file, name in zip(files, ("a", "b"), strict=True)
+    ]
+
+    def prepare(base, head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(
+            repo, prepared, run, selectors, files, (), collection, obligations
+        )
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    def execute(run, manifests):
+        return impact._execute_selectors(
+            repo,
+            selectors,
+            impact.preventive_environment(),
+            focused_files=files,
+            collection_nodes=collection,
+            incremental=run,
+            manifests=manifests,
+        )
+
+    began = time.monotonic()
+    original, manifests = prepare(old_base, new_base)
+    results, batches = execute(original, manifests)
+    assert [r["outcome"] for r in results] == ["executed", "executed"]
+    assert original.seal("passed")
+    initial_cost = time.monotonic() - began
+    old_root = receipts.load_preventive_checkpoint(repo, signer)
+    old_unit = old_root["units"][files[1]]
+    (repo / files[0]).write_text("def test_a(): assert 1 == 1\n")
+    git("add", files[0])
+    git("commit", "-m", "signed candidate on advanced base")
+    head = git("rev-parse", "HEAD")
+    began = time.monotonic()
+    first, current_manifests = prepare(new_base, head)
+    assert first.reuse(files[0], current_manifests[files[0]]) is None
+    unaffected = first.reuse(files[1], current_manifests[files[1]])
+    assert unaffected is not None and unaffected["base"] == old_base
+    assert unaffected["source_head"] == new_base
+    old_row = first.units[files[1]]
+    first.units[files[1]] = {**old_row, "base": head}
+    assert first.reuse(files[1], current_manifests[files[1]]) is None
+    first.units[files[1]] = old_row
+    result, batches = execute(first, current_manifests)
+    assert [r["outcome"] for r in result] == ["executed", "reused"]
+    assert first.seal("passed")
+    new_root = receipts.load_preventive_checkpoint(repo, signer)
+    assert new_root["base"] == new_base and new_root["units"][files[1]] == old_unit
+    assert new_root["current"]["units"][files[1]]["source_head"] == new_base
+    assert new_root["trusted_proof"] is False
+    print("first-prepush fixture wall seconds:", initial_cost, time.monotonic() - began)
+
+
+def test_532_all_failure_identifiers_are_bounded_and_preserved(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    file = "tests/test_findings.py"
+    (tmp_path / file).write_text(
+        "import pytest\n"
+        "@pytest.mark.parametrize('i', range(17), ids=[f'failure number {i}' for i in range(17)])\n"
+        "def test_failed(i): assert False\n"
+        "@pytest.mark.parametrize('i', [1], ids=['unsafe/parameter'])\n"
+        "def test_opaque(i): assert False\n"
+        "def test_independent(): assert True\n"
+    )
+    results, batch = impact._execute_selector_batch(
+        tmp_path,
+        tuple(file + "::" + name for name in ("test_independent", "test_failed", "test_opaque")),
+        impact.preventive_environment(),
+        focused_file=file,
+    )
+    assert [row["outcome"] for row in results] == ["executed", "blocked", "blocked"]
+    assert batch["pytest_returncode"] == 1
+    assert not batch["focused_file_passed"] and not batch["_checkpoint_cases"]
+    names = [entry["node"] for entry in batch["failed_cases"]]
+    assert batch["failed_case_count"] == len(names) == 18
+    assert any("failure number 16" in name for name in names)
+    assert any("test_opaque[sha256:" in name for name in names)
+    assert all("unsafe/parameter" not in name for name in names)
