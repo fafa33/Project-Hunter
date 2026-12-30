@@ -1606,6 +1606,30 @@ def _validate_historical_write_batch(
         raise LifecycleRefused("COVERAGE_GAP", "historical evidence count or identity is incomplete")
 
 
+def _historical_evidence_inventory() -> dict[int, dict[str, Any]]:
+    """Load the reviewed retrospective data, never from the caller's checkout."""
+    path = Path(__file__).resolve().parents[1] / "docs" / "evidence" / "historical-findings-579-581-582.json"
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise LifecycleRefused("MISSING_EVIDENCE", "canonical historical finding inventory is absent") from exc
+    # The trusted Writer pins the same exact finite mapping as the former inline
+    # contract. A candidate-provided or altered inventory cannot confer authority.
+    if hashlib.sha256(raw).hexdigest() != "7b09e3d809b8bae6ca1af0c81cd66583cfc1f0f763b6c9dd64cebc68ad9d63b1":
+        raise LifecycleRefused("STALE_HISTORICAL_SOURCE", "historical inventory digest differs from approved evidence")
+    inventory = json.loads(raw)
+    return {
+        int(pr): {
+            **record,
+            "findings": {
+                int(comment): {**finding, "paths": tuple(finding["paths"]), "tests": tuple(finding["tests"])}
+                for comment, finding in record["findings"].items()
+            },
+        }
+        for pr, record in inventory.items()
+    }
+
+
 def cmd_historical_assess(configuration: control.Configuration, arguments: argparse.Namespace) -> int:
     """Write only retrospectively authenticated evidence; never mint exact-head finding proof."""
 
@@ -1628,10 +1652,8 @@ def cmd_historical_assess(configuration: control.Configuration, arguments: argpa
         raise LifecycleRefused("MISSING_EVIDENCE", "canonical historical finding inventory is absent")
     # Source commit/test inventory is a finite, reviewed contract. No caller-supplied
     # commit, digest, disposition or tests can cross this privileged writer boundary.
-    from hunter.automation.historical_finding_coverage import HISTORICAL_EVIDENCE
-
+    expected = _historical_evidence_inventory()[number]
     threads = collector._review_threads(configuration.repository, _secret("GITHUB_TOKEN"), number)
-    expected = HISTORICAL_EVIDENCE[number]
     if set(threads) != set(expected["findings"]):
         raise LifecycleRefused("COVERAGE_GAP", "historical review-thread inventory differs from the approved set")
     finalized = str(pull["head"]["sha"])

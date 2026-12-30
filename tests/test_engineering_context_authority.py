@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from preventive_test_support import _family
 from test_issue_agent_roles import (
     AUTH,
     ISSUE,
@@ -47,29 +48,6 @@ def _registry(tmp_path: Path, families: list[dict[str, object]]) -> Path:
     path = tmp_path / "DEFECT_REGISTRY.json"
     path.write_text(json.dumps({"version": 1, "families": families}), encoding="utf-8")
     return path
-
-
-def _family(
-    identifier: str,
-    path: str = "src/hunter/",
-    *,
-    invariant: str | None = None,
-    lifecycle: str = "regression-tested",
-    equivalence_class: str | None = None,
-) -> dict[str, object]:
-    prevention: dict[str, object] = {"mechanism": "test", "boundary": "review"}
-    if equivalence_class is not None:
-        prevention["equivalence_class"] = equivalence_class
-    return {
-        "id": identifier,
-        "title": f"title-{identifier}",
-        "invariant": invariant or f"invariant-{identifier}",
-        "applicability": {"changed_paths": [path], "rationale": "test"},
-        "prevention": prevention,
-        "regression_evidence": ["tests/test_example.py::test_example"],
-        "lifecycle": lifecycle,
-        "sources": ["test"],
-    }
 
 
 #: A long, repeated invariant paragraph, standing in for a real family's

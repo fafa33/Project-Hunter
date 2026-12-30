@@ -3325,10 +3325,10 @@ def _identifier_only_metadata_reference(tree: ast.Module, path: str) -> frozense
             continue
         matched = True
         parent = parents.get(node)
-        if isinstance(parent, ast.Compare):
-            continue
         while isinstance(parent, (ast.List, ast.Tuple, ast.Set)):
             node, parent = parent, parents.get(parent)
+        if isinstance(parent, ast.Compare):
+            continue
         if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "frozenset":
             if len(parent.args) != 1 or parent.keywords:
                 return None
@@ -3377,39 +3377,70 @@ def _local_metadata_equivalent(
     if path not in {"docs/DEFECT_REGISTRY.json", _REVIEW_REQUEST_PATH}:
         return False
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1")
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_NO_REPLACE_OBJECTS="1",
+    )
 
     def blob(revision: str, name: str) -> str:
         key = (revision, name)
         if key not in cache:
             cache[key] = subprocess.check_output(
-                ("git", "--no-replace-objects", "cat-file", "blob", f"{revision}:{name}"),
+                (
+                    "git",
+                    "--no-replace-objects",
+                    "cat-file",
+                    "blob",
+                    f"{revision}:{name}",
+                ),
                 cwd=workspace,
                 env=env,
             ).decode("utf-8")
         return cache[key]
 
     try:
+        registry_reader_equivalent = False
         if path == "docs/DEFECT_REGISTRY.json":
-            from hunter_workflow_state import _registry_obligations_with_derived, _validate_preventive_obligations
+            from hunter_workflow_state import (
+                _registry_obligations_with_derived,
+                _validate_preventive_obligations,
+            )
 
-            before = json.loads(blob(source, path))
-            after = json.loads(blob(head, path))
-            if not isinstance(before, dict) or not isinstance(after, dict):
-                return False
-            if _registry_obligations_with_derived(before) != _registry_obligations_with_derived(after):
-                return False
-            if _validate_preventive_obligations(before) != _validate_preventive_obligations(after):
-                return False
-            for doc in (before, after):
-                for family in doc["families"]:
-                    # Historical source citations are not an execution field.
-                    # They remain in the full signed registry and its guard.
-                    if not isinstance(family.get("sources", []), list):
-                        return False
-                    family.pop("sources", None)
-            if before != after:
-                return False
+            # Authenticate and validate the full registry on both generations.
+            # A package which only compares an identifier does not consume its
+            # contents. The existing signed manifest already binds the exact
+            # applicable coverage contract. Actual registry readers, however,
+            # still need the old full-reader equivalence proof below.
+            registry_key = ("registry-reader-equivalence", source, head)
+            if registry_key not in cache:
+                before = json.loads(blob(source, path))
+                after = json.loads(blob(head, path))
+                if not isinstance(before, dict) or not isinstance(after, dict):
+                    return False
+                before_derived = _registry_obligations_with_derived(before)
+                after_derived = _registry_obligations_with_derived(after)
+                before_explicit = _validate_preventive_obligations(before)
+                after_explicit = _validate_preventive_obligations(after)
+                if any(
+                    error
+                    for _, error in (
+                        before_derived,
+                        after_derived,
+                        before_explicit,
+                        after_explicit,
+                    )
+                ):
+                    return False
+                for doc in (before, after):
+                    for family in doc["families"]:
+                        if not isinstance(family.get("sources", []), list):
+                            return False
+                        family.pop("sources", None)
+                cache[registry_key] = (
+                    before == after and before_explicit == after_explicit and before_derived == after_derived
+                )
+            registry_reader_equivalent = cache[registry_key] is True
         sources = dict(snapshot.sources)
         projections = manifest.get("source_projections", {})
         retained = set(new_inputs)
@@ -3433,7 +3464,9 @@ def _local_metadata_equivalent(
                     text,
                     descriptor["symbols"],
                     literal_commands=commands,
-                    literal_constants=_literal_module_constants(text, graph, consumer, sources.get) if commands else {},
+                    literal_constants=(
+                        _literal_module_constants(text, graph, consumer, sources.get) if commands else {}
+                    ),
                 )
                 if tree is None:
                     return False
@@ -3444,7 +3477,11 @@ def _local_metadata_equivalent(
                 # The existing canonical obligation loaders expose validated
                 # obligations, never raw family citations. An exact unchanged
                 # parser is additionally bound by the package source table.
-                if path != "docs/DEFECT_REGISTRY.json" or consumer != "scripts/hunter_workflow_state.py":
+                if (
+                    path != "docs/DEFECT_REGISTRY.json"
+                    or consumer != "scripts/hunter_workflow_state.py"
+                    or not registry_reader_equivalent
+                ):
                     return False
                 if blob(source, consumer) != blob(head, consumer):
                     return False
@@ -3478,7 +3515,15 @@ def _local_metadata_equivalent(
                 if re.search(r"\b" + re.escape(binding) + r"\b", text):
                     return False
         return True
-    except (OSError, ValueError, UnicodeError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError):
+    except (
+        OSError,
+        ValueError,
+        UnicodeError,
+        KeyError,
+        TypeError,
+        SyntaxError,
+        subprocess.SubprocessError,
+    ):
         return False
 
 

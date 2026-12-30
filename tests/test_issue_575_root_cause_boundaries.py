@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import importlib
 import importlib.util
 import json
 import os
@@ -29,6 +28,7 @@ import hunter_workflow_state as ws
 import pytest
 import test_issue_agent_issuer as tii
 import test_issue_agent_remediation_mutation as mutation
+from preventive_test_support import _committed_candidate_repo
 
 from hunter.automation import issue_agent_control as control
 from hunter.automation import issue_agent_state as state
@@ -297,75 +297,6 @@ def _ensure_product_import_paths() -> None:
     for path in (ROOT / "src", ROOT / "tests"):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))
-
-
-def _committed_candidate_repo(tmp_path: Path) -> Path:
-    """Snapshot committed content plus current candidate edits into a clean repo.
-
-    Preventive evidence binds only to a clean tree. The exact candidate bytes
-    are copied from the real worktree, then committed in an isolated repo so the
-    CLI exercises the same content without mutating the governed checkout.
-    """
-    destination = tmp_path / "candidate"
-    destination.mkdir()
-    archive = subprocess.run(("git", "archive", "HEAD"), cwd=ROOT, capture_output=True, check=True).stdout
-    subprocess.run(("tar", "-x", "-C", str(destination)), input=archive, check=True)
-    tracked_changes = subprocess.run(
-        ("git", "diff", "--name-only"),
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    untracked = subprocess.run(
-        ("git", "ls-files", "--others", "--exclude-standard"),
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    changed = [*tracked_changes, *untracked]
-    for relative in changed:
-        target = destination / relative
-        source = ROOT / relative
-        if not source.exists():
-            if target.exists():
-                target.unlink()
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-    subprocess.run(("git", "init", "-q"), cwd=destination, check=True)
-    subprocess.run(("git", "add", "-A"), cwd=destination, check=True)
-    subprocess.run(
-        (
-            "git",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "user.name=test",
-            "commit",
-            "-qm",
-            "candidate",
-        ),
-        cwd=destination,
-        check=True,
-    )
-    return destination
-
-
-def _run_preventive_cli(root: Path, *changed_paths: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    command = [sys.executable, "scripts/hunter_preventive_obligations.py", "--root", str(root)]
-    for path in changed_paths:
-        command.extend(("--changed-path", path))
-    completed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False, env=env)
-    payload = next(
-        line.split(": ", 1)[1]
-        for line in completed.stdout.splitlines()
-        if line.startswith("[Hunter Preventive Obligations] ")
-    )
-    record = json.loads(payload)
-    assert completed.returncode == int(record["exit_code"]), completed.stderr
-    return record
 
 
 def _materialize_pr788_fixture(destination: Path) -> None:
@@ -789,7 +720,7 @@ def test_preventive_registry_supports_future_extensions_without_dropping_po575(t
 
     payload["preventive_obligations"] = [*obligations, extension]
     registry.write_text(json.dumps(payload), encoding="utf-8")
-    module = importlib.import_module("hunter_workflow_state")
+    module = ws
     loaded, error = module.load_preventive_obligations(tmp_path)
     assert not error, error
     families = _real_families()
@@ -812,7 +743,7 @@ def test_unknown_preventive_family_mapping_fails_closed(tmp_path: Path) -> None:
     payload["preventive_obligations"][0]["families"] = ["DFF-999"]
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text(json.dumps(payload), encoding="utf-8")
-    module = importlib.import_module("hunter_workflow_state")
+    module = ws
     obligations, error = module.load_preventive_obligations(tmp_path)
     assert obligations == ()
     assert "unknown family DFF-999" in error
@@ -827,7 +758,7 @@ def test_unscoped_manual_entry_without_registry_obligations_fails_closed(tmp_pat
     payload.pop("preventive_obligations")
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "DEFECT_REGISTRY.json").write_text(json.dumps(payload), encoding="utf-8")
-    module = importlib.import_module("hunter_workflow_state")
+    module = ws
     obligations, error = module.load_preventive_obligations(tmp_path)
     assert obligations == ()
     assert "preventive_obligations" in error

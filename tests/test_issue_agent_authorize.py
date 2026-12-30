@@ -557,7 +557,7 @@ def test_prepare_missing_configured_checkout_registry_fails_closed(
 def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, monkeypatch, tmp_path, runtime_bound):
     import hashlib
 
-    from test_engineering_context_authority import _family
+    from preventive_test_support import _family
 
     bootstrap_ledger(world)
     paths = ["docs/c1_first.md", "docs/c1_second.md"]

@@ -935,7 +935,7 @@ def test_c1_lifecycle_reader_reaches_signed_authorize_prepare(tmp_path, monkeypa
     import hashlib
 
     import hunter_issue_agent_trigger as trigger
-    from test_engineering_context_authority import _family
+    from preventive_test_support import _family
     from test_issue_agent_authorize import ISSUER_KEY, RECIPIENT, dependencies, heads, run_prepare
     from test_issue_agent_execution import _c1_contract_body
     from test_issue_agent_source_handling_store import OWNER, REPOSITORY, UPDATED_AT, bootstrap_ledger, build_world
@@ -1395,3 +1395,25 @@ def test_a2_native_event_refuses_external_or_symlink_input(tmp_path, monkeypatch
     monkeypatch.setenv("GITHUB_ACTIONS", "false")
     with pytest.raises(lifecycle.LifecycleRefused):
         lifecycle._native_event()
+
+
+def test_historical_inventory_preserves_identity_and_refuses_untrusted_data(tmp_path, monkeypatch):
+    inventory = lifecycle._historical_evidence_inventory()
+    assert set(inventory) == {579, 581, 582}
+    assert {number: set(record["findings"]) for number, record in inventory.items()} == {
+        579: {4222875872, 4222896715, 4222896794},
+        581: {4223707384, 4224365171},
+        582: {4224886962, 4224887008, 4225085464},
+    }
+    assert inventory[581]["findings"][4224365171]["disposition"] == "historical-regression-gap"
+    approved = ROOT / "docs" / "evidence" / "historical-findings-579-581-582.json"
+    alternative = tmp_path / "docs" / "evidence" / approved.name
+    alternative.parent.mkdir(parents=True)
+    monkeypatch.setattr(lifecycle, "__file__", str(tmp_path / "scripts" / Path(lifecycle.__file__).name))
+    with pytest.raises(lifecycle.LifecycleRefused, match="MISSING_EVIDENCE"):
+        lifecycle._historical_evidence_inventory()
+    alternative.write_bytes(approved.read_bytes())
+    assert lifecycle._historical_evidence_inventory() == inventory
+    alternative.write_bytes(approved.read_bytes().replace(b"historical-regression-gap", b"historical-fix-evidence"))
+    with pytest.raises(lifecycle.LifecycleRefused, match="STALE_HISTORICAL_SOURCE"):
+        lifecycle._historical_evidence_inventory()

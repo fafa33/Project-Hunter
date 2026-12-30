@@ -6,7 +6,7 @@ import hunter_ci_impact as impact
 import pytest
 from canonicalization_test_support import ReadOnlyRun, _assert_reader_only, _git, _observation, _read_plan, _seed_origin
 from hunter_ci_impact import classify_review_metadata_only, select_tests
-from test_issue_575_root_cause_boundaries import _committed_candidate_repo, _run_preventive_cli
+from preventive_test_support import _committed_candidate_repo, _run_preventive_cli
 
 
 def test_class_qualified_selector_matches_junit_classname():
@@ -3572,7 +3572,7 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
             "from hunter.plugins.manager import PluginManager as actual; "
             "assert (p.PipelineContext, p.Plugin, p.PluginMetadata, p.PluginRegistry, p.PluginManager) "
             "== (PipelineContext, Plugin, PluginMetadata, PluginRegistry, actual); "
-            "assert 'hunter.plugins.discovery' in sys.modules; "
+            "assert 'hunter.plugins.discovery' not in sys.modules; "
             "assert all(name in dir(p) for name in p.__all__)",
         ],
         cwd=root,
@@ -3918,11 +3918,20 @@ def main(argv):
     )
 
 
-def test_532_management_reference_requires_positive_nonreading_contract():
+def test_532_management_reference_requires_positive_nonreading_contract(tmp_path):
     import ast
 
     path = ".hunter/pre-ready-hostile-review.json"
     assert impact._identifier_only_metadata_reference(ast.parse(f"REVIEW = {path!r}"), path) == {"REVIEW"}
+    assert (
+        impact._identifier_only_metadata_reference(ast.parse(f"assert observed == {{{path!r}}}"), path) == frozenset()
+    )
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(f"assert observed == {{{path!r}}}\nopen({path!r}).read()"), path
+        )
+        is None
+    )
     assert (
         impact._identifier_only_metadata_reference(ast.parse(f"REVIEW = {path!r}\nopen(REVIEW).read()"), path) is None
     )
@@ -3931,6 +3940,112 @@ def test_532_management_reference_requires_positive_nonreading_contract():
             ast.parse(f"REVIEW = {path!r}\nraw = Path(REVIEW).read_bytes()"), path
         )
         is None
+    )
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _prepared_graph,
+    )
+
+    # A real Registry change is not a body change for a proved identifier-only
+    # consumer. Both full registries validate; a reader and malformed registry
+    # remain fail closed. Signed manifest/coverage equality is separately
+    # required by IncrementalValidation.reuse before this resolver is called.
+    registry_path = "docs/DEFECT_REGISTRY.json"
+    identifier = "tests/test_identifier.py"
+    reader = "tests/test_reader.py"
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / identifier).write_text(
+        f"def test_identifier():\n    assert {{'docs/DEFECT_REGISTRY.json'}} == {{{registry_path!r}}}\n"
+    )
+    (tmp_path / reader).write_text(
+        f"from pathlib import Path\ndef test_reader():\n    assert Path({registry_path!r}).read_text()\n"
+    )
+    registry = tmp_path / registry_path
+    registry.write_text(json.dumps({"families": [], "preventive_obligations": []}))
+    _init_obligation_repo(tmp_path)
+
+    def commit():
+        subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "registry change",
+            ],
+            cwd=tmp_path,
+            check=True,
+        )
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    selector = identifier + "::test_identifier"
+    valid = {
+        "families": [
+            {
+                "id": "DFF-A",
+                "invariant": "real invariant",
+                "lifecycle": "regression-tested",
+                "prevention": {"boundary": "review"},
+                "applicability": {"changed_paths": [identifier]},
+                "regression_evidence": [selector],
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-A",
+                "finding_ids": ["one"],
+                "families": ["DFF-A"],
+                "changed_paths": [identifier],
+                "selectors": [selector],
+            }
+        ],
+    }
+    registry.write_text(json.dumps(valid))
+    head = commit()
+    snapshot = _capture_dependency_snapshot(tmp_path)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    cache = {}
+    assert impact._local_metadata_equivalent(
+        tmp_path,
+        prepared,
+        source,
+        head,
+        registry_path,
+        {},
+        {registry_path: "", identifier: ""},
+        cache,
+    )
+    assert not impact._local_metadata_equivalent(
+        tmp_path,
+        prepared,
+        source,
+        head,
+        registry_path,
+        {},
+        {registry_path: "", reader: ""},
+        cache,
+    )
+    registry.write_text(json.dumps({"families": [], "preventive_obligations": valid["preventive_obligations"]}))
+    invalid = commit()
+    snapshot = _capture_dependency_snapshot(tmp_path)
+    assert not impact._local_metadata_equivalent(
+        tmp_path,
+        (snapshot, _prepared_graph(snapshot)),
+        head,
+        invalid,
+        registry_path,
+        {},
+        {registry_path: "", identifier: ""},
+        cache,
     )
 
 
