@@ -347,6 +347,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 "bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868",
                 "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28",
                 "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79",
+                "47afa37a5b14a188bb0575a40d8d58388e2bc69578ec35cb709e915684b5559f",
             },
             "__init__": {
                 "0ab172af7effa1d109872d43108cbf6438d6e7c27ab0b2da46f67d9e6ec16330",
@@ -388,13 +389,21 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                             if node.name == "execute_obligations" and digest in {
                                 "a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28",
                                 "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79",
+                                "47afa37a5b14a188bb0575a40d8d58388e2bc69578ec35cb709e915684b5559f",
                             }:
                                 additions.add(
                                     node.name + ":bf7e6d53892ae3760b3d89029dd88c23f23a5c10e2ec7ad2ee5cbe54b8b11868"
                                 )
-                                if digest == "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79":
+                                if digest in {
+                                    "61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79",
+                                    "47afa37a5b14a188bb0575a40d8d58388e2bc69578ec35cb709e915684b5559f",
+                                }:
                                     additions.add(
                                         node.name + ":a8de471ca25adb6ae24a71dd723d5099fbc781f01c4a2bd1c9c1c83e473c9b28"
+                                    )
+                                if digest == "47afa37a5b14a188bb0575a40d8d58388e2bc69578ec35cb709e915684b5559f":
+                                    additions.add(
+                                        node.name + ":61b0e0a3578d550df0b8feceb51146b7401bcafb41fd0e292913dd7432582a79"
                                     )
                         elif (
                             node.name == "seal"
@@ -453,8 +462,8 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         # verdict, coverage and signing; only independent
                         # execution continuation/collection routing differs.
                         if fingerprint(node) in {
-                            "4a9471ceb76b130f1cef987e957711ab3db2b1628bf7cfbb0bb84840ceba9996",
-                            "3817adc6b18a1be2cb19b0e4f800e22884030dc6f607b78e251ce806e309dddb",
+                            "a096cca56d92cf1b4aa5797eb1b47877ef7d51934ca91077f91107e75adbf597",
+                            "a239e6eb8cde75d8d11456aaf6508009cdeb925277f7b6adf1805816d2557822",
                         }:
                             node.body = [ast.Pass()]
                 if isinstance(node, ast.FunctionDef) and node.name in allowed | introduced:
