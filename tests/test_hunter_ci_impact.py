@@ -4164,7 +4164,22 @@ def test_532_record_signing_source_relocation_is_exact_and_fail_closed(tmp_path,
     for path in (old_module, consumer, test):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / old_module).write_text(exact + "\n\ndef unrelated_controller(): return 'controller'\n")
-    body = "def encode(value):\n    from hunter.automation.issue_agent_state import canonical_json\n    return canonical_json(value)\n"
+    peer = "src/hunter/onchain/repository.py"
+    (tmp_path / peer).write_text(
+        "def helper():\n    from hunter.automation.issue_agent_state import sign_record\n    return sign_record\nclass OnChainRepository: pass\n"
+    )
+    body = (
+        "def encode(value):\n"
+        "    from hunter.automation.issue_agent_state import canonical_json\n"
+        "    from hunter.onchain.repository import OnChainRepository\n"
+        "    return canonical_json(value)\n"
+    )
+    redirected = body.replace(
+        "    from hunter.automation.issue_agent_state import canonical_json\n"
+        "    from hunter.onchain.repository import OnChainRepository\n",
+        "    from hunter.onchain.repository import OnChainRepository\n"
+        "    from hunter.record_signing import canonical_json\n",
+    )
     (tmp_path / consumer).write_text(body)
     (tmp_path / test).write_text(
         "from hunter.onchain.evidence import encode\ndef test_example(): assert encode({'x': 1}) == b'{\"x\":1}'\n"
@@ -4193,16 +4208,19 @@ def test_532_record_signing_source_relocation_is_exact_and_fail_closed(tmp_path,
         return git("rev-parse", "HEAD")
 
     source = git("rev-parse", "HEAD")
-    old = {name: entry(source, name) for name in (old_module, consumer, test)}
+    old = {name: entry(source, name) for name in (old_module, consumer, peer, test)}
     monkeypatch.setattr(impact, "_RECORD_SIGNING_SOURCE_BLOB", old[old_module], raising=False)
     (tmp_path / neutral).write_text(exact)
-    (tmp_path / consumer).write_text(body.replace("hunter.automation.issue_agent_state", "hunter.record_signing"))
+    (tmp_path / consumer).write_text(redirected)
+    (tmp_path / peer).write_text(
+        (tmp_path / peer).read_text().replace("hunter.automation.issue_agent_state", "hunter.record_signing")
+    )
     head = commit("exact relocation")
 
     def proof(head):
         snap = _capture_dependency_snapshot(tmp_path)
         graph = _prepared_graph(snap)
-        new = {name: entry(head, name) for name in (neutral, consumer, test)}
+        new = {name: entry(head, name) for name in (neutral, consumer, peer, test)}
         manifest = {
             "test_file": test,
             "collection": [test + "::test_example"],

@@ -649,7 +649,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             # prior package. Other changes still fail the strict comparison.
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and node.name == "_local_record_signing_relocation":
-                    if fingerprint(node) != "22c5d9a7615be4ba3408f51677b41ff8bf6c51f3bf3747dfb086bd4b12e8582b":
+                    if fingerprint(node) not in {
+                        "22c5d9a7615be4ba3408f51677b41ff8bf6c51f3bf3747dfb086bd4b12e8582b",
+                        "aa72b1f40e26e30d390e3cce6acfe932a91a029f96e98e20286756e4612bf817",
+                    }:
                         raise ValueError("unproven signing relocation helper")
             tree.body = [
                 node

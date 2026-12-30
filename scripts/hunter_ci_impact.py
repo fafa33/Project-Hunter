@@ -3690,10 +3690,30 @@ def _local_record_signing_relocation(
                 for node in redirects
             ):
                 return None
-            if (
-                before.replace("from hunter.automation.issue_agent_state import", "from hunter.record_signing import")
-                != after
+            redirected = before.replace(
+                "from hunter.automation.issue_agent_state import", "from hunter.record_signing import"
+            )
+            # The canonical import sorter moves these exact adjacent local
+            # imports after the Onchain peer. The neutral module's complete
+            # initializer was proved above; neither declaration performs an
+            # operation or changes a binding of the adjacent import.
+            # Do not normalize arbitrary import ordering or consumer edits.
+            for indent, primitive, peer in (
+                ("    ", "canonical_json", "from hunter.onchain.repository import OnChainRepository"),
+                (
+                    "            ",
+                    "public_key_id, verify_record_signature",
+                    "from hunter.onchain.evidence import as_observation, configured_signing_key, load_trust",
+                ),
+                ("        ", "canonical_json", "from hunter.onchain.evidence import signature_id as observation_id"),
             ):
+                signing = f"{indent}from hunter.record_signing import {primitive}\n"
+                adjacent = f"{indent}{peer}\n"
+                # Permit only the production formatter's exact byte movement.
+                # Everything else, including the peer import, must match.
+                if redirected != after and signing + adjacent in redirected:
+                    redirected = redirected.replace(signing + adjacent, adjacent + signing)
+            if redirected != after:
                 return None
         if fallback in dropped:
             if old_inputs[fallback] != _RECORD_SIGNING_FALLBACK_BLOB:
