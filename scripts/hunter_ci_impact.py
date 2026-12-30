@@ -5704,59 +5704,72 @@ def incremental_shadow_bundle(
     )
 
 
-def _push_stage_focus(
-    workspace: Path, changed_paths: Sequence[str], mapped_paths: Sequence[str], prepared: tuple[Any, Any]
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Fold the retired local trigger/mapped invocations into the native plan.
+def _local_pre_push_obligations(
+    workspace: Path, base: str, head: str, applicable: Sequence[Mapping[str, Any]]
+) -> tuple[tuple[dict[str, Any], ...], dict[str, Any]]:
+    """Select only positively owned local publication tests.
 
-    The old workflow-trigger keyword filter is collected natively; therefore
-    no distinct body invocation or synthetic coverage claim remains. The
-    mapped lane's old full-required result remains Hosted-owned. Use the same
-    already prepared DPM graph, not a second repository discovery.
+    The registry's prevention boundary is the existing responsibility
+    contract. Exact hosted/review/merge requirements remain mandatory at
+    their own boundary, never locally attested or removed from coverage.
+    Preserve both generations' local ownership and verified historical
+    selector transitions; unknown ownership refuses before any body.
     """
-    from hunter.evidence_intelligence.engineering_context_authority import _dependency_query
-
-    snapshot, graph = prepared
-    available = {path for path in snapshot.paths if path.startswith("tests/") and Path(path).match("test_*.py")}
-    legacy_full, legacy_files, _reason = select_tests(list(mapped_paths), available)
-    mapped: tuple[str, ...] = ()
-    if not legacy_full:
-        mapped_impact = _dependency_query(snapshot, graph, tuple(mapped_paths))
-        selected = available.intersection(mapped_impact.affected_paths).union(legacy_files)
-        if selected and not mapped_impact.full_required:
-            mapped = tuple(sorted(selected))
-    if not any(path.startswith(".github/workflows/") for path in changed_paths):
-        return mapped, ()
-    trigger_files = (
-        "tests/test_issue_agent_trigger_workflow_guard.py",
-        "tests/test_issue_agent_workflows.py",
-        "tests/test_hunter_review_orchestrator.py",
+    readers = (_registry_selector_source(workspace, base), _registry_selector_source(workspace, head))
+    documents = []
+    for read in readers:
+        raw = read("docs/DEFECT_REGISTRY.json")
+        if raw is None:
+            raise ValueError("the exact registry ownership contract is unavailable")
+        document = json.loads(raw)
+        if not isinstance(document, dict):
+            raise ValueError("malformed registry ownership contract")
+        documents.append(document)
+    transitions = verified_selector_transitions(
+        documents[0], documents[1], read_previous=readers[0], read_current=readers[1]
     )
-    if not set(trigger_files) <= available:
-        raise receipts.ValidationEvidenceUnavailable("mandatory workflow trigger test inventory is missing")
-    # The exact prior protected selector expression, with collection only.
-    # A missing/invalid mandatory trigger contract cannot authorize a plan.
-    with tempfile.TemporaryDirectory(prefix="hunter-trigger-collection-") as directory:
-        command = (
-            *_batch_command(Path(directory) / "junit.xml", trigger_files, collect_only=True),
-            "-k",
-            "workflow or trigger",
-        )
-        result = subprocess.run(
-            command,
-            cwd=workspace,
-            env=preventive_environment(),
-            check=False,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-    nodes = tuple(
-        line for line in result.stdout.splitlines() if any(line.startswith(path + "::") for path in trigger_files)
-    )
-    if result.returncode or not nodes or len(set(nodes)) != len(nodes):
-        raise receipts.ValidationEvidenceUnavailable("mandatory workflow trigger collection refused")
-    return mapped, tuple(sorted(nodes))
+    owners: dict[tuple[str, str], set[str]] = {}
+    valid_boundaries = {"local-pre-push", "hosted-gate", "review", "merge-gate"}
+    for index, document in enumerate(documents):
+        for family in document["families"]:
+            ident = family["id"]
+            boundary = (family.get("prevention") or {}).get("boundary")
+            if boundary not in valid_boundaries:
+                raise ValueError(f"unverified prevention boundary for {ident}")
+            for selector in family.get("regression_evidence", ()):
+                equivalents = transitions.get(selector, (selector,)) if index == 0 else (selector,)
+                for target in equivalents:
+                    owners.setdefault((ident, target), set()).add(boundary)
+    selected: list[dict[str, Any]] = []
+    deferred: dict[str, set[str]] = {}
+    local: set[str] = set()
+    for obligation in applicable:
+        scoped = dict(obligation)
+        for field in ("selectors", "consumer_selectors"):
+            keep = []
+            for selector in obligation.get(field, ()):
+                boundaries = set().union(*(owners.get((family, selector), set()) for family in obligation["families"]))
+                if not boundaries:
+                    raise ValueError(f"selector has no proved stage ownership: {selector}")
+                if "local-pre-push" in boundaries:
+                    keep.append(selector)
+                    local.add(selector)
+                else:
+                    for boundary in boundaries:
+                        deferred.setdefault(boundary, set()).add(selector)
+            scoped[field] = tuple(keep)
+        if scoped["selectors"] or scoped["consumer_selectors"]:
+            selected.append(scoped)
+    # A selector with both local and hosted ownership is executed locally
+    # once; its independent hosted exact-tree proof remains a separate duty.
+    pending = {key: sorted(values - local) for key, values in sorted(deferred.items())}
+    return tuple(selected), {
+        "local_required_selectors": len(local),
+        "deferred_other_stage_selectors": len({n for nodes in pending.values() for n in nodes}),
+        "deferred_by_boundary": {key: len(nodes) for key, nodes in pending.items()},
+        "deferred_scope_sha256": hashlib.sha256(_canonical(pending).encode()).hexdigest(),
+        "full_hosted_proof_required": True,
+    }
 
 
 def enforce_preventive_obligations(
@@ -5820,40 +5833,29 @@ def enforce_preventive_obligations(
             )
             return 2
     applicable = tuple(selected.values())
-    # Derive unregistered test functions rather than inflate a broad file
-    # dependency into a repeated local suite. Unclassifiable tests are
-    # explicit full-hosted-proof debt, never a successful local proof of them.
-    from hunter.evidence_intelligence.engineering_context_authority import related_test_nodes
-
-    focus, unresolved_tests = related_test_nodes(
-        workspace,
-        changed_paths,
-        closure,
-        changed_symbols=changed_python_symbols(workspace, base, head, changed_paths),
-        observer=trace,
-    )
     push_files: tuple[str, ...] = ()
     if include_local_stage_contracts:
+        # The local safety lane owns only proven local preventive work.
+        # A broad mapped-file/keyword sweep or automatic product focus
+        # duplicates independent development/Hosted responsibilities.
         try:
-            # The old mapped --name-only lane used the actual destination
-            # path, including Finalizer metadata. Workflow contracts retain
-            # both renamed sides of the canonical change.
-            push_files, push_nodes = _push_stage_focus(
-                workspace,
-                tuple(sorted({path for item in changes for path in item.affected_paths()})),
-                tuple(sorted({item.path for item in changes})),
-                prepared,
-            )
-        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError, receipts.ValidationEvidenceUnavailable):
-            print(
-                "[Hunter Preventive Obligations] BLOCKED: mandatory local stage inventory unverifiable", file=sys.stderr
-            )
+            applicable, ownership = _local_pre_push_obligations(workspace, base, head, applicable)
+        except (OSError, ValueError, UnicodeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            print(f"[Hunter Preventive Obligations] BLOCKED: stage ownership unavailable ({exc})", file=sys.stderr)
             return 2
-        focus = tuple(sorted(set(focus) | set(push_nodes)))
-        print(
-            "[Hunter Preventive Local Stage] "
-            + json.dumps({"mapped_files": len(push_files), "workflow_trigger_nodes": len(push_nodes)}, sort_keys=True),
-            flush=True,
+        focus, unresolved_tests = (), ()
+        print("[Hunter Preventive Local Stage] " + json.dumps(ownership, sort_keys=True), flush=True)
+    else:
+        # The existing explicit impact path remains available to the
+        # development and independent credential-free validator boundary.
+        from hunter.evidence_intelligence.engineering_context_authority import related_test_nodes
+
+        focus, unresolved_tests = related_test_nodes(
+            workspace,
+            changed_paths,
+            closure,
+            changed_symbols=changed_python_symbols(workspace, base, head, changed_paths),
+            observer=trace,
         )
     print(
         f"[Hunter Preventive Obligations] early_nodes={len(focus)} unresolved_test_files={len(unresolved_tests)}",

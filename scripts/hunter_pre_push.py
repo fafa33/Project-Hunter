@@ -515,7 +515,7 @@ def enforce_credential_free_candidate_safety(lines: Iterable[str]) -> int:
     result = _run_push_safety_lane()
     if result != 0:
         return result or 1
-    preventive = _run_preventive_obligations(head, include_local_stage_contracts=False)
+    preventive = _run_preventive_obligations(head, include_local_stage_contracts=True)
     if preventive != 0:
         return preventive or 1
     _require_clean_tree()

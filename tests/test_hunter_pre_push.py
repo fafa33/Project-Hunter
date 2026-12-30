@@ -529,37 +529,6 @@ def test_m2_mapped_regression_failure_is_not_silenced(monkeypatch) -> None:
     assert hunter_pre_push._run_preventive_obligations(HEAD_A) == 7
 
 
-def _trigger_fixture_inventory():
-    return (
-        "tests/test_issue_agent_trigger_workflow_guard.py",
-        "tests/test_issue_agent_workflows.py",
-        "tests/test_hunter_review_orchestrator.py",
-    )
-
-
-def test_m2_workflow_contracts_check_renamed_source(monkeypatch, tmp_path) -> None:
-    from hunter_ci_impact import _push_stage_focus
-
-    files = _trigger_fixture_inventory()
-    nodes = tuple(f"{path}::test_workflow" for path in files)
-    calls = []
-
-    def fake_run(args, **kwargs):
-        calls.append(args)
-        return SimpleNamespace(returncode=0, stdout="\n".join(nodes))
-
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", fake_run)
-    mapped, trigger = _push_stage_focus(
-        tmp_path,
-        (".github/workflows/old.yml", "docs/old.yml"),
-        ("docs/old.yml",),
-        (SimpleNamespace(paths=files), None),
-    )
-    assert mapped == () and trigger == tuple(sorted(nodes))
-    assert len(calls) == 1 and "--collect-only" in calls[0]
-    assert calls[0][-2:] == ("-k", "workflow or trigger")
-
-
 def test_m2_workflow_contracts_reject_malformed_rename(monkeypatch, tmp_path) -> None:
     import hunter_ci_impact as impact
 
@@ -572,88 +541,96 @@ def test_m2_workflow_contracts_reject_malformed_rename(monkeypatch, tmp_path) ->
     assert impact.enforce_preventive_obligations(HEAD_B, HEAD_A, cwd=tmp_path, include_local_stage_contracts=True) == 2
 
 
-def test_m2_workflow_contracts_skip_unchanged_workflows(monkeypatch, tmp_path) -> None:
-    import hunter_ci_impact as impact
-
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess, "run", lambda *_a, **_kw: pytest.fail("unneeded trigger collection")
-    )
-    assert impact._push_stage_focus(
-        tmp_path, ("docs/other.txt",), ("docs/other.txt",), (SimpleNamespace(paths=_trigger_fixture_inventory()), None)
-    ) == ((), ())
-
-
-def test_m2_workflow_contracts_fail_closed_on_changed_workflow(monkeypatch, tmp_path) -> None:
-    import hunter_ci_impact as impact
-
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", lambda *_a, **_kw: SimpleNamespace(returncode=9, stdout=""))
-    with pytest.raises(impact.receipts.ValidationEvidenceUnavailable, match="workflow trigger collection refused"):
-        impact._push_stage_focus(
-            tmp_path,
-            (".github/workflows/changed.yml",),
-            (".github/workflows/changed.yml",),
-            (SimpleNamespace(paths=_trigger_fixture_inventory()), None),
-        )
-
-
 def test_532_unified_pre_push_executes_unique_workflow_coverage_once(tmp_path) -> None:
+    import json
     import subprocess
 
     import hunter_ci_impact as impact
 
-    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
-
     repo = tmp_path / "repo"
     (repo / "tests").mkdir(parents=True)
+    (repo / "docs").mkdir()
     marker = tmp_path / "test-body-witness"
-    for path in _trigger_fixture_inventory():
-        name = Path(path).stem
-        body = (
-            "from pathlib import Path\n"
-            f"def test_workflow():\n    with Path({str(marker)!r}).open('a') as f: f.write({name!r} + '\\n')\n"
-        )
-        if path.endswith("review_orchestrator.py"):
-            body += "def test_unrelated(): raise AssertionError('not selected by old workflow contract')\n"
-        (repo / path).write_text(body)
+    local = "tests/test_workflow.py::test_local"
+    shared = "tests/test_workflow.py::test_shared"
+    hosted = "tests/test_workflow.py::test_hosted"
+    review = "tests/test_workflow.py::test_review"
+    workflow = ".github/workflows/changed.yml"
+    (repo / "tests/test_workflow.py").write_text(
+        "from pathlib import Path\n"
+        f"def test_local():\n    with Path({str(marker)!r}).open('a') as f: f.write('local\\n')\n"
+        f"def test_shared():\n    with Path({str(marker)!r}).open('a') as f: f.write('shared\\n')\n"
+        "def test_hosted(): raise AssertionError('owned by independent Hosted')\n"
+        "def test_review(): raise AssertionError('owned by Review')\n"
+    )
+    entries = [
+        ("DFF-LOCAL", "local-pre-push", [local, shared]),
+        ("DFF-HOSTED", "hosted-gate", [hosted, shared]),
+        ("DFF-REVIEW", "review", [review]),
+    ]
+    doc = {
+        "families": [
+            {
+                "id": fam,
+                "applicability": {"changed_paths": [workflow]},
+                "regression_evidence": selectors,
+                "prevention": {"boundary": boundary},
+            }
+            for fam, boundary, selectors in entries
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-" + fam,
+                "families": [fam],
+                "finding_ids": ["finding"],
+                "changed_paths": [workflow],
+                "selectors": selectors,
+            }
+            for fam, _boundary, selectors in entries
+        ],
+    }
+    file = repo / "docs/DEFECT_REGISTRY.json"
+    file.write_text(json.dumps(doc))
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repo),
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "base",
-        ],
-        check=True,
-    )
-    snap = _capture_dependency_snapshot(repo)
-    prepared = (snap, _prepared_graph(snap))
-    mapped, nodes = impact._push_stage_focus(
-        repo, (".github/workflows/changed.yml",), (".github/workflows/changed.yml",), prepared
-    )
-    assert not mapped and len(nodes) == 3
-    # One overlapping mandatory DPM selector plus all three workflow cases
-    # still yields three bodies, including the guard absent in the old plan.
-    record, code = impact.execute_obligations(
-        repo, ({"id": "PO-WORKFLOW", "selectors": (nodes[0],)},), focused_nodes=nodes
-    )
-    assert code == 0
-    assert sorted(marker.read_text().splitlines()) == sorted(Path(path).stem for path in _trigger_fixture_inventory())
-    assert record["execution"]["invocations"] == 3
-    assert sum(batch["tests"] for batch in record["execution"]["batches"]) == 3
-    mapped, nodes = impact._push_stage_focus(
-        repo, (_trigger_fixture_inventory()[0],), (_trigger_fixture_inventory()[0],), prepared
-    )
-    assert _trigger_fixture_inventory()[0] in mapped
-    assert not nodes
+
+    def commit(message):
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qam",
+                message,
+            ],
+            check=True,
+        )
+        return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+    head = commit("base")
+    obligations, error = impact.load_obligations(repo)
+    assert not error
+    required, ownership = impact._local_pre_push_obligations(repo, head, head, obligations)
+    assert set(s for row in required for s in row["selectors"]) == {local, shared}
+    assert ownership["local_required_selectors"] == 2
+    assert ownership["deferred_other_stage_selectors"] == 2 and ownership["full_hosted_proof_required"]
+    record, code = impact.execute_obligations(repo, required)
+    assert code == 0 and not record["trusted_proof"]
+    assert sorted(marker.read_text().splitlines()) == ["local", "shared"]
+    assert sum(batch["tests"] for batch in record["execution"]["batches"]) == 2
+    doc["families"][0]["prevention"]["boundary"] = "unknown"
+    file.write_text(json.dumps(doc))
+    blocked = commit("invalid stage")
+    with pytest.raises(ValueError, match="unverified prevention boundary"):
+        impact._local_pre_push_obligations(repo, head, blocked, obligations)
+    assert sorted(marker.read_text().splitlines()) == ["local", "shared"]
 
 
 def test_m2_nested_test_git_environment_does_not_inherit_push_repository(monkeypatch) -> None:

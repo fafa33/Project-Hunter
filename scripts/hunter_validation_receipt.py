@@ -522,6 +522,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "4c2cfa6f01ea92b799a688f3ca81f204e270bcd8b06decd125b166658a729550",
                 },
                 "enforce_preventive_obligations": {
+                    "8d31976ff59071a5fc206fe3f62ed0158cb043ad75a4a6106e1270a1f4c568bb",
                     "614126d8eb5e9ffe85f2952f2287f37655e31af9a4f0ec588a601ce1dc230ad5",
                     "722900fddf85e95298beaeeea39b6ed36cb7898c0dc35f99da4c292be5f7d9e0",
                     "0e05c75febb3125d572fc700a24a2f6a462dd831f8eba2626e36207594f9e565",
@@ -644,6 +645,9 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 if isinstance(node, ast.FunctionDef) and node.name == "_push_stage_focus":
                     if fingerprint(node) != "2c0ec39d3063f8dc7502f158472520f304a59ec162944e3739bfc8969e517f9f":
                         raise ValueError("unproven local stage inventory collector")
+                if isinstance(node, ast.FunctionDef) and node.name == "_local_pre_push_obligations":
+                    if fingerprint(node) != "599749efd9dae197b5bfcc8a2162daa0e8b3b5e4c223d404fc51322a873b6e96":
+                        raise ValueError("unproven local boundary ownership selection")
             # Exact #532 source-relocation witness only: planning/provenance
             # metadata and its verified helper do not execute or attest a
             # prior package. Other changes still fail the strict comparison.
@@ -703,6 +707,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 selection_only,
                 {
                     "_push_stage_focus",
+                    "_local_pre_push_obligations",
                     "_refine_opaque_functional_partitions",
                     "_selected_test_source",
                     "_functional_module_source",
@@ -986,6 +991,19 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
                     "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
                 ),
+                # Exact owner-approved stage ownership narrowing: existing body execution and Hosted authority unchanged.
+                (
+                    "89338d9a810fd955f7e5ea47fbfe953e88ab5f99524a18586231e8d207277b1a",
+                    "f9378ce52e891ca68d2a14fc1ef3227737c313034329eb36e20bd32e3cbc5784",
+                ),
+                (
+                    "91e2f38a956572af062198c33884672c404cb7b2c513e5da963e152f82d9a4e0",
+                    "f9378ce52e891ca68d2a14fc1ef3227737c313034329eb36e20bd32e3cbc5784",
+                ),
+                (
+                    "0ff516c310a87659a6e90ae2085502bf06c4b49b85817143d7468f875dd651cc",
+                    "f9378ce52e891ca68d2a14fc1ef3227737c313034329eb36e20bd32e3cbc5784",
+                ),
                 # The human Merge prohibition is clarified explicitly. The
                 # current per-package plan still sees the raw document delta.
                 (
@@ -1002,7 +1020,15 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     return False
                 before_structure, before_additions = execution_structure(path, source_payload, source)
                 after_structure, after_additions = execution_structure(path, payload, head)
-                if before_structure != after_structure or not before_additions <= after_additions:
+                # The exact approved local stage collector was retired
+                # in favor of proven stage ownership; the source helper's
+                # exact historical fingerprint is still verified above.
+                retired_planning = (
+                    {"helper:_push_stage_focus"}
+                    if path == "scripts/hunter_ci_impact.py" and "helper:_local_pre_push_obligations" in after_additions
+                    else set()
+                )
+                if before_structure != after_structure or not before_additions - retired_planning <= after_additions:
                     return False
             parts.append(f"file:{path}:{hashlib.sha256(source_payload).hexdigest()}")
         return _digest(parts) == source_definition
