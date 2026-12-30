@@ -6531,7 +6531,8 @@
         "tests/test_hunter_ci_impact.py::test_532_management_reference_requires_positive_nonreading_contract",
         "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary",
         "tests/test_hunter_ci_impact.py::test_532_fixed_namespace_reads_do_not_hide_dynamic_object_access",
-        "tests/test_validation_proof_reuse.py::test_532_aggregate_independent_failures_preserves_signed_success_and_resumes"
+        "tests/test_validation_proof_reuse.py::test_532_aggregate_independent_failures_preserves_signed_success_and_resumes",
+        "tests/test_validation_proof_reuse.py::test_532_frozen_dispatcher_contract_binds_other_retained_symbols"
       ],
       "lifecycle": "locally-enforced",
       "sources": [
@@ -6568,7 +6569,8 @@
         "Issue #532 owner 2026-12-30 04:32/04:43: two authenticated plans 3ebf82a2 and 30d7569b: 52 equal-manifest units conservatively refused by PluginDiscovery; 75 raw Registry/Finalizer-only changes. Body-free positive witness SHA256 9ed981360f694eed4f0087cc00bf1b84fc28f79db636a782761671c9b792a6a3 proves four literal rank branches and two non-reading Finalizer consumers only; remaining ambiguity must remain execution-required. Current plan always preserves raw data and independent Hosted identity; only proven actual consumption may permit body reuse.",
         "Issue #532 2026-12-30 05:16 Rome: actual signed cab054b1 plan bf2b6225 found zero reuse because two verified retired Git paths were globally unmapped in a current-only graph. Existing local per-unit proof must adjudicate exact deletions against authenticated prior input tables; prior actual deleted input or opaque scope refuses. Body-free same-plan proof SHA256 9c9e603b5cb78d60f16bd280f61b2ece827257f391e2ac7d01c37ffb8eb7651c: 58 of 108 equal-input packages/206 cases recoverable in 11.084s; 50 still unproven. No Hosted scope reduction.",
         "Issue #532 actual signed fcaf1c1b plan: remaining 50 equal-input packages opaque solely PluginDiscovery. Exact standard argparse Namespace flow and fixed attribute reads in selected callable do not constitute dynamic module loading. Positive body-free prior signed input proof 921b4ba1df4722097f4e8d12fe08f133eeca65d726d59e89c363ab9278c2fdfc identifies 9 further packages/14 cases; arbitrary object escape, mutation, dynamic field or source access still refuses.",
-        "Issue #532 owner 2026-12-30 10:22/10:32/10:36 Rome: actual signed 80119953 native stopped after 201 successful packages, 69 reused, 12 stale ct.RECORDED fixture failures and 73 pending because the old executor stopped on first independent failure. Signed blocked root fddee3824907c875ff343897bdefe33315407ae9e44fa6e181f1075d6b489e6f preserved. Existing executor now continues independent collectable packages after package-specific failures and persists complete successes, stops only on shared checkpoint/identity refusal, final blocked until all obligations verified. Real signed multi-failure and correction-resume fixture proves two failures and two passes, then two reused and only two corrected bodies. Exact prior and new native test-body definition migration, independent Hosted full identity unchanged. Stable functional keys retained when dynamic uncertainty clears; no coverage waiver. Existing complete source proofs remain required."
+        "Issue #532 owner 2026-12-30 10:22/10:32/10:36 Rome: actual signed 80119953 native stopped after 201 successful packages, 69 reused, 12 stale ct.RECORDED fixture failures and 73 pending because the old executor stopped on first independent failure. Signed blocked root fddee3824907c875ff343897bdefe33315407ae9e44fa6e181f1075d6b489e6f preserved. Existing executor now continues independent collectable packages after package-specific failures and persists complete successes, stops only on shared checkpoint/identity refusal, final blocked until all obligations verified. Real signed multi-failure and correction-resume fixture proves two failures and two passes, then two reused and only two corrected bodies. Exact prior and new native test-body definition migration, independent Hosted full identity unchanged. Stable functional keys retained when dynamic uncertainty clears; no coverage waiver. Existing complete source proofs remain required.",
+        "Issue #532 actual exact 65fd8e84 plan refused before bodies (185.91s): local native DPM projection can retain multiple explicit imported symbols while only one is a validated literal dispatcher, but freeze_plan still required every retained symbol to be a command-bearing dispatcher. Align existing signed plan validation to exactly one command mapping contained in the retained symbol set, refusing absent/foreign/multiple dispatchers. Existing old-source call proof and complete module surface remain mandatory. Real signed pre-body fixture accepted exact subset, rejected foreign and preserved empty body results; prior 201-success root unchanged."
       ]
     },
     {
@@ -8131,7 +8133,8 @@
         "tests/test_hunter_ci_impact.py::test_532_management_reference_requires_positive_nonreading_contract",
         "tests/test_hunter_ci_impact.py::test_532_exact_git_retirement_uses_signed_package_input_boundary",
         "tests/test_hunter_ci_impact.py::test_532_fixed_namespace_reads_do_not_hide_dynamic_object_access",
-        "tests/test_validation_proof_reuse.py::test_532_aggregate_independent_failures_preserves_signed_success_and_resumes"
+        "tests/test_validation_proof_reuse.py::test_532_aggregate_independent_failures_preserves_signed_success_and_resumes",
+        "tests/test_validation_proof_reuse.py::test_532_frozen_dispatcher_contract_binds_other_retained_symbols"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",

@@ -2563,3 +2563,88 @@ def test_532_aggregate_independent_failures_preserves_signed_success_and_resumes
     assert final["current"]["state"] == "passed"
     assert final["units"][files[1]]["source_head"] == base
     assert final["units"][files[3]]["source_head"] == base
+
+
+def test_532_frozen_dispatcher_contract_binds_other_retained_symbols(tmp_path):
+    import ast
+
+    import hunter_ci_impact as impact
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    source = (
+        "import argparse\n"
+        "def main(argv):\n"
+        "    parser = argparse.ArgumentParser(prog='demo')\n"
+        "    sub = parser.add_subparsers(dest='command')\n"
+        "    sub.add_parser('rank')\n"
+        "    sub.add_parser('plugin')\n"
+        "    args = parser.parse_args(argv)\n"
+        "    if args.command == 'plugin':\n"
+        "        from demo_plugins import dynamic\n"
+        "        return dynamic()\n"
+        "    if args.command == 'rank':\n"
+        "        return 3\n"
+        "    return 0\n"
+        "def helper(): return 7\n"
+    )
+    module = "src/demo.py"
+    test = "tests/test_demo.py"
+    (repo / module).write_text(source)
+    (repo / test).write_text(
+        "from demo import main, helper\ndef test_demo(): assert main(['rank']) == 3 and helper() == 7\n"
+    )
+    key = tmp_path / "fixture-dispatch-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed dispatcher candidate")
+    head = git("rev-parse", "HEAD")
+    command = {"main": ("rank",)}
+    tree = impact._functional_module_source(source, ["helper", "main"], literal_commands=command)
+    assert tree is not None
+    digest = receipts.preventive_unit_digest(
+        {"schema": "hunter.functional-module.v1", "ast": ast.dump(tree, include_attributes=False)}
+    )
+    descriptor = {
+        "kind": "module-surface",
+        "symbols": ["helper", "main"],
+        "literal_commands": command,
+        "sha256": digest,
+    }
+    inputs = [(module, "functional-python " + digest), (test, "100644 blob " + git("rev-parse", f"HEAD:{test}"))]
+    collection = [f"{test}::test_demo"]
+    manifest = {
+        "qualified": True,
+        "definition": "definition",
+        "environment": "environment",
+        "source_projections": {module: descriptor},
+        "test_file": test,
+        "argv": collection,
+        "collection": collection,
+        "dependency_manifest": {"count": len(inputs), "sha256": receipts.preventive_unit_digest({"inputs": inputs})},
+        "contracts": receipts.preventive_unit_digest({"applicable": []}),
+    }
+    run = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    invalid = {**manifest, "source_projections": {module: {**descriptor, "literal_commands": {"foreign": ("rank",)}}}}
+    assert not run.freeze_plan({test: invalid}, {test: inputs}, {test: []})
+    assert run.freeze_plan({test: manifest}, {test: inputs}, {test: []})
+    root = receipts.load_preventive_checkpoint(repo, signer)
+    assert root["current"]["state"] == "planned"
+    assert root["current"]["plan"]["packages"][test]["tests"] == collection
+    assert root["current"]["units"] == {}

@@ -1882,8 +1882,8 @@ class LocalPreventiveRun:
                                     and (
                                         descriptor["kind"] != "module-surface"
                                         or not isinstance(descriptor["literal_commands"], dict)
-                                        or not descriptor["literal_commands"]
-                                        or set(descriptor["literal_commands"]) != set(descriptor.get("symbols", ()))
+                                        or len(descriptor["literal_commands"]) != 1
+                                        or not set(descriptor["literal_commands"]) <= set(descriptor.get("symbols", ()))
                                         or any(
                                             not isinstance(commands, (list, tuple))
                                             or not commands
