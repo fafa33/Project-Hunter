@@ -65,7 +65,8 @@ EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
     "targeted local checks and authoritative hosted full proof.",
     "The full local suite requires a mandatory contract or documented evidence of necessity. Never "
     "bypass gates, retry unchanged failures or restart an already-running suite. Preserve checkpoints "
-    "and diagnose the first failure.",
+    "and aggregate independent failures before root correction; continue safe independent work. "
+    "Incomplete review or validation is never final PASS.",
     "Before expanding scope_allowed_paths, record concrete evidence of insufficiency, exact added "
     "scope and expected cost.",
     "For governance maintenance, prove independent recovery with the component under repair unavailable; "

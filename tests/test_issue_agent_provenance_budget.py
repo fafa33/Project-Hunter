@@ -32,7 +32,7 @@ TOKEN = "ghs_job_scoped_read_token_value"
 
 
 def recorded(run_id: int, **overrides: Any) -> dict[str, Any]:
-    value = {**ct.RECORDED, "run_id": run_id}
+    value = {**ct.recorded_claim(), "run_id": run_id}
     value.update(overrides)
     return value
 

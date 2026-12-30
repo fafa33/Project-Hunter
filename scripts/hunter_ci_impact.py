@@ -2393,8 +2393,20 @@ def _functional_module_source(
     except (ValueError, SyntaxError):
         return None
     if literal_commands:
-        if len(symbols) != 1 or set(symbols) != set(literal_commands):
+        if len(literal_commands) != 1 or not set(literal_commands) <= set(symbols):
             return None
+        if len(symbols) > 1:
+            # Other retained functions may not invoke or escape the projected
+            # dispatcher. A direct exact test call is its sole execution edge.
+            for statement in tree.body:
+                if (
+                    isinstance(statement, ast.If)
+                    and ast.unparse(statement.test) == "__name__ == '__main__'"
+                    and not statement.orelse
+                ):
+                    continue
+                if any(isinstance(node, ast.Name) and node.id in literal_commands for node in ast.walk(statement)):
+                    return None
         for function_name, commands in literal_commands.items():
             if not _project_literal_subcommands(tree, function_name, commands, literal_constants or {}):
                 return None
@@ -2677,11 +2689,14 @@ def _local_effective_package_inputs(
             text = sources.get(candidate)
             symbols = sorted(candidates[candidate])
             literal_commands = {}
-            if len(symbols) == 1 and not mutations:
-                binding = candidate_bindings.get(candidate, {}).get(symbols[0])
-                calls = _literal_subcommand_calls(tree, binding) if binding else None
-                if calls:
-                    literal_commands[symbols[0]] = calls
+            if not mutations:
+                for symbol in symbols:
+                    binding = candidate_bindings.get(candidate, {}).get(symbol)
+                    calls = _literal_subcommand_calls(tree, binding) if binding else None
+                    if calls:
+                        literal_commands[symbol] = calls
+                if len(literal_commands) != 1:
+                    literal_commands = {}
             initializer = (
                 _functional_module_source(
                     text,
@@ -3024,7 +3039,9 @@ def _refine_opaque_functional_partitions(
         dynamic_surface = _local_effective_package_inputs(
             graph, path, dynamic, dependencies, sources, forward, fixture_safe
         )
-        if not dynamic_surface[0] & opaque:
+        # Clearing uncertainty must not coalesce already independent
+        # functional responsibilities and discard their stable package keys.
+        if not dynamic_surface[0] & opaque and not dynamic_surface[1]:
             result.append(part)
             continue
         # Determine membership from exact native cases, not the broad family.
@@ -4127,15 +4144,10 @@ def _execute_selectors(
         print("[Hunter Preventive Batch] " + json.dumps(batch, sort_keys=True), flush=True)
         for result in results:
             by_selector[result["selector"]] = result
-        if (
-            batch.get("pytest_returncode") != 0
-            or batch.get("checkpoint_refused")
-            or (batch.get("focused_file") and not batch.get("focused_file_passed"))
-            or any(result["outcome"] not in {"executed", "reused"} for result in results)
-        ):
-            # A definitive refusal cannot become PASS. Retain every pending
-            # obligation explicitly, but do not continue spending on a
-            # candidate which is already blocked.
+        if batch.get("checkpoint_refused"):
+            # Only a shared evidence/identity boundary refusal stops the
+            # independent lane. Ordinary package failures remain recorded;
+            # other packages can still produce valid signed checkpoints.
             pending_files = ordered_files[index + 1 :]
             for path in pending_files:
                 for selector in groups[path]:
@@ -4149,7 +4161,7 @@ def _execute_selectors(
                         "errors": 0,
                         "skipped": 0,
                         "cases": [],
-                        "error": "not run after definitive refusal",
+                        "error": "not run after shared checkpoint refusal",
                     }
             if pending_files:
                 print(
@@ -4159,7 +4171,7 @@ def _execute_selectors(
                             "pending_files": len(pending_files),
                             "pending_selectors": sum(len(groups[path]) for path in pending_files),
                             "pending_focused_nodes": sum(len(node_groups.get(path, ())) for path in pending_files),
-                            "reason": "definitive_refusal",
+                            "reason": "shared_checkpoint_refusal",
                         },
                         sort_keys=True,
                     ),
@@ -4284,7 +4296,9 @@ def execute_obligations(
         for selector in (*selectors, *focused_files, *focused_nodes)
         if not (workspace / _selector_file(selector)).is_file()
     ]
-    if missing:
+    if missing and {_selector_file(selector) for selector in (*selectors, *focused_files, *focused_nodes)} <= {
+        _selector_file(selector) for selector in missing
+    }:
         return (
             finish(
                 _evidence_record(
@@ -4386,14 +4400,18 @@ def execute_obligations(
             collection["identity_changed"] = True
         execution["collection"] = collection
         print("[Hunter Preventive Collection] " + json.dumps(collection, sort_keys=True), flush=True)
-    if collection is not None and collection["state"] == "collectable_not_executed" and (focused_files or local_nodes):
+    if collection is not None and not collection.get("identity_changed") and (focused_files or local_nodes):
         # A supplemental file or node focus is not a registered contract.
         # Only the exact native inventory and unchanged protected declaration
         # can split its concrete cases into local and other-lane proof.
         automatic = {*focused_files, *(_selector_file(node) for node in local_nodes)} - {
             _selector_file(selector) for selector in selectors
         }
-        native_nodes = tuple(node for path in sorted(automatic) for node in collection_nodes.get(path, ()))
+        native_nodes = tuple(
+            node
+            for path in sorted(automatic - set(collection.get("failed_files", ())))
+            for node in collection_nodes.get(path, ())
+        )
         other_lane = _environment_deferred_focus(
             workspace,
             selectors,
@@ -4419,7 +4437,15 @@ def execute_obligations(
             deferred.extend(other_lane)
             execution["environment_deferred"] = deferred
             print("[Hunter Preventive Environment] " + json.dumps(other_lane, sort_keys=True), flush=True)
-    if prerequisites_blocked or (collection is not None and collection["state"] == "blocked"):
+    failed_collection = set(collection.get("failed_files", ())) if collection is not None else set()
+    runnable_selectors = tuple(selector for selector in selectors if _selector_file(selector) not in failed_collection)
+    runnable_files = tuple(path for path in focused_files if path not in failed_collection)
+    runnable_nodes = tuple(node for node in local_nodes if _selector_file(node) not in failed_collection)
+    if (
+        prerequisites_blocked
+        or (collection is not None and collection.get("identity_changed"))
+        or (failed_collection and not (runnable_selectors or runnable_files or runnable_nodes))
+    ):
         test_inputs = tuple(
             {
                 "selector": selector,
@@ -4450,9 +4476,9 @@ def execute_obligations(
                 workspace,
                 preventive_snapshot,
                 incremental,
-                selectors,
-                focused_files,
-                local_nodes,
+                runnable_selectors,
+                runnable_files,
+                runnable_nodes,
                 collection_nodes,
                 obligations,
             )
@@ -4472,15 +4498,36 @@ def execute_obligations(
             )
         test_inputs, batches = _execute_selectors(
             workspace,
-            selectors,
+            runnable_selectors,
             env,
-            focused_files=focused_files,
-            focused_nodes=local_nodes,
+            focused_files=runnable_files,
+            focused_nodes=runnable_nodes,
             collected_sizes=collected_sizes,
             collection_nodes=collection_nodes,
             incremental=incremental,
             manifests=manifests,
         )
+        if failed_collection:
+            observed = {item["selector"]: item for item in test_inputs}
+            test_inputs = tuple(
+                (
+                    observed[selector]
+                    if selector in observed
+                    else {
+                        "selector": selector,
+                        "exists": (workspace / _selector_file(selector)).is_file(),
+                        "pytest_returncode": None,
+                        "outcome": "blocked",
+                        "tests": 0,
+                        "failures": 0,
+                        "errors": 0,
+                        "skipped": 0,
+                        "cases": [],
+                        "error": "not run: this independent package's collection refused",
+                    }
+                )
+                for selector in selectors
+            )
     execution["invocations"] = sum(not batch.get("reused") for batch in batches)
     execution["reused_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "reused")
     execution["executed_selectors"] = sum(1 for item in test_inputs if item["outcome"] == "executed")
@@ -4530,6 +4577,7 @@ def execute_obligations(
     if not unchanged and "candidate changed" not in error:
         error = (error + "; " if error else "") + "candidate changed during preventive execution"
     collection_blocked = collection is not None and collection["state"] == "blocked"
+    failed_batches = any(batch.get("pytest_returncode") != 0 for batch in batches)
     checkpoint_refused = any(batch.get("checkpoint_refused") for batch in batches)
     if checkpoint_refused:
         error += ("; " if error else "") + "successful unit could not be durably authenticated"
@@ -4538,6 +4586,7 @@ def execute_obligations(
         if prerequisites_blocked
         or collection_blocked
         or checkpoint_refused
+        or failed_batches
         or blocked
         or failed_focus
         or pending_focus

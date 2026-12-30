@@ -2759,20 +2759,21 @@ def test_unified_definitive_failure_preserves_pending_and_bounded_diagnostic(tmp
 
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests/test_alpha.py").write_text("def test_bad(): assert False\n")
-    (tmp_path / "tests/test_beta.py").write_text("def test_never(): raise AssertionError('must not execute')\n")
+    (tmp_path / "tests/test_beta.py").write_text("def test_other_bad(): assert False\n")
+    (tmp_path / "tests/test_gamma.py").write_text("def test_good(): assert True\n")
     _init_obligation_repo(tmp_path)
     failed = "tests/test_alpha.py::test_bad"
-    pending = "tests/test_beta.py::test_never"
-    record, code = impact.execute_obligations(tmp_path, ({"id": "PO-FAIL", "selectors": (failed, pending)},))
+    other_failed = "tests/test_beta.py::test_other_bad"
+    good = "tests/test_gamma.py::test_good"
+    record, code = impact.execute_obligations(tmp_path, ({"id": "PO-FAIL", "selectors": (failed, other_failed, good)},))
     assert code == 2 and record["outcome"] == "blocked"
-    assert record["execution"]["invocations"] == 1
-    assert record["execution"]["required_selectors"] == 2
+    assert record["execution"]["invocations"] == 3
+    assert record["execution"]["required_selectors"] == 3
     inputs = {item["selector"]: item for item in record["test_inputs"]}
-    assert inputs[failed]["failures"] == 1
-    assert inputs[pending]["outcome"] == "blocked" and inputs[pending]["tests"] == 0
-    assert inputs[pending]["error"] == "not run after definitive refusal"
+    assert inputs[failed]["failures"] == inputs[other_failed]["failures"] == 1
+    assert inputs[good]["outcome"] == "executed"
     log = capsys.readouterr().out
-    assert failed in log and "pending" in log
+    assert failed in log and other_failed in log and "shared_checkpoint_refusal" not in log
 
 
 def _environment_fixture_repo(
@@ -3140,7 +3141,7 @@ def test_532_native_environment_route_is_declaration_not_collection(tmp_path, mo
 
 @pytest.mark.parametrize("problem", ["import_error", "missing_node"])
 def test_532_collection_refusal_precedes_all_test_bodies(tmp_path, problem):
-    """A later uncollectable batch must stop the entire expensive execution before any test body."""
+    """A local collection refusal blocks final acceptance, not independent collected bodies."""
     import hunter_ci_impact as ci
 
     tests = tmp_path / "tests"
@@ -3159,8 +3160,11 @@ def test_532_collection_refusal_precedes_all_test_bodies(tmp_path, problem):
     broken = "tests/test_z_contract.py::test_contract"
     record, code = ci.execute_obligations(tmp_path, ({"id": "PO-TEST", "selectors": (early, broken)},))
     assert code == 2, record
-    assert not marker.exists(), "a real test body ran before all scheduled selectors were collectable"
-    assert record["execution"]["invocations"] == 0
+    assert marker.exists(), "independent exact native collection must still execute"
+    assert record["execution"]["invocations"] == 1
+    inputs = {item["selector"]: item for item in record["test_inputs"]}
+    assert inputs[early]["outcome"] == "executed"
+    assert inputs[broken]["outcome"] == "blocked"
     assert record["execution"]["collection"]["state"] == "blocked"
     assert record["execution"]["collection"]["failed_files"] == ["tests/test_z_contract.py"]
     assert record["trusted_proof"] is False
@@ -3293,8 +3297,8 @@ def test_532_small_contract_batch_precedes_heavy_batch(tmp_path, contract_valid)
         assert record["execution"]["executed_selectors"] == 2
     else:
         assert code == 2, record
-        assert witness.read_text().splitlines() == ["contract"]
-        assert record["execution"]["invocations"] == 1
+        assert witness.read_text().splitlines() == ["contract", "heavy-0", "heavy-1", "heavy-2", "heavy-3"]
+        assert record["execution"]["invocations"] == 2
         assert record["trusted_proof"] is False
         assert any(row["outcome"] == "blocked" for row in record["test_inputs"])
 
@@ -3354,10 +3358,10 @@ def test_532_lifecycle_loader_contract_selected_and_runs_before_broad_batch(tmp_
     assert batches[0]["tests"] == 1
     if legacy_loader:
         assert code == 2, record
-        assert not witness.exists()
-        assert len(batches) == 1
+        assert witness.read_text().splitlines() == ["broad"] * 4
+        assert len(batches) == 2
         assert batches[0]["failed_cases"][0]["node"] == contract
-        assert record["test_inputs"][0]["outcome"] == "blocked"
+        assert record["test_inputs"][0]["outcome"] == "executed"
         assert record["trusted_proof"] is False
     else:
         assert code == 0, record
@@ -3873,6 +3877,20 @@ def main(argv):
     rendered = ast.unparse(tree)
     assert "sub.add_parser('plugin')" in rendered and "parser.parse_args(argv)" in rendered
     assert "demo_plugins" not in rendered and "return 3" in rendered
+    independent_helper = source + "\ndef helper():\n    return 7\n"
+    joint = impact._functional_module_source(
+        independent_helper, ["main", "helper"], literal_commands={"main": ["rank"]}
+    )
+    assert joint is not None
+    assert "return 7" in ast.unparse(joint) and "demo_plugins" not in ast.unparse(joint)
+    assert (
+        impact._functional_module_source(
+            independent_helper.replace("return 7", "return main(['plugin'])"),
+            ["main", "helper"],
+            literal_commands={"main": ["rank"]},
+        )
+        is None
+    )
     assert (
         impact._functional_module_source(
             source.replace("sub.add_parser('plugin')", "other.add_parser('plugin')"),

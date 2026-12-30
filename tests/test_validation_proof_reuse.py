@@ -2477,3 +2477,89 @@ def test_532_local_domain_contract_change_reuses_only_independent_signed_body(tm
     git("add", ".")
     git("commit", "-m", "changed actual native execution")
     assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+
+def test_532_aggregate_independent_failures_preserves_signed_success_and_resumes(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    names = ("a", "b", "c", "d")
+    for name in names:
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert {name in {'b', 'd'}}\n")
+    key = tmp_path / "fixture-aggregate-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed aggregate candidate")
+    base = git("rev-parse", "HEAD")
+    files = tuple(f"tests/test_{name}.py" for name in names)
+    collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, names, strict=True)}
+    selectors = tuple(node for nodes in collection.values() for node in nodes)
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": collection[file], "consumer_selectors": []}
+        for file, name in zip(files, names, strict=True)
+    ]
+
+    def execute(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(
+            repo, prepared, run, selectors, files, (), collection, obligations
+        )
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        results, batches = impact._execute_selectors(
+            repo,
+            selectors,
+            impact.preventive_environment(),
+            focused_files=files,
+            collection_nodes=collection,
+            incremental=run,
+            manifests=manifests,
+        )
+        return run, results, batches
+
+    run, results, batches = execute(base)
+    assert len(batches) == 4
+    assert [row["outcome"] for row in results] == ["blocked", "executed", "blocked", "executed"]
+    assert run.seal("blocked")
+    first = receipts.load_preventive_checkpoint(repo, signer)
+    assert first["current"]["state"] == "blocked"
+    assert {k: v["result"] for k, v in first["units"].items()} == {
+        files[0]: "failed",
+        files[1]: "passed",
+        files[2]: "failed",
+        files[3]: "passed",
+    }
+    for name in ("a", "c"):
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    git("add", ".")
+    git("commit", "-m", "signed shared correction")
+    retry, results, batches = execute(git("rev-parse", "HEAD"))
+    assert [row["outcome"] for row in results] == ["executed", "reused", "executed", "reused"]
+    assert sum(bool(row.get("reused")) for row in batches) == 2
+    assert retry.seal("passed")
+    final = receipts.load_preventive_checkpoint(repo, signer)
+    assert final["current"]["state"] == "passed"
+    assert final["units"][files[1]]["source_head"] == base
+    assert final["units"][files[3]]["source_head"] == base
