@@ -2899,6 +2899,10 @@ def cmd_bound(configuration: control.Configuration, arguments: argparse.Namespac
     if fallback is not None:
         values["fallback_handoff_artifact_id"] = fallback["handoff_artifact"]["artifact_id"]
         values["fallback_handoff_run_id"] = fallback["handoff_artifact"]["run_id"]
+    checkpoint = view.latest_stage_checkpoint
+    if checkpoint is not None:
+        artifact = checkpoint["checkpoint_artifact"]
+        values.update(checkpoint_artifact_id=artifact["artifact_id"], checkpoint_run_id=artifact["run_id"])
     if state.RESULT_BOUND in view.evidence:
         artifact = view.evidence[state.RESULT_BOUND]["result_artifact"]
         values.update(result_artifact_id=artifact["artifact_id"], result_run_id=artifact["run_id"])
@@ -3094,6 +3098,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
                 provider_probe=probe,
                 runtime_capacity=runtime_capacity,
+                repository=configuration.repository,
             ),
             isolation=isolation,
             workroot=workroot,
@@ -3178,6 +3183,7 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
         isolation = MacCodexIsolation(Path(arguments.checkout))
         workroot = WORK_ROOT / _secrets.token_hex(16)
         workroot.mkdir(mode=0o700)
+        _output(workroot_id=workroot.name)
         # Attest before the fallback key is even read: pinned bytes, principals, live denials.
         attestation = isolation.attest(workroot)
         outcome = roles.run_executor(
@@ -3195,9 +3201,16 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
                 result_recipient=configuration.result_recipient,
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
                 runtime_capacity=runtime_capacity,
+                repository=configuration.repository,
+                stage_attestation_sha256=attestation,
             ),
             isolation=isolation,
             workroot=workroot,
+            checkpoint_envelope=(
+                Path(arguments.checkpoint).read_bytes()
+                if getattr(arguments, "checkpoint", None) and Path(arguments.checkpoint).is_file()
+                else None
+            ),
         )
     except roles.RoleRefused as refusal:
         if refusal.code != "EXECUTION_NOT_STARTED":
@@ -3210,11 +3223,36 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
             attestation_sha256="",
         )
         return 0
-    if outcome.sealed_result is not None:
+
+    def persist(path: Path, data: bytes) -> None:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+
+    if outcome.sealed_checkpoint is not None:
+        # Keep the encrypted bytes outside the untrusted workspace and also
+        # hand them to the existing artifact upload before workroot cleanup.
+        checkpoint_out = getattr(arguments, "checkpoint_out", None)
+        if not checkpoint_out:
+            raise LifecycleRefused("MISSING_CONFIGURATION", "checkpoint output is required for staged delivery")
+        _output(checkpoint_sealed="true")
+        persist(workroot / "checkpoint.sealed", outcome.sealed_checkpoint)
+        persist(Path(checkpoint_out), outcome.sealed_checkpoint)
+    elif outcome.sealed_result is not None:
+        if view.staged_execution:
+            _output(sealed="true")
+            persist(workroot / "result.sealed", outcome.sealed_result)
         Path(arguments.out).write_bytes(outcome.sealed_result)
     elif outcome.advisory_code:
         print(f"fallback executor advisory: {outcome.advisory_code}")
     _output(
+        checkpoint_sealed="true" if outcome.sealed_checkpoint else "false",
+        checkpoint_artifact=(
+            state.stage_checkpoint_artifact_name(arguments.authorization_id, len(view.stage_checkpoints) + 1)
+            if outcome.sealed_checkpoint
+            else ""
+        ),
         advisory_code=outcome.advisory_code or "",
         sealed="true" if outcome.sealed_result else "false",
         result_artifact=state.fallback_result_artifact_name(arguments.authorization_id),
@@ -3522,6 +3560,8 @@ def _parser() -> argparse.ArgumentParser:
     execute.add_argument("--model-key-name", required=True)
     execute_fallback.add_argument("--handoff", required=True)
     execute_fallback.add_argument("--out", required=True)
+    execute_fallback.add_argument("--checkpoint")
+    execute_fallback.add_argument("--checkpoint-out")
     execute_fallback.add_argument("--model", required=True)
     # `--model-argv <command> [args...]` is not an argparse option: it is the tail boundary handled by
     # `parse_arguments`, so the model command's own options never reach the lifecycle parser.

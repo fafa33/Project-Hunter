@@ -464,6 +464,12 @@ def fallback_result_artifact_name(authorization_id: str) -> str:
     return f"hunter-ia-result-fb-{authorization_digest(authorization_id)}"
 
 
+def stage_checkpoint_artifact_name(authorization_id: str, stage_index: int) -> str:
+    if type(stage_index) is not int or stage_index < 1:
+        raise LedgerSchemaError("invalid stage index")
+    return f"hunter-ia-checkpoint-{authorization_digest(authorization_id)}-{stage_index}"
+
+
 def fallback_handoff_artifact_name(authorization_id: str) -> str:
     return f"hunter-ia-handoff-fb-{authorization_digest(authorization_id)}"
 
@@ -612,6 +618,7 @@ EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
                     "adaptive_plan_sha256": SHA64,
                     "adaptive_unit_count": POSITIVE,
                     "adaptive_required_rule_count": POSITIVE,
+                    "adaptive_execution": _exact("staged-v1"),
                 },
             ),
             "handoff_artifact": _ARTIFACT,
@@ -766,6 +773,17 @@ _RESUME_REQUESTED = _object(
     {"stage": _enum(RESUME_STAGES), "nonce": SHA64, "attempt": POSITIVE, "dispatched_at": TIMESTAMP}
 )
 _RESUME_BOUND = _object({"nonce": SHA64, "run_id": POSITIVE})
+_STAGE_CHECKPOINT = _object(
+    {
+        "nonce": SHA64,
+        "stage_index": POSITIVE,
+        "plan_sha256": SHA64,
+        "checkpoint_artifact": _ARTIFACT,
+        "checkpoint_plaintext_sha256": SHA64,
+        "executor_job_id": POSITIVE,
+        "attestation_sha256": SHA64,
+    }
+)
 _RESUME_ABANDONED = _object({"nonce": SHA64, "reason": _enum({"run_concluded_without_output"})})
 _INDEX = _object(
     {
@@ -790,7 +808,7 @@ _INDEX = _object(
 )
 _RECORD_BASE: Final[Mapping[str, Validator]] = {
     "schema_version": _exact(RECORD_SCHEMA_VERSION),
-    "kind": _enum({"transition", "resume_requested", "resume_bound", "resume_abandoned"}),
+    "kind": _enum({"transition", "resume_requested", "resume_bound", "resume_abandoned", "stage_checkpoint"}),
     "record_seq": _int(0),
     "prev_record_sha256": _optional(SHA64),
     "recorded_at": TIMESTAMP,
@@ -827,6 +845,8 @@ def validate_record_schema(record: object) -> dict[str, Any]:
         _RESUME_REQUESTED(evidence, "record.evidence[resume_requested]")
     elif kind == "resume_bound":
         _RESUME_BOUND(evidence, "record.evidence[resume_bound]")
+    elif kind == "stage_checkpoint":
+        _STAGE_CHECKPOINT(evidence, "record.evidence[stage_checkpoint]")
     else:
         _RESUME_ABANDONED(evidence, "record.evidence[resume_abandoned]")
     return record
@@ -974,6 +994,19 @@ class AuthorizationView:
     evidence: dict[str, dict[str, Any]]
     pending_resume: dict[str, Any] | None = None
     resume_attempts: dict[str, int] | None = None
+
+    @property
+    def staged_execution(self) -> bool:
+        return self.evidence.get(AUTHORIZED, {}).get("lineage", {}).get("adaptive_execution") == "staged-v1"
+
+    @property
+    def stage_checkpoints(self) -> tuple[dict[str, Any], ...]:
+        return tuple(record["evidence"] for record in self.records if record["kind"] == "stage_checkpoint")
+
+    @property
+    def latest_stage_checkpoint(self) -> dict[str, Any] | None:
+        checkpoints = self.stage_checkpoints
+        return checkpoints[-1] if checkpoints else None
 
     @property
     def terminal(self) -> bool:
@@ -1384,6 +1417,8 @@ def _check_authorized_bindings(record: Mapping[str, Any], view: LedgerView | Non
     lineage = evidence["lineage"]
     adaptive_keys = {"adaptive_plan_sha256", "adaptive_unit_count", "adaptive_required_rule_count"}
     actual_adaptive = adaptive_keys.intersection(lineage)
+    if "adaptive_execution" in lineage and actual_adaptive != adaptive_keys:
+        raise LedgerCorruptError("staged execution requires the exact adaptive authorization lineage")
     if actual_adaptive and (
         actual_adaptive != adaptive_keys
         or lineage["adaptive_plan_sha256"] != lineage["prompt_sha256"]
@@ -1462,6 +1497,14 @@ def _check_cross_bindings(view: AuthorizationView, record: Mapping[str, Any]) ->
             raise LedgerCorruptError("a fallback cause is not agreed by the untrusted hint and the trusted probe")
     if state == RESULT_BOUND and (view.state == FALLBACK_AUTHORIZED) != ("fallback" in evidence):
         raise LedgerCorruptError("a bound result does not match the execution attempt it left")
+    if state == RESULT_BOUND and view.staged_execution:
+        total = view.binding("lineage")["adaptive_unit_count"]
+        if len(view.stage_checkpoints) != total - 1:
+            raise LedgerCorruptError("final result before all predecessor stages were checkpointed")
+        if view.state == FALLBACK_AUTHORIZED:
+            pending = view.pending_resume
+            if pending is None or evidence["result_artifact"]["run_id"] != pending["bound_run_id"]:
+                raise LedgerCorruptError("final result does not belong to the current stage nonce")
     if state == PUBLISHED:
         bound, validated = view.evidence[AUTHORIZED], view.evidence[VALIDATED]
         expected = publication_identity(
@@ -1549,8 +1592,49 @@ def apply_record(
         if role not in RESUME_ROLES or state != current.state:
             raise LedgerCorruptError("resume record does not match the current state or role")
         evidence = record["evidence"]
-        if kind == "resume_requested":
+        if kind == "stage_checkpoint":
+            pending = current.pending_resume
+            if (
+                not current.staged_execution
+                or current.state != FALLBACK_AUTHORIZED
+                or role not in {"bind", "reconcile"}
+                or pending is None
+                or pending["stage"] != "fallback"
+                or pending["bound_run_id"] is None
+                or pending["nonce"] != evidence["nonce"]
+                or pending["bound_run_id"] != evidence["checkpoint_artifact"]["run_id"]
+            ):
+                raise LedgerCorruptError("stage checkpoint does not match the active stage nonce and ownership")
+            prior = current.stage_checkpoints
+            lineage = current.binding("lineage")
+            if (
+                evidence["stage_index"] != len(prior) + 1
+                or evidence["stage_index"] >= lineage["adaptive_unit_count"]
+                or evidence["plan_sha256"] != lineage["adaptive_plan_sha256"]
+                or evidence["checkpoint_artifact"]["recipient_key_id"]
+                != current.binding("fallback")["handoff_artifact"]["recipient_key_id"]
+                or any(
+                    item["checkpoint_artifact"]["artifact_id"] == evidence["checkpoint_artifact"]["artifact_id"]
+                    for item in prior
+                )
+            ):
+                raise LedgerCorruptError("stage checkpoint inventory, recipient or sequence differs")
+            current.pending_resume = None
+        elif kind == "resume_requested":
             stage = evidence["stage"]
+            if (
+                current.staged_execution
+                and stage == "fallback"
+                and role != "owner-decision"
+                and (
+                    role not in {"bind", "reconcile"}
+                    or not current.records
+                    or current.records[-1]["kind"] != "stage_checkpoint"
+                )
+            ):
+                raise LedgerCorruptError(
+                    "staged resume needs initial owner decision or the immediately preceding checkpoint"
+                )
             stage_state, cap = RESUME_STAGES[stage]
             attempts = (current.resume_attempts or {}).get(stage, 0) + 1
             if current.state != stage_state or current.pending_resume is not None:
@@ -1865,6 +1949,7 @@ class Facts:
     #: ADR 0041 F8: the primary job's gateway refusal evidence. Untrusted; it only completes an armed canary.
     executor_canary_refusal: Mapping[str, Any] | None = None
     result_artifacts: tuple[ArtifactFact, ...] | _Unknown = UNKNOWN
+    checkpoint_artifacts: tuple[ArtifactFact, ...] | _Unknown = UNKNOWN
     receipt: Mapping[str, Any] | None | _Unknown = UNKNOWN
     remote_branch_head: str | None | _Unknown = UNKNOWN
     remote_head_conforms: bool | _Unknown = UNKNOWN
@@ -2004,6 +2089,8 @@ def _fallback_decision(view: AuthorizationView, facts: Facts) -> Decision:
 
     pending = view.pending_resume
     if pending is None:
+        if view.staged_execution and view.records and view.records[-1]["kind"] == "stage_checkpoint":
+            return Decision("resume", stage="fallback", reason="signed stage checkpoint permits the next exact stage")
         return Decision("noop", reason="fallback awaits the owner's explicit approval or rejection")
     status = facts.resume_run_status
     if status is UNKNOWN or status == "active":
@@ -2021,10 +2108,39 @@ def _fallback_decision(view: AuthorizationView, facts: Facts) -> Decision:
     second = [a for a in facts.result_artifacts if a.name == fallback_result_artifact_name(view.authorization_id)]
     if primary or len(second) > 1:
         return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="a result other than one fallback result")
+    if view.staged_execution:
+        checkpoints = facts.checkpoint_artifacts
+        if not isinstance(checkpoints, tuple):
+            return Decision("noop", reason="checkpoint artifact facts unknown")
+        stage_index = len(view.stage_checkpoints) + 1
+        total = view.binding("lineage")["adaptive_unit_count"]
+        if checkpoints:
+            expected_name = stage_checkpoint_artifact_name(view.authorization_id, stage_index)
+            if (
+                facts.executor_advisory_code is not None
+                or len(checkpoints) != 1
+                or second
+                or stage_index >= total
+                or checkpoints[0].name != expected_name
+                or checkpoints[0].expired
+                or facts.executor_conclusion != "success"
+            ):
+                return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="invalid stage checkpoint artifact")
+            return Decision("checkpoint", evidence_hint={"artifact_id": checkpoints[0].artifact_id})
+        if second and (
+            stage_index != total or facts.executor_advisory_code is not None or facts.executor_conclusion != "success"
+        ):
+            return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="invalid final stage result")
     if len(second) == 1:
         if second[0].expired:
             return Decision("fail", code="RESULT_TRANSPORT_EXPIRED")
         return Decision("transition", target_state=RESULT_BOUND, evidence_hint={"artifact_id": second[0].artifact_id})
+    if (
+        view.staged_execution
+        and view.stage_checkpoints
+        and facts.executor_advisory_code in {"MODEL_TIMEOUT", "PROVIDER_QUOTA", "PROVIDER_UNAVAILABLE"}
+    ):
+        return Decision("abandon_resume", stage="fallback", reason="resume from last signed stage checkpoint")
     if facts.executor_advisory_code == "FALLBACK_SESSION_NOT_STARTED" or facts.executor_conclusion in (None, "skipped"):
         return Decision("abandon_resume", stage="fallback", reason="run_concluded_without_output")
     return _executor_failure(facts)

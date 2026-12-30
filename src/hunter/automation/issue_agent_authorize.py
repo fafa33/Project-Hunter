@@ -408,15 +408,13 @@ def prepare(
     if _definitive(dependencies.active_lifecycles, "ADMISSION_CAP_REACHED") >= dependencies.admission_cap:
         raise AuthorizeRefused("ADMISSION_CAP_REACHED", "the concurrent lifecycle cap is reached")
 
-    # New model release is never authorized on the historical synthetic byte
-    # ceiling. Signed legacy receipts remain readable for recovery; only an
-    # independently verified current runtime fact may mint a new handoff.
-    if dependencies.runtime_capacity is None:
-        raise AuthorizeRefused("COMPILATION_REFUSED", "authenticated runtime capacity is unavailable")
-    try:
-        dependencies.runtime_capacity.require_current(dependencies.clock.now())
-    except PromptTaskAuthorityError as error:
-        raise AuthorizeRefused("COMPILATION_REFUSED", "authenticated runtime capacity is not current") from error
+    # A verified runtime bound is optional. Its absence requires the existing
+    # adaptive route; an envelope byte limit is packing policy, not capacity proof.
+    if dependencies.runtime_capacity is not None:
+        try:
+            dependencies.runtime_capacity.require_current(dependencies.clock.now())
+        except PromptTaskAuthorityError as error:
+            raise AuthorizeRefused("COMPILATION_REFUSED", "authenticated runtime capacity is not current") from error
     workdir.mkdir(parents=True, exist_ok=True)
     evidence = workdir / "evidence.sqlite"
     try:
@@ -485,6 +483,7 @@ def prepare(
             request,
             implementation_scope=scope,
             execution_contract=resolved_contract,
+            require_adaptive=dependencies.runtime_capacity is None,
         )
     except AuthorizeRefused:
         raise
@@ -533,10 +532,13 @@ def prepare(
             "adaptive_plan_sha256": prompt_sha256,
             "adaptive_unit_count": len(compiled.units),
             "adaptive_required_rule_count": len(compiled.manifest["required_rules"]),
+            "adaptive_execution": "staged-v1",
         }
         envelope = compiled.units[0].envelope
         prompt_artifact_id = unit_payloads[0]["prompt_artifact_id"]
     else:
+        if dependencies.runtime_capacity is None:
+            raise AuthorizeRefused("COMPILATION_REFUSED", "unbound runtime requires exact staged delivery")
         envelope = compiled.envelope
         envelope.verify_issuer_signature(dependencies.prompt_verifier)
         if envelope.build_record_id != compiled.compilation.manifest.build_record_id:

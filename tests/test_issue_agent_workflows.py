@@ -371,7 +371,13 @@ def test_only_the_admitted_fallback_runs_on_the_self_hosted_host() -> None:
     assert job_secrets(job) == {"HUNTER_ISSUE_AGENT_FALLBACK_HANDOFF_KEY"}
     commands = " ".join(str(step.get("run", "")) for step in steps(job))
     assert "execute-fallback" in commands and "device" not in commands.lower()
-    assert any(step.get("if") == "always()" and "hunter-fallback/work" in str(step.get("run")) for step in steps(job))
+    cleanup = next(step for step in steps(job) if "hunter-fallback/work" in str(step.get("run")))
+    assert "always()" in cleanup["if"] and "steps.upload-checkpoint.outcome == 'success'" in cleanup["if"]
+    assert "steps.upload-result.outcome == 'success'" in cleanup["if"]
+    assert "WORKROOT_ID" in cleanup["run"] and "find " not in cleanup["run"]
+    checkpoint = next(step for step in steps(job) if step.get("id") == "upload-checkpoint")
+    assert checkpoint["with"]["path"] == "${{ runner.temp }}/checkpoint.sealed"
+    assert list(steps(job)).index(checkpoint) < list(steps(job)).index(cleanup)
 
 
 def test_fallback_mac_uses_preprovisioned_python_without_hosted_toolcache() -> None:

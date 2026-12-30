@@ -233,14 +233,15 @@ class GovernedEngineeringTaskIngress:
         *,
         implementation_scope: TaskScopeContract,
         execution_contract: dict[str, Any] | None = None,
+        require_adaptive: bool = False,
     ) -> PromptTaskCompilationResult | AdaptivePromptDelivery:
-        """Same ingress and physical budget; adapt only a genuine prompt overflow."""
+        """Use the same ingress; without a runtime fact require a signed staged plan."""
         explicit_units = execution_contract is not None and (
             "editable_paths" in execution_contract
             or any(row["paths"] for row in execution_contract.get("sections", []))
         )
         try:
-            if not explicit_units:
+            if not explicit_units and not require_adaptive:
                 return self.compile(request, implementation_scope=implementation_scope)
         except PromptTaskOversizeError:
             if execution_contract is None:

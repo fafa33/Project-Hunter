@@ -71,6 +71,7 @@ from hunter.task_scope import TaskScopeContract
 RECEIPT_SCHEMA_VERSION: Final = "hunter-issue-agent-validation-receipt-v2"
 MODEL_TIMEOUT_SECONDS: Final = 12 * 60
 _SHA40 = re.compile(r"[0-9a-f]{40}")
+_SHA64 = re.compile(r"[0-9a-f]{64}")
 
 
 class RoleRefused(RuntimeError):
@@ -409,6 +410,24 @@ def trusted_git_command(git_dir: Path, work_tree: Path, args: Sequence[str]) -> 
     work_tree = trusted_git_path(work_tree, "work tree")
     if git_dir == work_tree or git_dir in work_tree.parents or work_tree in git_dir.parents:
         raise RoleRefused("EXECUTION_NOT_COMPLETED", "git metadata must stay outside the work tree")
+    # Recovery uses only these exact object/index operations. Do not admit
+    # their flags for other commands in the trusted Git boundary.
+    recovery_options: set[str] = set()
+    if tuple(args) == ("hash-object", "-w", "--stdin"):
+        recovery_options = {"-w", "--stdin"}
+    elif len(args) == 4 and tuple(args[:3]) == ("update-index", "--add", "--cacheinfo"):
+        mode, sep, remainder = args[3].partition(",")
+        oid, sep2, path = remainder.partition(",")
+        if (
+            sep
+            and sep2
+            and mode in {"100644", "100755"}
+            and _SHA40.fullmatch(oid)
+            and trusted_result_path(path) == path
+        ):
+            recovery_options = {"--add", "--cacheinfo"}
+    elif tuple(args) == ("checkout-index", "--all", "--force"):
+        recovery_options = {"--force"}
     positionals = False
     for argument in args:
         _git_scalar(argument, "git argument")
@@ -417,7 +436,7 @@ def trusted_git_command(git_dir: Path, work_tree: Path, args: Sequence[str]) -> 
         if argument == "--":
             positionals = True
             continue
-        if argument.startswith("-") and argument not in _GIT_OPTIONS:
+        if argument.startswith("-") and argument not in _GIT_OPTIONS and argument not in recovery_options:
             raise RoleRefused("EXECUTION_NOT_COMPLETED", "git argument would be read as an option")
     return (
         "git", f"--git-dir={git_dir}", f"--work-tree={work_tree}",
@@ -656,7 +675,9 @@ def materialize_base(
     _git(git_dir, workspace, "checkout", "--quiet", "--detach", base_sha, "--")
 
 
-def collect_result(workspace: Path, git_dir: Path, *, authorization_id: str, branch: str, base_sha: str) -> bytes:
+def collect_result(
+    workspace: Path, git_dir: Path, *, authorization_id: str, branch: str, base_sha: str, allow_empty: bool = False
+) -> bytes:
     """The closed-schema hostile result: added or modified regular files only (salvaged from #558)."""
 
     if _SHA40.fullmatch(base_sha) is None:
@@ -666,7 +687,7 @@ def collect_result(workspace: Path, git_dir: Path, *, authorization_id: str, bra
         b"\0"
     )
     entries = [item for item in listing if item]
-    if not entries:
+    if not entries and not allow_empty:
         raise RoleRefused("NO_CHANGES", "the model produced no candidate change")
     files: list[dict[str, str]] = []
     for status, raw_path in zip(entries[::2], entries[1::2], strict=True):
@@ -1052,6 +1073,8 @@ class ExecutorConfig:
     provider_probe: Callable[[], str] | None = None
     # Independently authenticated, current operational evidence from the trusted executor bootstrap.
     runtime_capacity: VerifiedRuntimeCapacity | None = None
+    stage_attestation_sha256: str | None = None
+    repository: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1063,6 +1086,7 @@ class ExecutorOutcome:
     probe_category: str | None = None
     #: ADR 0041 F8: the armed canary's gateway refusal evidence (counts and digest only), else ``None``.
     canary_refusal: Mapping[str, Any] | None = None
+    sealed_checkpoint: bytes | None = None
 
 
 def require_governed_kilo_isolation(model_argv: Sequence[str], isolation: Isolation) -> None:
@@ -1275,6 +1299,138 @@ def _adaptive_tree_paths(git_dir: Path, workspace: Path, before: str, after: str
     return sorted(paths)
 
 
+def _checkpoint_payload(delivery: Mapping[str, Any], count: int) -> bytes:
+    """Canonical prefix of the same adaptive result, not a second result authority."""
+    receipts = delivery["unit_receipts"][:count]
+    paths = {path for receipt in receipts for path in receipt["changed_paths"]}
+    inner = delivery["result_document"]
+    return state.canonical_json(
+        {
+            "schema_version": "hunter-adaptive-executor-checkpoint-v1",
+            "manifest": delivery["manifest"],
+            "unit_receipts": receipts,
+            "base_tree": delivery["base_tree"],
+            "final_tree": receipts[-1]["after_tree"],
+            "result_document": {**inner, "files": [item for item in inner["files"] if item["path"] in paths]},
+        }
+    )
+
+
+def _verify_stage_checkpoint_history(view: state.AuthorizationView, delivery: Mapping[str, Any]) -> None:
+    for checkpoint in view.stage_checkpoints:
+        index = checkpoint["stage_index"]
+        receipt = delivery["unit_receipts"][index - 1]
+        if (
+            receipt["stage_nonce"] != checkpoint["nonce"]
+            or receipt["stage_run_id"] != checkpoint["checkpoint_artifact"]["run_id"]
+            or receipt["stage_attestation_sha256"] != checkpoint["attestation_sha256"]
+            or state.sha256_hex(_checkpoint_payload(delivery, index)) != checkpoint["checkpoint_plaintext_sha256"]
+        ):
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "stage history differs from authenticated checkpoint")
+
+
+def _restore_stage_checkpoint(
+    view: state.AuthorizationView,
+    bound: Mapping[str, Any],
+    config: ExecutorConfig,
+    checkpoint_envelope: bytes | None,
+    workspace: Path,
+    git_dir: Path,
+    base_tree: str,
+) -> tuple[list[dict[str, Any]], set[str], str]:
+    checkpoint = view.latest_stage_checkpoint
+    if checkpoint is None:
+        if checkpoint_envelope is not None:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "unsolicited stage checkpoint")
+        return [], set(), base_tree
+    artifact = checkpoint["checkpoint_artifact"]
+    if checkpoint_envelope is None or state.sha256_hex(checkpoint_envelope) != artifact["ciphertext_sha256"]:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "signed stage checkpoint artifact is absent or changed")
+    try:
+        binding = TransportBinding(
+            payload_kind="checkpoint",
+            repository_id=view.records[0]["repository_id"],
+            issue_number=view.records[0]["issue_number"],
+            authorization_id=view.authorization_id,
+            base_sha=bound["base_sha"],
+            task_scope_sha256=bound["task_scope_sha256"],
+            execution_id=view.execution_id,
+            handoff_sha256=bound["lineage"]["handoff_sha256"],
+            plaintext_sha256=checkpoint["checkpoint_plaintext_sha256"],
+            recipient_key_id=recipient_key_id(config.handoff_key.public_key()),
+            stage_index=checkpoint["stage_index"],
+            stage_nonce=checkpoint["nonce"],
+            stage_run_id=artifact["run_id"],
+            stage_attestation_sha256=checkpoint["attestation_sha256"],
+        )
+        if binding.digest() != artifact["aad_sha256"]:
+            raise TransportIntegrityError("checkpoint header digest differs")
+        raw = open_sealed(checkpoint_envelope, recipient=config.handoff_key, expected=binding)
+    except TransportIntegrityError as error:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint failed authenticated recovery") from error
+    _, delivery = _adaptive_result(raw, bound, partial_count=checkpoint["stage_index"])
+    if delivery["base_tree"] != base_tree:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint Base tree differs")
+    _verify_stage_checkpoint_history(view, delivery)
+    inner = delivery["result_document"]
+    if (
+        set(inner) != {"schema_version", "authorization_id", "base_sha", "branch", "files"}
+        or inner["schema_version"] != core.RESULT_SCHEMA_VERSION
+        or inner["authorization_id"] != view.authorization_id
+        or inner["base_sha"] != bound["base_sha"]
+        or inner["branch"] != bound["execution_branch"]
+    ):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint result contract differs")
+    files: tuple[core.CandidateFile, ...] = ()
+    if inner["files"]:
+        try:
+            files = core.validate_bound_result(
+                state.canonical_json(inner),
+                binding=core.ResultBinding(
+                    view.authorization_id,
+                    config.repository or "",
+                    bound["execution_branch"],
+                    bound["base_sha"],
+                    _scope(bound["task_scope"]),
+                    tuple((_remediation_group(view) or {}).get("finding_ids", ())),
+                ),
+                rehearsal=False,
+            ).files
+        except core.ReplacementExecutorError as error:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint file contract refused") from error
+    by_path = {item.path: item for item in files}
+    seen: set[str] = set()
+    prior = base_tree
+    for receipt in delivery["unit_receipts"]:
+        paths = set(receipt["changed_paths"])
+        if seen & paths or not paths <= by_path.keys() or receipt["before_tree"] != prior:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint stage inventory differs")
+        for path in sorted(paths):
+            item = by_path[path]
+            process = subprocess.run(
+                trusted_git_command(git_dir, workspace, ("hash-object", "-w", "--stdin")),
+                cwd=workspace,
+                env=_git_environment(git_dir),
+                input=item.content,
+                capture_output=True,
+                check=False,
+                timeout=300,
+            )
+            blob = process.stdout.decode().strip()
+            if process.returncode or _SHA40.fullmatch(blob) is None:
+                raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint blob recovery failed")
+            _git(git_dir, workspace, "update-index", "--add", "--cacheinfo", f"{item.mode},{blob},{path}")
+        after = _git(git_dir, workspace, "write-tree").decode().strip()
+        if after != receipt["after_tree"] or set(_adaptive_tree_paths(git_dir, workspace, prior, after)) != paths:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint actual stage tree differs")
+        prior = after
+        seen.update(paths)
+    if prior != delivery["final_tree"] or seen != by_path.keys():
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint result inventory incomplete")
+    _git(git_dir, workspace, "checkout-index", "--all", "--force")
+    return delivery["unit_receipts"], seen, prior
+
+
 def _run_adaptive_executor(
     *,
     view: state.AuthorizationView,
@@ -1286,14 +1442,18 @@ def _run_adaptive_executor(
     issue: int,
     authorization_id: str,
     fallback: bool,
+    checkpoint_envelope: bytes | None = None,
 ) -> ExecutorOutcome:
     manifest, prompts = _open_adaptive_units(bundle, bound, config, authorization_id)
     require_governed_kilo_isolation(config.model_argv, isolation)
     require_attempt_executor(config.model_argv, isolation, fallback=fallback)
     # The existing Mac Codex attestation pins one exact per-run workroot and
     # one owner-approved device session. Never silently reroute or multiply it.
+    staged = view.staged_execution
     writer_count = sum(bool(record["write_paths"]) for record in manifest["units"])
-    if writer_count > 1 and (fallback or _is_codex_exec(config.model_argv)):
+    if staged and not fallback and len(manifest["units"]) > 1:
+        raise RoleRefused("EXECUTION_NOT_STARTED", "active execution port has no nonce-bound stage continuation")
+    if not staged and writer_count > 1 and (fallback or _is_codex_exec(config.model_argv)):
         raise RoleRefused(
             "EXECUTION_NOT_STARTED",
             "adaptive multi-unit execution needs an independently qualified existing isolation port",
@@ -1310,13 +1470,33 @@ def _run_adaptive_executor(
     )
     base_tree = _git(git_dir, base_workspace, "write-tree").decode().strip()
     predecessor = base_tree
-    receipts = []
+    receipts: list[dict[str, Any]] = []
     all_paths: set[str] = set()
+    if staged:
+        if not config.repository:
+            raise RoleRefused("EXECUTION_NOT_STARTED", "staged execution requires the actual repository identity")
+        if fallback and (
+            config.stage_attestation_sha256 is None
+            or config.stage_attestation_sha256 != getattr(isolation, "attestation_sha256", None)
+        ):
+            raise RoleRefused("EXECUTION_NOT_STARTED", "stage lacks its actual attestation")
+        receipts, all_paths, predecessor = _restore_stage_checkpoint(
+            view, bound, config, checkpoint_envelope, base_workspace, git_dir, base_tree
+        )
+    elif checkpoint_envelope is not None:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "legacy authorization cannot receive a stage checkpoint")
     secret_values = list(config.model_secret_env.values())
     start = time.monotonic()
     workspace = base_workspace
-    for record, prompt in zip(manifest["units"], prompts, strict=True):
-        if not record["write_paths"]:
+    stage_start = len(receipts)
+    if stage_start >= len(prompts):
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "checkpoint already covers the final stage")
+    stage_document: bytes | None = None
+    selected = list(zip(manifest["units"], prompts, strict=True))[stage_start:]
+    if staged:
+        selected = selected[:1]
+    for record, prompt in selected:
+        if not staged and not record["write_paths"]:
             # All prompt bytes, signatures, requirements and scope were verified
             # before any workspace or provider launch. A read-only unit produces
             # no authoritative model output; carry the exact accepted tree forward.
@@ -1331,7 +1511,7 @@ def _run_adaptive_executor(
                 }
             )
             continue
-        if writer_count == 1:
+        if staged or writer_count == 1:
             home = workroot / "home"
         else:
             # Fresh isolated task attachment and worktree for each unit. Only
@@ -1396,58 +1576,132 @@ def _run_adaptive_executor(
             raise RoleRefused(
                 "EXECUTOR_RESULT_REJECTED", "adaptive unit changed paths outside its exact assigned write area"
             )
+        if staged:
+            formatter = getattr(isolation, "format_python", None)
+            python_paths = [path for path in paths if path.endswith(".py")]
+            if callable(formatter) and python_paths:
+                formatter(python_paths)
+                _git(git_dir, workspace, "add", "--all")
+                after = _git(git_dir, workspace, "write-tree").decode().strip()
+                formatted_paths = _adaptive_tree_paths(git_dir, workspace, predecessor, after)
+                if not set(formatted_paths) <= set(paths):
+                    raise RoleRefused("EXECUTOR_RESULT_REJECTED", "stage formatter widened changes")
+                paths = formatted_paths
         all_paths.update(paths)
-        receipts.append(
-            {
-                "index": record["index"],
-                "prompt_sha256": record["prompt_sha256"],
-                "before_tree": predecessor,
-                "after_tree": after,
-                "changed_paths": paths,
-                "execution": "model_executed",
-            }
-        )
+        receipt = {
+            "index": record["index"],
+            "prompt_sha256": record["prompt_sha256"],
+            "before_tree": predecessor,
+            "after_tree": after,
+            "changed_paths": paths,
+            "execution": "model_executed",
+        }
+        if staged:
+            pending = view.pending_resume
+            if fallback and (pending is None or config.stage_attestation_sha256 is None):
+                raise RoleRefused("EXECUTION_NOT_STARTED", "stage lacks its actual attestation and nonce")
+            stage_document = collect_result(
+                workspace,
+                git_dir,
+                authorization_id=authorization_id,
+                branch=bound["execution_branch"],
+                base_sha=bound["base_sha"],
+                allow_empty=True,
+            )
+            partial = json.loads(stage_document)
+            model = getattr(isolation, "model", None)
+            receipt.update(
+                stage_model=model if state.fallback_model_conforms(model) else None,
+                context_sha256=record["context_sha256"],
+                knowledge_sha256=adaptive_digest(
+                    {ident: manifest["required_rules"][ident] for ident in record["rule_ids"]}
+                ),
+                scope_sha256=manifest["scope_sha256"],
+                base_sha=bound["base_sha"],
+                plan_sha256=bound["lineage"]["adaptive_plan_sha256"],
+                stage_run_id=pending["bound_run_id"] if pending else bound["authorize_run_id"],
+                stage_nonce=pending["nonce"] if pending else None,
+                stage_attestation_sha256=config.stage_attestation_sha256,
+                stage_result_sha256=adaptive_digest([item for item in partial["files"] if item["path"] in paths]),
+            )
+        receipts.append(receipt)
         predecessor = after
 
     # Preserve the existing trusted formatter and final collector, but never
     # allow it to widen the union of actually accepted unit changes.
     formatter = getattr(isolation, "format_python", None)
-    if callable(formatter) and all_paths:
+    if not staged and callable(formatter) and all_paths:
         python_paths = sorted(p for p in all_paths if p.endswith(".py"))
         if python_paths:
             formatter(python_paths)
-    _git(git_dir, workspace, "add", "--all")
-    final_tree = _git(git_dir, workspace, "write-tree").decode().strip()
-    if not set(_adaptive_tree_paths(git_dir, workspace, predecessor, final_tree)) <= all_paths:
-        raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive final formatter widened unit changes")
-    try:
-        document = collect_result(
-            workspace,
-            git_dir,
-            authorization_id=authorization_id,
-            branch=bound["execution_branch"],
-            base_sha=bound["base_sha"],
-        )
-    except RoleRefused as refusal:
-        return ExecutorOutcome(
-            None, refusal.code if refusal.code in state.ADVISORY_CODES else "EXECUTOR_RESULT_REJECTED"
-        )
-    if result_carries_secret(document, secret_values):
+    if staged:
+        # The trusted collector already produced the exact current stage bytes.
+        # Avoid a duplicate full-prefix collection or formatting past stages.
+        if stage_document is None:
+            raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "stage produced no trusted result")
+        final_tree, document = predecessor, stage_document
+        if len(receipts) == len(prompts) and not json.loads(document)["files"]:
+            return ExecutorOutcome(None, "NO_CHANGES")
+    else:
+        _git(git_dir, workspace, "add", "--all")
+        final_tree = _git(git_dir, workspace, "write-tree").decode().strip()
+        if not set(_adaptive_tree_paths(git_dir, workspace, predecessor, final_tree)) <= all_paths:
+            raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive final formatter widened unit changes")
+        try:
+            document = collect_result(
+                workspace,
+                git_dir,
+                authorization_id=authorization_id,
+                branch=bound["execution_branch"],
+                base_sha=bound["base_sha"],
+            )
+        except RoleRefused as refusal:
+            return ExecutorOutcome(
+                None, refusal.code if refusal.code in state.ADVISORY_CODES else "EXECUTOR_RESULT_REJECTED"
+            )
+    if result_carries_secret(document, secret_values) or result_carries_credential_shape(document):
         return ExecutorOutcome(None, "SECRET_IN_RESULT")
     if set(item["path"] for item in json.loads(document)["files"]) != all_paths:
         raise RoleRefused("EXECUTOR_RESULT_REJECTED", "adaptive final result differs from the accepted unit path union")
     # Exact parent manifest and trusted unit receipts are part of the one sealed
     # result, never public prompt content or a second signed authority.
-    wrapped = state.canonical_json(
-        {
-            "schema_version": "hunter-adaptive-executor-result-v2",
-            "manifest": manifest,
-            "unit_receipts": receipts,
-            "base_tree": base_tree,
-            "final_tree": final_tree,
-            "result_document": json.loads(document),
-        }
-    )
+    delivery = {
+        "schema_version": "hunter-adaptive-executor-result-v3" if staged else "hunter-adaptive-executor-result-v2",
+        "manifest": manifest,
+        "unit_receipts": receipts,
+        "base_tree": base_tree,
+        "final_tree": final_tree,
+        "result_document": json.loads(document),
+    }
+    if staged and len(receipts) < len(prompts):
+        pending = view.pending_resume
+        if pending is None or config.stage_attestation_sha256 is None:
+            raise RoleRefused("EXECUTION_NOT_STARTED", "stage continuation needs the bound resume and attestation")
+        partial_document = _checkpoint_payload(delivery, len(receipts))
+        checkpoint_binding = TransportBinding(
+            payload_kind="checkpoint",
+            repository_id=view.records[0]["repository_id"],
+            issue_number=issue,
+            authorization_id=authorization_id,
+            base_sha=bound["base_sha"],
+            task_scope_sha256=bound["task_scope_sha256"],
+            execution_id=view.execution_id,
+            handoff_sha256=bound["lineage"]["handoff_sha256"],
+            plaintext_sha256=state.sha256_hex(partial_document),
+            recipient_key_id=recipient_key_id(config.handoff_key.public_key()),
+            stage_index=len(receipts),
+            stage_nonce=pending["nonce"],
+            stage_run_id=pending["bound_run_id"],
+            stage_attestation_sha256=config.stage_attestation_sha256,
+        )
+        return ExecutorOutcome(
+            None,
+            None,
+            sealed_checkpoint=seal(
+                partial_document, recipient=config.handoff_key.public_key(), binding=checkpoint_binding
+            ),
+        )
+    wrapped = state.canonical_json(delivery)
     binding = TransportBinding(
         payload_kind="result",
         repository_id=view.records[0]["repository_id"],
@@ -1473,6 +1727,7 @@ def run_executor(
     config: ExecutorConfig,
     isolation: Isolation,
     workroot: Path,
+    checkpoint_envelope: bytes | None = None,
 ) -> ExecutorOutcome:
     """Run the model exactly once for this authorization's current execution attempt. Never writes the ledger.
 
@@ -1527,7 +1782,10 @@ def run_executor(
             issue=issue,
             authorization_id=authorization_id,
             fallback=fallback,
+            checkpoint_envelope=checkpoint_envelope,
         )
+    if checkpoint_envelope is not None:
+        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "direct authorization cannot receive a stage checkpoint")
     handoff = PromptAutomationEnvelopeHandoff.from_json(bundle["handoff_document"])
     handoff.to_envelope().verify_issuer_signature(config.prompt_verifier)
     runtime_profile = _verify_runtime_capacity(bundle.get("runtime_capacity"), config)
@@ -1798,15 +2056,28 @@ def result_contract_refusal_category(message: str) -> str:
     return "OTHER_CONTRACT_VIOLATION"
 
 
-def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, dict[str, Any]]:
+def _adaptive_result(
+    document: bytes, bound: Mapping[str, Any], *, partial_count: int | None = None
+) -> tuple[bytes, dict[str, Any]]:
     try:
         wrapped = json.loads(document)
+        staged = bound["lineage"].get("adaptive_execution") == "staged-v1"
+        versions = (
+            ("hunter-adaptive-executor-checkpoint-v1",)
+            if partial_count is not None
+            else (
+                ("hunter-adaptive-executor-result-v3",)
+                if staged
+                else ("hunter-adaptive-executor-result-v1", "hunter-adaptive-executor-result-v2")
+            )
+        )
         if (
             not isinstance(wrapped, dict)
             or set(wrapped)
             != {"schema_version", "manifest", "unit_receipts", "base_tree", "final_tree", "result_document"}
-            or wrapped["schema_version"]
-            not in ("hunter-adaptive-executor-result-v1", "hunter-adaptive-executor-result-v2")
+            or wrapped["schema_version"] not in versions
+            or partial_count is not None
+            and not staged
             or state.canonical_json(wrapped) != document
             or not all(
                 isinstance(wrapped[k], str) and _SHA40.fullmatch(wrapped[k]) for k in ("base_tree", "final_tree")
@@ -1815,15 +2086,38 @@ def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, 
             raise ValueError("adaptive result wrapper schema")
         manifest = _verified_adaptive_manifest(wrapped["manifest"], bound)
         receipts = wrapped["unit_receipts"]
-        if not isinstance(receipts, list) or len(receipts) != len(manifest["units"]):
+        total = len(manifest["units"])
+        if partial_count is not None and not 1 <= partial_count < total:
+            raise ValueError("invalid partial stage count")
+        count = partial_count if partial_count is not None else total
+        if not isinstance(receipts, list) or len(receipts) != count:
             raise ValueError("adaptive unit receipt inventory")
         version_two = wrapped["schema_version"] == "hunter-adaptive-executor-result-v2"
         receipt_fields = {"index", "prompt_sha256", "before_tree", "after_tree", "changed_paths"}
-        if version_two:
+        if version_two or staged:
             receipt_fields.add("execution")
+        if staged:
+            receipt_fields.update(
+                {
+                    "context_sha256",
+                    "knowledge_sha256",
+                    "scope_sha256",
+                    "base_sha",
+                    "plan_sha256",
+                    "stage_run_id",
+                    "stage_nonce",
+                    "stage_attestation_sha256",
+                    "stage_result_sha256",
+                    "stage_model",
+                }
+            )
+        inner = wrapped["result_document"]
+        if not isinstance(inner, dict) or not isinstance(inner["files"], list):
+            raise ValueError("adaptive result file inventory")
         prior = wrapped["base_tree"]
-        paths = set()
-        for record, receipt in zip(manifest["units"], receipts, strict=True):
+        paths: set[str] = set()
+        runs: set[int] = set()
+        for record, receipt in zip(manifest["units"][:count], receipts, strict=True):
             if (
                 not isinstance(receipt, dict)
                 or set(receipt) != receipt_fields
@@ -1844,14 +2138,45 @@ def _adaptive_result(document: bytes, bound: Mapping[str, Any]) -> tuple[bytes, 
                 or (not receipt["changed_paths"] and receipt["after_tree"] != prior)
             ):
                 raise ValueError("adaptive unit proof is inconsistent")
+            changed = set(receipt["changed_paths"])
+            if staged:
+                if (
+                    receipt["execution"] != "model_executed"
+                    or paths & changed
+                    or receipt["context_sha256"] != record["context_sha256"]
+                    or receipt["knowledge_sha256"]
+                    != adaptive_digest({ident: manifest["required_rules"][ident] for ident in record["rule_ids"]})
+                    or receipt["scope_sha256"] != manifest["scope_sha256"]
+                    or receipt["base_sha"] != bound["base_sha"]
+                    or receipt["plan_sha256"] != bound["lineage"]["adaptive_plan_sha256"]
+                    or type(receipt["stage_run_id"]) is not int
+                    or receipt["stage_run_id"] < 1
+                    or receipt["stage_run_id"] in runs
+                    or (
+                        receipt["stage_nonce"] is not None
+                        and (
+                            not isinstance(receipt["stage_nonce"], str)
+                            or _SHA64.fullmatch(receipt["stage_nonce"]) is None
+                        )
+                    )
+                    or (
+                        receipt["stage_attestation_sha256"] is not None
+                        and (
+                            not isinstance(receipt["stage_attestation_sha256"], str)
+                            or _SHA64.fullmatch(receipt["stage_attestation_sha256"]) is None
+                        )
+                    )
+                    or (
+                        receipt["stage_model"] is not None and not state.fallback_model_conforms(receipt["stage_model"])
+                    )
+                    or receipt["stage_result_sha256"]
+                    != adaptive_digest([item for item in inner["files"] if item["path"] in changed])
+                ):
+                    raise ValueError("stage knowledge, execution or result proof differs")
+                runs.add(receipt["stage_run_id"])
             prior = receipt["after_tree"]
-            paths.update(receipt["changed_paths"])
-        inner = wrapped["result_document"]
-        if (
-            prior != wrapped["final_tree"]
-            or not isinstance(inner, dict)
-            or set(item["path"] for item in inner["files"]) != paths
-        ):
+            paths.update(changed)
+        if prior != wrapped["final_tree"] or set(item["path"] for item in inner["files"]) != paths:
             raise ValueError("adaptive result path union")
         return state.canonical_json(inner), wrapped
     except (ValueError, KeyError, TypeError) as error:
@@ -1877,6 +2202,30 @@ def _open_validated(
     if "adaptive_plan_sha256" in bound["lineage"]:
         aggregate_digest = state.sha256_hex(document)
         document, delivery_receipt = _adaptive_result(document, bound)
+        if view.staged_execution:
+            _verify_stage_checkpoint_history(view, delivery_receipt)
+            last = delivery_receipt["unit_receipts"][-1]
+            run_id = result["result_artifact"]["run_id"]
+            if (
+                last["stage_run_id"] != run_id
+                or len(view.stage_checkpoints) != len(delivery_receipt["unit_receipts"]) - 1
+            ):
+                raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "final stage does not match signed result ownership")
+            if "fallback" in result:
+                claims = [
+                    record["evidence"]
+                    for record in view.records
+                    if record["kind"] == "resume_bound" and record["evidence"]["run_id"] == run_id
+                ]
+                if (
+                    len(claims) != 1
+                    or last["stage_nonce"] != claims[0]["nonce"]
+                    or last["stage_attestation_sha256"] != result["fallback"]["attestation_sha256"]
+                    or ("model" in result["fallback"] and last["stage_model"] != result["fallback"]["model"])
+                ):
+                    raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "final stage nonce or attestation differs")
+            elif last["stage_nonce"] is not None or run_id != bound["authorize_run_id"]:
+                raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "primary stage ownership differs")
     try:
         validated = core.validate_bound_result(
             document,
@@ -1935,6 +2284,68 @@ def proven_finding_evidence(
     }
 
 
+def _verify_adaptive_tree_chain(
+    repo: Path,
+    validated: core.ValidatedReplacementResult,
+    delivery: Mapping[str, Any],
+    identity: core.CommitIdentity,
+) -> None:
+    """Rebuild each exact stage using the existing trusted, checkout-free Git writer.
+
+    The signed manifest's write areas are disjoint. Replay each accepted file once
+    from the preceding trusted commit instead of trusting arbitrary intermediate
+    tree identifiers or rebuilding the entire prefix for each stage.
+    """
+    try:
+        by_path = {item.path: item for item in validated.files}
+        seen: set[str] = set()
+        prior_commit = validated.base_sha
+        prior_tree = core.candidate_tree(repo, prior_commit)
+        if prior_tree != delivery["base_tree"]:
+            raise ValueError("base tree")
+        for receipt in delivery["unit_receipts"]:
+            paths = set(receipt["changed_paths"])
+            if receipt["before_tree"] != prior_tree or seen & paths or not paths <= by_path.keys():
+                raise ValueError("stage predecessor or inventory")
+            if paths:
+                next_commit = core.build_unsigned_candidate_commit(
+                    repo,
+                    validated=replace(
+                        validated,
+                        base_sha=prior_commit,
+                        files=tuple(by_path[path] for path in sorted(paths)),
+                        remediation=None,
+                    ),
+                    identity=identity,
+                )
+                actual_tree = core.candidate_tree(repo, next_commit)
+                actual_paths = set(
+                    core._git_plumbing(
+                        repo,
+                        "diff-tree",
+                        "--no-commit-id",
+                        "--name-only",
+                        "--no-renames",
+                        "-r",
+                        "-z",
+                        prior_commit,
+                        next_commit,
+                    ).split("\0")
+                ) - {""}
+                if actual_paths != paths:
+                    raise ValueError("stage actual changed paths")
+                prior_commit, prior_tree = next_commit, actual_tree
+            if receipt["after_tree"] != prior_tree:
+                raise ValueError("stage output tree")
+            seen.update(paths)
+        if seen != by_path.keys() or prior_tree != delivery["final_tree"]:
+            raise ValueError("incomplete stage chain")
+    except (ValueError, KeyError, TypeError, core.ReplacementExecutorError) as error:
+        raise RoleRefused(
+            "TRANSPORT_INTEGRITY_FAILED", "adaptive stage tree chain could not be independently rebuilt"
+        ) from error
+
+
 def run_validator(
     *,
     issue: int,
@@ -1957,11 +2368,10 @@ def run_validator(
     if view.state != state.RESULT_BOUND:
         raise RoleRefused("VALIDATION_UNAVAILABLE", "the authorization is not awaiting validation")
     document, validated, delivery_receipt = _open_validated(view, result_envelope, result_key, repository)
-    if (
-        delivery_receipt is not None
-        and core.candidate_tree(trusted_repo, validated.base_sha) != delivery_receipt["base_tree"]
-    ):
-        raise RoleRefused("TRANSPORT_INTEGRITY_FAILED", "adaptive result base tree differs from authenticated Base")
+    if delivery_receipt is not None:
+        _verify_adaptive_tree_chain(
+            trusted_repo, validated, delivery_receipt, commit_identity(view, writer, validated.result_sha256)
+        )
     if result_carries_credential_shape(document):
         raise RoleRefused("SECRET_IN_RESULT", "the result carries a credential-shaped secret")
     group = _remediation_group(view)

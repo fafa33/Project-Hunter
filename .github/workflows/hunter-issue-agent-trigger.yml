@@ -438,7 +438,16 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/fallback-handoff
           digest-mismatch: error
-      - name: Attest the host, then run Codex once through the launcher and seal the result
+      - name: Download the signed stage checkpoint from its bound run
+        if: steps.bound.outputs.checkpoint_artifact_id != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ steps.bound.outputs.checkpoint_artifact_id }}
+          run-id: ${{ steps.bound.outputs.checkpoint_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stage-checkpoint
+          digest-mismatch: error
+      - name: Attest the host, then execute the exact admitted stage and seal its outcome
         id: execute
         env:
           HUNTER_ISSUE_AGENT_FALLBACK_HANDOFF_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_FALLBACK_HANDOFF_KEY }}
@@ -448,7 +457,19 @@ jobs:
           --issue "$ISSUE" --authorization-id "$AUTHORIZATION_ID"
           --handoff "$(find "$RUNNER_TEMP/fallback-handoff" -type f -name fallback.sealed)"
           --out "$RUNNER_TEMP/result.sealed" --model "$MODEL"
+          --checkpoint "$RUNNER_TEMP/stage-checkpoint/checkpoint.sealed"
+          --checkpoint-out "$RUNNER_TEMP/checkpoint.sealed"
+      - name: Persist the sealed stage checkpoint before cleanup
+        id: upload-checkpoint
+        if: steps.execute.outputs.checkpoint_sealed == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.execute.outputs.checkpoint_artifact }}
+          path: ${{ runner.temp }}/checkpoint.sealed
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload the sealed fallback result
+        id: upload-result
         if: steps.execute.outputs.sealed == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -456,9 +477,18 @@ jobs:
           path: ${{ runner.temp }}/result.sealed
           if-no-files-found: error
           retention-days: 1
-      - name: Remove every per-run workroot
-        if: always()
-        run: find /private/var/hunter-fallback/work -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+      - name: Remove only this workroot after the outcome is durable
+        if: >-
+          always()
+          && steps.execute.outputs.workroot_id != ''
+          && (steps.execute.outputs.checkpoint_sealed != 'true' || steps.upload-checkpoint.outcome == 'success')
+          && (steps.execute.outputs.sealed != 'true' || steps.upload-result.outcome == 'success')
+        env:
+          WORKROOT_ID: ${{ steps.execute.outputs.workroot_id }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKROOT_ID" =~ ^[0-9a-f]{32}$ ]] || exit 1
+          rm -rf -- "/private/var/hunter-fallback/work/$WORKROOT_ID"
 
   bind-fallback:
     name: bind-fallback

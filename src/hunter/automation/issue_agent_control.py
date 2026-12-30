@@ -2125,6 +2125,13 @@ def observe(
         fields["result_artifacts"] = _named_artifacts(
             github, repository, run_id, state.result_artifact_name(view.authorization_id)
         ) + _named_artifacts(github, repository, run_id, state.fallback_result_artifact_name(view.authorization_id))
+        if view.staged_execution:
+            fields["checkpoint_artifacts"] = _named_artifacts(
+                github,
+                repository,
+                run_id,
+                state.stage_checkpoint_artifact_name(view.authorization_id, len(view.stage_checkpoints) + 1),
+            )
         fields["executor_conclusion"] = executor_conclusion
         if executor_advisory_code in state.ADVISORY_CODES:
             fields["executor_advisory_code"] = executor_advisory_code
@@ -2282,6 +2289,71 @@ def _bound_result(
         },
         "result_plaintext_sha256": declared.plaintext_sha256,
     }, None
+
+
+def _bound_stage_checkpoint(
+    github: GitHub,
+    configuration: Configuration,
+    view: state.AuthorizationView,
+    artifact: state.ArtifactFact,
+    executor_job_id: int,
+    attestation_sha256: str | None,
+) -> dict[str, Any]:
+    """Bind the checkpoint of the exact completed, nonce-owned executor job.
+
+    The isolated executor key is unchanged. The control role sees only the
+    sealed header and its artifact digest, just as for final result binding.
+    The next executor decrypts and verifies these exact bytes before resuming.
+    """
+    pending = view.pending_resume
+    recipient = configuration.fallback_handoff_recipient
+    if pending is None or pending["bound_run_id"] is None or recipient is None:
+        raise FactsUnavailable("checkpoint has no bound execution or recipient")
+    ciphertext = definitive(github.download_artifact(artifact.artifact_id))
+    if not isinstance(ciphertext, bytes) or artifact.size > MAX_ARTIFACT_BYTES or not artifact.digest:
+        raise Frozen("STATE_CORRUPT", "invalid stage checkpoint artifact")
+    bound = view.evidence[state.AUTHORIZED]
+    try:
+        declared = header(ciphertext)
+        index = len(view.stage_checkpoints) + 1
+        expected = TransportBinding(
+            payload_kind="checkpoint",
+            repository_id=configuration.repository_id,
+            issue_number=view.records[0]["issue_number"],
+            authorization_id=view.authorization_id,
+            base_sha=bound["base_sha"],
+            task_scope_sha256=bound["task_scope_sha256"],
+            execution_id=view.execution_id,
+            handoff_sha256=bound["lineage"]["handoff_sha256"],
+            plaintext_sha256=declared.plaintext_sha256,
+            recipient_key_id=recipient_key_id(recipient),
+            stage_index=index,
+            stage_nonce=pending["nonce"],
+            stage_run_id=pending["bound_run_id"],
+            stage_attestation_sha256=declared.stage_attestation_sha256,
+        )
+        if declared != expected or (
+            attestation_sha256 is not None and declared.stage_attestation_sha256 != attestation_sha256
+        ):
+            raise TransportIntegrityError("checkpoint identity differs")
+    except TransportIntegrityError as error:
+        raise Frozen("STATE_CORRUPT", "checkpoint header differs from the signed execution") from error
+    return {
+        "nonce": pending["nonce"],
+        "stage_index": index,
+        "plan_sha256": bound["lineage"]["adaptive_plan_sha256"],
+        "checkpoint_artifact": {
+            "run_id": pending["bound_run_id"],
+            "artifact_id": artifact.artifact_id,
+            "artifact_digest": artifact.digest,
+            "ciphertext_sha256": state.sha256_hex(ciphertext),
+            "aad_sha256": declared.digest(),
+            "recipient_key_id": declared.recipient_key_id,
+        },
+        "checkpoint_plaintext_sha256": declared.plaintext_sha256,
+        "executor_job_id": executor_job_id,
+        "attestation_sha256": declared.stage_attestation_sha256,
+    }
 
 
 def _evidence(
@@ -2493,6 +2565,36 @@ def step(
             now=now,
         )
         return decision
+    if decision.action == "checkpoint":
+        if role not in {"bind", "reconcile"}:
+            return state.Decision("noop", reason="role cannot bind a stage checkpoint")
+        assert decision.evidence_hint is not None and not isinstance(
+            observation.facts.checkpoint_artifacts, type(state.UNKNOWN)
+        )
+        artifact = next(
+            a for a in observation.facts.checkpoint_artifacts if a.artifact_id == decision.evidence_hint["artifact_id"]
+        )
+        if observation.executor_job_id is None:
+            return state.Decision("noop", reason="stage executor job not definitively observed")
+        evidence = _bound_stage_checkpoint(
+            github, configuration, view, artifact, observation.executor_job_id, fallback_attestation_sha256
+        )
+        ledger.append(view.authorization_id, kind="stage_checkpoint", target=view.state, evidence=evidence, now=now)
+        # The next stage is part of the same signed plan. Re-derive it from
+        # the authenticated ledger and bind a fresh nonce, never reuse a run.
+        if chain:
+            return step(
+                github=github,
+                configuration=configuration,
+                store=store,
+                signing_key=signing_key,
+                writer=writer,
+                issue=issue,
+                clock=clock,
+                new_nonce=new_nonce,
+                chain=False,
+            )
+        return decision
     if decision.action == "transition":
         built = _evidence(
             decision,
@@ -2513,6 +2615,31 @@ def step(
         return decision if target == decision.target_state else state.Decision("fail", code=evidence["code"])
     if decision.action in {"resume", "redispatch", "abandon_resume"} and role not in state.RESUME_ROLES:
         return state.Decision("noop", reason=f"{role} does not manage resumes")
+    if view.staged_execution and decision.stage == "fallback" and decision.action in {"resume", "redispatch"}:
+        live = definitive(github.get(f"/repos/{configuration.repository}/issues/{issue}"))
+        if not isinstance(live, Mapping) or not isinstance(live.get("labels"), list):
+            raise FactsUnavailable("governing Issue facts unavailable before stage dispatch")
+        claims = view.binding("claims")
+        labels = {item.get("name") for item in live["labels"] if isinstance(item, Mapping)}
+        refusal = None
+        if live.get("state") != "open" or "pull_request" in live:
+            refusal = "ISSUE_CLOSED"
+        elif claims["label"] not in labels:
+            refusal = "OWNER_WITHDREW"
+        elif (
+            state.sha256_hex(str(live.get("title") or "").encode()) != claims["title_sha256"]
+            or state.sha256_hex(str(live.get("body") or "").encode()) != claims["body_sha256"]
+        ):
+            refusal = "ISSUE_CHANGED_AFTER_AUTHORIZATION"
+        if refusal:
+            ledger.append(
+                view.authorization_id,
+                kind="transition",
+                target=state.FAILED,
+                evidence={"code": refusal, "failed_from_state": view.state},
+                now=now,
+            )
+            return state.Decision("fail", code=refusal)
     if decision.action == "resume":
         assert decision.stage is not None
         nonce = new_nonce()

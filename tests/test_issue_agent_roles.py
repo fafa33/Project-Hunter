@@ -1700,3 +1700,37 @@ def test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_exec
         roles._verify_runtime_capacity(None, config)
     with pytest.raises(roles.RoleRefused):
         roles._verify_runtime_capacity({**capacity.document(), "overhead_tokens": 1}, config)
+
+
+def test_532_validator_replays_each_stage_tree(repos: dict[str, Any]) -> None:
+    import hashlib
+    from dataclasses import replace
+
+    first = core.CandidateFile("first.txt", b"first", hashlib.sha256(b"first").hexdigest(), "100644")
+    second = core.CandidateFile("second.txt", b"second", hashlib.sha256(b"second").hexdigest(), "100644")
+    base = repos["base"]
+    repo = repos["trusted"]
+    identity = core.CommitIdentity("test", "test@example.com", "2026-10-04T12:00:00Z", "stage verification")
+    result = core.ValidatedReplacementResult(AUTH, REPOSITORY, "issue-520", base, (first, second), "a" * 64, False)
+    first_commit = core.build_unsigned_candidate_commit(
+        repo, validated=replace(result, files=(first,)), identity=identity
+    )
+    final_commit = core.build_unsigned_candidate_commit(repo, validated=result, identity=identity)
+    base_tree = core.candidate_tree(repo, base)
+    first_tree = core.candidate_tree(repo, first_commit)
+    final_tree = core.candidate_tree(repo, final_commit)
+    receipts = [
+        {"before_tree": base_tree, "after_tree": first_tree, "changed_paths": [first.path]},
+        {"before_tree": first_tree, "after_tree": final_tree, "changed_paths": [second.path]},
+    ]
+    delivery = {"base_tree": base_tree, "final_tree": final_tree, "unit_receipts": receipts}
+    roles._verify_adaptive_tree_chain(repo, result, delivery, identity)
+    forged = {
+        **delivery,
+        "unit_receipts": [
+            {**receipts[0], "after_tree": "e" * 40},
+            {**receipts[1], "before_tree": "e" * 40},
+        ],
+    }
+    with pytest.raises(roles.RoleRefused, match="TRANSPORT_INTEGRITY_FAILED"):
+        roles._verify_adaptive_tree_chain(repo, result, forged, identity)

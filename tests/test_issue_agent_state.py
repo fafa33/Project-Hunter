@@ -1004,3 +1004,67 @@ def test_knowledge_layout_rejects_nonregular_attachment_before_consume(remote: s
     store._git("push", "--quiet", remote, f"{commit}:{ref}")
     with pytest.raises(LedgerCorruptError, match="layout"):
         store.read_knowledge_files(lambda *_: pytest.fail("invalid mode reached consumer"))
+
+
+def test_532_stage_receipt_is_not_mission_completion_and_claims_exact_nonce() -> None:
+    bound = authorized_evidence()
+    bound["task_scope"]["allowed_paths"].append("docs/second.md")
+    bound["lineage"].update(
+        adaptive_plan_sha256=bound["lineage"]["prompt_sha256"],
+        adaptive_unit_count=2,
+        adaptive_required_rule_count=2,
+        adaptive_execution="staged-v1",
+    )
+    fallback_id = state.execution_identity(
+        authorization_id=AUTH, authorize_run_id=100, control_sha=CONTROL, handoff_sha256=HANDOFF, execution_attempt=2
+    )
+    second = {**_artifact(12), "recipient_key_id": "3" * 64}
+    bound["fallback"] = {"execution_id": fallback_id, "handoff_artifact": second}
+    chain = Chain().transition(state.AUTHORIZED, bound, "authorize")
+    chain.transition(
+        state.FALLBACK_AUTHORIZED,
+        {
+            "primary_executor_job_id": 5,
+            "primary_executor_conclusion": "success",
+            "primary_cause": "RATE_LIMIT",
+            "stderr_category": "RATE_LIMIT",
+            "probe_category": "RATE_LIMIT",
+            "primary_result_artifacts": 0,
+            "fallback_executor": "codex",
+            "fallback_execution_id": fallback_id,
+        },
+        "bind",
+    )
+    chain.add(
+        chain.make(
+            "resume_requested",
+            state.FALLBACK_AUTHORIZED,
+            {"stage": "fallback", "nonce": "1" * 64, "attempt": 1, "dispatched_at": "2026-10-04T11:00:00Z"},
+            _by("owner-decision"),
+        )
+    )
+    chain.add(
+        chain.make("resume_bound", state.FALLBACK_AUTHORIZED, {"nonce": "1" * 64, "run_id": 101}, _by("bind", 101))
+    )
+    checkpoint = {
+        "nonce": "1" * 64,
+        "stage_index": 1,
+        "plan_sha256": bound["lineage"]["prompt_sha256"],
+        "checkpoint_artifact": {**_artifact(13), "run_id": 101, "recipient_key_id": "3" * 64},
+        "checkpoint_plaintext_sha256": "7" * 64,
+        "executor_job_id": 6,
+        "attestation_sha256": "8" * 64,
+    }
+    bad = {**checkpoint, "stage_index": 2}
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, bad, _by("bind", 101)), "stage")
+    bad = {**checkpoint, "nonce": "2" * 64}
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, bad, _by("bind", 101)), "nonce")
+    chain.add(chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, checkpoint, _by("bind", 101)))
+    view = chain.view.authorizations[AUTH]
+    assert view.state == state.FALLBACK_AUTHORIZED and view.pending_resume is None
+    assert view.latest_stage_checkpoint == checkpoint
+    assert (
+        state.advance(view, Facts(stage_run_active=False, remote_branch_head=None, open_draft_pr=None)).action
+        == "resume"
+    )
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, checkpoint, _by("bind", 101)), "nonce")
