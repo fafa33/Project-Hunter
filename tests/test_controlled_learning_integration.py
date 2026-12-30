@@ -221,8 +221,9 @@ def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
     import json
     import subprocess
 
+    from test_hunter_knowledge_learning_workflow import _fixture_registry_commit
     from test_incremental_knowledge_learning import scoped_dff099_observation
-    from test_issue_agent_knowledge import BY, KEY, REVIEWERS, TRUST, _fixture_registry_commit, trusted
+    from test_issue_agent_knowledge import KEY, REVIEWERS, TRUST, recorded_by, trusted
 
     from hunter.automation import issue_agent_knowledge as knowledge
     from hunter.automation import issue_agent_state as state
@@ -265,7 +266,7 @@ def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
         trust=TRUST,
         provenance=trusted,
         signing_key=KEY,
-        recorded_by={**BY, "head_sha": writer_head, "role": "knowledge-ingest"},
+        recorded_by={**recorded_by(), "head_sha": writer_head, "role": "knowledge-ingest"},
         recorded_at="2026-10-04T12:00:00Z",
         v2_registry=registry,
         repository="fafa33/Project-Hunter",
