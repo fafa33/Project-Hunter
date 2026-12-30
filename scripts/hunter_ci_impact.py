@@ -3559,7 +3559,9 @@ def _local_record_signing_relocation(
     old_module = "src/hunter/automation/issue_agent_state.py"
     neutral = "src/hunter/record_signing.py"
     fallback = "src/hunter/automation/issue_agent_fallback_policy.py"
-    facade = "src/hunter/automation/__init__.py"
+    # The historical facade is the parent initializer of the signed source
+    # module, not a request to import any of that package's lazy exports.
+    facade = (Path(old_module).parent / "__init__.py").as_posix()
     consumers = {"src/hunter/onchain/evidence.py", "src/hunter/onchain/repository.py"}
     retained = set(new_inputs)
     dropped = set(old_inputs) - retained
@@ -5339,13 +5341,22 @@ def changed_python_symbols(
     narrows automatically derived early nodes, never registered obligations.
     """
 
-    def declaration_index(text: str) -> tuple[dict[str, str], list[str]]:
+    def declaration_index(text: str) -> tuple[dict[str, str], list[str], set[str]]:
         named: dict[str, str] = {}
         opaque: list[str] = []
+        isolated_tests: set[str] = set()
         for node in ast.parse(text).body:
             value = ast.dump(node, include_attributes=False)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 named[node.name] = value
+                if (
+                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name.startswith("test_")
+                    and not any("fixture" in ast.unparse(d) for d in node.decorator_list)
+                ):
+                    isolated_tests.add(node.name)
+                elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+                    isolated_tests.add(node.name)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 for alias in node.names:
                     named[alias.asname or alias.name.split(".")[0]] = value
@@ -5359,13 +5370,13 @@ def changed_python_symbols(
                     opaque.append(value)
             elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
                 opaque.append(value)
-        return named, opaque
+        return named, opaque, isolated_tests
 
     base, head = (_exact_commit_id(workspace, revision) for revision in (base, head))
     result: dict[str, frozenset[str] | None] = {}
     env = repository_independent_environment()
     for path in changed_paths:
-        if not path.endswith(".py") or path.startswith("tests/"):
+        if not path.endswith(".py"):
             continue
         try:
             before, after = (
@@ -5383,13 +5394,16 @@ def changed_python_symbols(
         except (OSError, SyntaxError, UnicodeError, subprocess.SubprocessError):
             result[path] = None
             continue
-        old, opaque_old = before
-        new, opaque_new = after
-        result[path] = (
-            None
-            if opaque_old != opaque_new
-            else frozenset(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+        old, opaque_old, old_tests = before
+        new, opaque_new, new_tests = after
+        changed = frozenset(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+        # A change solely to collected test declarations does not change
+        # sibling bodies. Imports, globals, helpers, fixtures, and opaque
+        # initialization still require the whole changed module locally.
+        isolated = all(
+            (name not in old or name in old_tests) and (name not in new or name in new_tests) for name in changed
         )
+        result[path] = None if opaque_old != opaque_new or (path.startswith("tests/") and not isolated) else changed
     return result
 
 
@@ -5452,37 +5466,6 @@ def _closed_literal_test_nodes(source: str) -> tuple[str, ...]:
     return tuple(nodes) if len(set(nodes)) == len(nodes) else ()
 
 
-# Shadow-only reviewed model-rejection profile. The exact Python closure of
-# these four real tests at protected main 8a197f0e contains 364 files (including
-# package initializers and root conftest). The entire code closure is pinned,
-# not only the test body. The only dynamic loader is PluginDiscovery's dormant
-# method; focused execution reaches the model's post-init and text/member
-# checks, not plugin discovery. All non-Python inputs remain bound separately.
-# A changed source, new fixture, changed import closure or additional unknown
-# invalidates this profile; it cannot certify arbitrary other pytest nodes.
-# This is a counterfactual observation profile, NEVER an admission authority.
-_VALUATION_PROFILE_CODE_DIGEST = "cbce070c637f5f9b6a3091b3e09485ac4dc5bfee12538ee0615d7810c7e12849"
-_VALUATION_PROFILE_PATH = "tests/test_valuation_methodology_v1.py"
-_VALUATION_PROFILE_NODES = (
-    "test_model_rejects_forged_permitted_model_identifier",
-    "test_model_rejects_forged_horizon_days",
-    "test_model_rejects_forged_correlation_group",
-    "test_model_rejects_forged_authorizing_adr_reference",
-)
-
-
-def _valuation_profile_nodes(
-    entries: Mapping[str, str], dependencies: set[str], uncertain: set[str], fixture_paths: Sequence[str]
-) -> tuple[str, ...]:
-    if set(fixture_paths) != {"tests/conftest.py"} or uncertain != {"src/hunter/plugins/discovery.py"}:
-        return ()
-    code = sorted(path for path in dependencies if path.endswith(".py"))
-    if not all(path in entries for path in code):
-        return ()
-    fingerprint = hashlib.sha256(_canonical([(path, entries[path]) for path in code]).encode()).hexdigest()
-    return _VALUATION_PROFILE_NODES if fingerprint == _VALUATION_PROFILE_CODE_DIGEST else ()
-
-
 def incremental_shadow_inputs(
     workspace: Path, head: str, previous: str = "", prepared: tuple[Any, Any] | None = None
 ) -> dict[str, dict[str, str]]:
@@ -5490,9 +5473,8 @@ def incremental_shadow_inputs(
 
     Reuse the canonical dependency snapshot/graph. Include all tracked data,
     configs and fixtures; only positively qualified closed units have complete
-    inputs. An arbitrary complex conftest is a global uncertainty. Only a
-    byte-pinned, reviewed nonauthoritative family may be observed in addition
-    to closed literal units; all other units remain full-required.
+    inputs. An arbitrary complex conftest is a global uncertainty.
+    Only closed literal units qualify; all other units remain full-required.
     """
     result: dict[str, dict[str, str]] = {"current": {}, "previous": {}}
     env = repository_independent_environment()
@@ -5591,9 +5573,8 @@ def incremental_shadow_inputs(
         for path, content in sources.items():
             if not path.startswith("tests/") or not Path(path).name.startswith("test_") or content is None:
                 continue
-            valuation = path == _VALUATION_PROFILE_PATH
             nodes = _closed_literal_test_nodes(content) if literal_fixtures else ()
-            if not nodes and not valuation:
+            if not nodes:
                 continue
             dependencies = {path, *fixture_paths}
             # Invert the canonical graph once. Importing a dotted module also
@@ -5613,14 +5594,10 @@ def incremental_shadow_inputs(
                     dependencies.add(dep)
                     pending.append(dep)
             uncertain = dependencies.intersection(graph.uncertain | graph.unreadable)
-            if not valuation and uncertain:
+            if uncertain:
                 continue
             for name, entries in (("current", current), ("previous", older)):
                 if name not in global_digests or not all(dep in entries for dep in dependencies):
-                    continue
-                if valuation:
-                    nodes = _valuation_profile_nodes(entries, dependencies, uncertain, fixture_paths)
-                if not nodes:
                     continue
                 # The module-name inventory is an input too: a new/deleted
                 # Python path can shadow an import even if known blobs match.
@@ -5631,8 +5608,6 @@ def incremental_shadow_inputs(
                         global_digests[name],
                         [(dep, entries[dep]) for dep in sorted(dependencies)],
                     ]
-                    if valuation:
-                        inputs.append(sorted(p for p in entries if p.endswith(".py")))
                     result[name][unit] = hashlib.sha256(_canonical(inputs).encode()).hexdigest()
         if not exact_checkout():
             return {"current": {}, "previous": {}}

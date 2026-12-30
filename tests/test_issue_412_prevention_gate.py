@@ -3518,24 +3518,6 @@ def test_candidate_admission_reconciles_after_the_trusted_upgrade_completes() ->
     assert "workflow_run.pull_requests[1] == null" in condition
 
 
-def test_pending_review_authority_does_not_redraft_or_fail_candidate_controller(monkeypatch) -> None:
-    import hunter_candidate_admission as admission
-
-    pr = {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main"}, "node_id": "pending"}
-    monkeypatch.setattr(core, "read_mergeability", lambda *a: pr)
-    monkeypatch.setattr(core, "candidate_admission", lambda *a: ("pending", "review orchestration is in progress"))
-    converted: list[str] = []
-
-    def convert(token: str, node: str) -> bool:
-        converted.append(node)
-        return True
-
-    monkeypatch.setattr(admission, "convert_to_draft", convert)
-
-    assert admission.enforce_candidate_admission("repo", "token", PR_NUMBER) == 0
-    assert converted == []
-
-
 def test_missing_adoption_is_pending_while_exact_head_review_cycle_is_active(monkeypatch) -> None:
     monkeypatch.setattr(
         core, "review_orchestration_state", lambda *a: ("REVIEW_IN_PROGRESS", "provider=codex trigger=77")

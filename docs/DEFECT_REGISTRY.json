@@ -2484,7 +2484,7 @@
         "tests/test_issue_412_prevention_gate.py::test_a_running_hosted_proof_is_pending_not_failure",
         "tests/test_issue_412_prevention_gate.py::test_an_invalid_hosted_proof_remains_failure",
         "tests/test_issue_412_prevention_gate.py::test_candidate_admission_reconciles_after_the_trusted_upgrade_completes",
-        "tests/test_issue_412_prevention_gate.py::test_pending_review_authority_does_not_redraft_or_fail_candidate_controller",
+        "tests/test_hunter_merge_readiness_v2.py::test_532_only_exact_code_admission_can_change_ready_state",
         "tests/test_issue_417_governance_waiting_state.py::test_an_eligible_active_trusted_run_is_waiting_not_failure",
         "tests/test_issue_417_governance_waiting_state.py::test_an_ineligible_active_run_is_not_a_waiting_dependency",
         "tests/test_issue_417_governance_waiting_state.py::test_a_real_blocker_alongside_an_active_run_is_failure_not_waiting",
@@ -3016,7 +3016,8 @@
         "PR #473: Codex P1 r4042982311/r4042982318 -- local-ollama enabled at priority 1 with an unimplemented github-workflow trigger aborted ordered collection before any authority reviewer, and the collector and receipt verifier still read the retired single timeout_seconds budget after the pool split it into ack_timeout_seconds/review_timeout_seconds",
         "Issue #532 owner 2026-12-30 approved single protected Readiness and optional external defense-in-depth. Previous DFF-022 mandatory external authority invariant retained immutably in Git Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b and checkpoint fcaf1c1bbad508f5ce3de2775379e4c116b6faea; the active invariant now preserves every authentic reviewer evidence protection without recreating the retired bootstrap availability requirement. Current independent authority and owner Merge protection remain.",
         "Issue #532 owner 10:29 Rome: one existing native reviewer invocation requests full review of every independently reviewable surface and aggregate findings; partial provider comments are not completed review or clear authority. Authenticated findings are retained by ID, incomplete findings at bounded deadline remain blocking, existing exact-head/claims and native protections preserved. Existing historical authenticated invocation text accepted only for exhaustion proof; no additional publisher or call.",
-        "Issue #532 owner 15:18:53 Rome: exact three Collector fixture consumers now require waiting and retained finding IDs for wrong HEAD, mismatched trigger and partial substantive finding; actual later exact-HEAD completed native summary retains blocking finding, no incomplete review accepted. Three targeted regressions passed in 1.13s; existing ordered native collector and authentic evidence protections unchanged."
+        "Issue #532 owner 15:18:53 Rome: exact three Collector fixture consumers now require waiting and retained finding IDs for wrong HEAD, mismatched trigger and partial substantive finding; actual later exact-HEAD completed native summary retains blocking finding, no incomplete review accepted. Three targeted regressions passed in 1.13s; existing ordered native collector and authentic evidence protections unchanged.",
+        "Owner #532 23:09:35 Rome: independent Governance status CLI/publisher and Candidate Admission decision CLI removed; current operational callers use canonical Readiness and exact mutation atoms only. Historical root causes remain; obsolete test wrappers superseded by actual current conflict/pending/receipt/mutation/rollback guards, no authority or coverage bypass."
       ],
       "title": "merge-readiness-without-current-head-review-authority"
     },
@@ -3796,7 +3797,9 @@
         "tests/test_issue_agent_authorize.py::test_532_staged_execution_recovers_signed_prefix_and_validates_actual_chain",
         "tests/test_issue_agent_roles.py::test_532_validator_replays_each_stage_tree",
         "tests/test_issue_agent_state.py::test_532_stage_receipt_is_not_mission_completion_and_claims_exact_nonce",
-        "tests/test_issue_agent_transport.py::test_532_checkpoint_transport_cannot_be_substituted_for_handoff_or_final_result"
+        "tests/test_issue_agent_transport.py::test_532_checkpoint_transport_cannot_be_substituted_for_handoff_or_final_result",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_execute_advisory_is_visible_without_a_result",
+        "tests/test_issue_agent_lifecycle_cli_contract.py::test_the_model_command_reaches_the_executor_unchanged"
       ],
       "sources": [
         "PR #535 exact HEAD 7de343136d7c7bdcd8b0cb6de92698b3aa3032c5, live evidence and read-only causal trace (owner-directed re-diagnosis after an initial, incorrect 'unrelated/pre-existing' characterization was withdrawn): EngineeringContextAuthority.compile() inlined the full title/invariant/lifecycle/prevention_boundary/guard_reference text of every applicable defect family whenever its applicability intersected the broad allowed_paths every Issue Agent test fixture shares (tests/issue_agent_wire.py::issue_body_with_scope: src/, scripts/, tests/, docs/). Measured directly against three real registry revisions with this exact fixture: main/base 156ed2fad (36 applicable families) compiled to ~27,366 bytes against a 28,672-byte budget; PR #535 before this session's own commits, 0553514f (+DFF-040, 37 families) to ~28,244 bytes; this session's own DFF-041/DFF-043 additions (39 families) pushed it to ~30,040 bytes -- over budget, reproducing the hosted INSUFFICIENT_BUDGET failure's own reported preflight size almost exactly. 32 tests across tests/test_issue_agent_execution.py, tests/test_issue_agent_issuer.py, and tests/test_issue_agent_provisioner.py failed identically as a downstream consequence.",
@@ -3804,7 +3807,8 @@
         "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal.",
         "Issue #532 C1 structural capacity local: exact owner contract 94b0f0d15a2045494321df39624cf95cc6fa442d6e93800c8e5b318bb5918863 passed resolver but former indivisible path delivery refused 29,320 & 28,851 bytes versus 28,672. RED/GREEN: complete inherited rule operations split only with zero write authority (growth 3/6 rules), exact source rendered without nested escaping, redundant digest copies retained by signed manifest, no loss of source ranges or mandatory rule text. All four scope projections locally compiled with unchanged budget; true indivisible editable path still refuses, no invented sub-file applicability.",
         "Owner #532 correction 8192644183: replace universal internal-tokenizer prerequisite. Codex CLI 0.174 schema lacks pre-dispatch complete accounting; current authorized runtime has no real signed capacity producer. Existing issuer/bootstrap and Executor invocation identity are still required. Model-neutral local signed-contract fixture is not runtime qualification.",
-        "Owner #532 2026-12-30 20:26:58 and 21:14:53 Rome: outcome-based SPM independent of model/provider; existing issuer/executor/validator and signed per-stage checkpoint, no provider-specific mandatory tokenizer, no duplicate authority. Targeted proof before 21:28:53: optional capacity Authorizer, stage receipt ledger, distinct sealed checkpoint, independent stage tree proof passed; full local stage roundtrip reached checkpoint recovery and exposed undefined digest constant, corrected; owner prohibited further tests after 21:28:53, final roundtrip remains unverified."
+        "Owner #532 2026-12-30 20:26:58 and 21:14:53 Rome: outcome-based SPM independent of model/provider; existing issuer/executor/validator and signed per-stage checkpoint, no provider-specific mandatory tokenizer, no duplicate authority. Targeted proof before 21:28:53: optional capacity Authorizer, stage receipt ledger, distinct sealed checkpoint, independent stage tree proof passed; full local stage roundtrip reached checkpoint recovery and exposed undefined digest constant, corrected; owner prohibited further tests after 21:28:53, final roundtrip remains unverified.",
+        "Owner #532 live 1384f86b native CLI tests execute-advisory and model command forwarding failed because their pre-stage fixtures omitted the now-required repository binding in ExecutorConfig. The same existing exact repository identity is supplied in both fixtures, never weakened in actual Executor. Preserve advisory/no sealed result and explicit model argv contract."
       ],
       "title": "canonical-knowledge-growth-causes-linear-per-task-prompt-growth"
     },
@@ -4304,15 +4308,14 @@
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_actual_owner_disposition_missing_invariant_does_not_show_green",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_old_head_never_shows_green_as_current_disposition",
         "tests/test_knowledge_receipt_adoption_intake.py::TestReceiptCases::test_valid_familyless_owner_disposition_accepts_pending_adjudication",
-        "tests/test_hunter_candidate_admission.py::test_ready_checks_is_not_success_with_no_knowledge_receipt_status",
+        "tests/test_hunter_merge_readiness_v2.py::test_absent_knowledge_receipt_status_is_pending_not_success",
+        "tests/test_hunter_merge_readiness_v2.py::test_missing_knowledge_receipt_fails_closed",
         "tests/test_hunter_knowledge_learning_workflow.py::test_an_abbreviated_correction_sha_is_not_receipt_eligible",
         "tests/test_hunter_merge_readiness_v2.py::test_a_different_prs_status_at_the_same_sha_is_never_consumed",
         "tests/test_hunter_merge_readiness_v2.py::test_a_forged_status_cannot_bypass_a_genuinely_missing_receipt",
         "tests/test_hunter_merge_readiness_v2.py::test_a_stale_success_past_the_freshness_bound_is_pending_not_success",
-        "tests/test_hunter_merge_readiness_v2.py::test_absent_knowledge_receipt_status_is_pending_not_success",
         "tests/test_hunter_merge_readiness_v2.py::test_an_untrusted_publisher_is_never_consumed",
         "tests/test_hunter_merge_readiness_v2.py::test_legacy_pr_with_no_verified_obligation_is_not_retroactively_blocked",
-        "tests/test_hunter_merge_readiness_v2.py::test_missing_knowledge_receipt_fails_closed",
         "tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_also_classifies_the_finding_for_dpm",
         "tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_never_double_classifies_when_the_message_already_carries_the_tag",
         "tests/test_issue_agent_knowledge.py::test_a_matched_family_receipt_never_reclassifies_an_already_classified_finding",
@@ -4644,7 +4647,9 @@
         "mechanism": "cmd_resolve writes a canonical evidence document to an authenticated Actions artifact only after the signed knowledge append and verified thread mutation, and only newly durable resolutions add PR identities. The artifact is keyed by the exact resolver run id and attempt. Hunter Governance Review Reconcile adds the actual `Hunter / Issue Agent Reconcile` workflow_run completion, then reads that run's successful `resolve-finding` job and uniquely named artifact through the authenticated Actions API; `hunter_resolution_reconcile_ingress.select_resolved_pull_requests` verifies the documented job/artifact response shapes, artifact digest, repository, workflow, run id, attempt, HEAD, schema and PR identities, and rejects failure/cancellation/stale/ambiguous/malformed/untrusted data. The newline-separated PR identities are consumed by a real shell `while read` loop. Reconciliation is scoped to those PRs, re-derives each current HEAD from the live PR API, publishes a run/attempt marker at that exact HEAD before invocation, re-reads HEAD after the marker, and passes `--expected-head` so a moved head fails closed. The resolver still holds no `actions: write` and makes no workflow call; the global non-cancelling concurrency group serializes duplicate events; the offset 15-minute Reconcile sweep remains recovery only. Issue Agent Knowledge applies the same handoff contract to its receipt transport: `cmd_knowledge_ingest` emits only the PR identities whose Knowledge Receipt check was successfully published, and the workflow publishes the digest-bound artifact under its own producer identity. Missing, failed, empty or ambiguous output produces no artifact, so readiness stays on the bounded sweep and no producer completion can silently authorize a global sweep. PR #848 live regression: the trusted main workflow defined pr_number as required number, but passing the integer JSON representation elicited a permanent 422 Invalid value for input pr_number and created zero runs. The shared REST transport rejects noncanonical pr_number wire values locally and the orchestrator and Collector both use the same decimal-string encoder. Keep 422 distinct from a run failure or quota event. A2 reuses existing readiness identity artifact with exact target and explicit authenticated pending. Knowledge and Resolve natural events are bounded, no broad scheduled Knowledge/Reconcile sweep; explicit existing owner recovery remains. Scoped governed priority retained; existing protected resolve-finding role has Actions read only, no dispatch or write authority. #532 owner retirement: the existing Readiness consumer now reads the resolver's exact-attempt artifact bytes directly and delegates to the unchanged authenticated ingress verifier; no Reconcile shell, temporary intermediary, extra status marker or parallel authority. Knowledge Receipt remains the existing canonical signed-ledger producer. Historical shell/path traversal protections remain in Git and the existing pure ingress tests."
       },
       "regression_evidence": [
-        "tests/test_hunter_governance_review_v2.py::test_governance_review_defers_mergeability_but_preserves_admission",
+        "tests/test_hunter_merge_readiness_v2.py::test_merge_conflict_blocks",
+        "tests/test_hunter_merge_readiness_v2.py::test_unresolved_mergeability_waits",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_candidate_admission_unknown_or_failed_is_never_ready",
         "tests/test_hunter_readiness_receipt_lifecycle.py::test_no_green_before_verified_receipt",
         "tests/test_hunter_merge_readiness_v2.py::test_one_readiness_proof",
         "tests/test_hunter_merge_readiness_v2.py::test_only_verified_stage_can_turn_green",
@@ -4710,8 +4715,8 @@
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate",
         "tests/test_hunter_merge_readiness_v2.py::test_532_confirmed_core_quota_stops_before_next_candidate",
         "tests/test_hunter_merge_readiness_v2.py::test_532_only_existing_bounded_sweep_can_read_inventory",
-        "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
         "tests/test_hunter_merge_readiness_v2.py::test_532_readiness_keeps_native_event_authority_and_scoped_existing_mutation",
+        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness",
         "tests/test_hunter_github_transport.py::test_usage_summary_counts_exact_repeat_reads_without_disclosing_request",
         "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
         "tests/test_hunter_github_transport.py::test_reconcile_authenticated_read_stop_covers_repository_surface",
@@ -4752,7 +4757,8 @@
         "PR #847, 9667bb6, Codex 5011569040. Target completions compared producer base to live candidate and silently skipped both trusted workflows. Verify producer path, repository ID, main and base SHA separately before comparing the sole associated candidate with live PR HEAD.",
         "PR #847 exact HEAD 0b230ff, Codex finding 5010885677: the collector inventory and other same-repository reads could miss a confirmed core-zero stop signal. Hosted Reconcile now uses the existing transport for shell and child reads, observes the authenticated artifact redirect and preserves exact-token invocation-local fencing; it is not cross-runner quota coordination. An early Bridge pending failure is not a native completion trigger.",
         "issuecomment-8107296425",
-        "issuecomment-8107684152"
+        "issuecomment-8107684152",
+        "Owner #532 23:09:35 Rome: independent Governance status CLI/publisher and Candidate Admission decision CLI removed; current operational callers use canonical Readiness and exact mutation atoms only. Historical root causes remain; obsolete test wrappers superseded by actual current conflict/pending/receipt/mutation/rollback guards, no authority or coverage bypass."
       ],
       "title": "post-resolution-readiness-wakeup-asymmetry"
     },
@@ -5618,8 +5624,9 @@
         "tests/test_issue_575_preventive_obligations.py::test_case_a_surface_bound_signature_identity_collision",
         "tests/test_issue_575_preventive_obligations.py::test_case_b_pagination_budget_does_not_discard_acquired_catalogue",
         "tests/test_issue_575_preventive_obligations.py::test_case_c_explicit_limit_still_obeys_request_budget",
-        "tests/test_hunter_ci_impact.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
-        "tests/test_hunter_ci_impact.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
+        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector",
         "tests/test_issue_575_root_cause_boundaries.py::test_pr788_product_overlay_executes_all_three_selectors",
         "tests/test_issue_575_root_cause_boundaries.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_issue_575_root_cause_boundaries.py::test_missing_focused_test_fails_closed_in_bound_record",
@@ -5630,7 +5637,6 @@
         "tests/test_hunter_canonicalization_receipt_transport.py::test_propose_opens_draft_pr_for_confirmed_finding",
         "tests/test_hunter_ci_impact.py::test_registry_contract_delta_selects_and_enforces_consumers",
         "tests/test_hunter_ci_impact.py::test_registry_obligations_cover_real_applicability_and_producer_contracts",
-        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector",
         "tests/test_hunter_ci_impact.py::test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed",
         "tests/test_hunter_ci_impact.py::test_consumer_selectors_require_safe_committed_family_evidence",
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_hook_repository_binding",
@@ -5646,7 +5652,6 @@
         "tests/test_hunter_ci_impact.py::test_preventive_git_subprocesses_ignore_inherited_writer_identity",
         "tests/test_hunter_ci_impact.py::test_852_nested_identity_consumer_is_selected_without_recursion",
         "tests/test_hunter_ci_impact.py::test_nested_preventive_environment_does_not_inherit_early_suite_plugin",
-        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
         "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
@@ -5674,7 +5679,9 @@
         "Issue #532 Package 1B local tree 1c53b16d: process trace proved #575 explicit changed-path CLI reached canonicalization outer consumer through repository-wide graph. Root red reproduced two obligations from one explicit producer path; corrected to declared scope only and covered by actual CLI regression. Earlier successful batches preserved as partial, no completed exact-tree proof.",
         "PR #861 run 51853019801 artifact 17874164117: live producer emitted eight receipt fields, legacy ledger consumer rejected; exact real producer→consumer regression preserves unadjudicated evidence without adoption. #532 comment 8092212754.",
         "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
-        "Issue #532 comment 8124991505: actual canonicalization batch 2557.50 seconds. Six handoff consumer contracts were selected as nested primary tests; preserve outer exact selector union and use real production receipt identity checks. Test-only transport process doubles remain local, never operational proof."
+        "Issue #532 comment 8124991505: actual canonicalization batch 2557.50 seconds. Six handoff consumer contracts were selected as nested primary tests; preserve outer exact selector union and use real production receipt identity checks. Test-only transport process doubles remain local, never operational proof.",
+        "Owner #532 live 1384f86b plan: test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases failed at line 464 when PO-532-COMPONENT-LOAD-CONTRACT correctly applies to src/hunter/onchain/evidence.py. Preserve PO-575 A-F plus parity and require exact current authored applicability derived independently from declared scopes; fixed historical count is not a valid invariant.",
+        "Terminal 1384f86b native 300 packages, 297 valid, three independent failed packages. The nested onchain CLI record passed actual selectors; stale authored list assertion at line 3727 refused legitimate PO-532-COMPONENT-LOAD-CONTRACT. Instead of repeated nested product validation, preserve actual product obligations and consolidate exact independent scoped selection, real nonrecursive CLI with two selectors+receipt and existing missing-selector refusal; historical selectors explicitly superseded."
       ],
       "title": "non-executable-version-specific-preventive-fixtures"
     },
@@ -6457,10 +6464,9 @@
         "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
         "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
-        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
         "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample",
-        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory",
         "tests/test_engineering_context_authority.py::test_step2a_real_scope_invariants_reach_actual_agent_prompt",
@@ -6608,7 +6614,8 @@
         "Issue #532 owner 15:18:53 Rome: all ten actual terminal failures corrected in authorized source/fixture consumers; 277-package root dcc580049d021a4d41298c08846193dd127acf3abb6b92516fb5085349b8ae1a retained, 13 authenticated source definitions previously verified against staged source corrections. Focused fixture proof only, not current whole-plan, Hosted or operational acceptance.",
         "Issue #532 owner 15:44:09 and 15:49:29 Rome: actual 31b2f68e native terminal 291/291 processed, 290 packages valid, 87 reuse/643 cases, blocked signed root 0c8eb1d8e9be74b00f936dee739bc777fe8532adc09cd6ca8d3854ef550f578c preserved. One stale PluginManager import-time expectation corrected; exact existing helper functions moved (no duplicate) to authorized inert tests/preventive_test_support.py; actual 575 retains Issuer/Mutation and three actual test consumers of _family now use its neutral source. Exact stage diagnostic on 87 affected keys 091411cdcc54b47cb2f5bb00e97dbfae6dd24ae4d199e96b674cef549e21389b: all 87 narrower closures, 86 lose 575/Mutation and engineering test, 84 lose Issuer. Three actual Issuer-related packages retained. Existing DPM positive metadata-equivalence now validates both full Registry generations and retains strict actual-reader equivalence; signed exact applicable package contract still required, invalid registry/byte reader refused. Six targeted actual tests PASS 143.79s; canonical Mypy/Ruff/Black/diff check PASS. Historical evidence mapping relocation outside scope still pending, no whole-cycle or operational acceptance claim.",
         "Issue #532 owner 17:31:33 Rome exact 114-path authorization. Historical data moved from unchanged signed Base historical_finding_coverage inline literal to docs/evidence/historical-findings-579-581-582.json; SHA256 7b09e3d809b8bae6ca1af0c81cd66583cfc1f0f763b6c9dd64cebc68ad9d63b1. Exact typed three-PR/eight-finding mapping equals original AST and coverage function AST unchanged. Existing trusted lifecycle alone reads digest-bound static inventory from its own source checkout, refuses missing or altered bytes, retains exact GitHub identities, Writer provenance and signed append. Focused new test PASS 6.42s, Mypy/Ruff/Black PASS. Historical references are not executable imports. No new authority, gate or compatibility alias; no proof of native reuse or whole-cycle cost until signed plan.",
-        "Issue #532 exact signed plan d009d58199b5685edfa9a62171ce4f6b5e356f06fdc8450042b69bb9c139f9e6: 79 packages/271 cases solely Issue-agent state input changed, all 79 reached Onchain evidence/repository only; authenticated input proof db6239469fdf038de8d296691d5daf7f76836bb97f25a0b2cddfdc4405a8cc20. Same original source blob 7c37da014eaa15bafe183b9a4de5d5fdfdc3ae2a; exact move AST proof 3caa60163037d9a8393c6970c6fac790312f3a2110d5bb90fcfce81c177f9fef. Three signing/domain/redo/tamper cases and one actual Git relocation positive/negative fixture PASS. No reuse assumed before authenticated current plan."
+        "Issue #532 exact signed plan d009d58199b5685edfa9a62171ce4f6b5e356f06fdc8450042b69bb9c139f9e6: 79 packages/271 cases solely Issue-agent state input changed, all 79 reached Onchain evidence/repository only; authenticated input proof db6239469fdf038de8d296691d5daf7f76836bb97f25a0b2cddfdc4405a8cc20. Same original source blob 7c37da014eaa15bafe183b9a4de5d5fdfdc3ae2a; exact move AST proof 3caa60163037d9a8393c6970c6fac790312f3a2110d5bb90fcfce81c177f9fef. Three signing/domain/redo/tamper cases and one actual Git relocation positive/negative fixture PASS. No reuse assumed before authenticated current plan.",
+        "Owner #532 23:09:35 Rome: independent Governance status CLI/publisher and Candidate Admission decision CLI removed; current operational callers use canonical Readiness and exact mutation atoms only. Historical root causes remain; obsolete test wrappers superseded by actual current conflict/pending/receipt/mutation/rollback guards, no authority or coverage bypass."
       ]
     },
     {
@@ -6775,8 +6782,7 @@
         "tests/test_hunter_merge_readiness_v2.py::test_532_owner_guard_refuses_candidate_code_as_its_own_controller",
         "tests/test_hunter_merge_readiness_v2.py::test_532_protected_automatic_ready_uses_existing_mutation_and_never_greenlights_merge",
         "tests/test_hunter_merge_readiness_v2.py::test_532_readiness_keeps_native_event_authority_and_scoped_existing_mutation",
-        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness",
-        "tests/test_hunter_reconcile_recovery.py::test_retired_recovery_cannot_be_an_independent_execution_path"
+        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness"
       ],
       "sources": [
         "Issue #532 owner-approved architecture reform and Issue #844 independent recovery audit at trusted base 67ad7dac; the current recovery deployment remains blocked.",
@@ -7520,7 +7526,7 @@
         "tests/test_hunter_github_transport.py::test_malformed_rate_limit_retry_after_does_not_retry",
         "tests/test_hunter_github_transport.py::test_retry_after_is_not_clipped_to_request_deadline",
         "tests/test_hunter_github_transport.py::test_verified_successful_last_core_request_prevents_followup",
-        "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
+        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness",
         "tests/test_merge_readiness_refresh_contract.py::test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller",
         "tests/test_issue_agent_provisioner.py::test_railway_topology_preserves_startup_failure_before_authorities_start",
         "tests/test_hunter_github_transport.py::test_reconcile_exports_confirmed_quota_only_for_its_job",
@@ -7589,13 +7595,12 @@
         "tests/test_hunter_canonicalization_receipt_transport.py::test_propose_opens_draft_pr_for_confirmed_finding",
         "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector",
         "tests/test_hunter_ci_impact.py::test_candidate_preventive_failure_diagnostic_is_bounded_and_attributed",
-        "tests/test_hunter_ci_impact.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
-        "tests/test_hunter_ci_impact.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
         "tests/test_issue_575_root_cause_boundaries.py::test_pr788_product_overlay_executes_all_three_selectors",
         "tests/test_issue_575_root_cause_boundaries.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
         "tests/test_hunter_ci_impact.py::test_propose_accepts_registry_extension_sharing_preventive_family",
         "tests/test_hunter_canonicalization_receipt_transport.py::test_propose_records_canonicalized_commits_under_the_bound_writer_identity",
-        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure",
         "tests/test_incremental_knowledge_learning.py::test_actual_861_collector_consumer_contract",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_malformed_receipt_metadata",
         "tests/test_incremental_knowledge_learning.py::test_current_observation_rejects_partial_profile",
@@ -7983,7 +7988,6 @@
         "tests/test_hunter_merge_readiness_v2.py::test_532_protected_automatic_ready_uses_existing_mutation_and_never_greenlights_merge",
         "tests/test_hunter_merge_readiness_v2.py::test_532_readiness_keeps_native_event_authority_and_scoped_existing_mutation",
         "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness",
-        "tests/test_hunter_reconcile_recovery.py::test_retired_recovery_cannot_be_an_independent_execution_path",
         "tests/test_issue_agent_authorize.py::test_532_staged_execution_recovers_signed_prefix_and_validates_actual_chain",
         "tests/test_issue_agent_roles.py::test_532_validator_replays_each_stage_tree",
         "tests/test_issue_agent_state.py::test_532_stage_receipt_is_not_mission_completion_and_claims_exact_nonce",
@@ -8231,10 +8235,9 @@
         "tests/test_validation_proof_reuse.py::test_532_shadow_download_binds_archive_id_and_never_forwards_token",
         "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_real_two_head_receipt_and_hostile_fallback",
-        "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_zero_common_digest_does_not_read_source",
         "tests/test_validation_proof_reuse.py::test_532_shadow_zero_prediction_is_not_successful_sample",
-        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_cli_runner_mints_fixed_directory_and_rejects_path_arguments",
         "tests/test_preflight_reuse_decision.py::test_532_shadow_prepare_rejects_preexisting_or_indirected_directory",
         "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success",
@@ -8689,9 +8692,11 @@
       ],
       "kind": "supersession",
       "successors": {
-        "tests/test_hunter_ci_impact.py::test_discovery_preventive_cli_executes_every_mandatory_selector": "5f628789a5028116da9af5340ef4282bbdd9bbf67fe9980144cfaa02563afb41"
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases": "68378f8d388e9049c8150e56cfa4db4683f2c266c462865127239e3acacf77e7",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure": "993d2f74b8e1fb1150b9c38184d490a8ae4c740021de180621247dde648b2754",
+        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector": "24724e05141f7f0816dc8ab5b33a9444148fc99b33e757d9553187da3f84b7a2"
       },
-      "reason": "Existing real product/overlay and DPM contract test transferred to independent integration module; assertions preserved under updated actual fixture/registry topology."
+      "reason": "Existing real product/overlay and DPM contract test transferred to independent integration module; assertions preserved under updated actual fixture/registry topology. Successor consolidated into real current declared-scope and nonrecursive CLI enforcement, preserving independently executed actual product obligations."
     },
     {
       "source": "tests/test_issue_575_preventive_obligations.py::test_inherited_product_overlay_is_ignored_by_preventive_gate",
@@ -8722,9 +8727,11 @@
       ],
       "kind": "supersession",
       "successors": {
-        "tests/test_hunter_ci_impact.py::test_onchain_preventive_cli_executes_every_mandatory_selector": "7ae98941400ba2110add1d5aef152fb9bce282b34014689e05a66a195a319bf4"
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases": "68378f8d388e9049c8150e56cfa4db4683f2c266c462865127239e3acacf77e7",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure": "993d2f74b8e1fb1150b9c38184d490a8ae4c740021de180621247dde648b2754",
+        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector": "24724e05141f7f0816dc8ab5b33a9444148fc99b33e757d9553187da3f84b7a2"
       },
-      "reason": "Existing real product/overlay and DPM contract test transferred to independent integration module; assertions preserved under updated actual fixture/registry topology."
+      "reason": "Existing real product/overlay and DPM contract test transferred to independent integration module; assertions preserved under updated actual fixture/registry topology. Successor consolidated into real current declared-scope and nonrecursive CLI enforcement, preserving independently executed actual product obligations."
     },
     {
       "source": "tests/test_issue_575_preventive_obligations.py::test_pr788_product_overlay_executes_all_three_selectors",
@@ -9323,6 +9330,104 @@
         "tests/test_pr473_trusted_bridge_bootstrap.py::test_canonical_optional_review_requires_exact_authenticated_provenance": "09508bcbe9f3d7eb0a1ba0e9ecf3cad8884dd38a64ca1cde7a9a386ffc866c44"
       },
       "reason": "Temporary bootstrap removed after approved unified Readiness; canonical current authority/provenance and independent protected Base/HEAD plus current-finding contract supersede the retired mechanism, preserving its actual safety purpose."
+    },
+    {
+      "source": "tests/test_hunter_governance_review_v2.py::test_governance_review_defers_mergeability_but_preserves_admission",
+      "source_sha256": [
+        "986404285fabb3c7141f9aab3afad325c5bb0508f583e8a519b2498573f79f50"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_merge_readiness_v2.py::test_merge_conflict_blocks": "63617e504e0d294217a8e6714c310363f39c45972252cef2108c39279e0166cf",
+        "tests/test_hunter_merge_readiness_v2.py::test_unresolved_mergeability_waits": "ebeb5dc04a1dde683df4713beb83c0f421064dc8800df0a0eeda837e8d86fe26",
+        "tests/test_hunter_merge_readiness_v2.py::test_m1_candidate_admission_unknown_or_failed_is_never_ready": "05a3f5aacaa5a62ef28dc3b827dedd9fd0c0f55e9c958734bf30a1025f685114"
+      },
+      "reason": "Owner #532 23:09:35 Rome: independent Governance publisher / Candidate Admission controller retired; current canonical Readiness tests preserve equivalent native conflict, pending, admission and receipt refusal without obsolete wrapper."
+    },
+    {
+      "source": "tests/test_hunter_candidate_admission.py::test_ready_checks_is_not_success_with_no_knowledge_receipt_status",
+      "source_sha256": [
+        "c7879f7fb5094c96a5312054303251b2da2d346bc3651a90bac5c18d2258b5da"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_merge_readiness_v2.py::test_absent_knowledge_receipt_status_is_pending_not_success": "baeae376116e5849d2f9ada8d89db7742f21015f50f4bc1fea80eed48d0fd218",
+        "tests/test_hunter_merge_readiness_v2.py::test_missing_knowledge_receipt_fails_closed": "df13e195abd7f53ef727784a4ff39091294086883b7671eca46aa1ed65077582"
+      },
+      "reason": "Owner #532 23:09:35 Rome: independent Governance publisher / Candidate Admission controller retired; current canonical Readiness tests preserve equivalent native conflict, pending, admission and receipt refusal without obsolete wrapper."
+    },
+    {
+      "source": "tests/test_issue_412_prevention_gate.py::test_pending_review_authority_does_not_redraft_or_fail_candidate_controller",
+      "source_sha256": [
+        "2135762861bdea1ea7b950da1d78dbbe895b5b353debc553b365d909d692865d"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_merge_readiness_v2.py::test_532_only_exact_code_admission_can_change_ready_state": "0ca52848afe01d4619e177a87e5686e1a7372e64ba0cd6e3b70c44b348a27170"
+      },
+      "reason": "Owner #532 23:09:35 Rome: independent Governance publisher / Candidate Admission controller retired; current canonical Readiness tests preserve equivalent native conflict, pending, admission and receipt refusal without obsolete wrapper."
+    },
+    {
+      "source": "tests/test_hunter_ci_impact.py::test_532_shadow_valuation_profile_rejects_changed_code_and_fixture",
+      "source_sha256": [
+        "67a39da75a2b7c573f2f13e174f3127cc1c46d92a6b1303b4ebe1403f215c2ee"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_ci_impact.py::test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_units": "022aa52bdc534c9447e68960c76cc96e6160c93a38f2fd049759ff08314e6040",
+        "tests/test_hunter_ci_impact.py::test_532_shadow_tree_revision_is_closed_and_option_terminated": "8f204c2a203da82dff18355c35ab35b9c14b0f5b859170bf6df916f12c2cd226"
+      },
+      "reason": "Owner #532: obsolete Valuation-only counterfactual observation pin bakes historical 364-file closure at 8a197f0e and cannot attest current candidate. It granted no production proof; generic current exact input/refusal and independent hosted/native validation remain; four actual forged Valuation model/horizon/correlation/ADR tests remain unchanged."
+    },
+    {
+      "source": "tests/test_hunter_candidate_admission.py::test_candidate_admission_schedule_reconciles_late_pre_ready_evidence",
+      "source_sha256": [
+        "019b2c605d2719840003aca592bb321d9804c19afe8edd0bf44872648467ed40",
+        "9f3e88b93dd2eb720c049bbe09978761af2dbff71aabee27fd26d6aa0986cfe0"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_merge_readiness_v2.py::test_532_readiness_keeps_native_event_authority_and_scoped_existing_mutation": "1f2017567924b61be6748d2d996ce0498dae502b9070c9c71db47cdaa47189ce",
+        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness": "0bbe3f2c3d418b82c7c0a7c83df9e8c0ccb8c084054d9a75e08d03d0feb5bea5"
+      },
+      "reason": "Owner #532 23:09:35 Rome: duplicate retired-workflow absence/scheduling and Finalizer route checks consolidated into canonical active controller retirement and native event tests. Existing exact current protections retained."
+    },
+    {
+      "source": "tests/test_hunter_reconcile_recovery.py::test_retired_recovery_cannot_be_an_independent_execution_path",
+      "source_sha256": [
+        "23a0589e971b136ab939731e5880ae536ac6f78c4c6d011ea5e0270c6c8c9568"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_hunter_governance_review_v2.py::test_532_retire_independent_governance_publishers_and_keep_single_readiness": "0bbe3f2c3d418b82c7c0a7c83df9e8c0ccb8c084054d9a75e08d03d0feb5bea5"
+      },
+      "reason": "Owner #532 23:09:35 Rome: duplicate retired-workflow absence/scheduling and Finalizer route checks consolidated into canonical active controller retirement and native event tests. Existing exact current protections retained."
+    },
+    {
+      "source": "tests/test_hunter_ci_impact.py::test_discovery_preventive_cli_executes_every_mandatory_selector",
+      "source_sha256": [
+        "5f628789a5028116da9af5340ef4282bbdd9bbf67fe9980144cfaa02563afb41"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases": "68378f8d388e9049c8150e56cfa4db4683f2c266c462865127239e3acacf77e7",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure": "993d2f74b8e1fb1150b9c38184d490a8ae4c740021de180621247dde648b2754",
+        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector": "24724e05141f7f0816dc8ab5b33a9444148fc99b33e757d9553187da3f84b7a2"
+      },
+      "reason": "Owner #532 23:07 and 23:09: eliminate duplicate nested product validation. Exact native #575 product obligations remain independently executed and signed. Current real scope selection dynamically proves all required discovery/onchain obligations; actual CLI integration executes two independent selectors once, excludes outer recursive consumer, asserts complete no-skip/digest receipt and existing missing-selector refusal. Prior nested Onchain runtime reached PASS before stale frozen list assertion; no real defect hidden."
+    },
+    {
+      "source": "tests/test_hunter_ci_impact.py::test_onchain_preventive_cli_executes_every_mandatory_selector",
+      "source_sha256": [
+        "7ae98941400ba2110add1d5aef152fb9bce282b34014689e05a66a195a319bf4"
+      ],
+      "kind": "supersession",
+      "successors": {
+        "tests/test_issue_575_root_cause_boundaries.py::test_applicable_obligations_select_all_three_cases": "68378f8d388e9049c8150e56cfa4db4683f2c266c462865127239e3acacf77e7",
+        "tests/test_dpm_escape_prevention.py::test_explicit_changed_path_is_not_recursive_prepublication_closure": "993d2f74b8e1fb1150b9c38184d490a8ae4c740021de180621247dde648b2754",
+        "tests/test_hunter_ci_impact.py::test_candidate_refuses_missing_committed_preventive_selector": "24724e05141f7f0816dc8ab5b33a9444148fc99b33e757d9553187da3f84b7a2"
+      },
+      "reason": "Owner #532 23:07 and 23:09: eliminate duplicate nested product validation. Exact native #575 product obligations remain independently executed and signed. Current real scope selection dynamically proves all required discovery/onchain obligations; actual CLI integration executes two independent selectors once, excludes outer recursive consumer, asserts complete no-skip/digest receipt and existing missing-selector refusal. Prior nested Onchain runtime reached PASS before stale frozen list assertion; no real defect hidden."
     }
   ]
 }

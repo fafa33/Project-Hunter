@@ -7,13 +7,10 @@ admission; the separate Draft controller remains defense in depth only.
 
 from __future__ import annotations
 
-import argparse
 import base64
 import hashlib
 import json
-import os
 import re
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -55,7 +52,6 @@ class ConnectorAdmission:
     writer: str = ""
 
 
-CONTEXT = "Hunter Governance Review"
 PRE_PR_WORKFLOW_NAME = "Hunter / Pre-PR Preflight"
 PRE_PR_WORKFLOW_PATH = ".github/workflows/hunter-pre-pr-preflight.yml"
 PREFLIGHT_UPGRADE_STATUS_PREFIX = "Hunter Trusted Preflight Upgrade / PR #"
@@ -167,25 +163,6 @@ def request_global_json(token: str, method: str, path: str) -> Any:
         token=token,
         what=f"{method} {path}",
     )
-
-
-def publish(repository: str, token: str, sha: str, state: str, description: str) -> None:
-    run_id = os.environ.get("GITHUB_RUN_ID") or ""
-    server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
-    target_url = f"{server}/{repository}/actions/runs/{run_id}" if run_id else ""
-    request_json(
-        repository,
-        token,
-        "POST",
-        f"statuses/{sha}",
-        {
-            "state": state,
-            "context": CONTEXT,
-            "description": description[:140],
-            "target_url": target_url,
-        },
-    )
-    print(f"{sha[:10]} {CONTEXT}: {state} — {description[:140]}")
 
 
 def read_mergeability(repository: str, token: str, pr_number: int) -> dict[str, Any]:
@@ -3279,74 +3256,3 @@ def candidate_admission(
             f"Candidate admission blocked: final PR head recheck failed ({type(exc).__name__}: {exc}).",
         )
     return proof_state, proof_description
-
-
-class ReconcileHeadChanged(RuntimeError):
-    """Trusted reconcile invocation no longer matches the controller's PR head."""
-
-
-def review(repository: str, token: str, pr_number: int, expected_head: str | None = None) -> int:
-    pr = read_mergeability(repository, token, pr_number)
-    if pr.get("state") != "open":
-        print(f"PR #{pr_number} is not open; no governance status published.")
-        return 0
-
-    base_ref = str((pr.get("base") or {}).get("ref") or "").strip()
-    if base_ref != "main":
-        print(f"PR #{pr_number} targets {base_ref or 'an unavailable base'}; no governance status published.")
-        return 0
-
-    head_sha = str((pr.get("head") or {}).get("sha") or "").strip()
-    if not head_sha:
-        raise RuntimeError(f"PR #{pr_number} head SHA is unavailable")
-    if expected_head is not None and (not re.fullmatch(r"[0-9a-f]{40}", expected_head) or head_sha != expected_head):
-        raise ReconcileHeadChanged(
-            f"PR #{pr_number} head changed during reconcile; expected {expected_head}, got {head_sha}"
-        )
-
-    disp_ok, disp_msg = check_reviewer_dispositions()
-    if not disp_ok:
-        publish(repository, token, head_sha, "failure", f"Blocking governance finding: {disp_msg}")
-        return 0
-
-    # Report governance admission, not mergeability. The canonical Readiness
-    # evaluator handles unknown/conflicting PRs and GitHub enforces conflicts
-    # at merge. A governance finding still blocks admission independently.
-    admission_state, admission_description = candidate_admission(repository, token, head_sha, pr_number)
-    if admission_state != "success":
-        status_state = "pending" if admission_state == "pending" else "failure"
-        publish(repository, token, head_sha, status_state, admission_description)
-        return 0
-
-    publish(
-        repository,
-        token,
-        head_sha,
-        "success",
-        "Exact-head governance admission passed.",
-    )
-    return 0
-
-
-def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description="Hunter lightweight governance sanity review")
-    result.add_argument("--pr", type=int, required=True)
-    result.add_argument("--repository", required=True)
-    return result
-
-
-def main() -> int:
-    args = parser().parse_args()
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
-    try:
-        return review(args.repository, token, args.pr)
-    except transport.GitHubUnavailable as exc:
-        print(f"Governance review infrastructure unavailable: {exc}", file=sys.stderr)
-        return 1
-    except Exception as exc:
-        print(f"Governance review failed: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

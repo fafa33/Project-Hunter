@@ -1145,51 +1145,6 @@ def test_pr469_zero_reviews_all_checks_green_does_not_require_terminal_review_op
     assert readiness.evaluate(observation).state == "success"
 
 
-def test_zero_external_review_does_not_force_ready_candidate_back_to_draft(monkeypatch):
-    import hunter_candidate_admission as admission
-
-    pr = {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main"}, "node_id": "PR469"}
-    monkeypatch.setattr(core, "read_mergeability", lambda *a: pr)
-    monkeypatch.setattr(core, "candidate_admission", lambda *a: ("success", "deterministic admission verified"))
-    monkeypatch.setattr(admission, "ready_checks", lambda *a: ("success", "deterministic gates green"))
-    transitions = []
-    monkeypatch.setattr(admission, "convert_to_draft", lambda token, node: transitions.append(node) or True)
-    assert admission.enforce_candidate_admission("repo", "token", PR_NUMBER) == 0
-    assert transitions == []
-
-
-def test_pending_admission_keeps_ready_pr_available_to_reviewers(monkeypatch):
-    import hunter_candidate_admission as admission
-
-    pr = {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main"}, "node_id": "PR469"}
-    monkeypatch.setattr(core, "read_mergeability", lambda *a: pr)
-    monkeypatch.setattr(core, "candidate_admission", lambda *a: ("pending", "review authority is unproven"))
-    transitions = []
-    monkeypatch.setattr(admission, "convert_to_draft", lambda token, node: transitions.append(node) or True)
-    assert admission.enforce_candidate_admission("repo", "token", PR_NUMBER) == 0
-    assert transitions == []
-
-
-def test_reviewed_candidate_waits_ready_for_unpublished_security_checks(monkeypatch):
-    import hunter_candidate_admission as admission
-
-    pr = {
-        "state": "open",
-        "draft": False,
-        "head": {"sha": HEAD},
-        "base": {"ref": "main"},
-        "node_id": "PR469",
-        "mergeable": True,
-    }
-    monkeypatch.setattr(core, "read_mergeability", lambda *a: pr)
-    monkeypatch.setattr(core, "candidate_admission", lambda *a: ("success", "valid exact-head review"))
-    monkeypatch.setattr(core, "request_json", lambda *a: {"check_runs": []} if "check-runs" in a[-1] else [])
-    transitions = []
-    monkeypatch.setattr(admission, "convert_to_draft", lambda token, node: transitions.append(node) or True)
-    assert admission.enforce_candidate_admission("repo", "token", PR_NUMBER) == 0
-    assert transitions == []
-
-
 def test_external_structured_review_cannot_claim_another_reviewers_identity(monkeypatch):
     document = _review_document()
     forged = {

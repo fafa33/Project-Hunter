@@ -238,36 +238,13 @@ def test_unknown_code_write_path_is_rejected(monkeypatch, tmp_path) -> None:
 
 
 def test_stale_candidate_admission_event_cannot_draft_newer_head(monkeypatch) -> None:
-    initial = {
-        "state": "open",
-        "draft": False,
-        "node_id": "PR_node",
-        "base": {"ref": "main"},
-        "head": {"sha": HEAD_A},
-    }
-    newer = {
-        "state": "open",
-        "draft": False,
-        "node_id": "PR_node",
-        "base": {"ref": "main"},
-        "head": {"sha": HEAD_B},
-    }
-    reads = iter((initial, newer))
+    initial = {"state": "open", "draft": False, "node_id": "PR_node", "base": {"ref": "main"}, "head": {"sha": HEAD_A}}
+    newer = {**initial, "head": {"sha": HEAD_B}}
+    monkeypatch.setattr(candidate_controller.governance, "read_mergeability", lambda *_args: newer)
     converted: list[str] = []
-
-    monkeypatch.setattr(candidate_controller.governance, "read_mergeability", lambda *_args: next(reads))
-    monkeypatch.setattr(
-        candidate_controller.governance,
-        "candidate_admission",
-        lambda *_args: ("failure", "blocked"),
-    )
     monkeypatch.setattr(candidate_controller, "convert_to_draft", lambda _token, node_id: converted.append(node_id))
-
-    assert (
-        candidate_controller.enforce_candidate_admission(
-            "fafa33/Project-Hunter", "token", 376, expected_head_sha=HEAD_A
-        )
-        == 0
+    assert candidate_controller.demote_unadmitted_candidate(
+        "fafa33/Project-Hunter", "token", 376, initial, "app-token", "blocked"
     )
     assert converted == []
 
@@ -348,46 +325,6 @@ def test_candidate_workflow_ignores_conditional_or_documented_exit_zero(tmp_path
     errors = prevention.validate_candidate_preflight_definition(tmp_path)
 
     assert not any("exit 0" in error for error in errors)
-
-
-def test_governance_required_status_fails_when_candidate_is_unadmitted(monkeypatch) -> None:
-    pr = {
-        "state": "open",
-        "base": {"ref": "main"},
-        "head": {"sha": HEAD_A},
-        "mergeable": True,
-    }
-    published: list[tuple[str, str]] = []
-    monkeypatch.setattr(governance, "read_mergeability", lambda *_args: pr)
-    monkeypatch.setattr(governance, "candidate_admission", lambda *_args: ("failure", "exact-head proof missing"))
-    monkeypatch.setattr(
-        governance,
-        "publish",
-        lambda _repo, _token, _sha, state, description: published.append((state, description)),
-    )
-
-    assert governance.review("fafa33/Project-Hunter", "token", 377) == 0
-    assert published == [("failure", "exact-head proof missing")]
-
-
-def test_governance_required_status_succeeds_only_after_admission(monkeypatch) -> None:
-    pr = {
-        "state": "open",
-        "base": {"ref": "main"},
-        "head": {"sha": HEAD_A},
-        "mergeable": True,
-    }
-    published: list[tuple[str, str]] = []
-    monkeypatch.setattr(governance, "read_mergeability", lambda *_args: pr)
-    monkeypatch.setattr(governance, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(
-        governance,
-        "publish",
-        lambda _repo, _token, _sha, state, description: published.append((state, description)),
-    )
-
-    assert governance.review("fafa33/Project-Hunter", "token", 377) == 0
-    assert published == [("success", "Exact-head governance admission passed.")]
 
 
 def test_trusted_upgrade_separates_untrusted_execution_from_status_write() -> None:

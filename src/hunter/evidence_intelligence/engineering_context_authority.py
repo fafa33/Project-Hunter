@@ -1130,9 +1130,14 @@ def related_test_nodes(
         for selector, node in tests:
             key = f"{name}::{selector}"
             if name in changed:
-                local.add(key)
-                _selection_event(observer, "focused_changed", key, name)
-                continue
+                changed_declarations = (changed_symbols or {}).get(name)
+                if changed_declarations is None or selector.split("::", 1)[0] in changed_declarations:
+                    local.add(key)
+                    _selection_event(observer, "focused_changed", key, name)
+                    continue
+                # Independently changed product symbols are checked below.
+                # Explicit registered obligations and full hosted proof are
+                # never narrowed by this early-focus projection.
             match = contains_affected(node, aliases, direct, origins)
             if match is not None:
                 local.add(key)

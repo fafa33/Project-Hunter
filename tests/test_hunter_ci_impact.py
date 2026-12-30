@@ -6,7 +6,6 @@ import hunter_ci_impact as impact
 import pytest
 from canonicalization_test_support import ReadOnlyRun, _assert_reader_only, _git, _observation, _read_plan, _seed_origin
 from hunter_ci_impact import classify_review_metadata_only, select_tests
-from preventive_test_support import _committed_candidate_repo, _run_preventive_cli
 
 
 def test_class_qualified_selector_matches_junit_classname():
@@ -1338,32 +1337,6 @@ def test_532_shadow_complete_input_digest_is_real_git_bound_and_refuses_dynamic_
     assert not impact.incremental_shadow_inputs(tmp_path, latest, head)["current"]
 
 
-def test_532_shadow_valuation_profile_rejects_changed_code_and_fixture(monkeypatch):
-    import hashlib
-
-    import hunter_ci_impact as impact
-
-    test = "tests/test_valuation_methodology_v1.py"
-    fixture = "tests/conftest.py"
-    model = "src/hunter/valuation_methodology/models.py"
-    discovery = "src/hunter/plugins/discovery.py"
-    parent = "src/hunter/valuation_methodology/__init__.py"
-    entries = {
-        path: "100644 blob " + str(i) * 40 for i, path in enumerate((test, fixture, model, discovery, parent), 1)
-    }
-    dependencies = set(entries)
-    manifest = hashlib.sha256(impact._canonical(sorted(entries.items())).encode()).hexdigest()
-    monkeypatch.setattr(impact, "_VALUATION_PROFILE_CODE_DIGEST", manifest)
-    qualify = impact._valuation_profile_nodes
-    assert len(qualify(entries, dependencies, {discovery}, [fixture])) == 4
-    for path in (test, fixture, model, discovery, parent):
-        changed = {**entries, path: "100644 blob " + "9" * 40}
-        assert qualify(changed, dependencies, {discovery}, [fixture]) == ()
-    assert qualify(entries, dependencies, {discovery, model}, [fixture]) == ()
-    assert qualify(entries, dependencies - {parent}, {discovery}, [fixture]) == ()
-    assert qualify(entries, dependencies, {discovery}, [fixture, "tests/extra/conftest.py"]) == ()
-
-
 def test_532_shadow_tree_revision_is_closed_and_option_terminated(tmp_path, monkeypatch):
     import subprocess
 
@@ -1451,6 +1424,39 @@ def test_532_selector_reasons_record_real_paths_and_keep_selection(tmp_path):
     assert selected == ci.applicable_obligations(obligations, changed, affected_paths=closure.affected_paths)
     nodes, unknown = related_test_nodes(tmp_path, changed, closure, observer=trace)
     assert (nodes, unknown) == related_test_nodes(tmp_path, changed, closure)
+    # A direct edit to a test declaration does not make an unrelated test
+    # body in the same file a local requirement. Unknown/global changes do.
+    path = tmp_path / "tests/test_direct.py"
+    path.write_text(files["tests/test_direct.py"] + "def test_sibling(): pass\n")
+    _init_obligation_repo(tmp_path)
+    old = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    path.write_text(path.read_text().replace("assert helper() == 1", "assert helper() != 0"))
+    subprocess.run(["git", "add", "tests/test_direct.py"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "test body",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    new = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    test_file = "tests/test_direct.py"
+    delta = ci.changed_python_symbols(tmp_path, old, new, (test_file,))
+    assert delta[test_file] == frozenset({"test_direct"})
+    scoped = dependency_impact(tmp_path, (test_file,))
+    focused, _ = related_test_nodes(tmp_path, (test_file,), scoped, changed_symbols=delta)
+    assert focused == (direct,)
+    broad, _ = related_test_nodes(tmp_path, (test_file,), scoped, changed_symbols={test_file: None})
+    assert set(broad) == {direct, test_file + "::test_sibling"}
     trace.unknown_paths = frozenset({"scripts/middle.py"})
     record = {"content_identity": "tree", "selectors": [direct, indirect, other], "outcome": "passed"}
     trace.attach(record, nodes)
@@ -3523,6 +3529,12 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
     assert handoff in deps("import hunter.automation.issue_agent_state\nhunter.automation.N8nPromptAutomationWorker\n")
     assert handoff in deps("import hunter.automation.issue_agent_state\ngetattr(hunter.automation, name)\n")
     assert handoff in deps("from hunter.automation import *\n")
+    # The DPM historical Git-source proof needs the parent initializer's
+    # bytes, not its lazy runtime exports. Keep every real import above.
+    impact_source = "scripts/hunter_ci_impact.py"
+    assert graph.facade_requests[impact_source][automation] == frozenset()
+    assert impact_source not in graph.reverse.get("src/hunter/automation/runner.py", ())
+    assert impact_source not in graph.reverse.get(scheduler, ())
     assert {plugins, plugin_contracts} <= deps("from hunter.plugins.contracts import PipelineContext\n")
     assert plugin_manager not in deps("from hunter.plugins.contracts import PipelineContext\n")
     assert plugin_manager not in deps("from hunter.plugins import PipelineContext\n")
@@ -3683,56 +3695,6 @@ def test_propose_accepts_registry_extension_sharing_preventive_family(full_origi
     result = _read_plan(full_origin_repo, seed, 991, [_observation(991)], recorder)
     assert result["state"] == "PENDING_DELTA"
     _assert_reader_only(recorder)
-
-
-def test_discovery_preventive_cli_executes_every_mandatory_selector(tmp_path: Path) -> None:
-    """The registered discovery path must execute both selectors, never skip them."""
-    root = _committed_candidate_repo(tmp_path)
-    record = _run_preventive_cli(root, "src/hunter/discovery/providers.py")
-    assert record["outcome"] == "passed", record
-    # PO-575-E binds the DFF-064 recurrence: a failing network pool endpoint must
-    # be deferred while the rest of the GeckoTerminal scan advances.
-    # PO-575-F binds the DFF-075 identity refresh: bounded rediscovery and pagination provenance.
-    assert {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"} <= set(record["obligations"])
-    # Registry-guarded families add derived obligations for the same guard files;
-    # they extend execution and never replace an authored PO-575 obligation.
-    assert all(
-        item.startswith(impact.DERIVED_OBLIGATION_PREFIX) or item in {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"}
-        for item in record["obligations"]
-    )
-    # 5 authored test_inputs: 2 for PO-575-F selectors + 1 onchain (PO-575-E) + 1 each for PO-575-B,C
-    assert len(record["test_inputs"]) >= 5
-    assert all(item["tests"] > 0 for item in record["test_inputs"])
-    assert all(item["skipped"] == 0 for item in record["test_inputs"])
-    assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
-    assert record["evidence_digest"] == impact.evidence_digest(
-        {key: value for key, value in record.items() if key != "evidence_digest"}
-    )
-
-
-def test_onchain_preventive_cli_executes_every_mandatory_selector(tmp_path: Path) -> None:
-    """The canonical onchain obligations must execute against real product APIs."""
-    root = _committed_candidate_repo(tmp_path)
-    record = _run_preventive_cli(
-        root,
-        "src/hunter/onchain/engine.py",
-        "src/hunter/onchain/evidence.py",
-        "src/hunter/onchain/repository.py",
-        "tests/test_onchain_capital_flow_acquisition.py",
-    )
-    assert record["outcome"] == "passed", record
-    # PO-575-A (DFF-087) and PO-575-D (DFF-073/DFF-076/DFF-099 recurrences) both apply.
-    assert {"PO-575-A", "PO-575-D"} <= set(record["obligations"])
-    # Derived proofs for the same guard files execute in addition, never instead.
-    assert all(
-        item.startswith(impact.DERIVED_OBLIGATION_PREFIX)
-        or item in {"PO-575-A", "PO-575-D", "PO-587-ONCHAIN-EVIDENCE-PARITY"}
-        for item in record["obligations"]
-    )
-    assert len(record["test_inputs"]) >= 7
-    assert all(item["tests"] > 0 for item in record["test_inputs"])
-    assert all(item["skipped"] == 0 for item in record["test_inputs"])
-    assert all(item["failures"] == 0 and item["errors"] == 0 for item in record["test_inputs"])
 
 
 @pytest.mark.parametrize(

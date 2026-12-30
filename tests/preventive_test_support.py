@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -64,26 +61,6 @@ def _committed_candidate_repo(tmp_path: Path) -> Path:
         check=True,
     )
     return destination
-
-
-def _run_preventive_cli(root: Path, *changed_paths: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    command = [
-        sys.executable,
-        "scripts/hunter_preventive_obligations.py",
-        "--root",
-        str(root),
-    ]
-    for path in changed_paths:
-        command.extend(("--changed-path", path))
-    completed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False, env=env)
-    payload = next(
-        line.split(": ", 1)[1]
-        for line in completed.stdout.splitlines()
-        if line.startswith("[Hunter Preventive Obligations] ")
-    )
-    record = json.loads(payload)
-    assert completed.returncode == int(record["exit_code"]), completed.stderr
-    return record
 
 
 def _family(

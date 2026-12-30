@@ -37,91 +37,6 @@ def _pr(mergeable: bool | None) -> dict:
     }
 
 
-def test_governance_review_ignores_process_metadata(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(True))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-
-    assert published[0][3] == "success"
-
-
-@pytest.mark.parametrize("mergeable", [False, None])
-@pytest.mark.parametrize("admission", ["success", "failure", "pending"])
-def test_governance_review_defers_mergeability_but_preserves_admission(monkeypatch, mergeable, admission):
-    published = []
-    calls = []
-
-    def read_pr(*args):
-        calls.append(args)
-        return _pr(mergeable)
-
-    monkeypatch.setattr(core, "request_json", read_pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (True, "no validated open finding"))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: (admission, "exact-head evidence"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert len(calls) == 1
-    assert len(published) == 1
-    assert published[0][2:4] == (HEAD, admission)
-
-    readiness = importlib.import_module("hunter_merge_readiness_v2")
-    assert readiness.evaluate(type("PR", (), {"draft": False, "mergeable": mergeable})()).state == (
-        "failure" if mergeable is False else "pending"
-    )
-
-
-def test_governance_review_skips_non_main_target(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["base"]["ref"] = "release"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_skips_disposition_check_for_closed_pr(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["state"] = "closed"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_skips_disposition_check_for_non_main_pr(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["base"]["ref"] = "release"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_fails_closed_for_open_main_pr_with_unresolved_disposition(monkeypatch):
-    published = []
-    pr = _pr(True)
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert len(published) == 1
-    assert published[0][3] == "failure"
-    assert "Unresolved finding RFD-ERR" in published[0][4]
-
-
 def test_candidate_admission_tests_first_red_success_stays_draft(monkeypatch):
     monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, (), None))
     monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("tests-first-red", None))
@@ -573,21 +488,6 @@ def test_import_ordering_recurrence_prh001_cannot_reach_admitted_candidate_witho
     assert "no verified pre-push ingress signature" in description
 
 
-def test_legitimate_api_only_read_review_metadata_operations_allowed(monkeypatch) -> None:
-    published = []
-
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(True))
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (True, ""))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    result = core.review("fafa33/Project-Hunter", "token", 501)
-
-    assert result == 0
-    assert len(published) == 1
-    assert published[0][3] == "success"
-
-
 def test_malformed_commit_range_sha_fails_closed(monkeypatch) -> None:
     state, description = _admission(monkeypatch, [{"sha": "not-a-sha"}, _signed(HEAD)])
 
@@ -897,24 +797,6 @@ def test_copilot_clear_review_is_adoptable_via_governance_path(monkeypatch):
     assert ack["head_sha"] == HEAD
     assert ack["claims_id"] == claims_id
     assert ack["verdict"] == "clear"
-
-
-def test_reconcile_expected_head_rejects_raced_governance_before_status_write(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda *_args: _pr(True))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-    with pytest.raises(core.ReconcileHeadChanged):
-        core.review("fafa33/Project-Hunter", "token", 501, expected_head="a" * 40)
-    assert published == []
-
-
-def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda *_args: _pr(False))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-    assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
-    assert published[0][2] == HEAD
 
 
 @pytest.mark.parametrize(
@@ -1398,3 +1280,14 @@ def test_532_retire_independent_governance_publishers_and_keep_single_readiness(
     assert "Hunter / Trusted Preflight Upgrade" in readiness
     assert "Hunter / Issue Agent Knowledge" in readiness
     assert "ref: ${{ github.workflow_sha }}" in readiness and "persist-credentials: false" in readiness
+    assert all(not hasattr(core, name) for name in ("review", "publish", "parser", "main", "ReconcileHeadChanged"))
+    import hunter_candidate_admission as mutation
+
+    assert all(
+        not hasattr(mutation, name) for name in ("enforce_candidate_admission", "ready_checks", "parser", "main")
+    )
+    assert callable(mutation.promote_verified_candidate) and callable(mutation.demote_unadmitted_candidate)
+    assert not (workflows / "hunter-candidate-admission.yml").exists()
+    assert not (root / "scripts/hunter_reconcile_recovery.py").exists()
+    assert "hunter_writer_commit_finalizer.py" in (root / ".githooks/pre-commit").read_text()
+    assert "hunter_pre_ready_review as review" in (root / "scripts/hunter_writer_commit_finalizer.py").read_text()

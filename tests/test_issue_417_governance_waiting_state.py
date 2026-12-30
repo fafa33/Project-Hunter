@@ -413,44 +413,6 @@ def test_merge_readiness_still_passes_a_successful_governance_status() -> None:
     assert readiness.evaluate(_readiness_observation({"id": 99, "state": "success"})).state == "success"
 
 
-def test_candidate_admission_controller_keeps_a_waiting_head_ready(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Pending exact-head proof grants no merge authority but must not disable Ready-only reviewers."""
-    import hunter_candidate_admission as controller
-
-    drafted: list[str] = []
-    monkeypatch.setattr(
-        controller.governance,
-        "read_mergeability",
-        lambda *_a: {
-            "state": "open",
-            "draft": False,
-            "base": {"ref": "main"},
-            "head": {"sha": HEAD},
-            "node_id": "PR_1",
-        },
-    )
-    monkeypatch.setattr(
-        controller.governance,
-        "candidate_admission",
-        lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
-    )
-
-    def record_draft(*_args: Any) -> bool:
-        drafted.append("drafted")
-        return True
-
-    monkeypatch.setattr(controller, "convert_to_draft", record_draft)
-
-    result = controller.enforce_candidate_admission(REPO, "token", PR, HEAD)
-    output = capsys.readouterr().out
-
-    assert result == 0
-    assert drafted == []
-    assert "candidate admission is pending" in output
-
-
 def test_m3_superseded_active_attempt_cannot_keep_candidate_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(
         monkeypatch,

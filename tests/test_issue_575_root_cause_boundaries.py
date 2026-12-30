@@ -461,7 +461,7 @@ def test_applicable_obligations_select_all_three_cases() -> None:
     )
     selected = {str(item["id"]) for item in ci_impact.applicable_obligations(obligations, changed)}
     authored = {item for item in selected if not item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)}
-    assert authored == {
+    known = {
         "PO-575-A",
         "PO-575-B",
         "PO-575-C",
@@ -470,6 +470,41 @@ def test_applicable_obligations_select_all_three_cases() -> None:
         "PO-575-F",
         "PO-587-ONCHAIN-EVIDENCE-PARITY",
     }
+    # Canonical knowledge grows. Every historic obligation remains required;
+    # newer authored obligations must match the declared scope, not a frozen
+    # list of IDs from #575. This never waives any selected regression.
+    assert known <= authored
+    scoped = {
+        str(item["id"])
+        for item in obligations
+        if not str(item["id"]).startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)
+        and any(
+            path == entry.rstrip("/") or path.startswith(entry.rstrip("/") + "/")
+            for path in changed
+            for entry in item["changed_paths"]
+        )
+    }
+    assert authored == scoped
+    for paths, required in (
+        (changed[:2], {"PO-575-A", "PO-575-D", "PO-587-ONCHAIN-EVIDENCE-PARITY"}),
+        (changed[2:], {"PO-575-B", "PO-575-C", "PO-575-E", "PO-575-F"}),
+    ):
+        actual = {
+            str(item["id"])
+            for item in ci_impact.applicable_obligations(obligations, paths)
+            if not str(item["id"]).startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)
+        }
+        assert required <= actual
+        assert actual == {
+            str(item["id"])
+            for item in obligations
+            if not str(item["id"]).startswith(ci_impact.DERIVED_OBLIGATION_PREFIX)
+            and any(
+                path == entry.rstrip("/") or path.startswith(entry.rstrip("/") + "/")
+                for path in paths
+                for entry in item["changed_paths"]
+            )
+        }
     # The same files are guard implementations: their registered families are
     # enforced by derived obligations in addition to the authored PO-575 proof.
     assert any(item.startswith(ci_impact.DERIVED_OBLIGATION_PREFIX) for item in selected)

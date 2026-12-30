@@ -1948,3 +1948,47 @@ def test_532_owner_guard_refuses_candidate_code_as_its_own_controller(monkeypatc
     monkeypatch.setattr(core, "_merge_completion", lambda *a, **k: pytest.fail("candidate became its own authority"))
     verdict = core.owner_merge_guard(501)
     assert not verdict.accepted and verdict.state == "UNTRUSTED_CONTROLLER"
+
+
+@pytest.mark.parametrize(
+    ("draft", "verdict", "admission_state"),
+    [
+        (True, "pending", "pending"),
+        (True, "failure", "failure"),
+        (False, "pending", "pending"),
+        (False, "failure", "pending"),
+    ],
+)
+def test_532_only_exact_code_admission_can_change_ready_state(monkeypatch, draft, verdict, admission_state):
+    from types import SimpleNamespace
+
+    import hunter_candidate_admission as mutation
+
+    head, base = "a" * 40, "b" * 40
+    observed = SimpleNamespace(
+        draft=draft, _pr={"draft": draft}, review_admission=(admission_state, "protected evidence")
+    )
+    receipt = {"controller_sha": base, "run_id": 88, "run_attempt": 1, "receipts": []}
+    monkeypatch.setattr(core, "_owner_receipt_run", lambda: receipt)
+    monkeypatch.setattr(core, "candidate_prs", lambda: (501,))
+    monkeypatch.setenv("HUNTER_APP_MUTATION_TOKEN", "scoped-token")
+    monkeypatch.setattr(
+        core,
+        "decide",
+        lambda number, **kw: (
+            kw["observations"].append(observed) or (head, core.Decision(verdict, "protected evidence"))
+        ),
+    )
+    monkeypatch.setattr(
+        core,
+        "_merge_completion",
+        lambda *_a, **_kw: core.CompletionVerdict(False, "COMPLETION_REJECTED", "protected evidence", verdict),
+    )
+    monkeypatch.setattr(mutation, "promote_verified_candidate", lambda *_: pytest.fail("unproved Ready mutation"))
+    monkeypatch.setattr(
+        mutation, "demote_unadmitted_candidate", lambda *_: pytest.fail("pending admission must not redraft")
+    )
+    publications = []
+    monkeypatch.setattr(core, "publish", lambda sha, decision, **kw: publications.append((sha, decision.state)))
+    assert core.main() == 0
+    assert publications == [(head, verdict)]
