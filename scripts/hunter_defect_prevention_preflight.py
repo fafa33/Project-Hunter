@@ -859,13 +859,16 @@ def validate_historical_defect_backfill() -> list[str]:
 
 # Issue #532, owner comment 8192644183. The protected precursor itself
 # leaves the installed policy byte-for-byte unchanged. That legacy baseline
-# is not an alternate future contract: it is accepted only while the
-# protected checkout still carries exactly that same policy.
+# is not an alternate future contract: only its exact Ready/admission
+# contracts may match the protected checkout. Independent policy sections
+# continue through their existing semantic validators.
 def _unchanged_protected_ready_baseline(policy: dict[str, Any]) -> bool:
     try:
         protected = _load_object(Path(__file__).resolve().parents[1] / "docs" / "CODE_WRITE_POLICY.json")
         return (
-            policy == protected
+            policy["review_progression"] == protected["review_progression"]
+            and policy["connector_write_ingress"]["hosted_admission"]
+            == protected["connector_write_ingress"]["hosted_admission"]
             and protected["review_progression"]["auto_ready"] is False
             and "Pre-PR Preflight" in protected["review_progression"]["ready_requires"]
             and protected["connector_write_ingress"]["hosted_admission"]["auto_ready"] is False
