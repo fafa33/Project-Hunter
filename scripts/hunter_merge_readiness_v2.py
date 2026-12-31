@@ -603,14 +603,33 @@ def unresolved_review_threads(pr_number: int) -> tuple[str, ...]:
             _REVIEW_THREADS_QUERY,
             {"owner": owner, "name": name, "number": int(pr_number), "after": cursor},
         )
-        threads = (((data or {}).get("repository") or {}).get("pullRequest") or {}).get("reviewThreads") or {}
-        for index, node in enumerate(threads.get("nodes") or []):
-            if not node.get("isResolved"):
-                unresolved.append(str(node.get("id") or f"thread:{index}"))
-        page_info = threads.get("pageInfo") or {}
-        if not page_info.get("hasNextPage"):
+        repository = data.get("repository") if isinstance(data, dict) else None
+        pull = repository.get("pullRequest") if isinstance(repository, dict) else None
+        threads = pull.get("reviewThreads") if isinstance(pull, dict) else None
+        nodes = threads.get("nodes") if isinstance(threads, dict) else None
+        page_info = threads.get("pageInfo") if isinstance(threads, dict) else None
+        if (
+            not isinstance(nodes, list)
+            or not isinstance(page_info, dict)
+            or type(page_info.get("hasNextPage")) is not bool
+        ):
+            raise ValueError("Current review-thread evidence unavailable or malformed")
+        for node in nodes:
+            if (
+                not isinstance(node, dict)
+                or not isinstance(node.get("id"), str)
+                or not node["id"]
+                or type(node.get("isResolved")) is not bool
+            ):
+                raise ValueError("Current review-thread evidence unavailable or malformed")
+            if not node["isResolved"]:
+                unresolved.append(node["id"])
+        if not page_info["hasNextPage"]:
             return tuple(unresolved)
-        cursor = page_info.get("endCursor")
+        next_cursor = page_info.get("endCursor")
+        if not isinstance(next_cursor, str) or not next_cursor or next_cursor == cursor:
+            raise ValueError("Review-thread pagination evidence unavailable")
+        cursor = next_cursor
 
 
 def changes_requested_reviewers(pr_number: int) -> tuple[str, ...]:

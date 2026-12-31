@@ -864,7 +864,7 @@ def test_a_running_parallel_trusted_proof_is_still_reported_as_waiting(monkeypat
     """
     _install(monkeypatch, statuses=[], runs={"workflow_runs": [_active_run()]})
 
-    assert governance.read_trusted_upgrade_status(REPO, "token", HEAD, PR) == (
+    assert governance.read_verified_upgrade_status(REPO, "token", HEAD, PR) == (
         "pending",
         governance.TRUSTED_PROOF_WAITING_DESCRIPTION,
     )
@@ -872,7 +872,7 @@ def test_a_running_parallel_trusted_proof_is_still_reported_as_waiting(monkeypat
 
 def test_waiting_still_satisfies_neither_admission_nor_merge_readiness(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, statuses=[], runs={"workflow_runs": [_active_run()]})
-    state, _description = governance.read_trusted_upgrade_status(REPO, "token", HEAD, PR)
+    state, _description = governance.read_verified_upgrade_status(REPO, "token", HEAD, PR)
 
     assert state != "success"
 
@@ -898,7 +898,7 @@ def test_waiting_still_satisfies_neither_admission_nor_merge_readiness(monkeypat
 def test_no_eligible_trusted_run_is_still_a_missing_proof(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, statuses=[], runs={"workflow_runs": []})
 
-    state, description = governance.read_trusted_upgrade_status(REPO, "token", HEAD, PR)
+    state, description = governance.read_verified_upgrade_status(REPO, "token", HEAD, PR)
 
     assert state == "missing"
     assert "missing" in description
@@ -907,7 +907,7 @@ def test_no_eligible_trusted_run_is_still_a_missing_proof(monkeypatch: pytest.Mo
 def test_a_foreign_head_run_never_becomes_a_wait_for_this_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, statuses=[], runs={"workflow_runs": [_active_run(head_sha="b" * 40)]})
 
-    state, _description = governance.read_trusted_upgrade_status(REPO, "token", HEAD, PR)
+    state, _description = governance.read_verified_upgrade_status(REPO, "token", HEAD, PR)
 
     assert state == "missing"
 

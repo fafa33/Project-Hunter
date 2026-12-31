@@ -3239,6 +3239,7 @@ def _local_preventive_delta(
     head: str,
     *,
     definition_gate: Callable[[str], bool] | None = None,
+    trusted_base: str | None = None,
 ) -> tuple[frozenset[str], bool]:
     """The existing DPM delta is the local checkpoint invalidation authority.
 
@@ -3254,7 +3255,33 @@ def _local_preventive_delta(
     try:
         # Source Git object/signature/ancestry were checked by the receipt reader.
         if receipts._run_preventive_git(workspace, "rev-list", "--merges", f"{source}..{head}"):
-            return frozenset(), True
+            # A signed source and the current exact governed Base are already
+            # authenticated by LocalPreventiveRun. Only a forward integration
+            # of that Base may contain merges: all other merged side histories
+            # remain unproven, not a local evidence exemption.
+            if (
+                trusted_base is None
+                or not receipts.is_object_sha(trusted_base)
+                or receipts._run_preventive_git(workspace, "merge-base", source, head) != source
+                or receipts._run_preventive_git(workspace, "merge-base", trusted_base, head) != trusted_base
+            ):
+                return frozenset(), True
+            outside = receipts._run_preventive_git(
+                workspace, "rev-list", "--merges", f"{source}..{head}", "--not", trusted_base
+            ).splitlines()
+            if len(outside) > 1:
+                return frozenset(), True
+            if outside:
+                parents = receipts._run_preventive_git(
+                    workspace, "rev-list", "--parents", "-n", "1", outside[0]
+                ).split()
+                if (
+                    len(parents) != 3
+                    or parents[0] != outside[0]
+                    or parents[2] != trusted_base
+                    or receipts._run_preventive_git(workspace, "merge-base", source, parents[1]) != source
+                ):
+                    return frozenset(), True
         raw = receipts._run_preventive_git(
             workspace, "diff", "--raw", "-z", "-M", "--abbrev=40", "--no-color", source, head, "--"
         )
@@ -4782,6 +4809,7 @@ def execute_obligations(
                 source,
                 incremental.head,
                 definition_gate=incremental.definition_compatible_source,
+                trusted_base=incremental.base,
             )
             incremental.package_delta_resolver = lambda source, manifest: _local_functional_package_delta(
                 workspace, preventive_snapshot, source, incremental.head, manifest

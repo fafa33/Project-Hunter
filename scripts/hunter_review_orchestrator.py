@@ -1660,7 +1660,7 @@ def review_request_state(repository: str, token: str, pr_number: int, head_sha: 
         # stays terminal for this head.
         prerequisite_state = "review-opportunity"
     else:
-        preflight_state, preflight_reason = governance.read_trusted_upgrade_status(
+        preflight_state, preflight_reason = governance.read_verified_upgrade_status(
             repository, token, head_sha, pr_number
         )
         if preflight_state != "success":

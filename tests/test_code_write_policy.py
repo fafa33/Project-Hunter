@@ -185,6 +185,60 @@ def test_defect_prevention_guard_validates_code_write_policy() -> None:
     assert prevention.validate_code_write_policy() == []
 
 
+@pytest.mark.parametrize("mutation", ["legacy_ready", "missing_native", "missing_owner", "auto_merge"])
+def test_532_stage_two_requires_exact_code_contract(monkeypatch, tmp_path, mutation) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    target = tmp_path / "CODE_WRITE_POLICY.json"
+    monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert prevention.validate_code_write_policy() == []
+
+    progression = policy["review_progression"]
+    if mutation == "legacy_ready":
+        progression["auto_ready"] = False
+        progression["ready_requires"] = "successful exact-head Pre-PR Preflight"
+        policy["connector_write_ingress"]["hosted_admission"]["auto_ready"] = False
+        expected = "exact-code admission"
+    elif mutation == "missing_native":
+        progression["ready_requires"] = progression["ready_requires"].replace(
+            "green required native code/security checks", ""
+        )
+        expected = "native protection"
+    elif mutation == "missing_owner":
+        progression["ready_requires"] = progression["ready_requires"].replace(
+            "owner authorization alone permits Merge", ""
+        )
+        expected = "native protection"
+    else:
+        policy["connector_write_ingress"]["hosted_admission"]["auto_merge"] = True
+        expected = "automatic merge"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert any(expected in error for error in prevention.validate_code_write_policy())
+
+
+@pytest.mark.parametrize("section", ["ready", "admission"])
+def test_532_stage_two_rejects_same_file_policy_mutation(monkeypatch, tmp_path, section) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    script = tmp_path / "scripts" / "hunter_defect_prevention_preflight.py"
+    target = tmp_path / "docs" / "CODE_WRITE_POLICY.json"
+    target.parent.mkdir()
+    script.parent.mkdir()
+    monkeypatch.setattr(prevention, "__file__", str(script))
+    monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert prevention.validate_code_write_policy() == []
+
+    # Ordinary checkout: no legacy exemption, including when paths coincide.
+    if section == "ready":
+        policy["review_progression"]["ready_requires"] = "Pre-PR Preflight (not bound to any HEAD)"
+        expected = "Ready progression must require exact Trusted proof"
+    else:
+        policy["connector_write_ingress"]["hosted_admission"]["status_context_prefix"] = "Untrusted status / PR #"
+        expected = "connector write ingress must name the trusted hosted exact-head proof status"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert any(expected in error for error in prevention.validate_code_write_policy())
+
+
 def test_governance_recovery_contract_preserves_independence_and_existing_authority() -> None:
     policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
     contract = policy["governance_recovery"]

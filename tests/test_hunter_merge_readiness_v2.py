@@ -90,13 +90,67 @@ def test_unresolved_mergeability_waits(monkeypatch):
 
 
 def test_unresolved_review_thread_blocks(monkeypatch):
-    _install_green(monkeypatch)
-    monkeypatch.setattr(core, "unresolved_review_threads", lambda _number: ("thread-1",))
+    read_threads = core.unresolved_review_threads
+    monkeypatch.setattr(core, "REPO", "fafa33/Project-Hunter")
+    pr = _pr() | {"base": {"sha": "b" * 40, "ref": "main"}}
+    _install_green(monkeypatch, pr)
+    monkeypatch.setattr(core, "unresolved_review_threads", read_threads)
+    resolved = False
+    receipt = "success"
+    malformed = False
 
-    _sha, decision = core.decide(501)
+    def graphql(*_args):
+        if malformed:
+            return {"repository": {"pullRequest": None}}
+        return {
+            "repository": {
+                "pullRequest": {
+                    "reviewThreads": {
+                        "nodes": [{"id": "thread-1", "isResolved": resolved}],
+                        "pageInfo": {"hasNextPage": False},
+                    }
+                }
+            }
+        }
 
-    assert decision.state == "failure"
-    assert "Unresolved review threads" in decision.description
+    monkeypatch.setattr(core, "graphql_json", graphql)
+    monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda *_a, **_kw: (receipt, "current receipt"))
+    sha, blocked = core.decide(501)
+    assert blocked.state == "failure"
+    assert blocked.description == "Unresolved review threads remain: 1."
+
+    writes = []
+    previous = {"context": core.CONTEXT, "state": "success", "description": "Ready"}
+
+    def publish_request(method, path, payload=None):
+        if method == "GET":
+            return {"statuses": [previous]}
+        writes.append(payload)
+        return payload
+
+    monkeypatch.setattr(core, "request_json", publish_request)
+    core.publish(sha, blocked)
+    assert writes[-1]["state"] == "failure" and "Unresolved review threads" in writes[-1]["description"]
+
+    # The next native Knowledge notification or bounded scheduled recovery
+    # rereads the same PR/HEAD and does not retain the old finding status.
+    monkeypatch.setattr(core, "request_json", lambda *_a, **_kw: pr)
+    resolved = True
+    receipt = "pending"
+    same_sha, pending = core.decide(501)
+    assert same_sha == sha and pending.state == "pending" and "Knowledge Receipt" in pending.description
+    previous.update(writes[-1])
+    monkeypatch.setattr(core, "request_json", publish_request)
+    core.publish(sha, pending)
+    assert writes[-1]["state"] == "pending" and "Knowledge Receipt" in writes[-1]["description"]
+
+    monkeypatch.setattr(core, "request_json", lambda *_a, **_kw: pr)
+    receipt = "success"
+    same_sha, ready = core.decide(501)
+    assert same_sha == sha and ready.state == "success"
+    malformed = True
+    with pytest.raises(ValueError, match="review-thread evidence"):
+        read_threads(501)
 
 
 def test_no_codex_review_on_current_head_blocks(monkeypatch):

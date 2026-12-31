@@ -1242,7 +1242,7 @@ def verify_code_write_ingress_provenance(
         proof_state, proof_description = (
             trusted_proof()
             if trusted_proof is not None
-            else read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            else read_verified_upgrade_status(repository, token, head_sha, pr_number)
         )
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
@@ -1294,7 +1294,7 @@ def verify_code_write_ingress_provenance(
         proof_state, proof_description = (
             trusted_proof()
             if trusted_proof is not None
-            else read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            else read_verified_upgrade_status(repository, token, head_sha, pr_number)
         )
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
@@ -1854,7 +1854,7 @@ def is_trusted_upgrade_run_bound_to(run: Any, head_sha: str, pr_number: int) -> 
     )
 
 
-def read_active_trusted_upgrade_run(
+def read_active_verified_upgrade_run(
     repository: str,
     token: str,
     head_sha: str,
@@ -1885,8 +1885,7 @@ def read_active_trusted_upgrade_run(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run evidence is unavailable "
-            f"({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run evidence is unavailable " f"({type(exc).__name__}).",
         )
     if not isinstance(payload, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -1941,7 +1940,7 @@ def read_active_trusted_upgrade_run(
     return "absent", ""
 
 
-def read_trusted_upgrade_status(
+def read_verified_upgrade_status(
     repository: str,
     token: str,
     head_sha: str,
@@ -1962,7 +1961,7 @@ def read_trusted_upgrade_status(
         # trusted workflow publishes its status last, so an eligible run that is
         # still executing is a dependency wait, and only a genuinely absent run
         # is the missing-proof failure this branch reports.
-        active_state, active_description = read_active_trusted_upgrade_run(repository, token, head_sha, pr_number)
+        active_state, active_description = read_active_verified_upgrade_run(repository, token, head_sha, pr_number)
         if active_state == "active":
             return "pending", active_description
         if active_state == "failure":
@@ -1976,7 +1975,8 @@ def read_trusted_upgrade_status(
     if state == "pending":
         return "pending", "Waiting for exact-head trusted candidate preflight validation."
     if state != "success":
-        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={state or 'unknown'}."
+        failure_state = state if state in {"error", "failure"} else "unknown"
+        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={failure_state}."
 
     creator = latest.get("creator")
     creator_login = str((creator or {}).get("login") or "").strip().lower()
@@ -1998,7 +1998,7 @@ def read_trusted_upgrade_status(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}).",
         )
     if not isinstance(run, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -2009,7 +2009,22 @@ def read_trusted_upgrade_status(
     if run_status != "completed":
         return "pending", "Waiting for exact-head trusted candidate preflight workflow to complete."
     if run_conclusion != "success":
-        return "failure", f"Candidate admission blocked: trusted workflow conclusion={run_conclusion or 'unknown'}."
+        failure_conclusion = (
+            run_conclusion
+            if run_conclusion
+            in {
+                "action_required",
+                "cancelled",
+                "failure",
+                "neutral",
+                "skipped",
+                "stale",
+                "startup_failure",
+                "timed_out",
+            }
+            else "unknown"
+        )
+        return "failure", f"Candidate admission blocked: trusted workflow conclusion={failure_conclusion}."
     if not is_trusted_upgrade_run_bound_to(run, head_sha, pr_number):
         return "failure", "Candidate admission blocked: trusted workflow run is not bound to this exact PR and head."
     # A Base is proof provenance, not a contemporaneous PR value supplied by
@@ -2283,7 +2298,7 @@ def valid_current_review_request(
                 return False, "repository identity is unavailable"
             if ((initial.get("head") or {}).get("repo") or {}).get("id") != repo.get("id"):
                 return False, "pre-deployment review refuses a foreign head repository"
-            preflight_state, _ = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            preflight_state, _ = read_verified_upgrade_status(repository, token, head_sha, pr_number)
             ingress_state, _ = verify_code_write_ingress_provenance(repository, token, head_sha, pr_number)
             closed = []
             for stop in (trusted_review_policy or {}).get("stop_work_issues", []):
@@ -3148,7 +3163,7 @@ def candidate_admission(
         # A single immutable exact-revision proof per trusted evaluation. The
         # ingress check and the final admission consume the same observation.
         # Nothing is reused across PRs, revisions, or invocations.
-        return read_trusted_upgrade_status(repository, token, head_sha, pr_number, expected_base)
+        return read_verified_upgrade_status(repository, token, head_sha, pr_number, expected_base)
 
     head_mode, mode_error = read_head_preflight_mode(repository, token, head_sha)
     if head_mode == "unavailable":

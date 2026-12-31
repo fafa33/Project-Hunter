@@ -2698,7 +2698,7 @@ def _ingress_verdict(monkeypatch, proof: tuple[str, str]) -> tuple[str, str]:
         "verify_connector_ingress_authorization",
         lambda *_a: core.ConnectorAdmission(ok=True, origin=False, message=""),
     )
-    monkeypatch.setattr(core, "read_trusted_upgrade_status", lambda *_a: proof)
+    monkeypatch.setattr(core, "read_verified_upgrade_status", lambda *_a: proof)
     return core.verify_code_write_ingress_provenance("repo", "token", HEAD, PR_NUMBER)
 
 

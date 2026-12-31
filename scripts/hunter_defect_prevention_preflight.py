@@ -903,8 +903,16 @@ def validate_code_write_policy() -> list[str]:
             "Ready progression must be limited to the existing protected exact-code admission; no automatic Merge"
         )
     ready_requires = str(progression.get("ready_requires") or "")
-    if "exact-head" not in ready_requires or "Trusted Preflight Upgrade" not in ready_requires:
-        errors.append("Ready progression must require successful exact-head Trusted Preflight Upgrade")
+    required_contract = (
+        "exact-head Trusted Preflight Upgrade",
+        "complete structured evidence",
+        "no unresolved validated findings or review threads",
+        "green required native code/security checks",
+        "review eligibility is not final readiness or authority activation",
+        "owner authorization alone permits Merge",
+    )
+    if "Pre-PR Preflight" in ready_requires or any(clause not in ready_requires for clause in required_contract):
+        errors.append("Ready progression must require exact Trusted proof, native protection and no activation")
     if progression.get("requires_current_head_review_authority") is not False:
         errors.append("Ready progression must not require an external exact-head LLM review authority")
     if progression.get("external_llm_review_required_for_merge") is not False:
@@ -1538,7 +1546,9 @@ def validate_connector_write_ingress(policy: dict[str, Any]) -> list[str]:
             errors.append("connector Ready progression must use protected exact-code admission only")
         if admission.get("auto_merge") is not False:
             errors.append("connector write ingress must never enable automatic merge")
-        if not _is_non_empty_str(admission.get("status_context_prefix")):
+        from hunter_governance_review_v2 import PREFLIGHT_UPGRADE_STATUS_PREFIX
+
+        if admission.get("status_context_prefix") != PREFLIGHT_UPGRADE_STATUS_PREFIX:
             errors.append("connector write ingress must name the trusted hosted exact-head proof status")
         if enabled is True and admission.get("require_for_all_candidates") is not True:
             # Signature identity cannot separate the channels while the grant is

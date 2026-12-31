@@ -1730,6 +1730,32 @@ def test_532_local_definition_compatibility_requires_unchanged_execution_and_exa
     git("commit", "-m", "selection definition side effect")
     assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
 
+    # Forwarding the exact authenticated Base is a selection-only change;
+    # neither an arbitrary caller value nor a changed test-body executor is
+    # equivalent to the original definition.
+    source_code = (
+        "from __future__ import annotations\n"
+        "def _local_preventive_delta(): return True\n"
+        "def execute_obligations(incremental): return _local_preventive_delta()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(source_code)
+    git("add", ".")
+    git("commit", "-m", "exact before-Base definition")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    updated = source_code.replace(
+        "def _local_preventive_delta():", "def _local_preventive_delta(*, trusted_base=None):"
+    ).replace("return _local_preventive_delta()", "return _local_preventive_delta(trusted_base=incremental.base)")
+    path.write_text(updated)
+    git("add", ".")
+    git("commit", "-m", "forward authenticated Base")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(updated.replace("trusted_base=incremental.base", "trusted_base=incremental.head"))
+    git("add", ".")
+    git("commit", "-m", "substituted untrusted Base")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
 
 def test_532_local_signed_package_survives_proven_selection_definition_migration(tmp_path, monkeypatch):
     import hunter_ci_impact as impact
@@ -2684,7 +2710,7 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     (repo / "base-note").write_text("trusted base advances")
     git("add", "base-note")
     git("commit", "-m", "signed source and next base")
-    new_base = git("rev-parse", "HEAD")
+    source_head = git("rev-parse", "HEAD")
     files = ("tests/test_a.py", "tests/test_b.py")
     collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, ("a", "b"), strict=True)}
     selectors = tuple(node for nodes in collection.values() for node in nodes)
@@ -2700,7 +2726,9 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
         manifests = impact._local_preventive_manifests(
             repo, prepared, run, selectors, files, (), collection, obligations
         )
-        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.delta_resolver = lambda source: impact._local_preventive_delta(
+            repo, prepared, source, head, trusted_base=base
+        )
         run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
             repo, prepared, source, head, manifest
         )
@@ -2718,23 +2746,35 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
         )
 
     began = time.monotonic()
-    original, manifests = prepare(old_base, new_base)
+    original, manifests = prepare(old_base, source_head)
     results, batches = execute(original, manifests)
     assert [r["outcome"] for r in results] == ["executed", "executed"]
     assert original.seal("passed")
     initial_cost = time.monotonic() - began
     old_root = receipts.load_preventive_checkpoint(repo, signer)
     old_unit = old_root["units"][files[1]]
+    candidate_branch = git("branch", "--show-current")
+    git("checkout", "-b", "protected-base", old_base)
+    git("checkout", "-b", "protected-change")
     (repo / files[0]).write_text("def test_a(): assert 1 == 1\n")
     git("add", files[0])
-    git("commit", "-m", "signed candidate on advanced base")
+    git("commit", "-m", "signed protected producer change")
+    git("checkout", "protected-base")
+    git("merge", "--no-ff", "--no-edit", "protected-change")
+    new_base = git("rev-parse", "HEAD")
+    git("checkout", candidate_branch)
+    git("merge", "--no-ff", "--no-edit", new_base)
     head = git("rev-parse", "HEAD")
+    prepared = (_capture_dependency_snapshot(repo),)
+    prepared = (prepared[0], _prepared_graph(prepared[0]))
+    assert impact._local_preventive_delta(repo, prepared, source_head, head, trusted_base=old_base)[1]
+    assert not impact._local_preventive_delta(repo, prepared, source_head, head, trusted_base=new_base)[1]
     began = time.monotonic()
     first, current_manifests = prepare(new_base, head)
     assert first.reuse(files[0], current_manifests[files[0]]) is None
     unaffected = first.reuse(files[1], current_manifests[files[1]])
     assert unaffected is not None and unaffected["base"] == old_base
-    assert unaffected["source_head"] == new_base
+    assert unaffected["source_head"] == source_head
     old_row = first.units[files[1]]
     first.units[files[1]] = {**old_row, "base": head}
     assert first.reuse(files[1], current_manifests[files[1]]) is None
@@ -2744,7 +2784,7 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     assert first.seal("passed")
     new_root = receipts.load_preventive_checkpoint(repo, signer)
     assert new_root["base"] == new_base and new_root["units"][files[1]] == old_unit
-    assert new_root["current"]["units"][files[1]]["source_head"] == new_base
+    assert new_root["current"]["units"][files[1]]["source_head"] == source_head
     assert new_root["trusted_proof"] is False
     print("first-prepush fixture wall seconds:", initial_cost, time.monotonic() - began)
 

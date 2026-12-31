@@ -89,7 +89,7 @@ def test_protected_preflight_ordinary_candidate_cannot_self_authorize(monkeypatc
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_args: ((), None))
     monkeypatch.setattr(
         core,
-        "read_trusted_upgrade_status",
+        "read_verified_upgrade_status",
         lambda *_args: ("missing", "trusted proof missing"),
     )
 
@@ -268,7 +268,7 @@ def test_candidate_admission_blocks_unresolved_threads_before_trusted_preflight_
     monkeypatch.setattr(core, "verify_code_write_ingress_provenance", lambda *_args: ("success", "trusted ingress"))
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_args: (("THREAD_OPEN",), None))
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_args: ("success", "reviewed"))
-    monkeypatch.setattr(core, "read_trusted_upgrade_status", lambda *_args: ("success", "trusted proof passed"))
+    monkeypatch.setattr(core, "read_verified_upgrade_status", lambda *_args: ("success", "trusted proof passed"))
 
     state, description = core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 569)
 
@@ -1124,7 +1124,7 @@ def test_532_all_candidate_paths_use_one_base_bound_trusted_proof(monkeypatch):
     monkeypatch.setattr(core, "verify_code_write_ingress_provenance", provenance)
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_: ((), None))
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_: ("success", "reviewed"))
-    monkeypatch.setattr(core, "read_trusted_upgrade_status", proof)
+    monkeypatch.setattr(core, "read_verified_upgrade_status", proof)
     assert core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 501) == (
         "success",
         "exact trusted proof",
@@ -1215,7 +1215,7 @@ def test_532_existing_trusted_proof_requires_exact_base(monkeypatch, version, ob
         f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100": jobs,
     }
     monkeypatch.setattr(core, "request_json", lambda _r, _t, _m, path: responses[path])
-    assert core.read_trusted_upgrade_status(repo, "token", HEAD, pr, requested_base)[0] == expected
+    assert core.read_verified_upgrade_status(repo, "token", HEAD, pr, requested_base)[0] == expected
 
 
 def test_532_active_authority_can_admit_independently_reviewed_code_without_suspending_gate(monkeypatch):

@@ -429,6 +429,11 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                             ):
                                 additions.add("authenticated-definition-gate")
                                 call.keywords.remove(keyword)
+                            elif keyword.arg == "trusted_base" and ast.unparse(keyword.value) == "incremental.base":
+                                # Only the existing authenticated run's exact
+                                # Base can be forwarded to the planning delta.
+                                additions.add("authenticated-forward-base")
+                                call.keywords.remove(keyword)
 
         postponed = any(
             isinstance(node, ast.ImportFrom)
@@ -490,7 +495,14 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         additions.add("helper:" + node.name)
                         continue
                     if node.name == "_local_preventive_delta" and node.args.kwonlyargs:
-                        if node.args.kwonlyargs[-1].arg == "definition_gate":
+                        if node.args.kwonlyargs[-1].arg == "trusted_base":
+                            default = node.args.kw_defaults[-1]
+                            if not postponed or not isinstance(default, ast.Constant) or default.value is not None:
+                                raise ValueError("unproven forward Base default")
+                            additions.add("optional-forward-base")
+                            node.args.kwonlyargs.pop()
+                            node.args.kw_defaults.pop()
+                        if node.args.kwonlyargs and node.args.kwonlyargs[-1].arg == "definition_gate":
                             default = node.args.kw_defaults[-1]
                             if not postponed or not isinstance(default, ast.Constant) or default.value is not None:
                                 raise ValueError("unproven definition gate default")

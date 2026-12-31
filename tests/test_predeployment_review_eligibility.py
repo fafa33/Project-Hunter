@@ -259,7 +259,7 @@ def test_canonical_governance_derives_eligibility_from_trusted_state(tmp_path, m
     )
     monkeypatch.setattr(review, "load_families", lambda: ((), ""))
     monkeypatch.setattr(review, "load_coverage_scopes", lambda: ((), ""))
-    monkeypatch.setattr(gov, "read_trusted_upgrade_status", lambda *_: ("success", "proof"))
+    monkeypatch.setattr(gov, "read_verified_upgrade_status", lambda *_: ("success", "proof"))
     monkeypatch.setattr(
         gov,
         "verify_code_write_ingress_provenance",
