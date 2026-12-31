@@ -416,6 +416,13 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch, validation
 
     monkeypatch.setattr(governance, "request_json", fake_request)
     assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "success"
+    base = "c" * 40
+    run["head_repository"] = {"full_name": "fafa33/Project-Hunter"}
+    run["pull_requests"][0]["base"] = {"ref": "main", "sha": base}
+    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, base)[0] == "success"
+    assert (
+        governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, "d" * 40)[0] == "failure"
+    )
     status["description"] = status["description"].replace("attempt=2", "attempt=1")
     assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
     status["description"] = status["description"].replace("attempt=1", "attempt=2").replace(digest, "0" * 64)

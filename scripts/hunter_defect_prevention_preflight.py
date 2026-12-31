@@ -857,6 +857,23 @@ def validate_historical_defect_backfill() -> list[str]:
     return errors
 
 
+# Issue #532, owner comment 8192644183. The protected precursor itself
+# leaves the installed policy byte-for-byte unchanged. That legacy baseline
+# is not an alternate future contract: it is accepted only while the
+# protected checkout still carries exactly that same policy.
+def _unchanged_protected_ready_baseline(policy: dict[str, Any]) -> bool:
+    try:
+        protected = _load_object(Path(__file__).resolve().parents[1] / "docs" / "CODE_WRITE_POLICY.json")
+        return (
+            policy == protected
+            and protected["review_progression"]["auto_ready"] is False
+            and "Pre-PR Preflight" in protected["review_progression"]["ready_requires"]
+            and protected["connector_write_ingress"]["hosted_admission"]["auto_ready"] is False
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def validate_code_write_policy() -> list[str]:
     errors: list[str] = []
     policy = _load_object(WRITE_POLICY_PATH)
@@ -898,11 +915,22 @@ def validate_code_write_policy() -> list[str]:
         return errors + ["CODE_WRITE_POLICY review_progression must be an object"]
     if progression.get("unadmitted_head_state") != "draft":
         errors.append("unadmitted PR heads must be returned to Draft")
-    if progression.get("auto_ready") is not False:
-        errors.append("candidate admission must never auto-promote a PR to Ready")
+    baseline = _unchanged_protected_ready_baseline(policy)
+    if not baseline and progression.get("auto_ready") != "trusted-exact-code-admission-only":
+        errors.append("Ready progression must be limited to protected exact-code admission; no automatic Merge")
     ready_requires = str(progression.get("ready_requires") or "")
-    if "exact-head" not in ready_requires or "Pre-PR Preflight" not in ready_requires:
-        errors.append("Ready progression must require successful exact-head Pre-PR Preflight")
+    required_contract = (
+        "exact-head Trusted Preflight Upgrade",
+        "complete structured evidence",
+        "no unresolved validated findings or review threads",
+        "green required native code/security checks",
+        "review eligibility is not final readiness or authority activation",
+        "owner authorization alone permits Merge",
+    )
+    if not baseline and (
+        "Pre-PR Preflight" in ready_requires or any(clause not in ready_requires for clause in required_contract)
+    ):
+        errors.append("Ready progression must require exact Trusted proof, native protection and no activation")
     if progression.get("requires_current_head_review_authority") is not False:
         errors.append("Ready progression must not require an external exact-head LLM review authority")
     if progression.get("external_llm_review_required_for_merge") is not False:
@@ -1532,8 +1560,10 @@ def validate_connector_write_ingress(policy: dict[str, Any]) -> list[str]:
     else:
         if admission.get("unadmitted_head_state") != "draft":
             errors.append("connector-written candidates must stay Draft until admitted")
-        if admission.get("auto_ready") is not False:
-            errors.append("connector write ingress must never auto-promote a PR to Ready")
+        if not _unchanged_protected_ready_baseline(policy) and admission.get("auto_ready") != (
+            "trusted-exact-code-admission-only"
+        ):
+            errors.append("connector Ready progression must use protected exact-code admission only")
         if admission.get("auto_merge") is not False:
             errors.append("connector write ingress must never enable automatic merge")
         if not _is_non_empty_str(admission.get("status_context_prefix")):

@@ -1060,6 +1060,47 @@ def test_governance_repair_is_distinct_from_authority_change(monkeypatch, case, 
     assert proof_reads == (["registry"] if case == "add-authority-despite-repair-review" else [])
 
 
+def test_protected_bootstrap_allows_only_exact_independent_code_review_not_final_admission(monkeypatch):
+    import copy
+    import json
+
+    baseline = json.loads(core.CODE_WRITE_POLICY_PATH.read_text())
+    assert core._policy_digest(baseline) == core._BOOTSTRAP_PROTECTED_POLICY_SHA256
+    proposed = copy.deepcopy(baseline)
+    proposed["review_progression"]["auto_ready"] = "trusted-exact-code-admission-only"
+    # Synthetic target for the branch test; the protected release's actual
+    # target digest is independently computed from the owner-approved policy.
+    monkeypatch.setattr(core, "_BOOTSTRAP_TARGET_POLICY_SHA256", core._policy_digest(proposed))
+    monkeypatch.setattr(core, "read_head_code_write_policy", lambda *_: ("present", proposed, None))
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: ((), ""))
+    base = "c" * 40
+    pr = {"head": {"ref": "issue-532-c1-adaptive-delivery", "sha": HEAD}, "base": {"ref": "main", "sha": base}}
+    calls = []
+
+    def proof(repo, token, head, number, expected_base):
+        calls.append((repo, head, number, expected_base))
+        return "success", "authenticated exact proof"
+
+    monkeypatch.setattr(core, "read_trusted_upgrade_status", proof)
+    paths = (core.CODE_WRITE_POLICY_RELATIVE_PATH,)
+    assert core._governance_policy_admission("fafa33/Project-Hunter", "", 863, pr, HEAD, paths)[0] == "failure"
+    assert not calls
+    assert core._governance_policy_admission(
+        "fafa33/Project-Hunter", "", 863, pr, HEAD, paths, prepare_review=True
+    ) == ("success", "Code review eligibility only; final repairability and activation not authorized.")
+    assert calls == [("fafa33/Project-Hunter", HEAD, 863, base)]
+    assert (
+        core._governance_policy_admission("fafa33/Project-Hunter", "", 864, pr, HEAD, paths, prepare_review=True)[0]
+        == "failure"
+    )
+    proposed["connector_write_ingress"]["hosted_admission"]["auto_merge"] = True
+    assert (
+        core._governance_policy_admission("fafa33/Project-Hunter", "", 863, pr, HEAD, paths, prepare_review=True)[0]
+        == "failure"
+    )
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize(
     "kind", ["future-repair", "self-authorization", "combined-authority", "unrelated-issue", "broader-criteria"]
 )
