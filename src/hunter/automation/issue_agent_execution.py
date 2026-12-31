@@ -1134,6 +1134,17 @@ def resolve_issue_execution_contract(
         or not set(editable) <= active_scope_paths
     ):
         raise IssueAgentAuthorizationError("execution contract editable paths exceed active scope")
+    # Minimum Necessary Complexity (#532 owner comment 8238412011). Permission
+    # to inspect a path is not a demonstrated reason to edit it. The existing
+    # authenticated REQUIRED ranges already carry exact source bytes, owner
+    # classification and a nonempty reason; proposed editable paths must each
+    # have a positive binding to one such scoped requirement. The owner may
+    # support multiple paths with the same requirement. No second authority or
+    # inferred semantic judgement is introduced.
+    if editable is not None:
+        required_paths = {path for _, _, _, paths in active for path in paths}
+        if not set(editable) <= required_paths:
+            raise IssueAgentAuthorizationError("execution contract editable path lacks owner-classified necessity")
 
     # Never allow an apparently historical range to erase the existing issue
     # governing criteria. Include all continuation/sub-detail bytes verbatim

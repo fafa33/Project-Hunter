@@ -23,7 +23,12 @@ def test_unadmitted_ready_candidate_is_returned_to_draft(monkeypatch) -> None:
     pr = _pr()
     converted = []
     monkeypatch.setattr(admission.governance, "read_mergeability", lambda *_: pr)
-    monkeypatch.setattr(admission, "convert_to_draft", lambda token, node: converted.append((token, node)) or True)
+
+    def convert(token, node):
+        converted.append((token, node))
+        return True
+
+    monkeypatch.setattr(admission, "convert_to_draft", convert)
     assert not admission.demote_unadmitted_candidate(
         "fafa33/Project-Hunter", "read-token", 371, pr, "app-token", "exact-head proof failed"
     )
@@ -170,7 +175,12 @@ def test_reads_use_primary_token_mutations_use_app_token(monkeypatch) -> None:
         return next(states)
 
     monkeypatch.setattr(admission.governance, "read_mergeability", read)
-    monkeypatch.setattr(admission, "mark_ready", lambda token, node: mutations.append(token) or True)
+
+    def mark_ready(token, _node):
+        mutations.append(token)
+        return True
+
+    monkeypatch.setattr(admission, "mark_ready", mark_ready)
     assert (
         admission.promote_verified_candidate("fafa33/Project-Hunter", "read-token", 616, initial, "app-token") == final
     )

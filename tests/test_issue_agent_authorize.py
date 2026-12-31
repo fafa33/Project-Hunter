@@ -599,6 +599,7 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
     }
     chunks = [
         ("## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve every rule.\n", "REQUIRED"),
+        ("## Required implementation\nCorrect the first file to preserve its mandatory rule.\n", "REQUIRED"),
         ("## Historical source\n" + "x" * 45380 + "\n", "HISTORY"),
         ("<!-- hunter-task-scope-v1\n" + json.dumps(scope) + "\n-->\n", "SCOPE"),
     ]
@@ -616,6 +617,9 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
                 "reason": "owner fixture classification",
             }
         )
+        if text.startswith("## Required implementation"):
+            ranges[-1]["paths"] = [paths[0]]
+            ranges[-1]["reason"] = "Fix the first file to uphold its mandatory invariant; the second remains read-only."
         cursor += len(raw)
     contract = json.dumps(
         {
@@ -703,6 +707,31 @@ def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, m
         execution_contract_comment=read_comment,
         runtime_capacity=capacity,
     )
+    if not runtime_bound:
+        # Even a separately signed owner proposal inside TaskScope cannot create
+        # an editable path without a positive REQUIRED-range necessity binding.
+        # The real Authorizer must refuse before an authorization is committed.
+        bad_contract = json.dumps({**json.loads(contract), "editable_paths": paths}, ensure_ascii=False)
+        bad_ref = {**ref, "contract_sha256": hashlib.sha256(bad_contract.encode()).hexdigest()}
+        bad_body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(bad_ref) + "\n-->"
+        bad_event = {**event, "issue": {**event["issue"], "body": bad_body}}
+        bad_signed = trigger.sign_authorization(
+            trigger.authorize_event(
+                bad_event,
+                expected_repository=REPOSITORY,
+                owner_login=OWNER,
+                authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+            ),
+            signing_key=ISSUER_KEY,
+        )
+        comment["body"] = bad_contract
+        before = heads(world)
+        with pytest.raises(authorize.AuthorizeRefused, match="COMPILATION_REFUSED"):
+            run_prepare(world, monkeypatch, "c1-necessity-refused", doc=bad_signed.to_json().encode(), deps=deps)
+        assert heads(world) == before
+        assert reads == [9001]
+        reads.clear()
+        comment["body"] = contract
     (prepared, sealed), _ = run_prepare(world, monkeypatch, "c1-related", doc=signed.to_json().encode(), deps=deps)
     assert reads == [9001]
     bundle = json.loads(

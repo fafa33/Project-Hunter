@@ -624,7 +624,9 @@ def test_532_unified_pre_push_executes_unique_workflow_coverage_once(tmp_path) -
     record, code = impact.execute_obligations(repo, required)
     assert code == 0 and not record["trusted_proof"]
     assert sorted(marker.read_text().splitlines()) == ["local", "shared"]
-    assert sum(batch["tests"] for batch in record["execution"]["batches"]) == 2
+    execution = record["execution"]
+    assert isinstance(execution, dict)
+    assert sum(batch["tests"] for batch in execution["batches"]) == 2
     doc["families"][0]["prevention"]["boundary"] = "unknown"
     file.write_text(json.dumps(doc))
     blocked = commit("invalid stage")

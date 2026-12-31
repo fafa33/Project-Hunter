@@ -120,11 +120,12 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     base = "c" * 40
     proof_reads = []
     monkeypatch.setattr(core, "_governance_policy_admission", lambda *_a, **_kw: ("success", "policy ok"))
-    monkeypatch.setattr(
-        core,
-        "read_trusted_upgrade_status",
-        lambda *_a: proof_reads.append(_a) or ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
-    )
+
+    def read_trusted_upgrade_status(*args):
+        proof_reads.append(args)
+        return "pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION
+
+    monkeypatch.setattr(core, "read_trusted_upgrade_status", read_trusted_upgrade_status)
 
     monkeypatch.setattr(
         core,

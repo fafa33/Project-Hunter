@@ -57,6 +57,15 @@ EXECUTION_DISCIPLINE_RULES: tuple[str, ...] = (
     "Resume current state. Never restart onboarding or rediscover the architecture.",
     "Read only task-relevant files. Avoid unrelated scans and historical ADR, Issue or PR rereads.",
     "Use focused checks. Never run the full test suite for reassurance.",
+    # Permanent owner directive #532, comment 8238412011; shared by direct and adaptive SPM/DPM.
+    "Minimum Necessary Complexity: maximize capability with minimum necessary complexity. Before design or "
+    "implementation, prove necessity of each component, dependency, contract, test, gate and operation; one "
+    "execution responsibility and canonical decision authority per capability, with independent verification. "
+    "Remove artificial dependencies, redundant coverage and retired mechanisms at their source. Validate only "
+    "necessary actual change impact at the owning stage; repeated cross-stage proof needs independent justification. "
+    "Reuse valid signed evidence. Grow knowledge without unnecessary complexity or cost; preserve essential "
+    "function, security, coverage, provenance, fail-closed behavior and independent recovery. Enforce in design, "
+    "implementation, review and acceptance; exceptions require demonstrated necessity and explicit owner approval.",
     "Before expensive tests or publication, verify candidate phase (.hunter-preflight-mode), exact "
     "HEAD, canonical toolchain and mapped preventive selectors. Prefer scoped local checks and reuse "
     "authorized exact-HEAD proof.",

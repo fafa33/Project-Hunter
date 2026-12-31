@@ -170,6 +170,22 @@ def test_execution_discipline_requires_red_to_normal_transition_and_execution_bu
     # Full local suite requires a mandatory contract; never retry unchanged failure or restart a running suite.
     assert "full local suite" in joined and "mandatory contract" in joined
     assert "restart an already-running suite" in joined
+    # Owner #532 comment 8238412011: the existing shared contract prevents complexity before it is introduced.
+    for required in (
+        "minimum necessary complexity",
+        "before design or implementation, prove necessity",
+        "component, dependency, contract, test, gate and operation",
+        "canonical decision authority per capability",
+        "independent verification",
+        "artificial dependencies, redundant coverage and retired mechanisms at their source",
+        "actual change impact at the owning stage",
+        "cross-stage proof needs independent justification",
+        "reuse valid signed evidence",
+        "grow knowledge without unnecessary complexity or cost",
+        "security, coverage, provenance, fail-closed behavior and independent recovery",
+        "exceptions require demonstrated necessity and explicit owner approval",
+    ):
+        assert required in joined
 
 
 def test_execution_discipline_requires_independent_governance_recovery(tmp_path: Path) -> None:
@@ -1757,6 +1773,8 @@ def test_adaptive_combined_trusted_scope_reaches_real_prompt(monkeypatch: pytest
     assert not mandatory.intersection(context.get("elided_family_ids", []))
     direct = json.loads(authority.canonical_json(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope))
     assert direct["selected_prevention_rules_sha256"] == context["selected_prevention_rules_sha256"]
+    assert direct["execution_discipline"] == context["execution_discipline"]
+    assert any("Minimum Necessary Complexity" in rule for rule in context["execution_discipline"])
     assert {i["id"] for i in direct["applicable_defect_families"]} >= mandatory
     assert actual.envelope.build_record_id == actual.compilation.manifest.build_record_id
 
