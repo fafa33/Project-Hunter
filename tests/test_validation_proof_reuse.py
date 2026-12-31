@@ -3254,6 +3254,28 @@ def _assert_raw_collection_and_opaque_inputs_are_independent(tmp_path):
     )
     assert narrowed == {patch_path, "tests/patchable.py"}
     assert surfaces["tests/patchable.py"]["symbols"] == []
+    fixture = "tests/conftest.py"
+    reporting = (
+        "def pytest_terminal_summary(terminalreporter):\n"
+        "    state = getattr(terminalreporter.config, 'report_state', None)\n"
+        "    if state: terminalreporter.write_line(state)\n"
+    )
+    fixture_inputs = patch_inputs | {fixture}
+    reporting_sources = {**dict(snapshot.sources), fixture: reporting}
+    assert impact._functional_fixture_independence(
+        reporting_sources, patch_path, fixture_inputs, allow_shared_state=True
+    )
+    narrowed_reporting, reporting_surfaces = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, {}
+    )
+    assert reporting_surfaces.get("tests/patchable.py", {}).get("symbols") == []
+    assert "tests/unrelated.py" not in narrowed_reporting
+    unknown = {**reporting_sources, fixture: reporting + "def inspect_fixture(request): return request.module\n"}
+    assert not impact._functional_fixture_independence(unknown, patch_path, fixture_inputs, allow_shared_state=True)
+    refused, refused_projections = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, unknown, forward, {}
+    )
+    assert refused == fixture_inputs and not refused_projections
     # A second executable occurrence in the selected source must retain
     # the real receiver rather than inheriting the patch-only surface.
     direct = contents["test_patch.py"].replace(

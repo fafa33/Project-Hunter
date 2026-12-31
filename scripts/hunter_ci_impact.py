@@ -1786,86 +1786,15 @@ def _selector_groups(
     return groups, focus, node_groups
 
 
-def _functional_test_source_projection(path: str, source: str, nodes: Sequence[str]) -> str | None:
-    """Bind the selected test definitions and all shared module code.
-
-    Only provably unreferenced top-level test bodies are excluded; their
-    import-time declarations remain. Dynamic/source-introspective readers,
-    whole-tree fixtures and class tests retain the full file input. This
-    projection is a local package input, never a proof of semantic equivalence
-    of an arbitrary text edit or of independent Hosted validation.
-    """
-    try:
-        tree = ast.parse(source)
-    except (ValueError, SyntaxError):
+def _functional_test_source_projection(
+    path: str, source: str, nodes: Sequence[str], *, allow_fixed_mutations: bool = False
+) -> str | None:
+    """Bind the same retained execution surface used by the native planner."""
+    projected = _selected_test_source(path, source, nodes, allow_fixed_mutations=allow_fixed_mutations)
+    if projected is None or projected[1]:
         return None
-    selected: set[str] = set()
-    for node in nodes:
-        parts = node.split("::")
-        if len(parts) != 2 or parts[0] != path:
-            return None
-        selected.add(parts[1].split("[", 1)[0])
-    tests = {
-        node.name: node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
-    }
-    if not selected or not selected <= tests.keys():
-        return None
-    dangerous = {
-        "__file__",
-        "__code__",
-        "co_firstlineno",
-        "globals",
-        "locals",
-        "vars",
-        "eval",
-        "exec",
-        "getattr",
-        "setattr",
-        "__dict__",
-        "__globals__",
-        "__closure__",
-        "__getattribute__",
-        "__getattr__",
-    }
-    introspection = dangerous | {
-        "getsource",
-        "getfile",
-        "getsourcelines",
-        "copytree",
-        "rglob",
-        "glob",
-        "iterdir",
-        "walk",
-    }
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in dangerous:
-            return None
-        if isinstance(node, ast.Attribute) and node.attr in introspection:
-            return None
-        if isinstance(node, ast.Import) and any(
-            alias.name in {"inspect", "importlib"} or alias.name.startswith("importlib.") for alias in node.names
-        ):
-            return None
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".", 1)[0] in {"inspect", "importlib"}:
-            return None
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and (path in node.value or Path(path).name == node.value or node.value == "ls-files")
-        ):
-            return None
-    referenced = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
-    referenced.update(node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute))
-    for name in sorted(tests.keys() - selected - referenced):
-        test = tests[name]
-        # Unknown decorators can execute the test body during initialization.
-        if any(not ast.unparse(d).startswith("pytest.mark.") for d in test.decorator_list):
-            continue
-        test.body = [ast.Pass()]
     return receipts.preventive_unit_digest(
-        {"schema": "hunter.functional-test-source.v1", "ast": ast.dump(tree, include_attributes=False)}
+        {"schema": "hunter.functional-test-source.v1", "ast": ast.dump(projected[0], include_attributes=False)}
     )
 
 
@@ -1919,42 +1848,41 @@ def _selected_test_source(
     # Plain private helpers reachable only through discarded test bodies
     # are not native fixture execution. Keep every declaration, decorator,
     # hook and any helper reachable from retained code or module setup.
-    if allow_fixed_mutations:
-        helpers = {
-            n.name: n
-            for n in tree.body
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and n.name.startswith("_")
-            and not n.name.startswith("__")
-            and not n.decorator_list
-        }
+    helpers = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and n.name.startswith("_")
+        and not n.name.startswith("__")
+        and not n.decorator_list
+    }
 
-        def closure(seed: set[str]) -> set[str]:
-            seen = set(seed) & helpers.keys()
-            pending = list(seen)
-            while pending:
-                for name in references(helpers[pending.pop()].body) & helpers.keys() - seen:
-                    seen.add(name)
-                    pending.append(name)
-            return seen
-
-        candidates = closure(removed_references)
-        saved = {name: helpers[name].body for name in candidates}
-        for name in candidates:
-            body = helpers[name].body
-            helpers[name].body = [
-                *(body[:1] if ast.get_docstring(helpers[name], clean=False) is not None else []),
-                ast.Pass(),
-            ]
-        live = references(tree.body) & candidates
-        pending = list(live)
+    def closure(seed: set[str]) -> set[str]:
+        seen = set(seed) & helpers.keys()
+        pending = list(seen)
         while pending:
-            name = pending.pop()
-            for other in references(saved[name]) & candidates - live:
-                live.add(other)
-                pending.append(other)
-        for name in live:
-            helpers[name].body = saved[name]
+            for name in references(helpers[pending.pop()].body) & helpers.keys() - seen:
+                seen.add(name)
+                pending.append(name)
+        return seen
+
+    candidates = closure(removed_references)
+    saved = {name: helpers[name].body for name in candidates}
+    for name in candidates:
+        body = helpers[name].body
+        helpers[name].body = [
+            *(body[:1] if ast.get_docstring(helpers[name], clean=False) is not None else []),
+            ast.Pass(),
+        ]
+    live = references(tree.body) & candidates
+    pending = list(live)
+    while pending:
+        name = pending.pop()
+        for other in references(saved[name]) & candidates - live:
+            live.add(other)
+            pending.append(other)
+    for name in live:
+        helpers[name].body = saved[name]
 
     from hunter.evidence_intelligence.engineering_context_authority import _qualified_fixed_loader
 
@@ -2852,45 +2780,10 @@ def _local_effective_package_inputs(
     if not source or (nodes is not None and not nodes):
         return full_inputs, {}
     project_test = nodes is not None
-    # Do not qualify unknown/custom fixture/plugin behavior as pytest's built-in
-    # monkeypatch. The existing native fixture boundary remains conservative.
-    fixtures = {p for p in full_inputs if p.startswith("tests/") and p.endswith(".py") and p != path}
-    allow_fixed = True
-    for fixture in fixtures | {path}:
-        if fixture not in fixture_safe:
-            text = sources.get(fixture)
-            if text is None:
-                fixture_safe[fixture] = False
-            else:
-                try:
-                    tree = ast.parse(text)
-                    fixture_safe[fixture] = not any(
-                        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-                        and n.name == "monkeypatch"
-                        or isinstance(n, ast.Name)
-                        and n.id == "pytest_plugins"
-                        and isinstance(n.ctx, ast.Store)
-                        or fixture != path
-                        and (
-                            isinstance(n, ast.ImportFrom)
-                            and (n.module or "").split(".")[-1] == Path(path).stem
-                            or isinstance(n, ast.Import)
-                            and any(a.name.split(".")[-1] == Path(path).stem for a in n.names)
-                            or Path(fixture).name == "conftest.py"
-                            and (
-                                isinstance(n, ast.Attribute)
-                                and n.attr in {"module", "function", "cls", "instance", "__dict__", "__globals__"}
-                                or isinstance(n, ast.Name)
-                                and n.id in {"globals", "eval", "exec", "getattr"}
-                            )
-                        )
-                        for n in ast.walk(tree)
-                    )
-                except (ValueError, SyntaxError):
-                    fixture_safe[fixture] = False
-        if not fixture_safe[fixture]:
-            allow_fixed = False
-            break
+    # The same contract qualifies both the planned execution and historical proof.
+    if path not in fixture_safe:
+        fixture_safe[path] = _functional_fixture_independence(sources, path, full_inputs, allow_shared_state=True)
+    allow_fixed = fixture_safe[path]
     if not allow_fixed and not project_test:
         # A custom fixture/plugin can load arbitrary code, so even a whole
         # test file does not establish a safe static module surface.
@@ -3199,12 +3092,12 @@ def _functional_fixture_independence(
     unit. The actual isolated package must still execute successfully; this
     predicate never retroactively grants independent execution proof.
     """
-    sources = dict(snapshot.sources)
+    sources = snapshot if isinstance(snapshot, Mapping) else dict(snapshot.sources)
     related = {path, *(p for p in dependencies if p.startswith("tests/") and p.endswith(".py"))}
     related.update(
         (parent / "conftest.py").as_posix()
         for parent in Path(path).parents
-        if (parent / "conftest.py").as_posix() in snapshot.paths
+        if (parent / "conftest.py").as_posix() in sources
     )
     for name in related:
         source = sources.get(name)
@@ -3214,6 +3107,71 @@ def _functional_fixture_independence(
             tree = ast.parse(source)
         except (ValueError, SyntaxError):
             return False
+        # A terminal reporting hook reads pytest's reporting config, not the
+        # test fixture namespace. Only this positively identified receiver and
+        # a literal attribute read qualify; arbitrary reflection stays opaque.
+        reporting_reads: set[int] = set()
+        builtin_getattr = not any(
+            isinstance(n, ast.alias)
+            and (n.asname or n.name) == "getattr"
+            or isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and n.name == "getattr"
+            or isinstance(n, ast.arg)
+            and n.arg == "getattr"
+            or isinstance(n, ast.Name)
+            and n.id == "getattr"
+            and isinstance(n.ctx, ast.Store)
+            for n in ast.walk(tree)
+        )
+        for statement in tree.body:
+            if (
+                builtin_getattr
+                and isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and statement.name == "pytest_terminal_summary"
+                and any(arg.arg == "terminalreporter" for arg in statement.args.args)
+                and not any(
+                    isinstance(n, ast.Name) and n.id == "terminalreporter" and isinstance(n.ctx, ast.Store)
+                    for n in ast.walk(statement)
+                )
+            ):
+                for n in ast.walk(statement):
+                    if (
+                        isinstance(n, ast.Call)
+                        and isinstance(n.func, ast.Name)
+                        and n.func.id == "getattr"
+                        and len(n.args) in {2, 3}
+                        and not n.keywords
+                        and isinstance(n.args[0], ast.Attribute)
+                        and n.args[0].attr == "config"
+                        and isinstance(n.args[0].value, ast.Name)
+                        and n.args[0].value.id == "terminalreporter"
+                        and isinstance(n.args[1], ast.Constant)
+                        and isinstance(n.args[1].value, str)
+                        and n.args[1].value.isidentifier()
+                    ):
+                        reporting_reads.add(id(n.func))
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "monkeypatch":
+                return False
+            if (
+                allow_shared_state
+                and name != path
+                and (
+                    isinstance(n, ast.ImportFrom)
+                    and (n.module or "").split(".")[-1] == Path(path).stem
+                    or isinstance(n, ast.Import)
+                    and any(a.name.split(".")[-1] == Path(path).stem for a in n.names)
+                    or Path(name).name == "conftest.py"
+                    and (
+                        isinstance(n, ast.Attribute)
+                        and n.attr in {"module", "function", "cls", "instance", "__dict__", "__globals__"}
+                        or isinstance(n, ast.Name)
+                        and n.id in {"globals", "eval", "exec", "getattr"}
+                        and id(n) not in reporting_reads
+                    )
+                )
+            ):
+                return False
         test_names = {
             node.name
             for node in ast.walk(tree)
@@ -3865,7 +3823,14 @@ def _local_metadata_equivalent(
                 return None
             descriptor = projections.get(consumer)
             if isinstance(descriptor, dict) and descriptor.get("kind") == "selected-test":
-                selected = _selected_test_source(consumer, text, manifest["collection"], allow_fixed_mutations=True)
+                selected = _selected_test_source(
+                    consumer,
+                    text,
+                    manifest["collection"],
+                    allow_fixed_mutations=_functional_fixture_independence(
+                        sources, consumer, retained, allow_shared_state=True
+                    ),
+                )
                 if selected is None or selected[1]:
                     return None
                 tree = selected[0]
@@ -4232,6 +4197,33 @@ def _local_functional_package_delta(
             GIT_CONFIG_GLOBAL=os.devnull,
             GIT_NO_REPLACE_OBJECTS="1",
         )
+
+        def read_old(path: str) -> str:
+            old_key = (source, path)
+            if old_key not in cache:
+                cache[old_key] = subprocess.check_output(
+                    ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
+                    cwd=workspace,
+                    env=env,
+                ).decode("utf-8")
+            return cache[old_key]
+
+        def historical_fixture_qualification(path: str) -> bool:
+            prior_paths = {name for name in old_inputs if name.startswith("tests/") and name.endswith(".py")}
+            prior_paths.add(path)
+            prior_paths.update(
+                candidate
+                for parent in Path(path).parents
+                if (candidate := (parent / "conftest.py").as_posix()) in dict(snapshot.sources)
+            )
+            fixture_key = ("fixture-qualification", source, path, tuple(sorted(prior_paths)))
+            if fixture_key not in cache:
+                prior_sources = {name: read_old(name) for name in prior_paths}
+                cache[fixture_key] = _functional_fixture_independence(
+                    prior_sources, path, set(old_inputs), allow_shared_state=True
+                )
+            return cache[fixture_key] is True
+
         # All full effective source/data entries must match the signed old
         # input table exactly. If a body can load an unresolved dynamic input,
         # this local proof must never bypass the conservative DPM scope.
@@ -4279,7 +4271,7 @@ def _local_functional_package_delta(
                         name,
                         original,
                         manifest["collection"],
-                        allow_fixed_mutations=True,
+                        allow_fixed_mutations=historical_fixture_qualification(name),
                     )
                     if active is None:
                         return False
@@ -4319,22 +4311,15 @@ def _local_functional_package_delta(
                     ):
                         return False
 
-                    def read_old(path: str) -> str:
-                        old_key = (source, path)
-                        if old_key not in cache:
-                            cache[old_key] = subprocess.check_output(
-                                ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
-                                cwd=workspace,
-                                env=env,
-                            ).decode("utf-8")
-                        return cache[old_key]
-
                     if literal_commands:
                         test_path = manifest.get("test_file")
                         if not isinstance(test_path, str) or test_path not in new_inputs:
                             return False
                         active_test = _selected_test_source(
-                            test_path, read_old(test_path), manifest["collection"], allow_fixed_mutations=True
+                            test_path,
+                            read_old(test_path),
+                            manifest["collection"],
+                            allow_fixed_mutations=historical_fixture_qualification(test_path),
                         )
                         if active_test is None:
                             return False
@@ -4379,7 +4364,12 @@ def _local_functional_package_delta(
                         }
                     )
                 else:
-                    digest = _functional_test_source_projection(name, original, manifest["collection"])
+                    digest = _functional_test_source_projection(
+                        name,
+                        original,
+                        manifest["collection"],
+                        allow_fixed_mutations=historical_fixture_qualification(name),
+                    )
                 if digest is None or value != f"functional-python {digest}":
                     return False
             # A dropped input requires an actual identical selected/module
@@ -4430,7 +4420,23 @@ def _local_functional_package_delta(
         if graph.uncertain and path in _dependency_query(snapshot, graph, tuple(graph.uncertain)).affected_paths:
             return False
         current = dict(snapshot.sources).get(path)
-        if current is None or _functional_test_source_projection(path, current, manifest["collection"]) != projection:
+        current_sources = dict(snapshot.sources)
+        fixture_inputs = {
+            path,
+            *(
+                (parent / "conftest.py").as_posix()
+                for parent in Path(path).parents
+                if (parent / "conftest.py").as_posix() in current_sources
+            ),
+        }
+        current_fixed = _functional_fixture_independence(current_sources, path, fixture_inputs, allow_shared_state=True)
+        if (
+            current is None
+            or _functional_test_source_projection(
+                path, current, manifest["collection"], allow_fixed_mutations=current_fixed
+            )
+            != projection
+        ):
             return False
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         env.update(
@@ -4443,7 +4449,12 @@ def _local_functional_package_delta(
             cwd=workspace,
             env=env,
         ).decode("utf-8")
-        return _functional_test_source_projection(path, prior, manifest["collection"]) == projection
+        prior_sources = {**current_sources, path: prior}
+        prior_fixed = _functional_fixture_independence(prior_sources, path, fixture_inputs, allow_shared_state=True)
+        return (
+            _functional_test_source_projection(path, prior, manifest["collection"], allow_fixed_mutations=prior_fixed)
+            == projection
+        )
     except (
         OSError,
         ValueError,
@@ -4629,7 +4640,14 @@ def _local_preventive_manifests(
                 )
                 effective_projections.update(_local_facade_projections(graph, effective))
                 projection = (
-                    _functional_test_source_projection(path, source, member_nodes)
+                    _functional_test_source_projection(
+                        path,
+                        source,
+                        member_nodes,
+                        allow_fixed_mutations=_functional_fixture_independence(
+                            source_map, path, dependencies, allow_shared_state=True
+                        ),
+                    )
                     if source is not None and not effective_projections
                     else None
                 )

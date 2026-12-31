@@ -3433,6 +3433,22 @@ def test_532_functional_package_fixture_isolation_is_explicit(tmp_path):
     (tmp_path / conftest).write_text("import pytest\n@pytest.fixture(autouse=True)\ndef clean(): yield\n")
     snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
     assert impact._functional_fixture_independence(snap, file, {file, conftest})
+    reporting = (
+        "def pytest_terminal_summary(terminalreporter):\n"
+        "    failure = getattr(terminalreporter.config, 'report_status', None)\n"
+        "    if failure: terminalreporter.write_line(failure)\n"
+    )
+    for fixture_source, expected in (
+        (reporting, True),
+        (reporting + "def helper(request): return getattr(request.module, 'test_a')\n", False),
+        (reporting + "def monkeypatch(): return None\n", False),
+        ("getattr = custom\n" + reporting, False),
+    ):
+        (tmp_path / conftest).write_text(fixture_source)
+        snap = _capture_dependency_snapshot(tmp_path, (file, conftest))
+        assert (
+            impact._functional_fixture_independence(snap, file, {file, conftest}, allow_shared_state=True) is expected
+        )
     (tmp_path / conftest).write_text(
         "import pytest\n@pytest.fixture(scope='module', autouse=True)\ndef shared(): yield\n"
     )
@@ -3479,6 +3495,23 @@ def test_532_functional_source_projection_keeps_only_proved_independent_test_bod
     ) != impact._functional_test_source_projection(file, attribute.replace("assert False", "assert True"), nodes)
     dynamic = source.replace("assert shared()", "request.module.__dict__['test_b']()")
     assert impact._functional_test_source_projection(file, dynamic, nodes) is None
+    import ast
+
+    private_helpers = (
+        "def _unused(): return 1\n"
+        "def _active(): return 2\n"
+        "def test_a(): assert _active()\n"
+        "def test_b(): assert _unused()\n"
+    )
+
+    def projection(text, fixed):
+        result = impact._selected_test_source(file, text, nodes, allow_fixed_mutations=fixed)
+        assert result is not None
+        return ast.dump(result[0], include_attributes=False), result[1]
+
+    assert projection(private_helpers, False) == projection(private_helpers, True)
+    assert projection(private_helpers, False) == projection(private_helpers.replace("return 1", "return 3"), True)
+    assert projection(private_helpers, False) != projection(private_helpers.replace("return 2", "return 3"), True)
 
 
 def test_532_lazy_package_exports_preserve_actual_component_dependency_contract():
