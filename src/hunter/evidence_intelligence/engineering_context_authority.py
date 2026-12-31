@@ -614,6 +614,7 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
     nodes = tuple(ast.walk(tree))
     parents = {child: parent for parent in nodes for child in ast.iter_child_nodes(parent)}
     bindings: dict[str, tuple[str, str | None, ast.alias]] = {}
+    local_scopes: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
     rejected: set[str] = set()
     symbols: dict[str, set[str]] = {}
     parts = consumer.removeprefix("src/").removesuffix(".py").split("/")[:-1]
@@ -621,7 +622,34 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
     def targets(name: str) -> set[str]:
         return _dependency_targets(name, consumer, graph.modules, graph.safe_paths)
 
-    def bind(target: str, member: str | None, alias: ast.alias) -> None:
+    def import_scope(node: ast.AST) -> tuple[bool, ast.FunctionDef | ast.AsyncFunctionDef | None]:
+        if node in tree.body:
+            return True, None
+        child = node
+        parent = parents.get(child)
+        # A try body is in the same lexical scope; the actual guarded import
+        # and its exception behavior remain in the signed retained source.
+        while isinstance(parent, ast.Try) and child in parent.body:
+            child, parent = parent, parents.get(parent)
+        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)) and child in parent.body:
+            return True, parent
+        # Other branch-local, class, exception-handler and reflective imports
+        # are not a positively qualified lexical binding.
+        return False, None
+
+    def inside_local_body(node: ast.AST, scope: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        child = node
+        while (parent := parents.get(child)) is not None:
+            if parent is scope:
+                return child in scope.body
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                return False
+            child = parent
+        return False
+
+    def bind(
+        target: str, member: str | None, alias: ast.alias, scope: ast.FunctionDef | ast.AsyncFunctionDef | None
+    ) -> None:
         if not target.endswith(".py") or target.endswith("/__init__.py"):
             return
         name = alias.asname or alias.name.split(".", 1)[0]
@@ -629,17 +657,21 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
             rejected.update((target, bindings[name][0]))
             return
         bindings[name] = (target, member, alias)
+        if scope is not None:
+            local_scopes[name] = scope
         symbols.setdefault(target, set())
 
     for node in nodes:
         if isinstance(node, ast.Import):
+            qualified, scope = import_scope(node)
             for alias in node.names:
                 matches = targets(alias.name)
-                if len(matches) != 1 or node not in tree.body or ("." in alias.name and not alias.asname):
+                if len(matches) != 1 or not qualified or ("." in alias.name and not alias.asname):
                     rejected.update(matches)
                 else:
-                    bind(next(iter(matches)), None, alias)
+                    bind(next(iter(matches)), None, alias, scope)
         elif isinstance(node, ast.ImportFrom):
+            qualified, scope = import_scope(node)
             module = node.module or ""
             if node.level:
                 if node.level > len(parts) + 1:
@@ -648,14 +680,14 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
             base = targets(module)
             for alias in node.names:
                 member = targets(f"{module}.{alias.name}".strip("."))
-                if node not in tree.body or alias.name == "*":
+                if not qualified or alias.name == "*":
                     rejected.update(base | member)
                 elif base == member and len(base) == 1:
-                    bind(next(iter(base)), alias.name, alias)
+                    bind(next(iter(base)), alias.name, alias, scope)
                 elif len(member - base) == 1:
                     # An actual submodule import still initializes its parent.
                     rejected.update(base)
-                    bind(next(iter(member - base)), None, alias)
+                    bind(next(iter(member - base)), None, alias, scope)
                 else:
                     rejected.update(base | member)
 
@@ -678,7 +710,9 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
             if binding is None:
                 continue
             target, member, _ = binding
-            if not isinstance(node.ctx, ast.Load):
+            if not isinstance(node.ctx, ast.Load) or (
+                (scope := local_scopes.get(node.id)) is not None and not inside_local_body(node, scope)
+            ):
                 rejected.add(target)
             elif member is not None:
                 symbols[target].add(member)

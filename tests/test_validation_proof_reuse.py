@@ -2687,6 +2687,10 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
 
     from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
 
+    local_scope_fixture = tmp_path / "local_scope"
+    local_scope_fixture.mkdir()
+    _assert_local_import_surface_preserves_scope_and_rejects_escape(local_scope_fixture)
+
     management_fixture = tmp_path / "management"
     management_fixture.mkdir()
     _assert_management_identifier_is_not_body_data_or_dynamic_authority(management_fixture)
@@ -2705,7 +2709,7 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     )
     leaf = repo / "tests/leaf.py"
     leaf.write_text("def active(): return 1\ndef unused(): return 2\n")
-    (repo / "tests/bridge.py").write_text("import leaf as producer\ndef chosen(): return producer.active()\n")
+    (repo / "tests/bridge.py").write_text("def chosen():\n    import leaf as producer\n    return producer.active()\n")
     (repo / "tests/test_b.py").write_text(
         "from bridge import chosen\nstate = []\ndef test_b(): assert not state and chosen() == 1\n"
     )
@@ -2971,3 +2975,37 @@ def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path
     for consumer, expected in ((comparison, True), (reader, False), (reflective, False)):
         inputs = {name: "fixture" for name in (path, owner, consumer)}
         assert impact._local_metadata_equivalent(repo, prepared, before, after, path, {}, inputs, {}) is expected
+
+
+def _assert_local_import_surface_preserves_scope_and_rejects_escape(tmp_path):
+    import ast
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _module_surface_requests,
+        _prepared_graph,
+    )
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/leaf.py").write_text("def needed(): return 1\ndef unrelated(): return 2\n")
+    path = "tests/bridge.py"
+    source = "def run():\n    import leaf as dep\n    return dep.needed()\n"
+    (tmp_path / path).write_text(source)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    graph = _prepared_graph(_capture_dependency_snapshot(tmp_path))
+    leaf = "tests/leaf.py"
+
+    def requests(content):
+        return _module_surface_requests(ast.parse(content), path, graph)
+
+    assert requests(source)[leaf] == frozenset({"needed"})
+    assert requests(
+        "def run():\n    try:\n        import leaf as dep\n        return dep.needed()\n    except ImportError:\n        return None\n"
+    )[leaf] == frozenset({"needed"})
+    assert requests("def run():\n    from leaf import needed\n    return needed()\n")[leaf] == frozenset({"needed"})
+    assert leaf not in requests("def run():\n    import leaf as dep\n    return dep\n")
+    assert leaf not in requests(source + "def outside(): return dep.unrelated()\n")
+    assert leaf not in requests("def run():\n    import leaf as dep\n    return globals()[str(dep)]\n")
+    assert leaf not in requests("def run():\n    import leaf as dep\n    dep = other\n    return dep.needed()\n")
+    assert leaf not in requests("def run():\n    if condition:\n        import leaf as dep\n    return dep.needed()\n")

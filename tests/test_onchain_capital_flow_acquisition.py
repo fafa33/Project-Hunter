@@ -1517,7 +1517,7 @@ def test_verified_transfer_context_serializes_for_persistence(tmp_path) -> None:
     )
     for row in hostile:
         store_signed_transfer(repo, row, key)
-    from test_whale_intelligence_engine import whale_events
+    from whale_event_fixture import whale_events
 
     context = PipelineContext(
         values={

@@ -13,7 +13,7 @@ from test_news_intelligence_engine import news_records
 from test_onchain_intelligence_engine import onchain_records
 from test_protocol_intelligence_engine import protocol_records
 from test_social_intelligence_engine import social_records
-from test_whale_intelligence_engine import whale_events
+from whale_event_fixture import whale_events
 
 from hunter.cli import main
 from hunter.committee.engine import InvestmentCommitteeEngine
