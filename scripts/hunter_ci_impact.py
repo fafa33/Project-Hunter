@@ -2595,13 +2595,11 @@ def _local_facade_projections(graph: Any, inputs: set[str]) -> dict[str, dict[st
 def _local_effective_package_inputs(
     graph: Any,
     path: str,
-    nodes: Sequence[str],
+    nodes: Sequence[str] | None,
     full_inputs: set[str],
     sources: Mapping[str, str | None],
     forward: Mapping[str, set[str]],
     fixture_safe: dict[str, bool],
-    *,
-    project_test: bool = True,
 ) -> tuple[set[str], dict[str, dict[str, Any]]]:
     """Use canonical DPM edge resolution on the exact retained test source.
 
@@ -2616,8 +2614,9 @@ def _local_effective_package_inputs(
     )
 
     source = sources.get(path)
-    if not source or not nodes:
+    if not source or (nodes is not None and not nodes):
         return full_inputs, {}
+    project_test = nodes is not None
     # Do not qualify unknown/custom fixture/plugin behavior as pytest's built-in
     # monkeypatch. The existing native fixture boundary remains conservative.
     fixtures = {p for p in full_inputs if p.startswith("tests/") and p.endswith(".py") and p != path}
@@ -2649,7 +2648,7 @@ def _local_effective_package_inputs(
         return full_inputs, {}
     projected = (
         _selected_test_source(path, source, nodes, allow_fixed_mutations=allow_fixed)
-        if project_test
+        if nodes is not None
         else (ast.parse(source), ())
     )
     if projected is None:
@@ -4381,7 +4380,7 @@ def _local_preventive_manifests(
             )
             effective, effective_projections = (
                 _local_effective_package_inputs(
-                    graph, path, nodes, dependencies, source_map, forward, fixture_safe, project_test=project_test
+                    graph, path, nodes if project_test else None, dependencies, source_map, forward, fixture_safe
                 )
                 if manifest["qualified"]
                 else (dependencies, {})
