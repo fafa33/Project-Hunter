@@ -1898,13 +1898,67 @@ def _selected_test_source(
         return None
     referenced = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
     referenced.update(n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute))
+    removed_references: set[str] = set()
+
+    def references(body: Sequence[ast.stmt]) -> set[str]:
+        return {
+            n.id if isinstance(n, ast.Name) else n.attr
+            for stmt in body
+            for n in ast.walk(stmt)
+            if isinstance(n, ast.Attribute) or isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+        }
+
     for name in sorted(tests.keys() - selected - referenced):
         test = tests[name]
         if any(not ast.unparse(d).startswith("pytest.mark.") for d in test.decorator_list):
             continue
+        removed_references.update(references(test.body))
         # Preserve declaration, defaults, decorators and public docstring.
         doc = test.body[:1] if ast.get_docstring(test, clean=False) is not None else []
         test.body = [*doc, ast.Pass()]
+    # Plain private helpers reachable only through discarded test bodies
+    # are not native fixture execution. Keep every declaration, decorator,
+    # hook and any helper reachable from retained code or module setup.
+    if allow_fixed_mutations:
+        helpers = {
+            n.name: n
+            for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.name.startswith("_")
+            and not n.name.startswith("__")
+            and not n.decorator_list
+        }
+
+        def closure(seed: set[str]) -> set[str]:
+            seen = set(seed) & helpers.keys()
+            pending = list(seen)
+            while pending:
+                for name in references(helpers[pending.pop()].body) & helpers.keys() - seen:
+                    seen.add(name)
+                    pending.append(name)
+            return seen
+
+        candidates = closure(removed_references)
+        saved = {name: helpers[name].body for name in candidates}
+        for name in candidates:
+            body = helpers[name].body
+            helpers[name].body = [
+                *(body[:1] if ast.get_docstring(helpers[name], clean=False) is not None else []),
+                ast.Pass(),
+            ]
+        live = references(tree.body) & candidates
+        pending = list(live)
+        while pending:
+            name = pending.pop()
+            for other in references(saved[name]) & candidates - live:
+                live.add(other)
+                pending.append(other)
+        for name in live:
+            helpers[name].body = saved[name]
+
+    from hunter.evidence_intelligence.engineering_context_authority import _qualified_fixed_loader
+
+    loader_nodes, loaded_module = _qualified_fixed_loader(tree, path)
     dangerous = {
         "__file__",
         "__code__",
@@ -1941,6 +1995,26 @@ def _selected_test_source(
                 continue
             for call in ast.walk(test):
                 if (
+                    loaded_module is not None
+                    and isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "setattr"
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == "monkeypatch"
+                    and len(call.args) == 3
+                    and not call.keywords
+                    and isinstance(call.args[1], ast.Constant)
+                    and isinstance(call.args[1].value, str)
+                    and call.args[1].value.isidentifier()
+                ):
+                    receiver = call.args[0]
+                    while isinstance(receiver, ast.Attribute):
+                        receiver = receiver.value
+                    if isinstance(receiver, ast.Name) and receiver.id == loaded_module:
+                        # The exact loaded source stays a raw input; literal
+                        # fixed mutation is bound by the retained test AST.
+                        allowed.add(id(call.func))
+                if (
                     isinstance(call, ast.Call)
                     and isinstance(call.func, ast.Attribute)
                     and call.func.attr == "setattr"
@@ -1955,14 +2029,23 @@ def _selected_test_source(
                     fixed.add(call.args[0].value)
                     allowed.add(id(call.func))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in dangerous:
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in dangerous
+            and id(node) not in loader_nodes
+        ):
             return None
         if isinstance(node, ast.Attribute) and node.attr in dangerous and id(node) not in allowed:
             return None
-        if isinstance(node, (ast.Import, ast.ImportFrom)) and (
-            any(a.name == "*" or a.name.split(".", 1)[0] in {"inspect", "importlib"} for a in node.names)
-            or isinstance(node, ast.ImportFrom)
-            and (node.module or "").split(".", 1)[0] in {"inspect", "importlib"}
+        if (
+            id(node) not in loader_nodes
+            and isinstance(node, (ast.Import, ast.ImportFrom))
+            and (
+                any(a.name == "*" or a.name.split(".", 1)[0] in {"inspect", "importlib"} for a in node.names)
+                or isinstance(node, ast.ImportFrom)
+                and (node.module or "").split(".", 1)[0] in {"inspect", "importlib"}
+            )
         ):
             return None
         if (
@@ -2480,7 +2563,19 @@ def _functional_module_source(
         and "re" not in bound
     )
     frozen_set = "frozenset" not in bound | imported_names
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _identifier_environment,
+        _location_initializer,
+    )
+
     declared: set[str] = set()
+    locations: set[str] = set()
+    location_constructor = _identifier_environment(tree)[0]
+    location_nodes: set[int] = set()
+    exact_os = (
+        any(isinstance(n, ast.Import) and any(a.name == "os" and a.asname is None for a in n.names) for n in tree.body)
+        and "os" not in bound
+    )
     proven_imports = {
         name
         for name, (module, member) in known.items()
@@ -2499,8 +2594,24 @@ def _functional_module_source(
             return True
         except (ValueError, TypeError, SyntaxError):
             pass
+        if node is not None:
+            location = _location_initializer(node, path_constructor=location_constructor, locations=locations)
+            if location is not None:
+                location_nodes.update(location)
+                return True
         if isinstance(node, ast.Name):
             return node.id in declared or node.id in proven_imports
+        if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.Or, ast.And)):
+            return all(literal(value) for value in node.values)
+        if (
+            exact_os
+            and isinstance(node, ast.Call)
+            and ast.unparse(node.func) == "os.environ.get"
+            and len(node.args) in {1, 2}
+            and not node.keywords
+            and all(isinstance(arg, ast.Constant) for arg in node.args)
+        ):
+            return True
         if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
             return all(literal(a.value) if isinstance(a, ast.Starred) else literal(a) for a in node.elts)
         if isinstance(node, ast.Dict):
@@ -2588,6 +2699,11 @@ def _functional_module_source(
                 if not all(isinstance(t, ast.Name) for t in n.targets) or not literal(n.value):
                     return False
                 declared.update(t.id for t in n.targets if isinstance(t, ast.Name))
+                if (
+                    _location_initializer(n.value, path_constructor=location_constructor, locations=locations)
+                    is not None
+                ):
+                    locations.update(t.id for t in n.targets if isinstance(t, ast.Name))
             elif isinstance(n, ast.AnnAssign):
                 if (
                     not isinstance(n.target, ast.Name)
@@ -2654,7 +2770,9 @@ def _functional_module_source(
     }
     # The validated literal dispatcher provides a narrow positive data-object
     # contract; all other dynamic attribute and source access stays opaque.
-    safe_reads = _literal_namespace_reads(tree, tuple(literal_commands)) if literal_commands else frozenset()
+    safe_reads = location_nodes | (
+        _literal_namespace_reads(tree, tuple(literal_commands)) if literal_commands else frozenset()
+    )
     # A retained active producer may not use source introspection or arbitrary
     # dynamic dispatch to make a cold function look irrelevant.
     for node in ast.walk(tree):
@@ -2727,6 +2845,7 @@ def _local_effective_package_inputs(
         _dependency_targets,
         _module_surface_requests,
         _projected_dependency_inputs,
+        _retained_identifier_consumption,
     )
 
     source = sources.get(path)
@@ -2751,6 +2870,20 @@ def _local_effective_package_inputs(
                         or isinstance(n, ast.Name)
                         and n.id == "pytest_plugins"
                         and isinstance(n.ctx, ast.Store)
+                        or fixture != path
+                        and (
+                            isinstance(n, ast.ImportFrom)
+                            and (n.module or "").split(".")[-1] == Path(path).stem
+                            or isinstance(n, ast.Import)
+                            and any(a.name.split(".")[-1] == Path(path).stem for a in n.names)
+                            or Path(fixture).name == "conftest.py"
+                            and (
+                                isinstance(n, ast.Attribute)
+                                and n.attr in {"module", "function", "cls", "instance", "__dict__", "__globals__"}
+                                or isinstance(n, ast.Name)
+                                and n.id in {"globals", "eval", "exec", "getattr"}
+                            )
+                        )
                         for n in ast.walk(tree)
                     )
                 except (ValueError, SyntaxError):
@@ -2771,7 +2904,8 @@ def _local_effective_package_inputs(
         return full_inputs, {}
     tree, mutations = projected
     try:
-        inputs, opaque = _projected_dependency_inputs(graph, path, ast.unparse(tree))
+        root_roles: dict[str, frozenset[str]] = {}
+        inputs, opaque = _projected_dependency_inputs(graph, path, ast.unparse(tree), roles=root_roles)
         deps = set(inputs)
         mutation_only: set[str] = set()
         for target in mutations:
@@ -2840,6 +2974,7 @@ def _local_effective_package_inputs(
                             selected_symbols.add(alias.name)
         candidates = {target: names for target, names in candidates.items() if target not in used}
         init_edges: dict[str, set[str]] = {}
+        projected_roles: dict[str, dict[str, frozenset[str]]] = {path: root_roles}
         projections: dict[str, dict[str, Any]] = (
             {
                 path: {
@@ -2891,9 +3026,13 @@ def _local_effective_package_inputs(
                 )
             if initializer is None:
                 continue
-            retained, dynamic = _projected_dependency_inputs(graph, candidate, ast.unparse(initializer))
+            candidate_roles: dict[str, frozenset[str]] = {}
+            retained, dynamic = _projected_dependency_inputs(
+                graph, candidate, ast.unparse(initializer), roles=candidate_roles
+            )
             if dynamic or not set(retained) <= forward.get(candidate, set()):
                 continue
+            projected_roles[candidate] = candidate_roles
             init_edges[candidate] = set(retained)
             projections[candidate] = {
                 "kind": "module-surface",
@@ -2942,8 +3081,12 @@ def _local_effective_package_inputs(
                         text, sorted(names), literal_constants=_literal_module_constants(text, graph, dep, sources.get)
                     )
                 if initializer is not None:
-                    retained, dynamic = _projected_dependency_inputs(graph, dep, ast.unparse(initializer))
+                    dep_roles: dict[str, frozenset[str]] = {}
+                    retained, dynamic = _projected_dependency_inputs(
+                        graph, dep, ast.unparse(initializer), roles=dep_roles
+                    )
                     if not dynamic and set(retained) <= forward.get(dep, set()):
+                        projected_roles[dep] = dep_roles
                         init_edges[dep] = set(retained)
                         retained_trees[dep] = initializer
                         projections[dep] = {
@@ -2960,11 +3103,14 @@ def _local_effective_package_inputs(
                         return True
             requests[dep] = None
             init_edges.pop(dep, None)
+            projected_roles.pop(dep, None)
             retained_trees.pop(dep, None)
             projections.pop(dep, None)
             return True
 
         result = {path}
+        actual_edges: dict[str, set[str]] = {}
+        actual_trees: dict[str, ast.Module] = {}
         pending = [path]
         while pending:
             current = pending.pop()
@@ -2982,9 +3128,12 @@ def _local_effective_package_inputs(
                     for parent in Path(current).parents
                     if (parent / "__init__.py").as_posix() in graph.safe_paths
                 )
+            actual_edges[current] = downstream
             current_tree = retained_trees.get(current)
             if current_tree is None and (current_text := sources.get(current)) is not None:
                 current_tree = ast.parse(current_text)
+            if current_tree is not None:
+                actual_trees[current] = current_tree
             symbol_requests = (
                 _module_surface_requests(current_tree, current, graph)
                 if current_tree is not None and not raw_opaque
@@ -3007,6 +3156,28 @@ def _local_effective_package_inputs(
                 changed = surface(dep, current, requested)
                 if fresh or changed:
                     pending.append(dep)
+        # A single canonical edge inventory distinguishes the actual payload
+        # from a path identifier. Resolve exported identifiers across the
+        # retained source scopes before freezing package inputs. Unknown code
+        # cannot establish non-consumption of a possible payload.
+        roles = {
+            consumer: projected_roles.get(consumer, graph.identifier_roles.get(consumer, {})) for consumer in result
+        }
+        if not result & (graph.uncertain - init_edges.keys()):
+            candidates = {target for relation in roles.values() for target in relation} & result
+            for target in sorted(candidates):
+                if _retained_identifier_consumption(graph, target, actual_trees, actual_edges, roles):
+                    for edges in actual_edges.values():
+                        edges.discard(target)
+        effective = {path}
+        pending = [path]
+        while pending:
+            current = pending.pop()
+            for dep in actual_edges.get(current, set()) - effective:
+                effective.add(dep)
+                pending.append(dep)
+        result = effective
+        projections = {name: proof for name, proof in projections.items() if name in result}
         # A narrower source surface matters even if a file remains in the
         # set: unrelated callable-body changes must not invalidate it.
         if project_test and result == full_inputs and len(projections) == 1 and path in projections:
@@ -3677,13 +3848,14 @@ def _local_metadata_equivalent(
         sources = dict(snapshot.sources)
         projections = manifest.get("source_projections", {})
         retained = set(new_inputs)
-        from hunter.evidence_intelligence.engineering_context_authority import (
-            _dependency_targets,
-            _identifier_binding_only,
-        )
+        from hunter.evidence_intelligence.engineering_context_authority import _retained_identifier_consumption
 
-        external_bindings: set[tuple[str, str]] = set()
-        consumers = set(graph.reverse.get(path, ())) & retained
+        identifier_roles: dict[str, dict[str, frozenset[str]]] = {}
+        equivalent_readers: set[str] = set()
+        consumers = (
+            set(graph.reverse.get(path, ()))
+            | {consumer for consumer, roles in graph.identifier_roles.items() if path in roles}
+        ) & retained
         if not consumers:
             return False
 
@@ -3746,86 +3918,30 @@ def _local_metadata_equivalent(
                     return False
                 if any(isinstance(n, ast.Constant) and n.value == "sources" for n in ast.walk(tree)):
                     return False
+                equivalent_readers.add(consumer)
             else:
-                external_bindings.update((consumer, binding) for binding in bindings)
-        # Follow exact imported names, rather than treating every textual
-        # occurrence as a data edge. All reachable name bindings must remain
-        # comparison-only; an imported module object, wildcard, or actual
-        # consumer is not a proof of non-consumption.
-        checked: set[tuple[str, str]] = set()
-        trees: dict[str, ast.Module] = {}
-        while external_bindings - checked:
-            owner, binding = next(iter(external_bindings - checked))
-            checked.add((owner, binding))
-            direct = set(graph.reverse.get(owner, ()))
-            for other in retained - {owner, path}:
-                text = sources.get(other)
-                if text is None:
-                    continue
-                if other not in direct and binding not in text:
-                    continue
-                if other not in trees:
-                    parsed = retained_tree(other)
-                    if parsed is None:
-                        return False
-                    trees[other] = parsed
-                tree = trees[other]
-                parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-                resolved_names: set[str] = set()
-                for statement in ast.walk(tree):
-                    if isinstance(statement, ast.Import):
-                        if any(
-                            owner in _dependency_targets(alias.name, other, graph.modules, graph.safe_paths)
-                            for alias in statement.names
-                        ):
-                            return False
-                    elif isinstance(statement, ast.ImportFrom):
-                        module = statement.module or ""
-                        if statement.level:
-                            parts = other.removeprefix("src/").removesuffix(".py").split("/")[:-1]
-                            if statement.level > len(parts) + 1:
-                                return False
-                            module = ".".join((*parts[: len(parts) - statement.level + 1], module)).strip(".")
-                        targets = _dependency_targets(module, other, graph.modules, graph.safe_paths)
-                        for alias in statement.names:
-                            if (
-                                owner
-                                in _dependency_targets(
-                                    f"{module}.{alias.name}".strip("."), other, graph.modules, graph.safe_paths
-                                )
-                                and owner not in targets
-                            ):
-                                # Import of a module object via its package.
-                                return False
-                            if owner not in targets:
-                                continue
-                            if alias.name == "*":
-                                return False
-                            if alias.name != binding:
-                                continue
-                            # Only an unambiguous module-scope import can be
-                            # proved and propagated as a named identifier.
-                            if targets != {owner} or statement not in tree.body:
-                                return False
-                            name = alias.asname or binding
-                            if not _identifier_binding_only(tree, name, parents, alias):
-                                return False
-                            resolved_names.add(name)
-                            external_bindings.add((other, name))
-                if any(
-                    isinstance(n, ast.Name)
-                    and n.id == binding
-                    and binding not in resolved_names
-                    or isinstance(n, ast.Attribute)
-                    and n.attr == binding
-                    or isinstance(n, ast.Constant)
-                    and n.value == binding
-                    for n in ast.walk(tree)
-                ):
-                    # Unresolved reference (including a dynamic module member)
-                    # is not identical to a proved direct comparison import.
-                    return False
-        return True
+                identifier_roles[consumer] = {path: bindings}
+        if not identifier_roles:
+            return bool(equivalent_readers)
+        if not any(item[path] for item in identifier_roles.values()):
+            return True
+        trees = {}
+        for consumer in retained:
+            if consumer not in sources:
+                continue
+            tree = retained_tree(consumer)
+            if tree is None:
+                return False
+            trees[consumer] = tree
+        edges: dict[str, set[str]] = {}
+        for producer in retained:
+            for consumer in set(graph.reverse.get(producer, ())) & retained:
+                if producer != path:
+                    edges.setdefault(consumer, set()).add(producer)
+        for consumer in identifier_roles:
+            edges.setdefault(consumer, set()).add(path)
+        # Reuse the canonical role proof, not a second alias/metadata filter.
+        return _retained_identifier_consumption(graph, path, trees, edges, identifier_roles)
     except (
         OSError,
         ValueError,

@@ -2995,6 +2995,15 @@ def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path
         )
         is None
     )
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(
+                f"def classify(observed, unknown):\n    assert observed == {path!r}\n    return open(unknown).read()\n"
+            ),
+            path,
+        )
+        is None
+    )
     # A finite import target has a real source edge; an open target still
     # requires evidence and is not qualified merely because code is unchanged.
     bounded = "import importlib\nTARGET = 'pkg.reader'\nmodule = importlib.import_module(TARGET)\n"
@@ -3014,6 +3023,12 @@ def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path
     comparison = "tests/test_name_only.py"
     reader = "tests/test_actual_reader.py"
     reflective = "tests/test_reflective_reader.py"
+    direct = "tests/test_direct_identifier.py"
+    alias_comparison = "tests/test_alias_identifier.py"
+    (repo / direct).write_text(f"def test_name(): assert {path!r} != 'other'\n")
+    (repo / alias_comparison).write_text(
+        "import name_owner as owner\ndef test_name(): assert owner.REVIEW != 'other'\n"
+    )
     (repo / owner).write_text(f"REVIEW = {path!r}\n")
     (repo / comparison).write_text("from name_owner import REVIEW as NAME\ndef test_path(): assert NAME != 'name'\n")
     (repo / reader).write_text("from name_owner import REVIEW as NAME\ndef test_data(): assert open(NAME).read()\n")
@@ -3042,9 +3057,100 @@ def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path
     # The canonical impact graph still retains the actual path and its
     # consumers; the body proof distinguishes name use from data use.
     assert owner in prepared[1].reverse[path]
-    for consumer, expected in ((comparison, True), (reader, False), (reflective, False)):
+    assert direct not in prepared[1].reverse[path]
+    assert prepared[1].identifier_roles[direct][path] == frozenset()
+    for consumer, expected in (
+        (comparison, True),
+        (alias_comparison, True),
+        (direct, True),
+        (reader, False),
+        (reflective, False),
+    ):
         inputs = {name: "fixture" for name in (path, owner, consumer)}
         assert impact._local_metadata_equivalent(repo, prepared, before, after, path, {}, inputs, {}) is expected
+
+    # The canonical package input construction, rather than only a late
+    # delta exception, separates the metadata identifier from file data.
+    graph = prepared[1]
+    forward = {}
+    for producer, consumers in graph.reverse.items():
+        for consumer in consumers:
+            forward.setdefault(consumer, set()).add(producer)
+    for consumer, expected in ((comparison, False), (alias_comparison, False), (reader, True), (reflective, True)):
+        inputs, projections = impact._local_effective_package_inputs(
+            graph,
+            consumer,
+            [
+                f"{consumer}::"
+                + (
+                    "test_name"
+                    if consumer == alias_comparison
+                    else "test_path" if consumer == comparison else "test_data"
+                )
+            ],
+            {path, owner, consumer},
+            dict(snapshot.sources),
+            forward,
+            {},
+        )
+        assert (path in inputs) is expected
+        if not expected:
+            assert owner in inputs and consumer in inputs
+
+    # Native authenticated proof: the actual reader is never treated as an
+    # identifier-only package, even when the file is a management artifact.
+    import os
+
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / path).write_text('{"review_id":"old"}')
+    key = tmp_path / "role-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "role-signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("config", "user.email", "test@example.invalid")
+    git("add", ".")
+    git("commit", "-m", "signed metadata and payload source")
+    signed_base = git("rev-parse", "HEAD")
+    files = (comparison, reader)
+    collection = {comparison: (comparison + "::test_path",), reader: (reader + "::test_data",)}
+    selectors = tuple(node for group in collection.values() for node in group)
+
+    def prepare(revision):
+        run = reuse.LocalPreventiveRun(repo, signed_base, revision, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        pair = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, pair, run, selectors, files, (), collection, ())
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, pair, source, revision)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, pair, source, revision, manifest
+        )
+        return run, manifests
+
+    original, manifests = prepare(signed_base)
+    env = {**impact.preventive_environment(), "PYTHONPATH": f"{repo / 'scripts'}{os.pathsep}{repo / 'tests'}"}
+    results, _ = impact._execute_selectors(
+        repo,
+        selectors,
+        env,
+        focused_files=files,
+        collection_nodes=collection,
+        incremental=original,
+        manifests=manifests,
+    )
+    assert all(result["outcome"] == "executed" for result in results)
+    assert original.seal("passed")
+    (repo / path).write_text('{"review_id":"new"}')
+    git("add", path)
+    git("commit", "-m", "signed management payload change")
+    resumed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert path not in resumed._plan_inputs(resumed.package_plan, comparison, manifests[comparison])
+    assert path in resumed._plan_inputs(resumed.package_plan, reader, manifests[reader])
+    assert resumed.reuse(comparison, manifests[comparison]) is not None
+    assert resumed.reuse(reader, manifests[reader]) is None
 
 
 def _assert_local_import_surface_preserves_scope_and_rejects_escape(tmp_path):
