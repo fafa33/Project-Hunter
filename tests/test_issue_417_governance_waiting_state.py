@@ -86,7 +86,7 @@ def _published_status(**overrides: Any) -> dict[str, Any]:
 
 
 def _resolve() -> tuple[str, str]:
-    return core.read_trusted_upgrade_status(REPO, "token", HEAD, PR)
+    return core.read_verified_upgrade_status(REPO, "token", HEAD, PR)
 
 
 # --------------------------------------------------------------------------
@@ -119,7 +119,7 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_a: ("success", "reviewed"))
     monkeypatch.setattr(
         core,
-        "read_trusted_upgrade_status",
+        "read_verified_upgrade_status",
         lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
     )
 
@@ -353,7 +353,7 @@ def test_a_real_blocker_alongside_an_active_run_is_failure_not_waiting(
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_a: ("success", "reviewed"))
     monkeypatch.setattr(
         core,
-        "read_trusted_upgrade_status",
+        "read_verified_upgrade_status",
         lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
     )
     monkeypatch.setattr(core, blocker, lambda *_a: verdict)

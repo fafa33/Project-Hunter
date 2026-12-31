@@ -185,6 +185,62 @@ def test_defect_prevention_guard_validates_code_write_policy() -> None:
     assert prevention.validate_code_write_policy() == []
 
 
+def test_protected_bootstrap_preserves_baseline_and_requires_new_exact_code_contract(monkeypatch, tmp_path):
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text())
+    target = tmp_path / "CODE_WRITE_POLICY.json"
+    monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
+    target.write_text(json.dumps(policy))
+    assert prevention.validate_code_write_policy() == []
+    progression = policy["review_progression"]
+    progression["ready_requires"] += " changed"
+    target.write_text(json.dumps(policy))
+    assert prevention.validate_code_write_policy()
+    progression["auto_ready"] = "trusted-exact-code-admission-only"
+    progression["ready_requires"] = (
+        "successful exact-head Trusted Preflight Upgrade, complete structured evidence, "
+        "no unresolved validated findings or review threads, and green required native code/security checks; "
+        "review eligibility is not final readiness or authority activation; "
+        "external LLM review is defense-in-depth and owner authorization alone permits Merge"
+    )
+    admission = policy["connector_write_ingress"]["hosted_admission"]
+    admission["auto_ready"] = "trusted-exact-code-admission-only"
+    target.write_text(json.dumps(policy))
+    assert prevention.validate_code_write_policy() == []
+    admission["auto_merge"] = True
+    target.write_text(json.dumps(policy))
+    assert any("automatic merge" in e for e in prevention.validate_code_write_policy())
+    admission["auto_merge"] = False
+    progression["ready_requires"] = progression["ready_requires"].replace(
+        "Trusted Preflight Upgrade", "Pre-PR Preflight"
+    )
+    target.write_text(json.dumps(policy))
+    assert any("exact-head Trusted" in e or "exact Trusted" in e for e in prevention.validate_code_write_policy())
+
+
+@pytest.mark.parametrize("section", ["ready", "admission"])
+def test_protected_bootstrap_rejects_same_file_policy_mutation(monkeypatch, tmp_path, section) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
+    script = tmp_path / "scripts" / "hunter_defect_prevention_preflight.py"
+    target = tmp_path / "docs" / "CODE_WRITE_POLICY.json"
+    target.parent.mkdir()
+    script.parent.mkdir()
+    monkeypatch.setattr(prevention, "__file__", str(script))
+    monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert prevention.validate_code_write_policy() == []
+
+    # Ordinary checkout: the alleged protected reference and candidate path
+    # are identical. A changed policy must never become its own baseline.
+    if section == "ready":
+        policy["review_progression"]["ready_requires"] = "Pre-PR Preflight (not bound to any HEAD)"
+        expected = "Ready progression must require exact Trusted proof"
+    else:
+        policy["connector_write_ingress"]["hosted_admission"]["status_context_prefix"] = "Untrusted status / PR #"
+        expected = "connector Ready progression must use protected exact-code admission only"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert any(expected in error for error in prevention.validate_code_write_policy())
+
+
 def test_governance_recovery_contract_preserves_independence_and_existing_authority() -> None:
     policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
     contract = policy["governance_recovery"]

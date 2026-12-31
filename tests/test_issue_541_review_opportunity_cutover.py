@@ -67,7 +67,7 @@ def _admission_blocked_unknown_key(monkeypatch, state="failure"):
 
     return _stub_governance(
         monkeypatch,
-        read_trusted_upgrade_status=lambda *_args, **_kwargs: (
+        read_verified_upgrade_status=lambda *_args, **_kwargs: (
             state,
             "Candidate admission blocked: commit a87bc81ab4 has no verified pre-push ingress signature (reason=unknown_key).",
         ),
@@ -223,7 +223,7 @@ def test_migration_candidate_remains_non_mergeable(monkeypatch):
     # Review is ready, yet the admission prerequisite it deliberately ignored is
     # still a failure. Readiness of review never implies readiness to merge.
     assert state.ready is True
-    preflight_state, preflight_reason = governance.read_trusted_upgrade_status(
+    preflight_state, preflight_reason = governance.read_verified_upgrade_status(
         MIGRATION_REPOSITORY, "token", HEAD, MIGRATION_PR
     )
     assert preflight_state == "failure"
@@ -242,7 +242,7 @@ def test_unknown_key_is_not_converted_to_success_or_pending(monkeypatch):
     _collector(monkeypatch)
 
     governance = _governance()
-    state, _reason = governance.read_trusted_upgrade_status(MIGRATION_REPOSITORY, "token", HEAD, MIGRATION_PR)
+    state, _reason = governance.read_verified_upgrade_status(MIGRATION_REPOSITORY, "token", HEAD, MIGRATION_PR)
 
     # The orchestrator reached review, but admission is reported exactly as the
     # trusted evidence reports it -- pending stays pending, it is not promoted.
@@ -402,7 +402,7 @@ def test_cutover_grants_no_admission_surface_in_the_orchestrator():
         assert forbidden not in source
     # The only governance surface the cutover removes is the preflight read that
     # gated review; admission still reads it directly.
-    assert source.count("read_trusted_upgrade_status") == 1
+    assert source.count("read_verified_upgrade_status") == 1
 
 
 # --- 9. draft stays safe / identity is only a temporary widening -------------

@@ -1132,7 +1132,7 @@ def test_review_prerequisites_accept_canonical_review_request_object(monkeypatch
     )
     import hunter_governance_review_v2 as governance
 
-    monkeypatch.setattr(governance, "read_trusted_upgrade_status", lambda *_args: ("success", ""))
+    monkeypatch.setattr(governance, "read_verified_upgrade_status", lambda *_args: ("success", ""))
     document = {
         "review_request": {"schema": "hunter.review-request.v1", "claims_id": "d" * 64},
         "claims": {},
@@ -1149,7 +1149,7 @@ def test_review_prerequisites_reject_stale_request_before_hosted_review_dispatch
     monkeypatch.setattr(orchestrator, "request_json", lambda *_args, **_kwargs: {})
     import hunter_governance_review_v2 as governance
 
-    monkeypatch.setattr(governance, "read_trusted_upgrade_status", lambda *_args: ("success", ""))
+    monkeypatch.setattr(governance, "read_verified_upgrade_status", lambda *_args: ("success", ""))
     monkeypatch.setattr(
         governance,
         "valid_current_review_request",
@@ -1217,7 +1217,7 @@ def _readiness_harness(monkeypatch, *, prerequisite_state, request_valid, reques
     import hunter_governance_review_v2 as governance
 
     monkeypatch.setattr(
-        governance, "read_trusted_upgrade_status", lambda *_args: (prerequisite_state, "prereq detail"), raising=False
+        governance, "read_verified_upgrade_status", lambda *_args: (prerequisite_state, "prereq detail"), raising=False
     )
     if request_state == "present":
         monkeypatch.setattr(

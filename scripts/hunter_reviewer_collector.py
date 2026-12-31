@@ -2068,7 +2068,7 @@ def load_exhaustion(
         threads, thread_error = governance.read_unresolved_review_threads(repository, token, pr)
         if thread_error or threads:
             raise ValueError(thread_error or "last-resort review requires zero unresolved threads")
-        trusted_state, trusted_detail = governance.read_trusted_upgrade_status(repository, token, head, pr)
+        trusted_state, trusted_detail = governance.read_verified_upgrade_status(repository, token, head, pr)
         if trusted_state != "success":
             raise ValueError(trusted_detail or "last-resort review requires successful trusted preflight")
         checks = _pages(repository, token, f"commits/{head}/check-runs", "check_runs")

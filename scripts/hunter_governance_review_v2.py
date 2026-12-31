@@ -1259,7 +1259,7 @@ def verify_code_write_ingress_provenance(
                 f"Candidate admission blocked: connector writer {connector.writer!r} is not bound by the "
                 "trusted connector grant."
             )
-        proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+        proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
             return ("pending" if proof_state == "pending" else "failure"), (
@@ -1307,7 +1307,7 @@ def verify_code_write_ingress_provenance(
             )
 
     if connector_enabled and attestation_required:
-        proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+        proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
             return ("pending" if proof_state == "pending" else "failure"), (
@@ -1866,7 +1866,7 @@ def is_trusted_upgrade_run_bound_to(run: Any, head_sha: str, pr_number: int) -> 
     )
 
 
-def read_active_trusted_upgrade_run(
+def read_active_verified_upgrade_run(
     repository: str,
     token: str,
     head_sha: str,
@@ -1897,8 +1897,7 @@ def read_active_trusted_upgrade_run(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run evidence is unavailable "
-            f"({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run evidence is unavailable " f"({type(exc).__name__}).",
         )
     if not isinstance(payload, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -1953,11 +1952,12 @@ def read_active_trusted_upgrade_run(
     return "absent", ""
 
 
-def read_trusted_upgrade_status(
+def read_verified_upgrade_status(
     repository: str,
     token: str,
     head_sha: str,
     pr_number: int,
+    expected_base: str | None = None,
 ) -> tuple[str, str]:
     encoded_sha = quote(head_sha, safe="")
     payload = request_json(repository, token, "GET", f"commits/{encoded_sha}/statuses?per_page=100")
@@ -1973,7 +1973,7 @@ def read_trusted_upgrade_status(
         # trusted workflow publishes its status last, so an eligible run that is
         # still executing is a dependency wait, and only a genuinely absent run
         # is the missing-proof failure this branch reports.
-        active_state, active_description = read_active_trusted_upgrade_run(repository, token, head_sha, pr_number)
+        active_state, active_description = read_active_verified_upgrade_run(repository, token, head_sha, pr_number)
         if active_state == "active":
             return "pending", active_description
         if active_state == "failure":
@@ -1987,7 +1987,8 @@ def read_trusted_upgrade_status(
     if state == "pending":
         return "pending", "Waiting for exact-head trusted candidate preflight validation."
     if state != "success":
-        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={state or 'unknown'}."
+        failure_state = state if state in {"error", "failure"} else "unknown"
+        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={failure_state}."
 
     creator = latest.get("creator")
     creator_login = str((creator or {}).get("login") or "").strip().lower()
@@ -2009,7 +2010,7 @@ def read_trusted_upgrade_status(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}).",
         )
     if not isinstance(run, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -2020,13 +2021,47 @@ def read_trusted_upgrade_status(
     if run_status != "completed":
         return "pending", "Waiting for exact-head trusted candidate preflight workflow to complete."
     if run_conclusion != "success":
-        return "failure", f"Candidate admission blocked: trusted workflow conclusion={run_conclusion or 'unknown'}."
+        failure_conclusion = (
+            run_conclusion
+            if run_conclusion
+            in {
+                "action_required",
+                "cancelled",
+                "failure",
+                "neutral",
+                "skipped",
+                "stale",
+                "startup_failure",
+                "timed_out",
+            }
+            else "unknown"
+        )
+        return "failure", f"Candidate admission blocked: trusted workflow conclusion={failure_conclusion}."
     if not is_trusted_upgrade_run_bound_to(run, head_sha, pr_number):
         return "failure", "Candidate admission blocked: trusted workflow run is not bound to this exact PR and head."
-    # During the trusted default-branch cutover older status records retain
-    # their legacy description. New receipts must match the live attempt/job
-    # rather than trusting their status text as proof authority.
+    # Independent existing publisher: the same run must bind the live Base,
+    # not a candidate-supplied Base or an old generic success.
+    if expected_base is not None:
+        associations = [
+            pr
+            for pr in run.get("pull_requests", [])
+            if isinstance(pr, dict)
+            and pr.get("number") == pr_number
+            and isinstance(pr.get("head"), dict)
+            and pr["head"].get("sha") == head_sha
+            and isinstance(pr.get("base"), dict)
+            and pr["base"].get("ref") == "main"
+            and pr["base"].get("sha") == expected_base
+        ]
+        if (
+            not _is_commit_sha(expected_base)
+            or len(associations) != 1
+            or (run.get("head_repository") or {}).get("full_name") != repository
+        ):
+            return "failure", "Candidate admission blocked: trusted proof is not bound to exact PR/HEAD/Base."
     description = str(latest.get("description") or "")
+    if expected_base is not None and not description.startswith("Trusted proof "):
+        return "failure", "Candidate admission blocked: generic success is not a Base-bound validation receipt."
     if description.startswith("Trusted proof "):
         import hashlib
 
@@ -2259,7 +2294,7 @@ def valid_current_review_request(
                 return False, "repository identity is unavailable"
             if ((initial.get("head") or {}).get("repo") or {}).get("id") != repo.get("id"):
                 return False, "pre-deployment review refuses a foreign head repository"
-            preflight_state, _ = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            preflight_state, _ = read_verified_upgrade_status(repository, token, head_sha, pr_number)
             ingress_state, _ = verify_code_write_ingress_provenance(repository, token, head_sha, pr_number)
             closed = []
             for stop in (trusted_review_policy or {}).get("stop_work_issues", []):
@@ -3056,6 +3091,20 @@ def _exercise_verdict(
     return "success", "Independent repair, upgrade, rollback and recovery exercises verified."
 
 
+# Exact owner-approved source policies for this one bootstrap, not a
+# candidate registration, credential, or grant of authority. The PR's
+# immutable live HEAD and current Base are checked separately by the trusted
+# proof consumer. Final admission still owes _independent_repairability.
+_BOOTSTRAP_PROTECTED_POLICY_SHA256 = "545f089f29eb5849318ae6e3a450d464d1a5093e30463d1a0ece10d76e4f1696"
+_BOOTSTRAP_TARGET_POLICY_SHA256 = "6f15518be9e82e8253edcc797a96980c7c1bd8028ddf70ca13830691527643b0"
+
+
+def _policy_digest(policy: dict[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
 def _governance_policy_admission(
     repository: str,
     token: str,
@@ -3065,6 +3114,7 @@ def _governance_policy_admission(
     paths: tuple[str, ...],
     *,
     verified_repair: bool = False,
+    prepare_review: bool = False,
 ) -> tuple[str, str]:
     # This file and the registry are both loaded by the protected controller,
     # never from the proposed policy. Candidate policy is comparison input only.
@@ -3092,6 +3142,7 @@ def _governance_policy_admission(
         }
         new_roots: set[str] = set()
         authority_change = False
+        approved_code_transition = False
         if CODE_WRITE_POLICY_RELATIVE_PATH in paths:
             state, proposed, error = read_head_code_write_policy(repository, token, head)
             if state != "present":
@@ -3100,6 +3151,14 @@ def _governance_policy_admission(
             if candidate is None:
                 raise ValueError(candidate_error)
             new_roots = set(candidate.root_of_trust_paths) - set(trusted.root_of_trust_paths)
+            approved_code_transition = (
+                repository == "fafa33/Project-Hunter"
+                and pr_number == 863
+                and issue_for_branch(str((pr.get("head") or {}).get("ref") or "")) == "532"
+                and not new_roots
+                and _policy_digest(protected) == _BOOTSTRAP_PROTECTED_POLICY_SHA256
+                and _policy_digest(proposed) == _BOOTSTRAP_TARGET_POLICY_SHA256
+            )
             # Ignore documentation-only edits, but do not let an authority edit use the repair path.
             old_policy, new_policy = protected.copy(), proposed.copy()
             for policy in (old_policy, new_policy):
@@ -3142,6 +3201,15 @@ def _governance_policy_admission(
     base = pr.get("base") or {}
     if not isinstance(base, dict) or base.get("ref") != "main" or not _is_commit_sha(str(base.get("sha", ""))):
         return "failure", "GOVERNANCE_REPAIRABILITY: exact PR Base is unavailable."
+    if prepare_review and approved_code_transition:
+        # Review-only; final admission and operational authority remain blocked
+        # until the existing independent repairability contract is satisfied.
+        if (pr.get("head") or {}).get("sha") != head:
+            return "failure", "GOVERNANCE_REPAIRABILITY: live review candidate HEAD mismatch."
+        state, detail = read_verified_upgrade_status(repository, token, head, pr_number, base["sha"])
+        if state != "success":
+            return state, detail
+        return "success", "Code review eligibility only; final repairability and activation not authorized."
     if not new_roots and not authority_change:
         # Publishing a repair is not activation. Native proof of suspension is
         # required for a changed workflow; a code-only repair continues through
@@ -3215,7 +3283,9 @@ def requires_trusted_preflight_admission(path: str) -> bool:
     )
 
 
-def candidate_admission(repository: str, token: str, head_sha: str, pr_number: int | None = None) -> tuple[str, str]:
+def candidate_admission(
+    repository: str, token: str, head_sha: str, pr_number: int | None = None, *, prepare_review: bool = False
+) -> tuple[str, str]:
     touches_protected_preflight = False
     repair_review: tuple[str, str] | None = None
     policy_state, policy_reason = "success", ""
@@ -3288,6 +3358,7 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
             head_sha,
             changed_paths,
             **({"verified_repair": True} if repair_proof == [(pr_payload.get("base") or {}).get("sha")] else {}),
+            **({"prepare_review": True} if prepare_review else {}),
         )
     if policy_state != "success":
         return policy_state, policy_reason
@@ -3322,7 +3393,13 @@ def candidate_admission(repository: str, token: str, head_sha: str, pr_number: i
     if touches_protected_preflight:
         if pr_number is None:
             return "failure", "Candidate admission blocked: protected preflight changes require PR-bound proof."
-        proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+        if (
+            prepare_review
+            and policy_reason == "Code review eligibility only; final repairability and activation not authorized."
+        ):
+            proof_state, proof_description = "success", policy_reason
+        else:
+            proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state == "missing":
             return "failure", proof_description
         if pr_number is not None:
