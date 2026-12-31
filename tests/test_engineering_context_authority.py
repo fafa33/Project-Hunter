@@ -1189,18 +1189,23 @@ def test_registered_equivalence_does_not_hide_mandatory_identity(tmp_path: Path)
     assert all(rendered[family["id"]]["invariant"] == family["invariant"] for family in required)
 
 
-def test_registered_scope_capacity_from_live_registry() -> None:
-    """Every declared single path and the complete trusted scope have capacity.
+def test_registered_scope_capacity_from_live_registry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Live Trusted knowledge is complete across actual signed prompt stages.
 
-    One independent static projection per declared path checks the necessary
-    physical floor. Direct combined lineage keeps every mandatory rule with
-    adaptive semantic capacity; the actual SPM consumer witness separately
-    verifies the complete prompt. Arbitrary physical overflows fail closed.
+    Combined semantic knowledge may grow beyond one prompt. Verify the exact
+    mandatory scope from the registry independently and measure each delivered
+    unit, without any model/provider-specific capacity witness.
     """
-    from hunter.evidence_intelligence.smart_prompt_routing import ENGINEERING_IMPLEMENT_PROFILE
-    from hunter.task_scope import path_matches_scope_entry
+    import hashlib
 
-    physical_input = ENGINEERING_IMPLEMENT_PROFILE.capability.available_input_bytes
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        PromptAutomationVerifier,
+        PromptTaskRequest,
+        adaptive_digest,
+        decode_adaptive_rules,
+        validate_adaptive_manifest,
+    )
+    from hunter.task_scope import path_matches_scope_entry
 
     root = Path(__file__).resolve().parents[1]
     registry = json.loads((root / "docs/DEFECT_REGISTRY.json").read_text())
@@ -1229,13 +1234,14 @@ def test_registered_scope_capacity_from_live_registry() -> None:
     paths = {path for obligation in obligations for path in obligation["changed_paths"]}
     assert paths
     for path in sorted(paths):
-        assert floor(required((path,))) <= physical_input, path
+        assert required((path,)) and required((path,)) <= families.keys(), path
 
     trusted = next(obligation for obligation in obligations if obligation["id"] == "PO-532-TRUSTED-PREFLIGHT")
     trusted_paths = tuple(trusted["changed_paths"])
     mandatory = required(trusted_paths)
-    assert floor(mandatory) <= physical_input
-    result = EngineeringContextAuthority().compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=_scope(*trusted_paths))
+    scope = _scope(*trusted_paths)
+    authority = EngineeringContextAuthority()
+    result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
     rendered = cast(list[dict[str, object]], result["applicable_defect_families"])
     by_id = {entry["id"]: entry for entry in rendered}
     for identifier in mandatory:
@@ -1244,6 +1250,55 @@ def test_registered_scope_capacity_from_live_registry() -> None:
     assert mandatory.isdisjoint(cast(list[str], result.get("elided_family_ids", [])))
     assert len(json.dumps(rendered, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()) <= max(
         12_000, floor(mandatory)
+    )
+
+    # The model-neutral route packs real bounded units rather than demanding
+    # that the complete live parent scope fit the default single-prompt budget.
+    machine = _capacity_machine(monkeypatch, tmp_path, authority)
+    request = PromptTaskRequest(
+        document_id="document-1",
+        execution_owner_id=scope.task_id,
+        task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
+        task_text="Retain every mandatory Trusted prevention rule and exact owner scope.",
+    )
+    delivery = machine.compile_adaptive(request, implementation_scope=scope)
+    validate_adaptive_manifest(delivery.manifest, scope)
+    assert "runtime_capacity" not in delivery.manifest
+    assert mandatory <= delivery.manifest["required_rules"].keys()
+    budget = delivery.manifest["available_input_bytes"]
+    received: dict[str, set[str]] = {path: set() for path in trusted_paths}
+    measured = []
+    verifier = PromptAutomationVerifier.from_environment()
+    for unit, record in zip(delivery.units, delivery.manifest["units"], strict=True):
+        unit.envelope.verify_issuer_signature(verifier)
+        artifact = unit.compilation.orchestration.build_result.prompt_artifact
+        assert artifact is not None
+        assert 0 < artifact.measured_size_bytes == len(artifact.content.encode()) == record["prompt_bytes"] <= budget
+        assert hashlib.sha256(artifact.content.encode()).hexdigest() == record["prompt_sha256"]
+        assert unit.envelope.envelope_id == record["envelope_id"]
+        assert unit.envelope.build_record_id == record["build_record_id"]
+        objective = json.loads(artifact.content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+        assert objective["untrusted_user_task"] == request.task_text
+        context = objective["governed_prevention_context"]
+        assert adaptive_digest(context) == record["context_sha256"]
+        assert context["scope_base_sha"] == scope.base_sha
+        assert context["evaluation_paths"] == record["paths"]
+        assert context["scope_allowed_paths"] == record["write_paths"]
+        rules = {row["id"]: row for row in decode_adaptive_rules(context)}
+        assert set(rules) == set(record["rule_ids"]) | set(record["advisory_delivered_ids"])
+        for identifier, rule in rules.items():
+            assert rule["invariant"] == families[identifier]["invariant"]
+            assert rule["prevention_boundary"] == families[identifier]["prevention"]["boundary"]
+        for path in record["paths"]:
+            received[path].update(record["rule_ids"])
+        measured.append(artifact.measured_size_bytes)
+    assert all(required((path,)) <= received[path] for path in trusted_paths)
+    assert mandatory <= set().union(*received.values())
+    assert set(received) == {path for record in delivery.manifest["units"] for path in record["paths"]}
+    print(
+        f"Live Trusted staged witness: {len(trusted_paths)} paths, {len(mandatory)} mandatory families, "
+        f"{floor(mandatory)} semantic bytes, {len(measured)} signed units, "
+        f"max measured bytes {max(measured)} / per-unit budget {budget}"
     )
 
 
