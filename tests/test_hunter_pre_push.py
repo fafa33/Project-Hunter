@@ -568,7 +568,7 @@ def test_532_unified_pre_push_executes_unique_workflow_coverage_once(tmp_path) -
         ("DFF-HOSTED", "hosted-gate", [hosted, shared]),
         ("DFF-REVIEW", "review", [review]),
     ]
-    doc = {
+    doc: dict[str, list[dict[str, object]]] = {
         "families": [
             {
                 "id": fam,
@@ -627,7 +627,9 @@ def test_532_unified_pre_push_executes_unique_workflow_coverage_once(tmp_path) -
     execution = record["execution"]
     assert isinstance(execution, dict)
     assert sum(batch["tests"] for batch in execution["batches"]) == 2
-    doc["families"][0]["prevention"]["boundary"] = "unknown"
+    prevention = doc["families"][0]["prevention"]
+    assert isinstance(prevention, dict)
+    prevention["boundary"] = "unknown"
     file.write_text(json.dumps(doc))
     blocked = commit("invalid stage")
     with pytest.raises(ValueError, match="unverified prevention boundary"):
