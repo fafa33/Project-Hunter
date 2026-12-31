@@ -605,6 +605,114 @@ def _dependency_source_inputs(
     return deps - {name}
 
 
+def _module_surface_requests(tree: ast.Module, consumer: str, graph: _DependencyGraph) -> dict[str, frozenset[str]]:
+    """One pass over retained source: exact symbol imports, not whole files.
+
+    A missing entry means full input. Escapes, ambiguous bindings, implicit
+    initializers, literal/reflective selectors and mutation stay fail-closed.
+    """
+    nodes = tuple(ast.walk(tree))
+    parents = {child: parent for parent in nodes for child in ast.iter_child_nodes(parent)}
+    bindings: dict[str, tuple[str, str | None, ast.alias]] = {}
+    rejected: set[str] = set()
+    symbols: dict[str, set[str]] = {}
+    parts = consumer.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+
+    def targets(name: str) -> set[str]:
+        return _dependency_targets(name, consumer, graph.modules, graph.safe_paths)
+
+    def bind(target: str, member: str | None, alias: ast.alias) -> None:
+        if not target.endswith(".py") or target.endswith("/__init__.py"):
+            return
+        name = alias.asname or alias.name.split(".", 1)[0]
+        if name in bindings:
+            rejected.update((target, bindings[name][0]))
+            return
+        bindings[name] = (target, member, alias)
+        symbols.setdefault(target, set())
+
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                matches = targets(alias.name)
+                if len(matches) != 1 or node not in tree.body or ("." in alias.name and not alias.asname):
+                    rejected.update(matches)
+                else:
+                    bind(next(iter(matches)), None, alias)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                if node.level > len(parts) + 1:
+                    return {}
+                module = ".".join((*parts[: len(parts) - node.level + 1], module)).strip(".")
+            base = targets(module)
+            for alias in node.names:
+                member = targets(f"{module}.{alias.name}".strip("."))
+                if node not in tree.body or alias.name == "*":
+                    rejected.update(base | member)
+                elif base == member and len(base) == 1:
+                    bind(next(iter(base)), alias.name, alias)
+                elif len(member - base) == 1:
+                    # An actual submodule import still initializes its parent.
+                    rejected.update(base)
+                    bind(next(iter(member - base)), None, alias)
+                else:
+                    rejected.update(base | member)
+
+    literal_targets: dict[str, set[str]] = defaultdict(set)
+    for name, (target, _, _) in bindings.items():
+        literal_targets[name].add(target)
+        literal_targets[target].add(target)
+        literal_targets["./" + target].add(target)
+        literal_targets[Path(target).name].add(target)
+        literal_targets[target.removesuffix(".py").replace("/", ".")].add(target)
+        literal_targets[target.removeprefix("src/").removeprefix("scripts/").removesuffix(".py").replace("/", ".")].add(
+            target
+        )
+
+    for node in nodes:
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Load) and node.id in {"eval", "exec", "globals", "locals", "vars"}:
+                return {}
+            binding = bindings.get(node.id)
+            if binding is None:
+                continue
+            target, member, _ = binding
+            if not isinstance(node.ctx, ast.Load):
+                rejected.add(target)
+            elif member is not None:
+                symbols[target].add(member)
+            else:
+                parent = parents.get(node)
+                if (
+                    not isinstance(parent, ast.Attribute)
+                    or parent.value is not node
+                    or not isinstance(parent.ctx, ast.Load)
+                    or parent.attr.startswith("__")
+                ):
+                    rejected.add(target)
+                else:
+                    symbols[target].add(parent.attr)
+        elif isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)
+        ):
+            if node.name in bindings:
+                rejected.add(bindings[node.name][0])
+        elif isinstance(node, ast.arg) and node.arg in bindings:
+            rejected.add(bindings[node.arg][0])
+        elif isinstance(node, ast.alias):
+            name = node.asname or node.name.split(".", 1)[0]
+            if name in bindings and node is not bindings[name][2]:
+                rejected.add(bindings[name][0])
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            rejected.update(bindings[name][0] for name in node.names if name in bindings)
+        elif isinstance(node, ast.Attribute) and node.attr in {"__dict__", "__globals__", "modules"}:
+            return {}
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            rejected.update(literal_targets.get(node.value, ()))
+    return {target: frozenset(names) for target, names in symbols.items() if target not in rejected}
+
+
 def _lazy_export_contract(path: str, source: str) -> dict[str, str] | None:
     """Recognize a finite explicit package export contract, not dynamic Python.
 

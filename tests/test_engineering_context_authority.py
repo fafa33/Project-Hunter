@@ -294,16 +294,30 @@ def test_unrelated_registry_growth_does_not_grow_a_narrow_tasks_prompt(tmp_path:
 
     relevant = _family("DFF-001", "scripts/hunter_narrow_task.py", invariant=_LONG_INVARIANT)
     unrelated = [_family(f"DFF-U{i:03d}", f"unrelated/module_{i}.py", invariant=_LONG_INVARIANT) for i in range(60)]
-    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [relevant, *unrelated]))
     scope = _scope("scripts/hunter_narrow_task.py")
-
+    baseline = EngineeringContextAuthority(registry_path=_registry(tmp_path, [relevant])).compile(
+        ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope
+    )
+    authority = EngineeringContextAuthority(registry_path=_registry(tmp_path, [relevant, *unrelated]))
     result = authority.compile(ENGINEERING_IMPLEMENT_TASK_KEY, scope=scope)
 
     families = cast(list[dict[str, object]], result["applicable_defect_families"])
     assert [item["id"] for item in families] == ["DFF-001"]
     assert "elided_family_ids" not in result
     blob = json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    assert len(blob.encode("utf-8")) < 4_000
+    # Registry growth may change only the inventory count, not the actual
+    # context or the immutable global execution discipline. Physical capacity
+    # is verified by the adaptive compiler, not a legacy fixture byte ceiling.
+    assert result["applicable_defect_families"] == baseline["applicable_defect_families"]
+    assert result["selected_prevention_rules_sha256"] == baseline["selected_prevention_rules_sha256"]
+    assert result["execution_discipline"] == baseline["execution_discipline"]
+    before_coverage = dict(cast(dict[str, object], baseline["dependency_coverage"]))
+    after_coverage = dict(cast(dict[str, object], result["dependency_coverage"]))
+    assert before_coverage.pop("registered_families") == 1
+    assert after_coverage.pop("registered_families") == 61
+    assert before_coverage == after_coverage
+    baseline_blob = json.dumps(baseline, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    assert len(blob.encode("utf-8")) - len(baseline_blob.encode("utf-8")) == len(str(61)) - len(str(1))
     assert all(f"DFF-U{i:03d}" not in blob for i in range(60))
 
 

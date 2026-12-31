@@ -1863,7 +1863,9 @@ def test_giant_raw_input_still_rejects_at_the_ingress_without_compiling(tmp_path
     assert error.actual_bytes > error.maximum_input_bytes
 
 
-def _c1_contract_body(history_size: int = 45000, *, omit_acceptance: bool = False) -> tuple[str, str]:
+def _c1_contract_body(
+    history_size: int = 45000, *, omit_acceptance: bool = False, include_editable_necessity: bool = False
+) -> tuple[str, str]:
     required = "## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve all controls.\n"
     history = "## Historical record\n" + "ز" * history_size + "\n"
     scope = (
@@ -1881,6 +1883,9 @@ def _c1_contract_body(history_size: int = 45000, *, omit_acceptance: bool = Fals
         ]
     else:
         parts = [(required, "REQUIRED"), (history, "HISTORY"), (scope, "SCOPE")]
+    scoped_requirement = "## Authorized implementation\nUpdate src/hunter/a.py to fulfill the approved C1 scope.\n"
+    if include_editable_necessity:
+        parts.insert(len(parts) - 2, (scoped_requirement, "REQUIRED"))
     source = "".join(text for text, _ in parts)
     cursor = 0
     ranges = []
@@ -1895,6 +1900,8 @@ def _c1_contract_body(history_size: int = 45000, *, omit_acceptance: bool = Fals
                 "reason": "explicit owner classification of original source",
             }
         )
+        if include_editable_necessity and text == scoped_requirement:
+            ranges[-1]["paths"] = ["src/hunter/a.py"]
         cursor += len(data)
     contract = {
         "schema_version": "hunter-execution-contract-v1",
@@ -1902,6 +1909,8 @@ def _c1_contract_body(history_size: int = 45000, *, omit_acceptance: bool = Fals
         "ranges": ranges,
         "objective": "Implement exact approved C1 scope.",
     }
+    if include_editable_necessity:
+        contract["editable_paths"] = ["src/hunter/a.py"]
     return source + "<!-- hunter-execution-contract-v1\n" + json.dumps(contract, ensure_ascii=False) + "\n-->", source
 
 

@@ -2785,7 +2785,8 @@
       "sources": [
         "Issue #439 Codex post-merge P1 on PR #438 / Issue #436 (2026-09-09)",
         "Issue #532 capacity candidate 4563f6070244014b4f3ba1f3e46f92a17137dfa1: canonical pre-push blocked on DFF-018 consumer tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success; 646 selectors, 1214 cases, 89 batches, 1107 seconds wall, one failure; DPM blocked evidence bbc19667e50b2a3d17137fdf35e0c2288e8d64f86a55874fb7d6bdd13f5a264f. Earlier local focused diagnostics selected only five capacity selectors; both new overflow tests accepted the producer exception, not the existing consumer contract. RED real Issue Agent request measured 34591/28672 bytes; ECA raised before the final route allocation. Explicitly include the existing consumer in PO-532 outer checks and require the typed route refusal; preserve no provider/receipt/envelope on refusal.",
-        "Issue #532 comment 8124991505: real integrated C/D pre-push found two ingress consumer failures. Mandatory floor grew 8851 to 15487 bytes; second advisory array bound left zero space despite actual envelope measure. Preserve mandatory DFF-018 and effective transfer, route exact physical budget, hostile input cannot select prevention."
+        "Issue #532 comment 8124991505: real integrated C/D pre-push found two ingress consumer failures. Mandatory floor grew 8851 to 15487 bytes; second advisory array bound left zero space despite actual envelope measure. Preserve mandatory DFF-018 and effective transfer, route exact physical budget, hostile input cannot select prevention.",
+        "Issue #532 / PR #863 Trusted 53004513695 showed two DFF-018 omission assertions and unrelated registry growth fixture's 4738<4000 failure. Prior derived PO-DERIVED-DFF-018 was made the authored mandatory operation contract, preserving all 11 exact selector roles and genuine affected paths, removing unrelated Governance family membership only. Exact invariant/boundary and hostile suppression tests pass in local Hosted-mode simulation; growth comparison measures baseline versus unrelated families, not a fictional fixed byte limit. Existing Authorizer correctly refused editable path lacking owner-classified necessity; fixture now binds scoped REQUIRED bytes while preserving unscoped Mission/Acceptance and source hashes. No capacity expansion or bypass. Hosted still required."
       ],
       "title": "rendered-budget-not-raw-input-decides-dispatchability"
     },
@@ -6635,7 +6636,8 @@
         "Owner #532 23:09:35 Rome: independent Governance status CLI/publisher and Candidate Admission decision CLI removed; current operational callers use canonical Readiness and exact mutation atoms only. Historical root causes remain; obsolete test wrappers superseded by actual current conflict/pending/receipt/mutation/rollback guards, no authority or coverage bypass.",
         "Owner #532 00:27:05 Rome: local pre-push necessity defined by proven Registry prevention boundary, both immutable generations and exact historical selector transitions. Current 5186-case plan had 313 local contract cases, 1251 solely other stage, 3622 automatic focus; no blanket mapped/keyword workflow execution. Existing independent Hosted, Review and Merge protections remain required and no local receipt substitutes. Actual two-selector ownership/dedup, nonlocal refusal and unknown-boundary regression in existing unified workflow test.",
         "PR #863 Sonar S5850/S3516: explicit regex alternation grouping preserves exact protected image receipt semantics; empty facade request short circuit returns an actual empty mapping and populated path still proves real requested exports.",
-        "Stage-two Base advance 24c23405, native authenticated 42-package/270-case plan 2bf467019c5cb9910bf7a7f12283ed807c1d4b108fcad4abec398926719e6046, zero bodies, proof SHA c381e7755d1b412fa1b30e221a45f07c18cdbc4a740fa2a6770c319da8f97ee8. Definition comparison rejected the Sonar-only noncapturing regex group, independent equal parsed pattern and exact historical whole-function AST after canonicalization SHA 0af1487ca65b20e4d2c2dd34c3069c5f19740a51ce29a73b0ec2fce0326489f5; actual proof SHA b1bbfd877d28015c00fd516e40d9378f5d2e12ea2936001401405f68c1c07ce8. Existing definition compatibility normalizes only the semantically equal literal; all other source structure strict. Actual official-hook old environment 494f3b8ce46a10664ad49ce0a85dc999237f1a10a7281e5c2a4f50d56b46b8ef differs from direct f3e6ed20578b644211c21c5d6124bfd6f9bc58d9dced28bf8e4b4bde07f4a277; do not infer equality or execute full plan merely to mask mismatch. DFF-118 source correction awaits owner scope."
+        "Stage-two Base advance 24c23405, native authenticated 42-package/270-case plan 2bf467019c5cb9910bf7a7f12283ed807c1d4b108fcad4abec398926719e6046, zero bodies, proof SHA c381e7755d1b412fa1b30e221a45f07c18cdbc4a740fa2a6770c319da8f97ee8. Definition comparison rejected the Sonar-only noncapturing regex group, independent equal parsed pattern and exact historical whole-function AST after canonicalization SHA 0af1487ca65b20e4d2c2dd34c3069c5f19740a51ce29a73b0ec2fce0326489f5; actual proof SHA b1bbfd877d28015c00fd516e40d9378f5d2e12ea2936001401405f68c1c07ce8. Existing definition compatibility normalizes only the semantically equal literal; all other source structure strict. Actual official-hook old environment 494f3b8ce46a10664ad49ce0a85dc999237f1a10a7281e5c2a4f50d56b46b8ef differs from direct f3e6ed20578b644211c21c5d6124bfd6f9bc58d9dced28bf8e4b4bde07f4a277; do not infer equality or execute full plan merely to mask mismatch. DFF-118 source correction awaits owner scope.",
+        "Issue #532 / PR #863 exact fbd609f840b461b9abe9a2970901562d74221105, protected Base 993cc4930b150965179f78eb9faf2e53c80288d3, Trusted run 53004513695: 9 failed, 10400 passed. Local pre-push reused 43/274 with zero body execution, but subprocess tests inherited a trusted-Base editable import. Candidate-only test source binding now proves actual hunter origin; signed transitive active-symbol proof retains initialization, union of actual import requests and safe full fallback for dynamic/escaping consumers. Positive unused transitive body change reuses; actual active body change refuses. Focused 10 cases passed in local Hosted-mode simulation 40.05s, exact signed transitive fixture PASS 10.79s. Actual DPM recovery and total net cost remain to be verified; no claim Hosted acceptance."
       ]
     },
     {
@@ -6819,7 +6821,8 @@
         "Issue #532 owner 2026-12-30 04:43:37: local removal of independent Candidate Admission workflow and the retired Governance Reconcile recovery CLI; exact proof-bound Draft eligibility and existing Finalizer remain in the canonical path, historical collector provenance retained, no new authority or hosted activation. Current code-only focused evidence is not final readiness or Merge authorization.",
         "Issue #532 owner 12:14 Rome approved exact #496 consumer correction: current protected native outcome and job replace retired generic branch success while latest unsuccessful/cancelled run, foreign Base and concurrent head refuse admission, and actual known-regression failing/corrected Pytest controls admission. Existing protected authority unchanged; fixture tests are not operational fourfold proof.",
         "PR #863 Trusted run 52872721228 job 163681885348: protected Base 2cd3c985 still has three mutually contradictory literal assertions against approved Auto-ready and obsolete Pre-PR Preflight. Candidate gate structure passed, old protected Defect Prevention Guard rejected before full test bodies. Owner comment 8192644183 requires a prior authorized protected bootstrap, not candidate self-certification. Existing acceptance registry empty and no four-operation producer established; do not claim operational acceptance or alter candidate to comply with retired behavior.",
-        "Issue #532 comments 8250084271 and 8254250595; PR #864 Codex finding 5109169460 on d73a2e28: candidate checkout may compare its own Ready/admission policy against itself. Exact protected Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b projection SHA256 47231b2626ed42c9a21c47ae7cbc6f1f6a4504d32b689f025bd82048aeb10276; independent policy-equivalence regressions preserve prior seven fixes."
+        "Issue #532 comments 8250084271 and 8254250595; PR #864 Codex finding 5109169460 on d73a2e28: candidate checkout may compare its own Ready/admission policy against itself. Exact protected Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b projection SHA256 47231b2626ed42c9a21c47ae7cbc6f1f6a4504d32b689f025bd82048aeb10276; independent policy-equivalence regressions preserve prior seven fixes.",
+        "Issue #532 / PR #863 Trusted 53004513695 exposed obsolete RFD-372-004 guard reference. Historical finding and anti-stale regression unchanged; existing demote_unadmitted_candidate is the actual successor. Local Hosted-mode role-validation passed. Exact protected Base and candidate still have an empty exercise registry; independent Canonical Replay A/B/G success is not Repair/Upgrade/Rollback/Recovery. Owner 18:31 authorized seven protected files for evidence-only preparation separately; no authority activation or claim of fourfold proof."
       ]
     },
     {
@@ -7938,8 +7941,7 @@
       "id": "PO-532-GOVERNANCE-RECOVERY-CONTRACT",
       "families": [
         "DFF-130",
-        "DFF-045",
-        "DFF-018"
+        "DFF-045"
       ],
       "finding_ids": [
         "issue-844-governance-recovery-circular-authority",
@@ -8031,11 +8033,38 @@
         "tests/test_governance_maintenance_ingress.py::test_equivalent_scope_spellings_stay_valid",
         "tests/test_code_write_policy.py::test_532_stage_two_requires_exact_code_contract",
         "tests/test_code_write_policy.py::test_532_stage_two_rejects_same_file_policy_mutation"
+      ]
+    },
+    {
+      "id": "PO-DERIVED-DFF-018",
+      "finding_ids": [
+        "derived:DFF-018"
+      ],
+      "families": [
+        "DFF-018"
+      ],
+      "selectors": [
+        "tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_never_runs_for_a_non_ready_build",
+        "tests/test_engineering_task_ingress.py::test_envelope_issuance_seam_runs_exactly_once_for_a_genuinely_ready_build",
+        "tests/test_engineering_task_ingress.py::test_genuinely_ready_build_still_compiles_to_a_signed_envelope",
+        "tests/test_engineering_task_ingress.py::test_insufficient_budget_reports_the_rendered_preflight_sizes",
+        "tests/test_engineering_task_ingress.py::test_non_ready_compiled_outcome_fails_closed_before_any_envelope",
+        "tests/test_issue_agent_execution.py::test_genuinely_ready_implementation_still_compiles_and_dispatches",
+        "tests/test_issue_agent_execution.py::test_giant_raw_input_still_rejects_at_the_ingress_without_compiling"
       ],
       "consumer_selectors": [
-        "tests/test_engineering_task_ingress.py::test_implementation_route_injects_governed_dpm_context_without_changing_task_identity",
+        "tests/test_engineering_context_authority.py::test_unified_capacity_advisory_uses_real_remaining_space",
         "tests/test_engineering_task_ingress.py::test_hostile_implementation_text_cannot_suppress_selected_prevention",
-        "tests/test_engineering_context_authority.py::test_unified_capacity_advisory_uses_real_remaining_space"
+        "tests/test_engineering_task_ingress.py::test_implementation_route_injects_governed_dpm_context_without_changing_task_identity",
+        "tests/test_issue_agent_execution.py::test_rendered_budget_failure_rejects_before_handoff_and_records_no_success"
+      ],
+      "changed_paths": [
+        "src/hunter/evidence_intelligence/",
+        "src/hunter/automation/issue_agent_execution.py",
+        "src/hunter/automation/issue_agent_authorize.py",
+        "tests/test_engineering_task_ingress.py",
+        "tests/test_engineering_context_authority.py",
+        "tests/test_issue_agent_execution.py"
       ]
     },
     {

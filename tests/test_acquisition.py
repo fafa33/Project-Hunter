@@ -205,21 +205,13 @@ def test_file_acquisition_records_actual_stage_completion_not_request_cutoff(tmp
 
 
 def test_532_cli_import_does_not_initialize_unrelated_components() -> None:
-    import subprocess
-    import sys
+    from preventive_test_support import _candidate_python
 
-    witness = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; import hunter.cli; "
-            "assert 'hunter.automation' not in sys.modules; "
-            "assert 'hunter.historical' not in sys.modules; "
-            "assert 'hunter.acquisition' not in sys.modules",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    witness = _candidate_python(
+        "import sys; import hunter.cli; "
+        "assert 'hunter.automation' not in sys.modules; "
+        "assert 'hunter.historical' not in sys.modules; "
+        "assert 'hunter.acquisition' not in sys.modules",
     )
     assert witness.returncode == 0, witness.stderr
     for submodule, export_module, export, direct in (
@@ -236,21 +228,14 @@ def test_532_cli_import_does_not_initialize_unrelated_components() -> None:
             "hunter.evidence_intelligence.smart_prompt_routing",
         ),
     ):
-        witness = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import importlib,sys; "
-                f"importlib.import_module({submodule!r}); "
-                "assert 'hunter.evidence_intelligence.engineering_context_authority' not in sys.modules; "
-                "assert 'hunter.automation.n8n_handoff' not in sys.modules; "
-                f"package=importlib.import_module({export_module!r}); "
-                f"assert {export!r} in package.__all__ and {export!r} in dir(package); "
-                f"assert getattr(package,{export!r}) is getattr(importlib.import_module({direct!r}),{export!r})",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        witness = _candidate_python(
+            "import importlib,sys; "
+            f"importlib.import_module({submodule!r}); "
+            "assert 'hunter.evidence_intelligence.engineering_context_authority' not in sys.modules; "
+            "assert 'hunter.automation.n8n_handoff' not in sys.modules; "
+            f"package=importlib.import_module({export_module!r}); "
+            f"assert {export!r} in package.__all__ and {export!r} in dir(package); "
+            f"assert getattr(package,{export!r}) is getattr(importlib.import_module({direct!r}),{export!r})",
         )
         assert witness.returncode == 0, witness.stderr
 

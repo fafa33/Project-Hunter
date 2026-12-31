@@ -1474,6 +1474,9 @@ def test_532_local_preventive_signed_partial_survives_failure_restart_and_new_he
         patch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(trusted_home)))
         patch.setenv("HOME", str(repo))
         patch.setenv("GIT_CONFIG_GLOBAL", str(repo / "forged-config"))
+        patch.setenv("GITHUB_ACTIONS", "true")
+        assert receipts.preventive_signer(repo, first) is None
+        patch.delenv("GITHUB_ACTIONS", raising=False)
         assert receipts.preventive_signer(repo, first) == signer
     manifest = {"qualified": True, "environment": "fixed", "collection": ["tests/test_a.py::test_pass"]}
     cases = [["tests.test_a", "test_pass"]]
@@ -2694,6 +2697,12 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     (repo / "tests").mkdir()
     for name in ("a", "b", "c"):
         (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    # B reaches the active leaf through a second source module. A changed
+    # sibling callable is not an executable dependency of B.
+    leaf = repo / "tests/leaf.py"
+    leaf.write_text("def active(): return 1\ndef unused(): return 2\n")
+    (repo / "tests/bridge.py").write_text("import leaf as producer\ndef chosen(): return producer.active()\n")
+    (repo / "tests/test_b.py").write_text("from bridge import chosen\ndef test_b(): assert chosen() == 1\n")
     (repo / "docs").mkdir()
     registry_path = repo / "docs/DEFECT_REGISTRY.json"
     assert registry_path.parent.is_dir()
@@ -2780,16 +2789,20 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     initial_cost = time.monotonic() - began
     old_root = receipts.load_preventive_checkpoint(repo, signer)
     old_unit = old_root["units"][files[1]]
+    surfaces = old_unit["manifest"]["source_projections"]
+    assert surfaces["tests/bridge.py"]["symbols"] == ["chosen"]
+    assert surfaces["tests/leaf.py"]["symbols"] == ["active"]
     candidate_branch = git("branch", "--show-current")
     git("checkout", "-b", "protected-base", old_base)
     git("checkout", "-b", "protected-change")
     (repo / files[0]).write_text("def test_a(): assert 1 == 1\n")
+    leaf.write_text("def active(): return 1\ndef unused(): return 3\n")
     registry["families"][0]["regression_evidence"].append("tests/test_c.py::test_c")
     registry["preventive_obligations"][0]["finding_ids"].append("another-finding")
     registry["preventive_obligations"][0]["changed_paths"].append("tests/test_c.py")
     registry["preventive_obligations"][0]["selectors"].append("tests/test_c.py::test_c")
     registry_path.write_text(json.dumps(registry))
-    git("add", files[0], "docs/DEFECT_REGISTRY.json")
+    git("add", files[0], "tests/leaf.py", "docs/DEFECT_REGISTRY.json")
     git("commit", "-m", "signed protected producer change")
     git("checkout", "protected-base")
     git("merge", "--no-ff", "--no-edit", "protected-change")
@@ -2831,6 +2844,15 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     assert new_root["current"]["units"][files[1]]["source_head"] == source_head
     assert new_root["trusted_proof"] is False
     print("first-prepush fixture wall seconds:", initial_cost, time.monotonic() - began)
+    # The same transitive leaf with an actual executed-symbol edit cannot
+    # reuse. This branch is confined to the signed temporary fixture.
+    git("checkout", "-b", "changed-active-symbol")
+    leaf.write_text("def active(): return 4\ndef unused(): return 3\n")
+    git("add", "tests/leaf.py")
+    git("commit", "-m", "signed actual transitive body change")
+    altered, altered_manifests = prepare(new_base, git("rev-parse", "HEAD"))
+    assert altered.reuse(files[1], altered_manifests[files[1]]) is None
+    git("checkout", candidate_branch)
     # A true change to B's coverage role is not metadata and must refuse reuse.
     registry["preventive_obligations"][0]["selectors"].remove(original_selectors[1])
     registry["preventive_obligations"][0]["consumer_selectors"].append(original_selectors[1])

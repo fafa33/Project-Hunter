@@ -476,6 +476,16 @@ def accept_wake(connection: socket.socket, queue: CanonicalizationWakeQueue, *, 
         return False
 
 
+def _wake_acl_entries(listing: str) -> list[str]:
+    """Parse native ACL rows one line at a time; never cross a line boundary."""
+    entries = []
+    for line in listing.splitlines():
+        index, separator, entry = line.lstrip(" \t").partition(":")
+        if separator and index.isascii() and index.isdecimal():
+            entries.append(entry.lstrip(" \t"))
+    return entries
+
+
 def _wake_reader_acl(path: Path, permissions: str) -> None:
     """Grant only the existing isolated Reader, never all local users."""
     if sys.platform != "darwin" or pwd.getpwnam(_WAKE_READER_NAME).pw_uid != _WAKE_READER_UID:
@@ -484,7 +494,7 @@ def _wake_reader_acl(path: Path, permissions: str) -> None:
 
     def entries() -> list[str]:
         listing = subprocess.run(["/bin/ls", "-lde", str(path)], check=True, capture_output=True, text=True).stdout
-        return re.findall(r"^\s*\d+:\s*(.+)$", listing, re.MULTILINE)
+        return _wake_acl_entries(listing)
 
     current = entries()
     if current not in ([], [expected]):

@@ -353,6 +353,13 @@ def test_implementation_route_injects_governed_dpm_context_without_changing_task
     assert payload["untrusted_task"] == task_text
     family_ids = {item["id"] for item in payload["governed_prevention_context"]["applicable_defect_families"]}
     assert "DFF-018" in family_ids
+    context = payload["governed_prevention_context"]
+    registry = json.loads((Path(__file__).resolve().parents[1] / "docs/DEFECT_REGISTRY.json").read_text())
+    rule = next(f for f in registry["families"] if f["id"] == "DFF-018")
+    selected = next(f for f in context["applicable_defect_families"] if f["id"] == "DFF-018")
+    assert selected["invariant"] == rule["invariant"]
+    assert selected["prevention_boundary"] == rule["prevention"]["boundary"]
+    assert "DFF-018" not in context.get("elided_family_ids", [])
     assert "DFF-019" not in family_ids
     assert payload["governed_prevention_context"]["execution_discipline"]
     assert "execution_discipline" in ENGINEERING_IMPLEMENT_PROFILE.specification.trusted_system_constraints

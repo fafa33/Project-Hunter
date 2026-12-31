@@ -943,11 +943,10 @@ def test_c1_lifecycle_reader_reaches_signed_authorize_prepare(tmp_path, monkeypa
     from hunter.automation import issue_agent_transport as transport
     from hunter.automation.issue_agent_execution import ISSUE_AGENT_AUTHORIZATION_LABEL
 
-    inline, source = _c1_contract_body(45000)
+    inline, source = _c1_contract_body(45000, include_editable_necessity=True)
     prefix = "<!-- hunter-execution-contract-v1\n"
     contract = json.loads(inline[inline.index(prefix) + len(prefix) : inline.rindex("\n-->")])
     path = "src/hunter/a.py"
-    contract["editable_paths"] = [path]
     contract_text = json.dumps(contract, ensure_ascii=False)
     source_sha = hashlib.sha256(source.encode()).hexdigest()
     pointer = {

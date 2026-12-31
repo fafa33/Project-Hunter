@@ -2,11 +2,31 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _candidate_python(script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a fresh child in this checkout, not the trusted parent's editable install."""
+    source = (ROOT / "src").resolve()
+    origin = (
+        "import importlib.util as _candidate_import, pathlib as _candidate_path; "
+        "assert _candidate_path.Path(_candidate_import.find_spec('hunter').origin).resolve() "
+        f"== _candidate_path.Path({str(source / 'hunter' / '__init__.py')!r}); "
+    )
+    return subprocess.run(
+        [sys.executable, "-c", origin + script, *args],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(source)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def _committed_candidate_repo(tmp_path: Path) -> Path:

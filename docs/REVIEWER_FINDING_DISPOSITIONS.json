@@ -63,7 +63,7 @@
       "mapped_defect_class": "candidate-pushed-without-complete-local-preflight",
       "resolution_state": "resolved",
       "permanent_disposition_evidence": "Candidate admission verifies exact head SHA and fails closed when head moves.",
-      "guard_reference": "scripts/hunter_candidate_admission.py::enforce_candidate_admission",
+      "guard_reference": "scripts/hunter_candidate_admission.py::demote_unadmitted_candidate",
       "test_reference": "tests/test_pr376_prevention_regressions.py::test_stale_candidate_admission_event_cannot_draft_newer_head"
     },
     {

@@ -97,7 +97,10 @@ def test_reader_orphan_and_fetch_failure_without_writer(tmp_path, monkeypatch):
     obs = tmp_path / "observations.json"
     obs.write_text("[]")
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    assert candidate_pr.main(["--pr", "201", "--head", HEAD, "--base", BASE, "--observations", str(obs)]) == 1
+    # The hosted Reader path boundary is itself a separate fail-closed guard.
+    assert candidate_pr.main(["--pr", "201", "--head", HEAD, "--base", BASE, "--observations", str(obs)]) == 2
+    monkeypatch.chdir(tmp_path)
+    assert candidate_pr.main(["--pr", "201", "--head", HEAD, "--base", BASE, "--observations", obs.name]) == 1
 
 
 def test_handoff_receives_verified_archive_and_rejects_tamper(tmp_path):

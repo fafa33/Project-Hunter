@@ -371,6 +371,13 @@ def test_b4_wake_socket_owner_only_and_exact_reader_acl():
     import sys
     import tempfile
 
+    # Native ls header is not an ACL; no row may borrow text across lines.
+    assert server._wake_acl_entries("srw-------+ 1 owner staff 0 Jan 1 12:00 socket\n 0: user:reader allow read\n") == [
+        "user:reader allow read"
+    ]
+    assert server._wake_acl_entries(" 0:\n 1: group:staff allow read\n") == ["", "group:staff allow read"]
+    assert server._wake_acl_entries(" " * 10_000 + "not an ACL\n") == []
+
     with tempfile.TemporaryDirectory(prefix="hunter-wake-", dir="/tmp") as directory:
         path = Path(directory) / "wake" / "notify.sock"
         with server._wake_socket(path):

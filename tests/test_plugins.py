@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -196,6 +195,8 @@ def test_version_compatibility_rejects_old_dependencies() -> None:
 
 
 def test_532_builtin_plugin_manager_does_not_import_dynamic_discovery(tmp_path: Path) -> None:
+    from preventive_test_support import _candidate_python
+
     script = """
 import sys
 from pathlib import Path
@@ -211,7 +212,7 @@ assert 'hunter.plugins.discovery' not in sys.modules
 """
     config = tmp_path / "plugins.yaml"
     config.write_text("module_paths: []\n", encoding="utf-8")
-    completed = subprocess.run([sys.executable, "-c", script, str(config)], capture_output=True, text=True, check=False)
+    completed = _candidate_python(script, str(config))
     assert completed.returncode == 0, completed.stdout + completed.stderr
 
 

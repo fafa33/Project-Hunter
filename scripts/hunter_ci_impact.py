@@ -2609,6 +2609,7 @@ def _local_effective_package_inputs(
     """
     from hunter.evidence_intelligence.engineering_context_authority import (
         _dependency_targets,
+        _module_surface_requests,
         _projected_dependency_inputs,
     )
 
@@ -2743,31 +2744,93 @@ def _local_effective_package_inputs(
                     }
                 ),
             }
-        # If any other retained path imports a candidate, upgrade it to full.
-        # The same canonical graph edges are used; a finite monotonic series
-        # of upgrades can only increase the conservative package surface.
-        result = {path, *deps}
-        pending = list(deps - {path})
+        # Propagate positively proved symbol requests through the same graph.
+        # Full input is absorbing; two independent static callers contribute
+        # their union, not the entire module merely because there are two.
+        requests: dict[str, set[str] | None] = {}
+        retained_trees: dict[str, ast.Module] = {path: tree}
+
+        def surface(dep: str, caller: str, requested: frozenset[str] | None) -> bool:
+            previous = requests.get(dep)
+            if dep in requests and previous is None:
+                return False
+            names = None if requested is None else set(requested) | (previous or set())
+            old = projections.get(dep)
+            if dep in requests and previous == names and not (caller != path and old and old.get("literal_commands")):
+                return False
+            requests[dep] = names
+            if names is not None and (text := sources.get(dep)) is not None:
+                # The exact direct command refinement is valid only for its
+                # original direct caller; a second caller requires the complete
+                # combined symbol surface, never the specialized CLI branch.
+                if caller == path and old and old.get("kind") == "module-surface" and set(old["symbols"]) == names:
+                    literal_commands = old.get("literal_commands", {})
+                else:
+                    literal_commands = {}
+                initializer = _functional_module_source(
+                    text,
+                    sorted(names),
+                    literal_commands=literal_commands,
+                    literal_constants=(
+                        _literal_module_constants(text, graph, dep, sources.get) if literal_commands else {}
+                    ),
+                )
+                if initializer is not None:
+                    retained, dynamic = _projected_dependency_inputs(graph, dep, ast.unparse(initializer))
+                    if not dynamic and set(retained) <= forward.get(dep, set()):
+                        init_edges[dep] = set(retained)
+                        retained_trees[dep] = initializer
+                        projections[dep] = {
+                            "kind": "module-surface",
+                            "symbols": sorted(names),
+                            **({"literal_commands": literal_commands} if literal_commands else {}),
+                            "sha256": receipts.preventive_unit_digest(
+                                {
+                                    "schema": "hunter.functional-module.v1",
+                                    "ast": ast.dump(initializer, include_attributes=False),
+                                }
+                            ),
+                        }
+                        return True
+            requests[dep] = None
+            init_edges.pop(dep, None)
+            retained_trees.pop(dep, None)
+            projections.pop(dep, None)
+            return True
+
+        result = {path}
+        pending = [path]
         while pending:
             current = pending.pop()
-            if current in graph.unreadable or (current in graph.uncertain and current not in init_edges):
+            if current in graph.unreadable or (
+                current in graph.uncertain and current != path and current not in init_edges
+            ):
                 return full_inputs, {}
-            downstream = set(init_edges.get(current, forward.get(current, ())))
+            downstream = set(deps if current == path else init_edges.get(current, forward.get(current, ())))
             if current.startswith("src/"):
                 downstream.update(
                     (parent / "__init__.py").as_posix()
                     for parent in Path(current).parents
                     if (parent / "__init__.py").as_posix() in graph.safe_paths
                 )
+            current_tree = retained_trees.get(current)
+            if current_tree is None and (current_text := sources.get(current)) is not None:
+                current_tree = ast.parse(current_text)
+            symbol_requests = _module_surface_requests(current_tree, current, graph) if current_tree is not None else {}
             for dep in downstream:
                 if dep not in full_inputs:
                     return full_inputs, {}
-                if dep in init_edges and current != path and dep != current:
-                    del init_edges[dep]
-                    projections.pop(dep, None)
-                    pending.append(dep)
-                if dep not in result:
-                    result.add(dep)
+                if dep == path:
+                    continue
+                fresh = dep not in result
+                result.add(dep)
+                requested = symbol_requests.get(dep)
+                if current == path and dep in init_edges:
+                    # The prior direct contract was independently proved above,
+                    # including fixed literal commands and unused imports.
+                    requested = frozenset(projections[dep]["symbols"])
+                changed = surface(dep, current, requested)
+                if fresh or changed:
                     pending.append(dep)
         # A narrower source surface matters even if a file remains in the
         # set: unrelated callable-body changes must not invalidate it.
