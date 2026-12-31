@@ -3341,47 +3341,10 @@ def _local_preventive_delta(
 
 
 def _identifier_only_metadata_reference(tree: ast.Module, path: str) -> frozenset[str] | None:
-    """Positive evidence that a path is a name in a comparison, not file data."""
-    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    bindings: set[str] = set()
-    matched = False
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-            continue
-        if node.value not in {path, Path(path).name, "./" + path}:
-            continue
-        matched = True
-        parent = parents.get(node)
-        while isinstance(parent, (ast.List, ast.Tuple, ast.Set)):
-            node, parent = parent, parents.get(parent)
-        if isinstance(parent, ast.Compare):
-            continue
-        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "frozenset":
-            if len(parent.args) != 1 or parent.keywords:
-                return None
-            node, parent = parent, parents.get(parent)
-        if not isinstance(parent, (ast.Assign, ast.AnnAssign)) or parent not in tree.body:
-            return None
-        targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
-        if len(targets) != 1 or not isinstance(targets[0], ast.Name):
-            return None
-        bindings.add(targets[0].id)
-    if not matched:
-        # A projected subtree can omit the entire literal edge.
-        return frozenset()
-    for name in bindings:
-        stores = [
-            n
-            for n in ast.walk(tree)
-            if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))
-        ]
-        if len(stores) != 1:
-            return None
-        for load in ast.walk(tree):
-            if isinstance(load, ast.Name) and load.id == name and isinstance(load.ctx, ast.Load):
-                if not isinstance(parents.get(load), ast.Compare):
-                    return None
-    return frozenset(bindings)
+    """Use the shared DPM graph's structural path reference classification."""
+    from hunter.evidence_intelligence.engineering_context_authority import _identifier_path_bindings
+
+    return _identifier_path_bindings(tree, path)
 
 
 def _local_metadata_equivalent(
@@ -3471,19 +3434,25 @@ def _local_metadata_equivalent(
         sources = dict(snapshot.sources)
         projections = manifest.get("source_projections", {})
         retained = set(new_inputs)
+        from hunter.evidence_intelligence.engineering_context_authority import (
+            _dependency_targets,
+            _identifier_binding_only,
+        )
+
         external_bindings: set[tuple[str, str]] = set()
         consumers = set(graph.reverse.get(path, ())) & retained
         if not consumers:
             return False
-        for consumer in consumers:
+
+        def retained_tree(consumer: str) -> ast.Module | None:
             text = sources.get(consumer)
             if text is None:
-                return False
+                return None
             descriptor = projections.get(consumer)
             if isinstance(descriptor, dict) and descriptor.get("kind") == "selected-test":
                 selected = _selected_test_source(consumer, text, manifest["collection"], allow_fixed_mutations=True)
                 if selected is None or selected[1]:
-                    return False
+                    return None
                 tree = selected[0]
             elif isinstance(descriptor, dict) and descriptor.get("kind") == "module-surface":
                 commands = descriptor.get("literal_commands", {})
@@ -3495,10 +3464,14 @@ def _local_metadata_equivalent(
                         _literal_module_constants(text, graph, consumer, sources.get) if commands else {}
                     ),
                 )
-                if tree is None:
-                    return False
             else:
                 tree = ast.parse(text)
+            return tree
+
+        for consumer in consumers:
+            tree = retained_tree(consumer)
+            if tree is None:
+                return False
             bindings = _identifier_only_metadata_reference(tree, path)
             if bindings is None:
                 # The existing canonical obligation loaders expose validated
@@ -3532,14 +3505,82 @@ def _local_metadata_equivalent(
                     return False
             else:
                 external_bindings.update((consumer, binding) for binding in bindings)
-        # A declared path name exported to another retained module is not a
-        # proof of non-consumption. Refuse rather than infer the caller.
-        for consumer, binding in external_bindings:
-            for other in retained - {consumer, path}:
+        # Follow exact imported names, rather than treating every textual
+        # occurrence as a data edge. All reachable name bindings must remain
+        # comparison-only; an imported module object, wildcard, or actual
+        # consumer is not a proof of non-consumption.
+        checked: set[tuple[str, str]] = set()
+        trees: dict[str, ast.Module] = {}
+        while external_bindings - checked:
+            owner, binding = next(iter(external_bindings - checked))
+            checked.add((owner, binding))
+            direct = set(graph.reverse.get(owner, ()))
+            for other in retained - {owner, path}:
                 text = sources.get(other)
                 if text is None:
                     continue
-                if re.search(r"\b" + re.escape(binding) + r"\b", text):
+                if other not in direct and binding not in text:
+                    continue
+                if other not in trees:
+                    parsed = retained_tree(other)
+                    if parsed is None:
+                        return False
+                    trees[other] = parsed
+                tree = trees[other]
+                parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+                resolved_names: set[str] = set()
+                for statement in ast.walk(tree):
+                    if isinstance(statement, ast.Import):
+                        if any(
+                            owner in _dependency_targets(alias.name, other, graph.modules, graph.safe_paths)
+                            for alias in statement.names
+                        ):
+                            return False
+                    elif isinstance(statement, ast.ImportFrom):
+                        module = statement.module or ""
+                        if statement.level:
+                            parts = other.removeprefix("src/").removesuffix(".py").split("/")[:-1]
+                            if statement.level > len(parts) + 1:
+                                return False
+                            module = ".".join((*parts[: len(parts) - statement.level + 1], module)).strip(".")
+                        targets = _dependency_targets(module, other, graph.modules, graph.safe_paths)
+                        for alias in statement.names:
+                            if (
+                                owner
+                                in _dependency_targets(
+                                    f"{module}.{alias.name}".strip("."), other, graph.modules, graph.safe_paths
+                                )
+                                and owner not in targets
+                            ):
+                                # Import of a module object via its package.
+                                return False
+                            if owner not in targets:
+                                continue
+                            if alias.name == "*":
+                                return False
+                            if alias.name != binding:
+                                continue
+                            # Only an unambiguous module-scope import can be
+                            # proved and propagated as a named identifier.
+                            if targets != {owner} or statement not in tree.body:
+                                return False
+                            name = alias.asname or binding
+                            if not _identifier_binding_only(tree, name, parents, alias):
+                                return False
+                            resolved_names.add(name)
+                            external_bindings.add((other, name))
+                if any(
+                    isinstance(n, ast.Name)
+                    and n.id == binding
+                    and binding not in resolved_names
+                    or isinstance(n, ast.Attribute)
+                    and n.attr == binding
+                    or isinstance(n, ast.Constant)
+                    and n.value == binding
+                    for n in ast.walk(tree)
+                ):
+                    # Unresolved reference (including a dynamic module member)
+                    # is not identical to a proved direct comparison import.
                     return False
         return True
     except (

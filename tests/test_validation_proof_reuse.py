@@ -2684,6 +2684,10 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
 
     from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
 
+    management_fixture = tmp_path / "management"
+    management_fixture.mkdir()
+    _assert_management_identifier_is_not_body_data_or_dynamic_authority(management_fixture)
+
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
@@ -2864,3 +2868,76 @@ def test_532_all_failure_identifiers_are_bounded_and_preserved(tmp_path):
     assert any("failure number 16" in name for name in names)
     assert any("test_opaque[sha256:" in name for name in names)
     assert all("unsafe/parameter" not in name for name in names)
+
+
+def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path):
+    import ast
+
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _prepared_graph,
+        _python_references,
+    )
+
+    path = ".hunter/pre-ready-hostile-review.json"
+    # Local, immutable identifier comparisons must not look like file reads.
+    text = f"def classify(observed):\n    name = {path!r}\n    return observed == name\n"
+    assert impact._identifier_only_metadata_reference(ast.parse(text), path) == frozenset()
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(f"def classify(observed):\n    name = {path!r}\n    return open(name).read()\n"), path
+        )
+        is None
+    )
+    # A finite import target has a real source edge; an open target still
+    # requires evidence and is not qualified merely because code is unchanged.
+    bounded = "import importlib\nTARGET = 'pkg.reader'\nmodule = importlib.import_module(TARGET)\n"
+    imports, _, _, opaque, _ = _python_references(bounded, "scripts/caller.py")
+    assert "pkg.reader" in imports and not opaque
+    assert _python_references(
+        "import importlib\ndef load(name): return importlib.import_module(name)\n", "scripts/caller.py"
+    )[3]
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".hunter").mkdir()
+    (repo / "scripts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / path).write_text('{"review_id":"old"}')
+    owner = "scripts/name_owner.py"
+    comparison = "tests/test_name_only.py"
+    reader = "tests/test_actual_reader.py"
+    reflective = "tests/test_reflective_reader.py"
+    (repo / owner).write_text(f"REVIEW = {path!r}\n")
+    (repo / comparison).write_text("from name_owner import REVIEW as NAME\ndef test_path(): assert NAME != 'name'\n")
+    (repo / reader).write_text("from name_owner import REVIEW as NAME\ndef test_data(): assert open(NAME).read()\n")
+
+    (repo / reflective).write_text(
+        "from name_owner import REVIEW as NAME\n"
+        "import name_owner as owner\n"
+        "def test_data(): assert open(getattr(owner, 'REVIEW')).read() and NAME != 'name'\n"
+    )
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("add", ".")
+    git("commit", "-m", "original exact inputs")
+    before = git("rev-parse", "HEAD")
+    (repo / path).write_text('{"review_id":"new"}')
+    git("add", path)
+    git("commit", "-m", "new management document")
+    after = git("rev-parse", "HEAD")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    # The canonical impact graph still retains the actual path and its
+    # consumers; the body proof distinguishes name use from data use.
+    assert owner in prepared[1].reverse[path]
+    for consumer, expected in ((comparison, True), (reader, False), (reflective, False)):
+        inputs = {name: "fixture" for name in (path, owner, consumer)}
+        assert impact._local_metadata_equivalent(repo, prepared, before, after, path, {}, inputs, {}) is expected

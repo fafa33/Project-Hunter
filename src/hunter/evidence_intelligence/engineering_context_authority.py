@@ -181,7 +181,7 @@ def _python_references(
                 canonical_loader = (
                     isinstance(value, ast.Import)
                     and value in tree.body
-                    and alias.name == "importlib.util"
+                    and alias.name in {"importlib", "importlib.util"}
                     and alias.asname is None
                 )
                 if not canonical_path and not canonical_loader:
@@ -209,8 +209,17 @@ def _python_references(
         )
         and stores["importlib"] == 0
     )
+    import_module_imported = (
+        any(
+            isinstance(stmt, ast.Import)
+            and any(alias.name in {"importlib", "importlib.util"} and alias.asname is None for alias in stmt.names)
+            for stmt in tree.body
+        )
+        and stores["importlib"] == 0
+    )
     fixed_names: dict[str, Path | str] = {}
     top_level_loads: dict[int, str] = {}
+    top_level_imports: dict[int, str] = {}
 
     def constant(expr: ast.AST) -> Path | str | None:
         if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
@@ -268,6 +277,16 @@ def _python_references(
                     path = Path(target)
                     if not path.is_absolute() and ".." not in path.parts and path.suffix == ".py":
                         top_level_loads[id(expr)] = path.as_posix()
+        if (
+            isinstance(expr, ast.Call)
+            and import_module_imported
+            and ast.unparse(expr.func) == "importlib.import_module"
+            and len(expr.args) == 1
+            and not expr.keywords
+        ):
+            target = constant(expr.args[0])
+            if isinstance(target, str) and all(part.isidentifier() for part in target.split(".")):
+                top_level_imports[id(expr)] = target
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
             name = stmt.targets[0].id
             if stores[name] == 1:
@@ -294,11 +313,104 @@ def _python_references(
             if name in {"import_module", "__import__", "spec_from_file_location", "run_path"}:
                 if id(node) in top_level_loads:
                     fixed_loads.add(top_level_loads[id(node)])
+                elif id(node) in top_level_imports:
+                    imports.add(top_level_imports[id(node)])
                 elif not node.args or not all(isinstance(arg, ast.Constant) for arg in node.args):
                     dynamic = True
                 if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     imports.add(node.args[0].value)
     return tuple(sorted(imports)), tuple(sorted(literals)), tuple(sorted(relative)), dynamic, tuple(sorted(fixed_loads))
+
+
+def _identifier_binding_only(
+    scope: ast.AST, name: str, parents: Mapping[ast.AST, ast.AST], declaration: ast.AST
+) -> bool:
+    """A closed name binding may only participate in a comparison.
+
+    The declaration itself is not a consumer. Any reassignment, escape,
+    reflective use, or scope ambiguity leaves the data dependency unresolved.
+    """
+    for node in ast.walk(scope):
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in {"eval", "exec", "globals", "locals", "vars"}
+            or isinstance(node, ast.Attribute)
+            and node.attr in {"__dict__", "__globals__"}
+        ):
+            return False
+        if isinstance(node, ast.Name) and node.id == name:
+            if node is declaration:
+                continue
+            if not isinstance(node.ctx, ast.Load) or not isinstance(parents.get(node), ast.Compare):
+                return False
+        elif isinstance(node, ast.arg) and node.arg == name:
+            return False
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
+            return False
+        elif isinstance(node, (ast.Global, ast.Nonlocal)) and name in node.names:
+            return False
+        elif isinstance(node, ast.alias) and (node.asname or node.name.split(".", 1)[0]) == name:
+            if node is not declaration:
+                return False
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name == name:
+            return False
+        elif isinstance(node, ast.Constant) and node.value == name:
+            # Reflection by a string identifier is not a closed comparison.
+            return False
+    return True
+
+
+def _identifier_path_bindings(tree: ast.Module, path: str) -> frozenset[str] | None:
+    """Classify a literal path edge as identifier-only, or possibly file data.
+
+    Use the same rule for all paths and for whole/projected package sources.
+    The encompassing graph still retains the actual path and raw provenance.
+    Returned names must also be resolved across module import boundaries.
+    """
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    exported: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if node.value not in {path, Path(path).name, "./" + path}:
+            continue
+        parent = parents.get(node)
+        while isinstance(parent, (ast.List, ast.Tuple, ast.Set)):
+            node, parent = parent, parents.get(parent)
+        if isinstance(parent, ast.Compare):
+            continue
+        if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id == "frozenset":
+            if len(parent.args) != 1 or parent.keywords:
+                return None
+            if any(
+                isinstance(n, ast.Name)
+                and n.id == "frozenset"
+                and not isinstance(n.ctx, ast.Load)
+                or isinstance(n, ast.arg)
+                and n.arg == "frozenset"
+                or isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                and n.name == "frozenset"
+                or isinstance(n, ast.alias)
+                and (n.asname or n.name.split(".", 1)[0]) == "frozenset"
+                for n in ast.walk(tree)
+            ):
+                return None
+            node, parent = parent, parents.get(parent)
+        if not isinstance(parent, (ast.Assign, ast.AnnAssign)):
+            return None
+        scope = parents.get(parent)
+        if not isinstance(scope, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)) or parent not in scope.body:
+            return None
+        targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
+        if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+            return None
+        target = targets[0]
+        if not _identifier_binding_only(scope, target.id, parents, target):
+            return None
+        if isinstance(scope, ast.Module):
+            exported.add(target.id)
+    return frozenset(exported)
 
 
 def _tracked_dependency_paths(root: Path) -> tuple[str, ...]:
