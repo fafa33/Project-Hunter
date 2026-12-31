@@ -2699,10 +2699,16 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
         (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
     # B reaches the active leaf through a second source module. A changed
     # sibling callable is not an executable dependency of B.
+    (repo / "tests/single.py").write_text("def value(): return 1\ndef spare(): return 2\n")
+    (repo / "tests/test_a.py").write_text(
+        "from single import value\nstate = []\ndef test_a(): assert not state and value() == 1\n"
+    )
     leaf = repo / "tests/leaf.py"
     leaf.write_text("def active(): return 1\ndef unused(): return 2\n")
     (repo / "tests/bridge.py").write_text("import leaf as producer\ndef chosen(): return producer.active()\n")
-    (repo / "tests/test_b.py").write_text("from bridge import chosen\ndef test_b(): assert chosen() == 1\n")
+    (repo / "tests/test_b.py").write_text(
+        "from bridge import chosen\nstate = []\ndef test_b(): assert not state and chosen() == 1\n"
+    )
     (repo / "docs").mkdir()
     registry_path = repo / "docs/DEFECT_REGISTRY.json"
     assert registry_path.parent.is_dir()
@@ -2788,10 +2794,12 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     assert original.seal("passed")
     initial_cost = time.monotonic() - began
     old_root = receipts.load_preventive_checkpoint(repo, signer)
+    assert old_root["units"][files[0]]["manifest"]["source_projections"]["tests/single.py"]["symbols"] == ["value"]
     old_unit = old_root["units"][files[1]]
     surfaces = old_unit["manifest"]["source_projections"]
     assert surfaces["tests/bridge.py"]["symbols"] == ["chosen"]
     assert surfaces["tests/leaf.py"]["symbols"] == ["active"]
+    assert files[1] not in surfaces  # mutable test declarations remain exact whole-file evidence.
     candidate_branch = git("branch", "--show-current")
     git("checkout", "-b", "protected-base", old_base)
     git("checkout", "-b", "protected-change")

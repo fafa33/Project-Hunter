@@ -710,6 +710,11 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
             return {}
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             rejected.update(literal_targets.get(node.value, ()))
+            # Dotted string patch targets are not proof of a closed direct
+            # attribute access. A full test may use monkeypatch/setattr.
+            sections = node.value.split(".")
+            for end in range(1, len(sections)):
+                rejected.update(literal_targets.get(".".join(sections[:end]), ()))
     return {target: frozenset(names) for target, names in symbols.items() if target not in rejected}
 
 

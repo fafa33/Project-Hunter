@@ -2600,6 +2600,8 @@ def _local_effective_package_inputs(
     sources: Mapping[str, str | None],
     forward: Mapping[str, set[str]],
     fixture_safe: dict[str, bool],
+    *,
+    project_test: bool = True,
 ) -> tuple[set[str], dict[str, dict[str, Any]]]:
     """Use canonical DPM edge resolution on the exact retained test source.
 
@@ -2641,7 +2643,15 @@ def _local_effective_package_inputs(
         if not fixture_safe[fixture]:
             allow_fixed = False
             break
-    projected = _selected_test_source(path, source, nodes, allow_fixed_mutations=allow_fixed)
+    if not allow_fixed and not project_test:
+        # A custom fixture/plugin can load arbitrary code, so even a whole
+        # test file does not establish a safe static module surface.
+        return full_inputs, {}
+    projected = (
+        _selected_test_source(path, source, nodes, allow_fixed_mutations=allow_fixed)
+        if project_test
+        else (ast.parse(source), ())
+    )
     if projected is None:
         return full_inputs, {}
     tree, mutations = projected
@@ -2688,23 +2698,27 @@ def _local_effective_package_inputs(
                             selected_symbols.add(alias.name)
         candidates = {target: names for target, names in candidates.items() if target not in used}
         init_edges: dict[str, set[str]] = {}
-        projections: dict[str, dict[str, Any]] = {
-            path: {
-                "kind": "selected-test",
-                "sha256": receipts.preventive_unit_digest(
-                    {
-                        "schema": "hunter.functional-selected-source.v2",
-                        "ast": ast.dump(tree, include_attributes=False),
-                        "fixed_mutations": mutations,
-                    }
-                ),
+        projections: dict[str, dict[str, Any]] = (
+            {
+                path: {
+                    "kind": "selected-test",
+                    "sha256": receipts.preventive_unit_digest(
+                        {
+                            "schema": "hunter.functional-selected-source.v2",
+                            "ast": ast.dump(tree, include_attributes=False),
+                            "fixed_mutations": mutations,
+                        }
+                    ),
+                }
             }
-        }
+            if project_test
+            else {}
+        )
         for candidate in sorted(candidates.keys() & deps):
             text = sources.get(candidate)
             symbols = sorted(candidates[candidate])
             literal_commands = {}
-            if not mutations:
+            if project_test and not mutations:
                 for symbol in symbols:
                     binding = candidate_bindings.get(candidate, {}).get(symbol)
                     calls = _literal_subcommand_calls(tree, binding) if binding else None
@@ -2834,7 +2848,7 @@ def _local_effective_package_inputs(
                     pending.append(dep)
         # A narrower source surface matters even if a file remains in the
         # set: unrelated callable-body changes must not invalidate it.
-        if result == full_inputs and len(projections) == 1:
+        if project_test and result == full_inputs and len(projections) == 1 and path in projections:
             original = ast.parse(source)
             if ast.dump(original, include_attributes=False) == ast.dump(tree, include_attributes=False):
                 return full_inputs, {}
@@ -4360,17 +4374,18 @@ def _local_preventive_manifests(
                     "collection": list(member_nodes),
                 }
         else:
+            project_test = bool(
+                independent
+                if independent is not None
+                else manifest["qualified"] and _functional_fixture_independence(snapshot, path, dependencies)
+            )
             effective, effective_projections = (
-                _local_effective_package_inputs(graph, path, nodes, dependencies, source_map, forward, fixture_safe)
+                _local_effective_package_inputs(
+                    graph, path, nodes, dependencies, source_map, forward, fixture_safe, project_test=project_test
+                )
                 if manifest["qualified"]
                 else (dependencies, {})
             )
-            if effective_projections and not (
-                independent
-                if independent is not None
-                else _functional_fixture_independence(snapshot, path, dependencies)
-            ):
-                effective, effective_projections = dependencies, {}
             if manifest["qualified"]:
                 effective_projections.update(_local_facade_projections(graph, effective))
             if effective_projections:
