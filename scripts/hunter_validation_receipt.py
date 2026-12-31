@@ -636,6 +636,17 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 },
             }
             for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "_environment_deferred_focus":
+                    # Sonar's noncapturing grouping of the same lookahead is
+                    # syntactic only. Canonicalize just the exact literal pair;
+                    # every other AST node must still match an existing proof.
+                    for literal in ast.walk(node):
+                        if (
+                            isinstance(literal, ast.Constant)
+                            and literal.value
+                            == b"^### Local image build receipt \\([0-9]{4}-[0-9]{2}-[0-9]{2}\\)\\r?\\n(.*?)(?=(?:^#{1,3} |\\Z))"
+                        ):
+                            literal.value = b"^### Local image build receipt \\([0-9]{4}-[0-9]{2}-[0-9]{2}\\)\\r?\\n(.*?)(?=^#{1,3} |\\Z)"
                 if isinstance(node, ast.FunctionDef) and fingerprint(node) in identity_repairs.get(node.name, set()):
                     node.body = [ast.Pass()]
                     if node.name == "_environment_deferred_focus":
