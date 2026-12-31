@@ -857,23 +857,23 @@ def validate_historical_defect_backfill() -> list[str]:
     return errors
 
 
-# Issue #532, owner comment 8192644183. The protected precursor itself
-# leaves the installed policy byte-for-byte unchanged. That legacy baseline
-# is not an alternate future contract: only its exact Ready/admission
-# contracts may match the protected checkout. Independent policy sections
-# continue through their existing semantic validators.
+# Issue #532, owner comment 8192644183. This temporary stage-one
+# exception is bound to the exact Ready/admission projection of protected
+# Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b, not a mutable checkout.
+# Independent policy sections retain their own semantic validators.
+# Retire the exception at the stage-two protected authority cutover.
+_BOOTSTRAP_READY_ADMISSION_SHA256 = "47231b2626ed42c9a21c47ae7cbc6f1f6a4504d32b689f025bd82048aeb10276"
+
+
 def _unchanged_protected_ready_baseline(policy: dict[str, Any]) -> bool:
     try:
-        protected = _load_object(Path(__file__).resolve().parents[1] / "docs" / "CODE_WRITE_POLICY.json")
-        return (
-            policy["review_progression"] == protected["review_progression"]
-            and policy["connector_write_ingress"]["hosted_admission"]
-            == protected["connector_write_ingress"]["hosted_admission"]
-            and protected["review_progression"]["auto_ready"] is False
-            and "Pre-PR Preflight" in protected["review_progression"]["ready_requires"]
-            and protected["connector_write_ingress"]["hosted_admission"]["auto_ready"] is False
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+        projection = {
+            "review_progression": policy["review_progression"],
+            "hosted_admission": policy["connector_write_ingress"]["hosted_admission"],
+        }
+        encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest() == _BOOTSTRAP_READY_ADMISSION_SHA256
+    except (ValueError, KeyError, TypeError):
         return False
 
 

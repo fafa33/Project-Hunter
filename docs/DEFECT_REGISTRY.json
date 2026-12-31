@@ -6322,7 +6322,7 @@
     {
       "id": "DFF-130",
       "title": "governance-recovery-circular-authority",
-      "invariant": "A governance component must not be its own sole repair authority; prove an authorized independent release path with the failed component unavailable, preserving the existing mandatory gates and exact-revision publisher evidence. Neither a local policy pass nor an offline simulation authorizes recovery or proves that the live path exists.",
+      "invariant": "A governance component must not be its own sole repair authority; prove an authorized independent release path with the failed component unavailable, preserving the existing mandatory gates and exact-revision publisher evidence. Neither a local policy pass nor an offline simulation authorizes recovery or proves that the live path exists. Any temporary protected bootstrap exemption must bind the exact affected contract projection to an independently approved immutable Base digest, never the candidate file itself; preserve independent semantic checks on other sections and retire the exception at the approved cutover.",
       "lifecycle": "regression-tested",
       "applicability": {
         "changed_paths": [
@@ -6349,10 +6349,18 @@
         "tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates",
         "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
         "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
-        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
+        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry",
+        "tests/test_code_write_policy.py::test_guard_accepts_a_writer_login_that_overlaps_the_clone_capable_signers",
+        "tests/test_code_write_policy.py::test_guard_accepts_an_equivalent_glob_spelling_of_the_prohibited_scope",
+        "tests/test_code_write_policy.py::test_issue_agent_grants_accept_canonically_equivalent_spellings",
+        "tests/test_governance_maintenance_ingress.py::test_a_directory_spelled_floor_still_covers_the_gate_chain",
+        "tests/test_governance_maintenance_ingress.py::test_equivalent_scope_spellings_stay_valid",
+        "tests/test_code_write_policy.py::test_protected_bootstrap_preserves_baseline_and_requires_new_exact_code_contract",
+        "tests/test_code_write_policy.py::test_protected_bootstrap_rejects_same_file_policy_mutation"
       ],
       "sources": [
-        "Issue #532 owner-approved architecture reform and Issue #844 independent recovery audit at trusted base 67ad7dac; the current recovery deployment remains blocked."
+        "Issue #532 owner-approved architecture reform and Issue #844 independent recovery audit at trusted base 67ad7dac; the current recovery deployment remains blocked.",
+        "Issue #532 comments 8250084271 and 8254250595; PR #864 Codex finding 5109169460 on d73a2e28: candidate checkout may compare its own Ready/admission policy against itself. Exact protected Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b projection SHA256 47231b2626ed42c9a21c47ae7cbc6f1f6a4504d32b689f025bd82048aeb10276; independent policy-equivalence regressions preserve prior seven fixes."
       ]
     },
     {
@@ -7404,7 +7412,9 @@
         "DFF-130"
       ],
       "finding_ids": [
-        "issue-844-governance-recovery-circular-authority"
+        "issue-844-governance-recovery-circular-authority",
+        "issue-532-protected-bootstrap-independent-policy-contract-false-refusal",
+        "pr864-codex-5109169460-bootstrap-self-comparison"
       ],
       "changed_paths": [
         "docs/CODE_WRITE_POLICY.json",
@@ -7423,7 +7433,14 @@
         "tests/test_code_write_policy.py::test_governance_recovery_rehearsal_preserves_independent_gates",
         "tests/test_hunter_merge_readiness_v2.py::test_owner_decision_reuses_exact_checks_and_does_not_read_advisory_provider",
         "tests/test_engineering_context_authority.py::test_execution_discipline_requires_independent_governance_recovery",
-        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry"
+        "tests/test_engineering_context_authority.py::test_governance_recovery_family_is_selected_from_canonical_registry",
+        "tests/test_code_write_policy.py::test_guard_accepts_a_writer_login_that_overlaps_the_clone_capable_signers",
+        "tests/test_code_write_policy.py::test_guard_accepts_an_equivalent_glob_spelling_of_the_prohibited_scope",
+        "tests/test_code_write_policy.py::test_issue_agent_grants_accept_canonically_equivalent_spellings",
+        "tests/test_governance_maintenance_ingress.py::test_a_directory_spelled_floor_still_covers_the_gate_chain",
+        "tests/test_governance_maintenance_ingress.py::test_equivalent_scope_spellings_stay_valid",
+        "tests/test_code_write_policy.py::test_protected_bootstrap_preserves_baseline_and_requires_new_exact_code_contract",
+        "tests/test_code_write_policy.py::test_protected_bootstrap_rejects_same_file_policy_mutation"
       ]
     },
     {
