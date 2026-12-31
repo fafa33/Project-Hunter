@@ -86,7 +86,11 @@ def test_phase_nine_automation_install_is_idempotent_and_scheduler_operational_o
     rows = manager.status()
     config = load_automation_config(tmp_path / "automation.yaml")
     evidence_jobs = tuple(job for job in config.jobs if job.job_id.startswith("evidence-intelligence-"))
-    run = AutomationJobRunner().run_once(evidence_jobs[0], scheduled_for=RECORDED_AT)
+    from hunter.automation.scheduler import default_pipeline_executor
+
+    run = AutomationJobRunner(pipeline_executor=default_pipeline_executor()).run_once(
+        evidence_jobs[0], scheduled_for=RECORDED_AT
+    )
 
     assert first.created == 4
     assert second.created == 0

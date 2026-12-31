@@ -19,15 +19,13 @@ class AutomationJobRunner:
     def __init__(
         self,
         *,
-        pipeline_executor: PipelineExecutor | None = None,
+        pipeline_executor: PipelineExecutor,
         lock: AutomationLock | None = None,
         repositories: AutomationRepositoryFactoryProtocol | None = None,
         clock: ClockFn | None = None,
     ) -> None:
-        if not pipeline_executor:
-            from hunter.automation.execution import AutomationPipelineExecutor
-
-            pipeline_executor = AutomationPipelineExecutor()
+        if not callable(pipeline_executor):
+            raise TypeError("pipeline_executor must be callable")
         self.pipeline_executor = pipeline_executor
         self.lock = lock or InProcessAutomationLock()
         self.repositories = repositories

@@ -118,14 +118,15 @@ def test_read_only_executor_does_not_load_pipeline() -> None:
             "import sys; sys.modules['hunter.pipeline'] = None; "
             "from hunter.data_ops import ReadOnlyDiscoveryExecutor; "
             "from types import SimpleNamespace; "
-            "executor = ReadOnlyDiscoveryExecutor(); "
-            "context = object(); executor._discovery = lambda plan, ctx: ctx; "
+            "forbidden = lambda *a, **k: (_ for _ in ()).throw(AssertionError('Pipeline must not execute')); "
+            "executor = ReadOnlyDiscoveryExecutor(discovery_executor=lambda plan, ctx: ctx, fallback_factory=forbidden); "
+            "context = object(); "
             "plan = SimpleNamespace(target=SimpleNamespace(target_type='operation', "
             "target_id='discovery_screen', metadata={})); "
             "assert executor(plan, context) is context; "
             "from hunter.automation import execution; "
             "execution.monitor_due_predictions = lambda: None; "
-            "assert execution.AutomationPipelineExecutor()("
+            "assert execution.AutomationPipelineExecutor(pipeline_run=forbidden, engine_builders={})("
             "SimpleNamespace(job_kind='real_market_validation'), context) is context",
         ],
         capture_output=True,

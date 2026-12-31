@@ -296,9 +296,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 result[path] = (mode, oid)
         return result
 
-    # Exact, auditable structural boundary. The excluded functions select
-    # local evidence; none runs test bodies or attests completed execution.
-    # A new or changed execution/producer/security function refuses migration.
+    # Positive responsibility boundary: existing planning entry points may
+    # select packages, but the native executor and every execution-reachable
+    # helper are independently retained. No list of historical planning-helper
+    # names, signatures, or patch fingerprints confers execution equivalence.
     selection_only = {
         "_local_preventive_delta",
         "_local_preventive_manifests",
@@ -306,6 +307,15 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         "registry_contract_obligations",
         "exact_coverage_inventory",
         "_coverage_observation",
+        "_local_pre_push_obligations",
+        "_push_stage_focus",
+    }
+    native_execution = {
+        "_execute_selectors",
+        "_execute_selector_batch",
+        "_execute_selector",
+        "_collect_selected_batches",
+        "preventive_environment",
     }
     editable = {
         "scripts/hunter_ci_impact.py",
@@ -725,27 +735,135 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     }:
                         raise ValueError("unproven changed-test declaration selection")
                     node.body = [ast.Pass()]
-            tree.body = normalize(
-                tree.body,
-                selection_only,
-                {
-                    "_push_stage_focus",
-                    "_local_pre_push_obligations",
-                    "_refine_opaque_functional_partitions",
-                    "_selected_test_source",
-                    "_functional_module_source",
-                    "_local_effective_package_inputs",
-                    "_local_facade_projections",
-                    "_registry_selector_source",
-                    "_literal_subcommand_calls",
-                    "_project_literal_subcommands",
-                    "_literal_module_constants",
-                    "_literal_namespace_reads",
-                    "_identifier_only_metadata_reference",
-                    "_local_metadata_equivalent",
-                    "_local_record_signing_relocation",
-                },
+            # Keep the existing execution/continuation normalization, then
+            # derive the planning surface from the actual local call graph.
+            # Import-time statements and every unclassified declaration stay
+            # in the execution identity. A helper shared with the executor is
+            # never excluded merely because the planner also calls it.
+            tree.body = normalize(tree.body, set(), set())
+            functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+            if len(functions) != sum(isinstance(n, ast.FunctionDef) for n in tree.body):
+                raise ValueError("ambiguous local execution declaration")
+
+            def references(node: ast.AST) -> set[str]:
+                return {
+                    item.id
+                    for item in ast.walk(node)
+                    if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load) and item.id in functions
+                }
+
+            edges = {name: references(node) for name, node in functions.items()}
+
+            def closure(roots: set[str]) -> set[str]:
+                seen = set(roots) & functions.keys()
+                pending = list(seen)
+                while pending:
+                    for child in edges[pending.pop()] - seen:
+                        seen.add(child)
+                        pending.append(child)
+                return seen
+
+            planning = closure(selection_only)
+            protected = closure(native_execution)
+            # Unclassified functions can call the entry points to obtain a
+            # plan; direct access to private shared helpers, however, makes
+            # those helpers part of the retained contract.
+            for name in functions.keys() - planning:
+                protected.update(closure((edges[name] & planning) - selection_only))
+            for statement in tree.body:
+                if isinstance(statement, ast.FunctionDef):
+                    protected.update(references(statement.args))
+                    if statement.returns is not None:
+                        protected.update(references(statement.returns))
+                    for decorator in statement.decorator_list:
+                        protected.update(references(decorator))
+                elif not (
+                    isinstance(statement, ast.If)
+                    and ast.unparse(statement.test) == "__name__ == '__main__'"
+                    and not statement.orelse
+                ):
+                    protected.update(references(statement))
+            protected.update(closure(protected))
+            candidates = planning - protected
+            # Calling a native body runner from purported planning code is an
+            # execution dependency, not an admissible selection revision.
+            coupled = {name for name in candidates if closure({name}) & native_execution}
+            candidates -= coupled
+            # Every candidate must have non-executable declaration metadata.
+            # Keep a canonical record of externally effective operations:
+            # selection changes cannot add a subprocess, mutable global,
+            # signer, receipt write, or dynamic dispatch unnoticed.
+            effects: list[tuple[str, str]] = []
+            module_bindings = {
+                alias.asname or alias.name.split(".", 1)[0]
+                for statement in tree.body
+                if isinstance(statement, (ast.Import, ast.ImportFrom))
+                for alias in statement.names
+            }
+            module_bindings.update(
+                n.id
+                for statement in tree.body
+                if isinstance(statement, (ast.Assign, ast.AnnAssign))
+                for n in ast.walk(statement)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
             )
+            for name in sorted(candidates):
+                node = functions[name]
+                if node.decorator_list:
+                    raise ValueError("planning declaration runs a decorator")
+                for default in (*node.args.defaults, *node.args.kw_defaults):
+                    if default is not None:
+                        ast.literal_eval(default)
+                if not postponed and (
+                    node.returns is not None
+                    or any(arg.annotation is not None for arg in ast.walk(node.args) if isinstance(arg, ast.arg))
+                ):
+                    raise ValueError("planning declaration has executable annotations")
+                for item in ast.walk(node):
+                    if isinstance(item, (ast.Global, ast.Nonlocal)):
+                        effects.append((name, ast.dump(item, include_attributes=False)))
+                    elif isinstance(item, (ast.Attribute, ast.Subscript)) and isinstance(
+                        item.ctx, (ast.Store, ast.Del)
+                    ):
+                        owner = item.value
+                        while isinstance(owner, (ast.Attribute, ast.Subscript)):
+                            owner = owner.value
+                        if isinstance(owner, ast.Name) and (owner.id in module_bindings or owner.id in functions):
+                            effects.append((name, ast.dump(item, include_attributes=False)))
+                    elif isinstance(item, ast.Call):
+                        operation = item.func
+                        label = getattr(operation, "attr", getattr(operation, "id", ""))
+                        if (
+                            label
+                            in {
+                                "eval",
+                                "exec",
+                                "globals",
+                                "locals",
+                                "setattr",
+                                "delattr",
+                                "open",
+                                "write_text",
+                                "write_bytes",
+                                "unlink",
+                                "rename",
+                                "mkdir",
+                                "freeze_plan",
+                                "remember",
+                                "remember_reuse",
+                                "seal",
+                                "sign",
+                            }
+                            or isinstance(operation, ast.Attribute)
+                            and isinstance(operation.value, ast.Name)
+                            and operation.value.id in {"subprocess", "os", "shutil"}
+                        ):
+                            effects.append((name, ast.dump(item, include_attributes=False)))
+            tree.body = [
+                node for node in tree.body if not isinstance(node, ast.FunctionDef) or node.name not in candidates
+            ]
+            if effects:
+                tree.body.append(ast.Expr(value=ast.Constant(value=json.dumps(sorted(effects)))))
         elif path == "scripts/hunter_workflow_state.py":
             # Existing registry coverage planning is not a test-body
             # execution mechanism. Only closed pure imports/new helper names
@@ -1043,15 +1161,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     return False
                 before_structure, before_additions = execution_structure(path, source_payload, source)
                 after_structure, after_additions = execution_structure(path, payload, head)
-                # The exact approved local stage collector was retired
-                # in favor of proven stage ownership; the source helper's
-                # exact historical fingerprint is still verified above.
-                retired_planning = (
-                    {"helper:_push_stage_focus"}
-                    if path == "scripts/hunter_ci_impact.py" and "helper:_local_pre_push_obligations" in after_additions
-                    else set()
-                )
-                if before_structure != after_structure or not before_additions - retired_planning <= after_additions:
+                if before_structure != after_structure or not before_additions <= after_additions:
                     return False
             parts.append(f"file:{path}:{hashlib.sha256(source_payload).hexdigest()}")
         return _digest(parts) == source_definition

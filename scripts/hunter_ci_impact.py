@@ -2011,6 +2011,29 @@ def _literal_subcommand_calls(tree: ast.Module, binding: str) -> tuple[str, ...]
     return tuple(sorted(commands))
 
 
+def _literal_dispatch_mutation_safe(
+    graph: Any, producer: str, consumer: str, mutations: Sequence[str], constants: Mapping[str, Any]
+) -> bool:
+    """A fixed patch of an independent provider cannot change the parser.
+
+    Keep the real patch dependency in the package. Any change to the actual
+    dispatcher or to its statically resolved parser input remains unqualified.
+    """
+    from hunter.evidence_intelligence.engineering_context_authority import _dependency_targets
+
+    protected = {producer}
+    for coordinate in constants:
+        matches = _dependency_targets(coordinate.rsplit(".", 1)[0], producer, graph.modules, graph.safe_paths)
+        if len(matches) != 1:
+            return False
+        protected.update(matches)
+    for target in mutations:
+        matches = _dependency_targets(target.rsplit(".", 1)[0], consumer, graph.modules, graph.safe_paths)
+        if len(matches) != 1 or matches & protected:
+            return False
+    return True
+
+
 def _project_literal_subcommands(
     tree: ast.Module, function_name: str, commands: Sequence[str], constants: Mapping[str, Any]
 ) -> bool:
@@ -2255,7 +2278,8 @@ def _literal_module_constants(source: str, graph: Any, path: str, read: Any) -> 
     result: dict[str, Any] = {}
     try:
         tree = ast.parse(source)
-        for node in (n for f in tree.body if isinstance(f, ast.FunctionDef) for n in f.body):
+        declarations = [*tree.body, *(n for f in tree.body if isinstance(f, ast.FunctionDef) for n in f.body)]
+        for node in declarations:
             if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
                 continue
             targets = _dependency_targets(node.module, path, graph.modules, graph.safe_paths)
@@ -2283,7 +2307,16 @@ def _literal_module_constants(source: str, graph: Any, path: str, read: Any) -> 
                     for n in ast.walk(module)
                     if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, (ast.Store, ast.Del))
                 ]
-                if len(assignments) != 1:
+                if len(assignments) != 1 or any(
+                    isinstance(n, ast.alias)
+                    and (n.asname or n.name.split(".")[0]) == name
+                    or isinstance(n, (ast.Global, ast.Nonlocal))
+                    and name in n.names
+                    or isinstance(n, ast.Call)
+                    and isinstance(n.func, ast.Name)
+                    and n.func.id in {"globals", "locals", "eval", "exec", "setattr", "delattr"}
+                    for n in ast.walk(module)
+                ):
                     continue
                 try:
                     value = ast.literal_eval(definitions[0].value)
@@ -2436,15 +2469,79 @@ def _functional_module_source(
     path_constructor = known.get("Path") == ("pathlib", "Path") and "Path" not in bound
     type_guard = known.get("TYPE_CHECKING") == ("typing", "TYPE_CHECKING") and "TYPE_CHECKING" not in bound
 
+    imported_names = {
+        a.asname or a.name.split(".", 1)[0]
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.Import, ast.ImportFrom))
+        for a in n.names
+    }
+    exact_re = (
+        any(isinstance(n, ast.Import) and any(a.name == "re" and a.asname is None for a in n.names) for n in tree.body)
+        and "re" not in bound
+    )
+    frozen_set = "frozenset" not in bound | imported_names
+    declared: set[str] = set()
+    proven_imports = {
+        name
+        for name, (module, member) in known.items()
+        if name not in bound and f"{module}.{member}" in (literal_constants or {})
+    }
+    postponed = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "__future__"
+        and any(a.name == "annotations" for a in node.names)
+        for node in tree.body
+    )
+
     def literal(node: ast.AST | None) -> bool:
         try:
             ast.literal_eval(node)
             return True
         except (ValueError, TypeError, SyntaxError):
+            pass
+        if isinstance(node, ast.Name):
+            return node.id in declared or node.id in proven_imports
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return all(literal(a.value) if isinstance(a, ast.Starred) else literal(a) for a in node.elts)
+        if isinstance(node, ast.Dict):
+            return all(k is not None and literal(k) and literal(v) for k, v in zip(node.keys, node.values, strict=True))
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv)):
+            return literal(node.left) and literal(node.right)
+        if isinstance(node, ast.Subscript):
+            index = node.slice
+            return literal(node.value) and (
+                all(value is None or literal(value) for value in (index.lower, index.upper, index.step))
+                if isinstance(index, ast.Slice)
+                else literal(index)
+            )
+        if isinstance(node, ast.Call) and not node.keywords and len(node.args) == 1 and literal(node.args[0]):
+            return (
+                isinstance(node.func, ast.Name)
+                and (node.func.id == "Path" and path_constructor or node.func.id == "frozenset" and frozen_set)
+                or exact_re
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "re"
+                and node.func.attr == "compile"
+            )
+        return False
+
+    def plain_dataclass(n: ast.ClassDef) -> bool:
+        if known.get("dataclass") != ("dataclasses", "dataclass") or "dataclass" in bound or len(n.decorator_list) != 1:
             return False
+        decorator = n.decorator_list[0]
+        return (
+            isinstance(decorator, ast.Name)
+            and decorator.id == "dataclass"
+            or isinstance(decorator, ast.Call)
+            and isinstance(decorator.func, ast.Name)
+            and decorator.func.id == "dataclass"
+            and not decorator.args
+            and all(k.arg is not None and isinstance(k.value, ast.Constant) for k in decorator.keywords)
+        )
 
     definitions = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-    active = set(symbols)
+    active = set(symbols) | {n.name for n in tree.body if isinstance(n, ast.ClassDef) and plain_dataclass(n)}
     # Any imported binding or declaration used by retained bodies remains a
     # full real dependency. Never infer a call's returned behavior.
     checked: set[str] = set()
@@ -2490,19 +2587,36 @@ def _functional_module_source(
             elif isinstance(n, ast.Assign):
                 if not all(isinstance(t, ast.Name) for t in n.targets) or not literal(n.value):
                     return False
+                declared.update(t.id for t in n.targets if isinstance(t, ast.Name))
             elif isinstance(n, ast.AnnAssign):
-                if not isinstance(n.target, ast.Name) or not literal(n.value):
+                if (
+                    not isinstance(n.target, ast.Name)
+                    or n.value is not None
+                    and not literal(n.value)
+                    or not postponed
+                    and any(
+                        isinstance(child, (ast.Call, ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom))
+                        for child in ast.walk(n.annotation)
+                    )
+                ):
                     return False
+                if n.value is not None:
+                    declared.add(n.target.id)
             elif isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
                 continue
             elif isinstance(n, ast.ClassDef):
+                saved = set(declared)
                 if (
                     n.bases
                     or n.keywords
                     or n.decorator_list
+                    and not plain_dataclass(n)
                     or not statements(n.body, keep_members or n.name in active)
                 ):
                     return False
+                # Class-local declarations are not module constants.
+                declared.clear()
+                declared.update(saved)
             elif isinstance(n, ast.If) and type_guard and isinstance(n.test, ast.Name) and n.test.id == "TYPE_CHECKING":
                 n.body = [ast.Pass()]
                 if not statements(n.orelse, keep_members):
@@ -2746,7 +2860,7 @@ def _local_effective_package_inputs(
             text = sources.get(candidate)
             symbols = sorted(candidates[candidate])
             literal_commands = {}
-            if project_test and not mutations:
+            if project_test:
                 for symbol in symbols:
                     binding = candidate_bindings.get(candidate, {}).get(symbol)
                     calls = _literal_subcommand_calls(tree, binding) if binding else None
@@ -2754,21 +2868,27 @@ def _local_effective_package_inputs(
                         literal_commands[symbol] = calls
                 if len(literal_commands) != 1:
                     literal_commands = {}
+            constants = (
+                _literal_module_constants(text, graph, candidate, sources.get) if literal_commands and text else {}
+            )
+            if literal_commands and not _literal_dispatch_mutation_safe(graph, candidate, path, mutations, constants):
+                literal_commands = {}
+                constants = {}
             initializer = (
                 _functional_module_source(
                     text,
                     symbols,
                     literal_commands=literal_commands,
-                    literal_constants=(
-                        _literal_module_constants(text, graph, candidate, sources.get) if literal_commands else {}
-                    ),
+                    literal_constants=constants,
                 )
                 if text is not None
                 else None
             )
-            if initializer is None and literal_commands:
+            if initializer is None and text is not None:
                 literal_commands = {}
-                initializer = _functional_module_source(text, symbols) if text is not None else None
+                initializer = _functional_module_source(
+                    text, symbols, literal_constants=_literal_module_constants(text, graph, candidate, sources.get)
+                )
             if initializer is None:
                 continue
             retained, dynamic = _projected_dependency_inputs(graph, candidate, ast.unparse(initializer))
@@ -2817,6 +2937,10 @@ def _local_effective_package_inputs(
                         _literal_module_constants(text, graph, dep, sources.get) if literal_commands else {}
                     ),
                 )
+                if initializer is None and not literal_commands:
+                    initializer = _functional_module_source(
+                        text, sorted(names), literal_constants=_literal_module_constants(text, graph, dep, sources.get)
+                    )
                 if initializer is not None:
                     retained, dynamic = _projected_dependency_inputs(graph, dep, ast.unparse(initializer))
                     if not dynamic and set(retained) <= forward.get(dep, set()):
@@ -4078,25 +4202,25 @@ def _local_functional_package_delta(
                         for k, v in literal_commands.items()
                     ):
                         return False
+
+                    def read_old(path: str) -> str:
+                        old_key = (source, path)
+                        if old_key not in cache:
+                            cache[old_key] = subprocess.check_output(
+                                ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
+                                cwd=workspace,
+                                env=env,
+                            ).decode("utf-8")
+                        return cache[old_key]
+
                     if literal_commands:
                         test_path = manifest.get("test_file")
                         if not isinstance(test_path, str) or test_path not in new_inputs:
                             return False
-
-                        def read_old(path: str) -> str:
-                            old_key = (source, path)
-                            if old_key not in cache:
-                                cache[old_key] = subprocess.check_output(
-                                    ("git", "--no-replace-objects", "cat-file", "blob", f"{source}:{path}"),
-                                    cwd=workspace,
-                                    env=env,
-                                ).decode("utf-8")
-                            return cache[old_key]
-
                         active_test = _selected_test_source(
                             test_path, read_old(test_path), manifest["collection"], allow_fixed_mutations=True
                         )
-                        if active_test is None or active_test[1]:
+                        if active_test is None:
                             return False
                         from hunter.evidence_intelligence.engineering_context_authority import _dependency_targets
 
@@ -4117,11 +4241,19 @@ def _local_functional_package_delta(
                             ):
                                 return False
                         constants = _literal_module_constants(original, graph, name, read_old)
+                        if not _literal_dispatch_mutation_safe(graph, name, test_path, active_test[1], constants):
+                            return False
                     else:
                         constants = {}
                     tree = _functional_module_source(
                         original, symbols, literal_commands=literal_commands, literal_constants=constants
                     )
+                    if tree is None and not literal_commands:
+                        tree = _functional_module_source(
+                            original,
+                            symbols,
+                            literal_constants=_literal_module_constants(original, graph, name, read_old),
+                        )
                     if tree is None:
                         return False
                     digest = receipts.preventive_unit_digest(

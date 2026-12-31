@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 # Feature imports are resolved inside their existing command handlers. Only
 # static type references stay here; importing this CLI must not initialize
-# unrelated engines. Preserve the three existing constructor substitution
+# unrelated engines. Preserve the two existing constructor substitution
 # seams used by signed CLI contract tests without eagerly loading them.
 if TYPE_CHECKING:
     from hunter.acquisition import (
@@ -45,11 +45,6 @@ else:
 
     def HistoricalValidationRepository(*args: Any, **kwargs: Any) -> Any:
         from hunter.historical import HistoricalValidationRepository as repository
-
-        return repository(*args, **kwargs)
-
-    def TimingRepository(*args: Any, **kwargs: Any) -> Any:
-        from hunter.timing import TimingRepository as repository
 
         return repository(*args, **kwargs)
 
@@ -736,11 +731,16 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 1
     from hunter.automation import AutomationJobRunner, load_automation_config
-    from hunter.data_ops import ReadOnlyDiscoveryExecutor
+    from hunter.automation.scheduler import default_pipeline_executor
+    from hunter.data_ops import DataOpsExecutor, ReadOnlyDiscoveryExecutor
     from hunter.discovery import require_discovery_automation
 
     config = load_automation_config(Path(args.config))
-    runner = AutomationJobRunner(pipeline_executor=ReadOnlyDiscoveryExecutor())
+    runner = AutomationJobRunner(
+        pipeline_executor=ReadOnlyDiscoveryExecutor(
+            discovery_executor=DataOpsExecutor(), fallback_factory=default_pipeline_executor
+        )
+    )
     scheduler = AutomationScheduler(config.jobs, runner, polling_interval_seconds=config.polling_interval_seconds)
     if args.automation_command == "list-jobs":
         for job in config.jobs:
@@ -1551,6 +1551,7 @@ def _data_ops_coverage_line() -> str:
 
 def _committee(args: object) -> int:
     from hunter.committee import load_investment_committee_config
+    from hunter.timing.repository import TimingRepository
 
     load_investment_committee_config(Path(args.committee_config))
     command = getattr(args, "committee_command", None)
@@ -1598,6 +1599,7 @@ def _market_validation(args: object) -> int:
         InMemoryMarketValidationRunRepository,
     )
     from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+    from hunter.timing.repository import TimingRepository
 
     command = getattr(args, "market_validation_command", None)
     if command == "shadow":
@@ -2914,6 +2916,8 @@ def _weights(args: object) -> int:
 
 
 def _timing(args: object) -> int:
+    from hunter.timing.repository import TimingRepository
+
     command = getattr(args, "timing_command", None)
     repository = TimingRepository()
     if command == "status":
@@ -5523,6 +5527,7 @@ def _explain(args: object) -> int:
     )
     from hunter.market_validation.acquisition_sources import acquisition_engine_sources
     from hunter.market_validation.runner import EvidenceBackedProjectExecutor
+    from hunter.timing.repository import TimingRepository
 
     stale = _stale_timing_message(TimingRepository())
     if stale is not None:

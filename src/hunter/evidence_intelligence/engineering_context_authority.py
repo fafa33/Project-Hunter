@@ -146,9 +146,80 @@ class DependencyImpact:
         return bool(self.unknown_paths)
 
 
+def _native_python_bindings(tree: ast.Module) -> set[str]:
+    """Qualify canonical stdlib names only if no competing binding exists."""
+    canonical = {
+        alias.name
+        for stmt in tree.body
+        if isinstance(stmt, ast.Import)
+        for alias in stmt.names
+        if alias.asname is None and alias.name in {"sys", "subprocess"}
+    }
+    counts: dict[str, int] = defaultdict(int)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.alias):
+            counts[node.asname or node.name.split(".", 1)[0]] += 1
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            counts[node.id] += 1
+        elif isinstance(node, ast.arg):
+            counts[node.arg] += 1
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            counts[node.name] += 1
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            for name in node.names:
+                counts[name] += 1
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            counts[node.name] += 1
+    return {name for name in canonical if counts[name] == 1}
+
+
+def _literal_python_children(tree: ast.Module) -> tuple[tuple[str, ...], bool]:
+    """Identify native Python -c invocations, not arbitrary string literals.
+
+    They execute in a distinct interpreter scope, and their literal source is
+    an actual dependency input. An unresolved script remains dynamic.
+    """
+    canonical = _native_python_bindings(tree)
+    scripts: list[str] = []
+    uncertain = False
+    for node in ast.walk(tree):
+        if (
+            not isinstance(node, ast.Call)
+            or not isinstance(node.func, ast.Attribute)
+            or not isinstance(node.func.value, ast.Name)
+            or node.func.value.id != "subprocess"
+            or node.func.attr not in {"run", "call", "check_call", "check_output", "Popen"}
+            or not node.args
+            or not isinstance(node.args[0], (ast.List, ast.Tuple))
+        ):
+            continue
+        argv = node.args[0].elts
+        if len(argv) < 2 or not isinstance(argv[1], ast.Constant) or argv[1].value != "-c":
+            continue
+        executable = argv[0]
+        if not (
+            isinstance(executable, ast.Attribute)
+            and isinstance(executable.value, ast.Name)
+            and executable.value.id == "sys"
+            and executable.attr == "executable"
+        ):
+            continue
+        if (
+            not {"subprocess", "sys"} <= canonical
+            or len(argv) < 3
+            or not isinstance(argv[2], ast.Constant)
+            or not isinstance(argv[2].value, str)
+            or any(k.arg is None or k.arg == "shell" and ast.unparse(k.value) != "False" for k in node.keywords)
+        ):
+            uncertain = True
+            continue
+        scripts.append(argv[2].value)
+    return tuple(scripts), uncertain
+
+
 @lru_cache(maxsize=2048)
 def _python_references(
-    source: str, source_path: str
+    source: str, source_path: str, *, include_children: bool = True
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[int, str], ...], bool, tuple[str, ...]]:
     """Parse inert text only. Cache syntax facts by content, never test results."""
     tree = ast.parse(source)
@@ -319,6 +390,21 @@ def _python_references(
                     dynamic = True
                 if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     imports.add(node.args[0].value)
+    if include_children:
+        children, unresolved = _literal_python_children(tree)
+        dynamic = dynamic or unresolved
+        for child in children:
+            try:
+                child_imports, child_literals, child_relative, child_dynamic, child_fixed = _python_references(
+                    child, source_path
+                )
+            except (SyntaxError, ValueError, RecursionError):
+                dynamic = True
+                continue
+            imports.update(child_imports)
+            literals.update(child_literals)
+            # -c has no package or source-file identity for such loaders.
+            dynamic = dynamic or child_dynamic or bool(child_relative or child_fixed)
     return tuple(sorted(imports)), tuple(sorted(literals)), tuple(sorted(relative)), dynamic, tuple(sorted(fixed_loads))
 
 
@@ -605,7 +691,9 @@ def _dependency_source_inputs(
     return deps - {name}
 
 
-def _module_surface_requests(tree: ast.Module, consumer: str, graph: _DependencyGraph) -> dict[str, frozenset[str]]:
+def _module_surface_requests(
+    tree: ast.Module, consumer: str, graph: _DependencyGraph, *, child_scope: bool = False
+) -> dict[str, frozenset[str]]:
     """One pass over retained source: exact symbol imports, not whole files.
 
     A missing entry means full input. Escapes, ambiguous bindings, implicit
@@ -741,7 +829,25 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
             rejected.update(bindings[name][0] for name in node.names if name in bindings)
         elif isinstance(node, ast.Attribute) and node.attr in {"__dict__", "__globals__", "modules"}:
-            return {}
+            module_slot = parents.get(node)
+            assignment = parents.get(module_slot) if module_slot is not None else None
+            if not (
+                child_scope
+                and "sys" in _native_python_bindings(tree)
+                and node.attr == "modules"
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "sys"
+                and isinstance(module_slot, ast.Subscript)
+                and isinstance(module_slot.ctx, ast.Store)
+                and isinstance(module_slot.slice, ast.Constant)
+                and isinstance(module_slot.slice.value, str)
+                and isinstance(assignment, ast.Assign)
+                and assignment in tree.body
+                and assignment.targets == [module_slot]
+                and isinstance(assignment.value, ast.Constant)
+                and assignment.value.value is None
+            ):
+                return {}
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             rejected.update(literal_targets.get(node.value, ()))
             # Dotted string patch targets are not proof of a closed direct
@@ -749,7 +855,42 @@ def _module_surface_requests(tree: ast.Module, consumer: str, graph: _Dependency
             sections = node.value.split(".")
             for end in range(1, len(sections)):
                 rejected.update(literal_targets.get(".".join(sections[:end]), ()))
-    return {target: frozenset(names) for target, names in symbols.items() if target not in rejected}
+    result = {target: frozenset(names) for target, names in symbols.items() if target not in rejected}
+    scripts, unresolved = _literal_python_children(tree)
+    if unresolved:
+        return {}
+    if not scripts:
+        return result
+
+    def direct_inputs(source: str) -> set[str]:
+        imports, literals, relative, dynamic, fixed = _python_references(source, consumer, include_children=False)
+        if dynamic:
+            raise ValueError("unresolved invocation source")
+        deps = _dependency_source_inputs(
+            consumer, imports, literals, relative, fixed, graph.modules, graph.basenames, graph.safe_paths
+        )
+        requests = _facade_source_requests(consumer, source, deps, graph.facades, graph.modules, graph.safe_paths)
+        deps.update(_facade_targets(requests, graph.facades, graph.modules, graph.safe_paths))
+        return deps
+
+    try:
+        # A parent import and a child import are independent scopes. Raw
+        # input from either scope is absorbing; only exact requests combine.
+        seen = direct_inputs(ast.unparse(tree))
+        for script in scripts:
+            child_tree = ast.parse(script)
+            child_inputs = direct_inputs(script)
+            child_requests = _module_surface_requests(child_tree, consumer, graph, child_scope=True)
+            for target in child_inputs:
+                requested = child_requests.get(target)
+                if requested is None or target in seen and target not in result:
+                    result.pop(target, None)
+                else:
+                    result[target] = result.get(target, frozenset()) | requested
+            seen.update(child_inputs)
+    except (SyntaxError, ValueError, RecursionError):
+        return {}
+    return result
 
 
 def _lazy_export_contract(path: str, source: str) -> dict[str, str] | None:

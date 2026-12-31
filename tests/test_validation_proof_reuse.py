@@ -1759,6 +1759,35 @@ def test_532_local_definition_compatibility_requires_unchanged_execution_and_exa
     git("commit", "-m", "substituted untrusted Base")
     assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
 
+    # Structural planning reachability, including a new literal default, is
+    # not a native body revision. No helper-name exemption is needed.
+    before = (
+        "from __future__ import annotations\n"
+        "def fixture_scope(): return True\n"
+        "def _local_preventive_manifests(): return fixture_scope()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(before)
+    git("add", ".")
+    git("commit", "-m", "signed structure before planning growth")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    after = before.replace("fixture_scope():", "fixture_scope(*, shared=False):").replace(
+        "return fixture_scope()", "return fixture_scope(shared=True)"
+    )
+    path.write_text(after)
+    git("add", ".")
+    git("commit", "-m", "planning-only structural correction")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return True", "globals()['executor'] = None; return True"))
+    git("add", ".")
+    git("commit", "-m", "attempted executor mutation in planner")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return 1", "return 2"))
+    git("add", ".")
+    git("commit", "-m", "actual invocation changed")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
 
 def test_532_local_signed_package_survives_proven_selection_definition_migration(tmp_path, monkeypatch):
     import hunter_ci_impact as impact
@@ -1819,6 +1848,19 @@ def test_532_local_signed_package_survives_proven_selection_definition_migration
         resumed.reuse("tests/test_independent.py", {**manifest, "definition": new_definition, "environment": "wrong"})
         is None
     )
+
+    path.write_text("def _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 0\n")
+    git("add", ".")
+    git("commit", "-m", "actual body executor changed")
+    changed = git("rev-parse", "HEAD")
+    changed_definition = receipts.definition_identity(repo)
+    rejected = reuse.LocalPreventiveRun(repo, source, changed, signer, changed_definition, "fixed")
+    changed_snapshot = _capture_dependency_snapshot(repo)
+    changed_prepared = (changed_snapshot, _prepared_graph(changed_snapshot))
+    rejected.delta_resolver = lambda old: impact._local_preventive_delta(
+        repo, changed_prepared, old, changed, definition_gate=rejected.definition_compatible_source
+    )
+    assert rejected.reuse("tests/test_independent.py", {**manifest, "definition": changed_definition}) is None
 
 
 def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bounds(tmp_path, monkeypatch):
@@ -3116,3 +3158,28 @@ def _assert_raw_collection_and_opaque_inputs_are_independent(tmp_path):
         graph, patch_path, [f"{patch_path}::test_patch"], patch_inputs, direct_sources, forward, {}
     )
     assert direct_surfaces.get("tests/patchable.py", {}).get("symbols") != []
+    assert impact._literal_dispatch_mutation_safe(graph, "tests/stable.py", patch_path, ("patchable.Plugin.load",), {})
+    assert not impact._literal_dispatch_mutation_safe(graph, "tests/stable.py", patch_path, ("stable.chosen",), {})
+    assert not impact._literal_dispatch_mutation_safe(
+        graph, "tests/stable.py", patch_path, ("patchable.Plugin.load",), {"patchable.Plugin": ()}
+    )
+    import ast
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _module_surface_requests,
+        _projected_dependency_inputs,
+    )
+
+    child_code = "import sys; sys.modules['unrelated'] = None; " "from stable import chosen; assert chosen() == 1"
+    child_source = (
+        f"import sys, subprocess\n" f"def test_child(): subprocess.run([sys.executable, '-c', {child_code!r}])\n"
+    )
+    actual, unknown = _projected_dependency_inputs(graph, patch_path, child_source)
+    assert "tests/stable.py" in actual and not unknown
+    assert _module_surface_requests(ast.parse(child_source), patch_path, graph)["tests/stable.py"] == frozenset(
+        {"chosen"}
+    )
+    dynamically_supplied = child_source.replace(repr(child_code), "script")
+    assert _projected_dependency_inputs(graph, patch_path, dynamically_supplied)[1]
+    shadowed = child_source.replace("def test_child():", "def test_child(sys):")
+    assert _projected_dependency_inputs(graph, patch_path, shadowed)[1]
