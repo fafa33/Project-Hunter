@@ -98,7 +98,7 @@ def test_trusted_upgrade_status_is_bound_to_exact_pr_context(monkeypatch) -> Non
         raise AssertionError(path)
 
     monkeypatch.setattr(governance, "request_json", fake_request)
-    state, description = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    state, description = governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
 
     assert state == "success"
     assert "Exact-head trusted candidate preflight validation passed" in description
@@ -120,7 +120,7 @@ def test_wrong_pr_trusted_upgrade_status_cannot_authorize(monkeypatch) -> None:
         ]
 
     monkeypatch.setattr(governance, "request_json", fake_request)
-    state, _description = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    state, _description = governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
 
     assert state == "missing"
 
@@ -153,7 +153,7 @@ def test_trusted_proof_public_diagnostics_exclude_raw_data(monkeypatch, case: st
         raise AssertionError(path)
 
     monkeypatch.setattr(governance, "request_json", fake_request)
-    state, description = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    state, description = governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
     assert state == "failure"
     assert expected in description
     assert marker not in description
@@ -449,24 +449,24 @@ def test_m3_trusted_receipt_binds_job_attempt_and_digest(monkeypatch, validation
         raise AssertionError(path)
 
     monkeypatch.setattr(governance, "request_json", fake_request)
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "success"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "success"
     base = "c" * 40
     run["head_repository"] = {"full_name": "fafa33/Project-Hunter"}
     run["pull_requests"][0]["base"] = {"ref": "main", "sha": base}
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, base)[0] == "success"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, base)[0] == "success"
     assert (
-        governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, "d" * 40)[0] == "failure"
+        governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376, "d" * 40)[0] == "failure"
     )
     status["description"] = status["description"].replace("attempt=2", "attempt=1")
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
     status["description"] = status["description"].replace("attempt=1", "attempt=2").replace(digest, "0" * 64)
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
     status["description"] = status["description"].replace("0" * 64, digest)
     total_count = 2
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
     total_count = 1
     job["conclusion"] = "failure"
-    assert governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
+    assert governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)[0] == "failure"
 
 
 def test_m3_trusted_publisher_receipt_is_checkout_free_and_job_bound() -> None:
@@ -569,7 +569,7 @@ def test_terminal_exact_head_run_without_published_proof_stays_blocked(monkeypat
         raise AssertionError(path)
 
     monkeypatch.setattr(governance, "request_json", request)
-    state, reason = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    state, reason = governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
     assert state == "missing"
     assert "completed without a verified publication" in reason
     assert len(seen) == 2

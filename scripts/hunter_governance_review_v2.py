@@ -1259,7 +1259,7 @@ def verify_code_write_ingress_provenance(
                 f"Candidate admission blocked: connector writer {connector.writer!r} is not bound by the "
                 "trusted connector grant."
             )
-        proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+        proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
             return ("pending" if proof_state == "pending" else "failure"), (
@@ -1307,7 +1307,7 @@ def verify_code_write_ingress_provenance(
             )
 
     if connector_enabled and attestation_required:
-        proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+        proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state != "success":
             # A proof that is still running is not an invalid proof (Issue #412).
             return ("pending" if proof_state == "pending" else "failure"), (
@@ -1866,7 +1866,7 @@ def is_trusted_upgrade_run_bound_to(run: Any, head_sha: str, pr_number: int) -> 
     )
 
 
-def read_active_trusted_upgrade_run(
+def read_active_verified_upgrade_run(
     repository: str,
     token: str,
     head_sha: str,
@@ -1952,7 +1952,7 @@ def read_active_trusted_upgrade_run(
     return "absent", ""
 
 
-def read_trusted_upgrade_status(
+def read_verified_upgrade_status(
     repository: str,
     token: str,
     head_sha: str,
@@ -1973,7 +1973,7 @@ def read_trusted_upgrade_status(
         # trusted workflow publishes its status last, so an eligible run that is
         # still executing is a dependency wait, and only a genuinely absent run
         # is the missing-proof failure this branch reports.
-        active_state, active_description = read_active_trusted_upgrade_run(repository, token, head_sha, pr_number)
+        active_state, active_description = read_active_verified_upgrade_run(repository, token, head_sha, pr_number)
         if active_state == "active":
             return "pending", active_description
         if active_state == "failure":
@@ -2294,7 +2294,7 @@ def valid_current_review_request(
                 return False, "repository identity is unavailable"
             if ((initial.get("head") or {}).get("repo") or {}).get("id") != repo.get("id"):
                 return False, "pre-deployment review refuses a foreign head repository"
-            preflight_state, _ = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            preflight_state, _ = read_verified_upgrade_status(repository, token, head_sha, pr_number)
             ingress_state, _ = verify_code_write_ingress_provenance(repository, token, head_sha, pr_number)
             closed = []
             for stop in (trusted_review_policy or {}).get("stop_work_issues", []):
@@ -3206,7 +3206,7 @@ def _governance_policy_admission(
         # until the existing independent repairability contract is satisfied.
         if (pr.get("head") or {}).get("sha") != head:
             return "failure", "GOVERNANCE_REPAIRABILITY: live review candidate HEAD mismatch."
-        state, detail = read_trusted_upgrade_status(repository, token, head, pr_number, base["sha"])
+        state, detail = read_verified_upgrade_status(repository, token, head, pr_number, base["sha"])
         if state != "success":
             return state, detail
         return "success", "Code review eligibility only; final repairability and activation not authorized."
@@ -3399,7 +3399,7 @@ def candidate_admission(
         ):
             proof_state, proof_description = "success", policy_reason
         else:
-            proof_state, proof_description = read_trusted_upgrade_status(repository, token, head_sha, pr_number)
+            proof_state, proof_description = read_verified_upgrade_status(repository, token, head_sha, pr_number)
         if proof_state == "missing":
             return "failure", proof_description
         if pr_number is not None:

@@ -216,7 +216,7 @@ def test_hma1_forged_candidate_status_without_backed_run_rejected(monkeypatch):
 
     monkeypatch.setattr(governance, "request_json", mock_request_json)
 
-    status, message = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", head_sha, pr_number)
+    status, message = governance.read_verified_upgrade_status("fafa33/Project-Hunter", "token", head_sha, pr_number)
     assert status == "failure"
     assert "trusted preflight status head SHA mismatch" in message or "mismatch" in message or "blocked" in message
 
@@ -413,7 +413,7 @@ def test_hma1_trusted_proof_rechecks_pr_head_after_proof(monkeypatch):
     )
     monkeypatch.setattr(governance, "read_unresolved_review_threads", lambda *_a, **_k: ((), None))
     monkeypatch.setattr(governance, "verify_pre_ready_hostile_review", lambda *_a, **_k: ("success", "ok"))
-    monkeypatch.setattr(governance, "read_trusted_upgrade_status", lambda *_a, **_k: ("success", "trusted"))
+    monkeypatch.setattr(governance, "read_verified_upgrade_status", lambda *_a, **_k: ("success", "trusted"))
     state, message = governance.candidate_admission("fafa33/Project-Hunter", "token", head_sha, 999)
     assert state == "failure"
     assert "head changed" in message

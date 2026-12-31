@@ -3404,13 +3404,15 @@
           "scripts/hunter_pre_ready_review.py",
           "scripts/hunter_preflight_reuse_decision.py",
           "tests/test_preflight_reuse_decision.py",
-          ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+          ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+          "scripts/hunter_review_orchestrator.py",
+          "scripts/hunter_reviewer_collector.py"
         ],
         "rationale": "These surfaces emit or consume governance/readiness verdicts. This family governs mandatory decision evidence only; optional external-review reporting in hunter_pre_push.py remains non-blocking under DFF-026 even when it shares the same file."
       },
       "changed_paths": [],
       "id": "DFF-037",
-      "invariant": "Every mandatory merge/governance gate emits its authoritative verdict on a machine-readable channel, and prose is derived from that verdict rather than carrying it. Consumers of mandatory evidence read the structured verdict with prose removed; unavailable mandatory evidence fails closed. Optional external-review reporting remains explicitly non-blocking and cannot be promoted into merge authority by this family. Record structured reuse/fresh decision and separate validation/publication attempt identity. Diagnostics do not create authority.",
+      "invariant": "Every mandatory merge/governance gate emits its authoritative verdict on a machine-readable channel, and prose is derived from that verdict rather than carrying it. Consumers of mandatory evidence read the structured verdict with prose removed; unavailable mandatory evidence fails closed. Optional external-review reporting remains explicitly non-blocking and cannot be promoted into merge authority by this family. Record structured reuse/fresh decision and separate validation/publication attempt identity. Diagnostics do not create authority. Public verified-status diagnostics must exclude secret-bearing inputs, use semantically accurate names, and preserve real secret detection: prove an exact analyzer path with both public-result and actual-secret controls before correcting a false positive; never suppress or weaken the native security verdict.",
       "lifecycle": "recorded",
       "prevention": {
         "boundary": "review",
@@ -3422,14 +3424,17 @@
         "tests/test_preflight_reuse_decision.py::test_diagnostic_reason_cannot_inject_reuse_authority",
         "tests/test_preflight_reuse_decision.py::test_the_cli_emits_a_reuse_declaration",
         "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_rate_limit_exhaustion_stops_immediately_but_is_typed_unavailable",
-        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable"
+        "tests/test_hunter_github_transport.py::TestExecuteWithRetry::test_repeated_transient_exhausts_bounded_and_raises_typed_unavailable",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_proof_public_diagnostics_exclude_raw_data",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_receipt_binds_job_attempt_and_digest"
       ],
       "sources": [
         "scripts/hunter_pre_push.py@9eda014 carries its verdict only as prose banner text: 'DRAFT-ONLY:' (line 152), 'NOTE:' (lines 160, 391, 397), 'OPTIONAL-REVIEW-CURRENT:' (line 394), 'BLOCKED:' (lines 422, 429, 435, 449), 'PASS:' (line 441), with no machine-readable verdict channel. Observed: run 35834631717 (CI, 2026-09-23) failed assert 'DRAFT-ONLY' in out against actual output '[Hunter Pre-Push] NOTE: optional external review is incomplete (pre-ready hostile review evidence is unavailable (fatal: bad object bbbb...)); this does not block push or deterministic merge authority.' and assert 'READY-ELIGIBLE' in out against '[Hunter Pre-Push] OPTIONAL-REVIEW-CURRENT: complete base->HEAD hostile review for Issue #442'. The same log records the paired fail-open: a nonexistent commit produced 'fatal: bad object' and a non-blocking NOTE rather than a block.",
         "Issue #794 live GitHub run46973216361/job143793438851 at4da12684: installation API403 unavailability produced a multiline reason that broke GITHUB_OUTPUT (Invalid format). Paired behavioral RED also demonstrated diagnostic text could inject reusable=true. The existing emit boundary now folds line separators before writing a single reason record, preserving false/full-execution on unavailable evidence and legitimate verified reuse. PO-794-TRANSPORT-UNAVAILABLE now binds this producer/consumer surface and its exact tests through the unchanged DPM executor; no proof authority, required gate or historical receipt is weakened.",
         "The shared obligation also executes the two canonical typed-unavailability transport selectors: they establish the machine-readable unavailable outcome the output consumer must preserve. Together with flat-record and injection regressions they form this producer/consumer dependency closure; no selector is satisfied by prose alone.",
         "PR #821: exact candidate SonarCloud check 148780944742 passed in PR scope; main check 149228045335 failed the same new_security_rating threshold 1 (actual 3). Candidate and merge tree d697537fb6af58ed3bfa1affeeb2497df58208cf match. Main analysis 35677360-9d87-45f4-a36f-157535eadadb used previous_version (2026-09-17); prior main analysis bd05acb4-47ce-45dc-adb6-3aec3b3414e8 was already 3. Readiness success attests the mandatory PR gate set, never main SonarCloud. Preserve distinct evidence scopes and obtain the exact main verdict before declaring post-merge security green. Existing thresholds, required gates and approval policy remain unchanged.",
-        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463."
+        "Issue #532 owner-approved Trusted Preflight downsizing registration, issuecomment-7960722463.",
+        "Issue #532 comment 8252327930: CodeQL 2.27.7 py/clear-text-logging-sensitive-data exact source-function comparison, two renamed public outputs no longer reported and old-name/real-secret positive controls retained; SARIF SHA256 0037eb86b058cf5373970b586c41c772b85f415ccf94395d9633ab905a3cf9a2; evidence ZIP SHA256 dbd2b98b3a6e4155cdb7ed582ffaa3c9f4bea30a4e1c521e524d49605c7fb313. Focused proof is not Hosted acceptance."
       ],
       "title": "governance-verdict-not-machine-readable"
     },
@@ -7467,7 +7472,9 @@
         "tests/test_hunter_pr_preflight.py",
         "scripts/hunter_issue_agent_issuer.py",
         "tests/test_issue_agent_issuer.py",
-        "src/hunter/evidence_intelligence/smart_prompt_routing.py"
+        "src/hunter/evidence_intelligence/smart_prompt_routing.py",
+        "scripts/hunter_review_orchestrator.py",
+        "scripts/hunter_reviewer_collector.py"
       ],
       "families": [
         "DFF-016",
@@ -7482,7 +7489,8 @@
       ],
       "finding_ids": [
         "532",
-        "852"
+        "852",
+        "issue-532-pr864-codeql-public-verified-status-false-positive"
       ],
       "selectors": [
         "tests/test_engineering_context_authority.py::test_532_trusted_preflight_families_render_full",
@@ -7528,7 +7536,9 @@
         "tests/test_engineering_context_authority.py::test_spm_capacity_does_not_mask_non_budget_eca_refusal",
         "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_rejects_replaced_leaf_and_parent",
         "tests/test_engineering_context_authority.py::test_snapshot_byte_reader_preserves_bounds_and_utf8",
-        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate"
+        "tests/test_engineering_context_authority.py::test_indexed_path_intersection_matches_canonical_predicate",
+        "tests/test_pr376_prevention_regressions.py::test_trusted_proof_public_diagnostics_exclude_raw_data",
+        "tests/test_pr376_prevention_regressions.py::test_m3_trusted_receipt_binds_job_attempt_and_digest"
       ],
       "consumer_selectors": [
         "tests/test_dpm_escape_prevention.py::test_unlisted_transitive_producer_change_executes_registered_consumer",

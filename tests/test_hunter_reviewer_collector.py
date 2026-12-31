@@ -344,7 +344,7 @@ def test_head_change_while_receipt_is_verified_fails_closed(monkeypatch):
 def test_guard_snapshot_comes_from_independent_live_prerequisites(monkeypatch):
     pool = _install_receipt(monkeypatch)
     monkeypatch.setattr(collector.governance, "read_unresolved_review_threads", lambda *a: ((), None))
-    monkeypatch.setattr(collector.governance, "read_trusted_upgrade_status", lambda *a: ("success", ""))
+    monkeypatch.setattr(collector.governance, "read_verified_upgrade_status", lambda *a: ("success", ""))
     evidence = collector.load_exhaustion("owner/repo", "token", 469, HEAD, pool, 123, "opencode")
     assert evidence["unresolved_thread_count"] == 0
     assert evidence["governance_state"] == "success"
@@ -1586,7 +1586,7 @@ def _triage_receipt(monkeypatch, *, local_outcome="clear", local_run_id=7001, lo
     monkeypatch.setattr(collector, "download_artifact", lambda *a: archive)
     monkeypatch.setattr(collector.GitHubBackend, "response_state", lambda *a: "waiting")
     monkeypatch.setattr(collector.governance, "read_unresolved_review_threads", lambda *a: ((), None))
-    monkeypatch.setattr(collector.governance, "read_trusted_upgrade_status", lambda *a: ("success", ""))
+    monkeypatch.setattr(collector.governance, "read_verified_upgrade_status", lambda *a: ("success", ""))
     return pool
 
 
