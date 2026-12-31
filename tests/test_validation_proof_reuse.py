@@ -2677,6 +2677,7 @@ def test_532_frozen_dispatcher_contract_binds_other_retained_symbols(tmp_path):
 
 
 def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffected_body(tmp_path):
+    import json
     import time
 
     import hunter_ci_impact as impact
@@ -2687,8 +2688,32 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     repo.mkdir()
     (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
     (repo / "tests").mkdir()
-    for name in ("a", "b"):
+    for name in ("a", "b", "c"):
         (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    (repo / "docs").mkdir()
+    registry_path = repo / "docs/DEFECT_REGISTRY.json"
+    assert registry_path.parent.is_dir()
+    original_selectors = ["tests/test_a.py::test_a", "tests/test_b.py::test_b"]
+    registry = {
+        "families": [
+            {
+                "id": "DFF-A",
+                "applicability": {"changed_paths": ["tests/"]},
+                "regression_evidence": original_selectors.copy(),
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-SHARED",
+                "finding_ids": ["original"],
+                "families": ["DFF-A"],
+                "changed_paths": ["tests/test_a.py"],
+                "selectors": original_selectors.copy(),
+                "consumer_selectors": [],
+            }
+        ],
+    }
+    registry_path.write_text(json.dumps(registry))
     key = tmp_path / "fixture-base-key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
     signers = tmp_path / "signers"
@@ -2714,15 +2739,13 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     files = ("tests/test_a.py", "tests/test_b.py")
     collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, ("a", "b"), strict=True)}
     selectors = tuple(node for nodes in collection.values() for node in nodes)
-    obligations = [
-        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": collection[file], "consumer_selectors": []}
-        for file, name in zip(files, ("a", "b"), strict=True)
-    ]
 
     def prepare(base, head):
         run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
         snap = _capture_dependency_snapshot(repo)
         prepared = (snap, _prepared_graph(snap))
+        obligations, error = impact.load_obligations(repo)
+        assert not error
         manifests = impact._local_preventive_manifests(
             repo, prepared, run, selectors, files, (), collection, obligations
         )
@@ -2757,7 +2780,12 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     git("checkout", "-b", "protected-base", old_base)
     git("checkout", "-b", "protected-change")
     (repo / files[0]).write_text("def test_a(): assert 1 == 1\n")
-    git("add", files[0])
+    registry["families"][0]["regression_evidence"].append("tests/test_c.py::test_c")
+    registry["preventive_obligations"][0]["finding_ids"].append("another-finding")
+    registry["preventive_obligations"][0]["changed_paths"].append("tests/test_c.py")
+    registry["preventive_obligations"][0]["selectors"].append("tests/test_c.py::test_c")
+    registry_path.write_text(json.dumps(registry))
+    git("add", files[0], "docs/DEFECT_REGISTRY.json")
     git("commit", "-m", "signed protected producer change")
     git("checkout", "protected-base")
     git("merge", "--no-ff", "--no-edit", "protected-change")
@@ -2772,9 +2800,21 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     began = time.monotonic()
     first, current_manifests = prepare(new_base, head)
     assert first.reuse(files[0], current_manifests[files[0]]) is None
+    assert old_unit["manifest"]["contracts"] != current_manifests[files[1]]["contracts"]
+    old_plan = first.source_plans[old_unit["source_plan_sha256"]]
+    assert old_plan["packages"][files[1]]["package_id"] == first.package_plan["packages"][files[1]]["package_id"]
     unaffected = first.reuse(files[1], current_manifests[files[1]])
     assert unaffected is not None and unaffected["base"] == old_base
     assert unaffected["source_head"] == source_head
+    # Even a matching functional identity cannot replace the original
+    # full provenance digest: reconstruct the immutable registry and refuse.
+    package = first.package_plan["packages"][files[1]]
+    forged = {**current_manifests[files[1]], "contracts": "0" * 64}
+    saved_digest = package["manifest_sha256"]
+    package["manifest_sha256"] = receipts.preventive_unit_digest(forged)
+    assert first.reuse(files[1], forged) is None
+    package["manifest_sha256"] = saved_digest
+    assert first.reuse(files[1], current_manifests[files[1]]) is not None
     old_row = first.units[files[1]]
     first.units[files[1]] = {**old_row, "base": head}
     assert first.reuse(files[1], current_manifests[files[1]]) is None
@@ -2787,6 +2827,14 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     assert new_root["current"]["units"][files[1]]["source_head"] == source_head
     assert new_root["trusted_proof"] is False
     print("first-prepush fixture wall seconds:", initial_cost, time.monotonic() - began)
+    # A true change to B's coverage role is not metadata and must refuse reuse.
+    registry["preventive_obligations"][0]["selectors"].remove(original_selectors[1])
+    registry["preventive_obligations"][0]["consumer_selectors"].append(original_selectors[1])
+    registry_path.write_text(json.dumps(registry))
+    git("add", "docs/DEFECT_REGISTRY.json")
+    git("commit", "-m", "signed actual local responsibility change")
+    next_run, next_manifests = prepare(new_base, git("rev-parse", "HEAD"))
+    assert next_run.reuse(files[1], next_manifests[files[1]]) is None
 
 
 def test_532_all_failure_identifiers_are_bounded_and_preserved(tmp_path):

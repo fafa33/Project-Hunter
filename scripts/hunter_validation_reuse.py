@@ -1977,6 +1977,15 @@ class LocalPreventiveRun:
                 or not manifest["collection"]
             ):
                 return False
+            # Preserve the signed full provenance digest above. The only
+            # fields outside the local operational responsibility below are
+            # the validated registry selection paths and finding references.
+            # An unknown field must never silently become metadata.
+            if any(
+                set(item) - {"id", "families", "selectors", "consumer_selectors", "changed_paths", "finding_ids"}
+                for item in obligations
+            ):
+                return False
             responsibility = [
                 {
                     "id": item["id"],
@@ -2150,6 +2159,95 @@ class LocalPreventiveRun:
                 and source != self.head
             ):
                 excluded = {"dependency_manifest", "source_projection", "source_projections", "test_file"}
+                if admitted_manifest.get("contracts") != old_manifest.get("contracts"):
+                    # Full selection/provenance remains signed in both
+                    # manifests. Reconstruct it from their exact Git registry
+                    # generations, then compare the independently signed
+                    # package responsibility rather than global trigger paths
+                    # or finding references. No input or execution proof is
+                    # waived by this narrower contract comparison.
+                    from hunter_workflow_state import _registry_obligations_with_derived
+
+                    registry_cache: dict[str, dict[str, Any]] = self.__dict__.setdefault(
+                        "_package_contract_registry_cache", {}
+                    )
+
+                    def registry_at(commit: str) -> dict[str, Any]:
+                        if not receipts.is_object_sha(commit):
+                            raise ValueError("unverified registry revision")
+                        if commit not in registry_cache:
+                            document = json.loads(
+                                receipts._run_preventive_git(self.root, "show", f"{commit}:docs/DEFECT_REGISTRY.json")
+                            )
+                            entries, error = _registry_obligations_with_derived(document)
+                            if error:
+                                raise ValueError(error)
+                            registry_cache[commit] = {item["id"]: item for item in entries}
+                        return registry_cache[commit]
+
+                    def authenticated_responsibility(
+                        plan: Mapping[str, Any], package_manifest: Mapping[str, Any]
+                    ) -> dict[str, Any] | None:
+                        try:
+                            package = plan["packages"][path]
+                            identity = {
+                                name: package[name] for name in ("test_file", "functional_contracts", "argv", "tests")
+                            }
+                            if (
+                                receipts.preventive_unit_digest(identity) != package["package_id"]
+                                or package["manifest_sha256"] != receipts.preventive_unit_digest(package_manifest)
+                                or identity["test_file"] != package_manifest.get("test_file", path)
+                                or identity["argv"] != package_manifest["argv"]
+                                or identity["tests"] != package_manifest["collection"]
+                                or not isinstance(identity["functional_contracts"], list)
+                            ):
+                                return None
+                            at_head, at_base = registry_at(plan["head"]), registry_at(plan["base"])
+                            reconstructed = []
+                            for responsibility in identity["functional_contracts"]:
+                                if not isinstance(responsibility, dict) or set(responsibility) != {
+                                    "id",
+                                    "families",
+                                    "selectors",
+                                    "consumer_selectors",
+                                }:
+                                    return None
+                                entry = at_head.get(responsibility["id"]) or at_base.get(responsibility["id"])
+                                if (
+                                    not isinstance(entry, dict)
+                                    or set(entry)
+                                    != {
+                                        "id",
+                                        "families",
+                                        "selectors",
+                                        "consumer_selectors",
+                                        "changed_paths",
+                                        "finding_ids",
+                                    }
+                                    or list(entry["families"]) != responsibility["families"]
+                                ):
+                                    return None
+                                reconstructed.append({**entry, **responsibility})
+                            if receipts.preventive_unit_digest({"applicable": reconstructed}) != package_manifest.get(
+                                "contracts"
+                            ):
+                                return None
+                            return identity
+                        except (
+                            KeyError,
+                            TypeError,
+                            ValueError,
+                            OSError,
+                            UnicodeError,
+                            subprocess.SubprocessError,
+                            receipts.ValidationEvidenceUnavailable,
+                        ):
+                            return None
+
+                    old_responsibility = authenticated_responsibility(old_plan, old_manifest)
+                    new_responsibility = authenticated_responsibility(current_plan, manifest)
+                    if old_responsibility is not None and old_responsibility == new_responsibility:
+                        excluded.add("contracts")
                 same_contract = {k: v for k, v in admitted_manifest.items() if k not in excluded} == {
                     k: v for k, v in old_manifest.items() if k not in excluded
                 }
