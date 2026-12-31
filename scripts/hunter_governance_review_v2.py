@@ -1897,8 +1897,7 @@ def read_active_trusted_upgrade_run(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run evidence is unavailable "
-            f"({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run evidence is unavailable " f"({type(exc).__name__}).",
         )
     if not isinstance(payload, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -1988,7 +1987,8 @@ def read_trusted_upgrade_status(
     if state == "pending":
         return "pending", "Waiting for exact-head trusted candidate preflight validation."
     if state != "success":
-        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={state or 'unknown'}."
+        failure_state = state if state in {"error", "failure"} else "unknown"
+        return "failure", f"Candidate admission blocked: trusted candidate preflight validation={failure_state}."
 
     creator = latest.get("creator")
     creator_login = str((creator or {}).get("login") or "").strip().lower()
@@ -2010,7 +2010,7 @@ def read_trusted_upgrade_status(
     except Exception as exc:
         return (
             "failure",
-            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}: {exc}).",
+            f"Candidate admission blocked: trusted workflow run is unavailable ({type(exc).__name__}).",
         )
     if not isinstance(run, dict):
         return "failure", "Candidate admission blocked: trusted workflow run evidence is malformed."
@@ -2021,7 +2021,22 @@ def read_trusted_upgrade_status(
     if run_status != "completed":
         return "pending", "Waiting for exact-head trusted candidate preflight workflow to complete."
     if run_conclusion != "success":
-        return "failure", f"Candidate admission blocked: trusted workflow conclusion={run_conclusion or 'unknown'}."
+        failure_conclusion = (
+            run_conclusion
+            if run_conclusion
+            in {
+                "action_required",
+                "cancelled",
+                "failure",
+                "neutral",
+                "skipped",
+                "stale",
+                "startup_failure",
+                "timed_out",
+            }
+            else "unknown"
+        )
+        return "failure", f"Candidate admission blocked: trusted workflow conclusion={failure_conclusion}."
     if not is_trusted_upgrade_run_bound_to(run, head_sha, pr_number):
         return "failure", "Candidate admission blocked: trusted workflow run is not bound to this exact PR and head."
     # Independent existing publisher: the same run must bind the live Base,

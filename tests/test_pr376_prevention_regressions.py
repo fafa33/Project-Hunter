@@ -125,6 +125,40 @@ def test_wrong_pr_trusted_upgrade_status_cannot_authorize(monkeypatch) -> None:
     assert state == "missing"
 
 
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("active_exception", "trusted workflow run evidence is unavailable (GitHubRequestError)."),
+        ("run_exception", "trusted workflow run is unavailable (GitHubRequestError)."),
+        ("unknown_state", "trusted candidate preflight validation=unknown."),
+        ("unknown_conclusion", "trusted workflow conclusion=unknown."),
+        ("known_state", "trusted candidate preflight validation=failure."),
+        ("known_conclusion", "trusted workflow conclusion=timed_out."),
+    ],
+)
+def test_trusted_proof_public_diagnostics_exclude_raw_data(monkeypatch, case: str, expected: str) -> None:
+    marker = "PRIVATE_DIAGNOSTIC_MARKER"
+
+    def fake_request(_repo, _token, _method, path, _payload=None):
+        if path.startswith("commits/"):
+            if case == "active_exception":
+                return []
+            state = marker if case == "unknown_state" else "failure" if case == "known_state" else "success"
+            return [{**_trusted_status(376), "state": state}]
+        if case in {"active_exception", "run_exception"}:
+            raise transport.GitHubRequestError(marker, category="permanent", status_code=403)
+        if path == f"actions/runs/{TRUSTED_RUN_ID}":
+            conclusion = marker if case == "unknown_conclusion" else "timed_out"
+            return {**_trusted_run(376), "conclusion": conclusion}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(governance, "request_json", fake_request)
+    state, description = governance.read_trusted_upgrade_status("fafa33/Project-Hunter", "token", HEAD_A, 376)
+    assert state == "failure"
+    assert expected in description
+    assert marker not in description
+
+
 def test_protected_preflight_requires_exact_head_pr_bound_status(monkeypatch) -> None:
     requests: list[str] = []
 
