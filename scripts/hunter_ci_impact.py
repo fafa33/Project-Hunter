@@ -2600,6 +2600,8 @@ def _local_effective_package_inputs(
     sources: Mapping[str, str | None],
     forward: Mapping[str, set[str]],
     fixture_safe: dict[str, bool],
+    *,
+    preserve_raw_test: bool = False,
 ) -> tuple[set[str], dict[str, dict[str, Any]]]:
     """Use canonical DPM edge resolution on the exact retained test source.
 
@@ -2657,10 +2659,37 @@ def _local_effective_package_inputs(
     try:
         inputs, opaque = _projected_dependency_inputs(graph, path, ast.unparse(tree))
         deps = set(inputs)
+        mutation_only: set[str] = set()
         for target in mutations:
             matches = _dependency_targets(target.rsplit(".", 1)[0], path, graph.modules, graph.safe_paths)
             if len(matches) != 1:
                 return full_inputs, {}
+            # A fixed pytest patch resolves/imports the target and looks up
+            # its attribute, but does not execute the replaced body. Keep
+            # import-time declarations. Any other retained execution edge
+            # (including a second consumer) still contributes its full request.
+            for matched in matches - set(inputs):
+                module = matched.removeprefix("src/").removeprefix("scripts/").removeprefix("tests/")
+                module = module.removesuffix(".py").replace("/", ".")
+                # Other literal receivers, executable child commands and
+                # unresolved external invocations cannot be classified as
+                # a patch-only import of this producer.
+                if any(
+                    (
+                        isinstance(node, ast.Constant)
+                        and isinstance(node.value, str)
+                        and node.value not in mutations
+                        and (module in node.value or matched in node.value)
+                    )
+                    or (
+                        isinstance(node, ast.Import)
+                        and any(a.name.split(".", 1)[0] == "subprocess" for a in node.names)
+                    )
+                    or (isinstance(node, ast.ImportFrom) and (node.module or "").split(".", 1)[0] == "subprocess")
+                    for node in ast.walk(tree)
+                ):
+                    continue
+                mutation_only.add(matched)
             deps.update(matches)
         if opaque or not deps <= full_inputs:
             return full_inputs, {}
@@ -2710,7 +2739,7 @@ def _local_effective_package_inputs(
                     ),
                 }
             }
-            if project_test
+            if project_test and not preserve_raw_test
             else {}
         )
         for candidate in sorted(candidates.keys() & deps):
@@ -2815,10 +2844,13 @@ def _local_effective_package_inputs(
         pending = [path]
         while pending:
             current = pending.pop()
-            if current in graph.unreadable or (
-                current in graph.uncertain and current != path and current not in init_edges
-            ):
+            if current in graph.unreadable:
                 return full_inputs, {}
+            # An opaque *reachable producer* still binds its complete source
+            # and known edges. Do not discard independently proved sibling
+            # surfaces. Cross-HEAD admission continues to refuse any retained
+            # raw uncertain input in the existing authenticated delta proof.
+            raw_opaque = current in graph.uncertain and current != path and current not in init_edges
             downstream = set(deps if current == path else init_edges.get(current, forward.get(current, ())))
             if current.startswith("src/"):
                 downstream.update(
@@ -2829,7 +2861,11 @@ def _local_effective_package_inputs(
             current_tree = retained_trees.get(current)
             if current_tree is None and (current_text := sources.get(current)) is not None:
                 current_tree = ast.parse(current_text)
-            symbol_requests = _module_surface_requests(current_tree, current, graph) if current_tree is not None else {}
+            symbol_requests = (
+                _module_surface_requests(current_tree, current, graph)
+                if current_tree is not None and not raw_opaque
+                else {}
+            )
             for dep in downstream:
                 if dep not in full_inputs:
                     return full_inputs, {}
@@ -2838,6 +2874,8 @@ def _local_effective_package_inputs(
                 fresh = dep not in result
                 result.add(dep)
                 requested = symbol_requests.get(dep)
+                if current == path and dep in mutation_only and requested is None:
+                    requested = frozenset()
                 if current == path and dep in init_edges:
                     # The prior direct contract was independently proved above,
                     # including fixed literal commands and unused imports.
@@ -2856,7 +2894,9 @@ def _local_effective_package_inputs(
         return full_inputs, {}
 
 
-def _functional_fixture_independence(snapshot: Any, path: str, dependencies: set[str]) -> bool:
+def _functional_fixture_independence(
+    snapshot: Any, path: str, dependencies: set[str], *, allow_shared_state: bool = False
+) -> bool:
     """Only separate existing contract groups where static fixture scope is local.
 
     Fresh native subprocesses isolate runtime state. Explicit shared fixture,
@@ -2892,8 +2932,11 @@ def _functional_fixture_independence(snapshot: Any, path: str, dependencies: set
                 isinstance(node, ast.Attribute) and node.attr in test_names
             ):
                 return False
+        # Mutable declarations forbid splitting independent processes,
+        # not narrowing the dependency scope of a single exact native
+        # invocation whose complete raw test file remains signed.
         for statement in tree.body:
-            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            if not allow_shared_state and isinstance(statement, (ast.Assign, ast.AnnAssign)):
                 value = statement.value
                 if isinstance(value, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)) or (
                     isinstance(value, ast.Call)
@@ -4378,16 +4421,27 @@ def _local_preventive_manifests(
                 if independent is not None
                 else manifest["qualified"] and _functional_fixture_independence(snapshot, path, dependencies)
             )
+            scope_safe = project_test or (
+                manifest["qualified"]
+                and _functional_fixture_independence(snapshot, path, dependencies, allow_shared_state=True)
+            )
             effective, effective_projections = (
                 _local_effective_package_inputs(
-                    graph, path, nodes if project_test else None, dependencies, source_map, forward, fixture_safe
+                    graph,
+                    path,
+                    nodes if scope_safe else None,
+                    dependencies,
+                    source_map,
+                    forward,
+                    fixture_safe,
+                    preserve_raw_test=not project_test,
                 )
                 if manifest["qualified"]
                 else (dependencies, {})
             )
             if manifest["qualified"]:
                 effective_projections.update(_local_facade_projections(graph, effective))
-            if effective_projections:
+            if effective_projections or effective != dependencies:
                 known = [
                     (
                         dep,
@@ -4403,7 +4457,7 @@ def _local_preventive_manifests(
                 manifest = {
                     **manifest,
                     "test_file": path,
-                    "source_projections": effective_projections,
+                    **({"source_projections": effective_projections} if effective_projections else {}),
                     "dependency_manifest": {
                         "count": len(known),
                         "sha256": receipts.preventive_unit_digest({"inputs": known}),

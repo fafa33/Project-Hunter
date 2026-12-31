@@ -3799,7 +3799,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
         captured["issue"] = issue
         return ("present", ("one canonical criterion",), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-hotfix")
@@ -3828,7 +3828,7 @@ def test_governing_issue_binding_follows_the_pushed_remote_branch_not_the_local_
         captured["issue"] = issue
         return ("present", (), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-hotfix")
@@ -3890,7 +3890,7 @@ def test_single_issue_multi_ref_push_stays_valid(monkeypatch) -> None:
         captured["issue"] = issue
         return ("present", (), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-one", "refs/heads/fix/issue-442-two")
@@ -3970,7 +3970,6 @@ def test_malformed_review_evidence_does_not_block_an_ordinary_draft_push(monkeyp
     monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda _root: None)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
     monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 0)
-    monkeypatch.setattr(hunter_pre_push.preflight, "run_quality_gates", lambda _gates: 0)
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": []})
 
     updates = [f"refs/heads/fix/issue-442-hotfix {HEAD} refs/heads/fix/issue-442-hotfix {hunter_pre_push.ZERO_SHA}\n"]

@@ -518,14 +518,14 @@ def test_m2_mapped_regressions_bind_exact_head_and_governed_base(monkeypatch) ->
         observed.append((base, head, kwargs))
         return 0
 
-    monkeypatch.setattr(hunter_pre_push.impact, "enforce_preventive_obligations", capture)
+    monkeypatch.setattr("hunter_ci_impact.enforce_preventive_obligations", capture)
     assert hunter_pre_push._run_preventive_obligations(HEAD_A) == 0
     assert observed == [(HEAD_B, HEAD_A, {"include_local_stage_contracts": True})]
 
 
 def test_m2_mapped_regression_failure_is_not_silenced(monkeypatch) -> None:
     monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda head: HEAD_B)
-    monkeypatch.setattr(hunter_pre_push.impact, "enforce_preventive_obligations", lambda *_a, **_kw: 7)
+    monkeypatch.setattr("hunter_ci_impact.enforce_preventive_obligations", lambda *_a, **_kw: 7)
     assert hunter_pre_push._run_preventive_obligations(HEAD_A) == 7
 
 

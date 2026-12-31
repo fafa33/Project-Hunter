@@ -2681,11 +2681,39 @@ def test_532_frozen_dispatcher_contract_binds_other_retained_symbols(tmp_path):
 
 def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffected_body(tmp_path):
     import json
+
+    # Verify the actual lightweight import boundary, not a mock of it.
+    import os
+    import sys
     import time
 
     import hunter_ci_impact as impact
 
     from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; "
+            "names = ('hunter_ci_impact', 'hunter_governance_review_v2', 'hunter_pr_preflight'); "
+            "sys.modules.update(dict.fromkeys(names)); "
+            "import hunter_pre_push; "
+            "assert all(name not in vars(hunter_pre_push) for name in ('impact', 'governance', 'preflight')); "
+            "assert hunter_pre_push._parse_updates(['refs/heads/example ' + '1'*40 + "
+            "' refs/heads/example ' + '0'*40]) == [('refs/heads/example', '1'*40, 'refs/heads/example')]",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": f"{ROOT / 'src'}{os.pathsep}{ROOT / 'scripts'}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert child.returncode == 0, child.stderr
+
+    raw_fixture = tmp_path / "raw_scope"
+    raw_fixture.mkdir()
+    _assert_raw_collection_and_opaque_inputs_are_independent(raw_fixture)
 
     local_scope_fixture = tmp_path / "local_scope"
     local_scope_fixture.mkdir()
@@ -3009,3 +3037,82 @@ def _assert_local_import_surface_preserves_scope_and_rejects_escape(tmp_path):
     assert leaf not in requests("def run():\n    import leaf as dep\n    return globals()[str(dep)]\n")
     assert leaf not in requests("def run():\n    import leaf as dep\n    dep = other\n    return dep.needed()\n")
     assert leaf not in requests("def run():\n    if condition:\n        import leaf as dep\n    return dep.needed()\n")
+
+
+def _assert_raw_collection_and_opaque_inputs_are_independent(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    directory = tmp_path / "tests"
+    directory.mkdir()
+    contents = {
+        "test_probe.py": (
+            "from stable import chosen\nfrom opaque import load\nstate = []\n"
+            "def test_a(): assert chosen() == 1 and load\n"
+            "def test_b():\n    from unrelated import value\n    assert value()\n"
+        ),
+        "stable.py": (
+            "def chosen(): return 1\n" "def unused():\n    from unrelated import value\n    return value()\n"
+        ),
+        "opaque.py": "def load(name): return __import__(name)\n",
+        "unrelated.py": "def value(): return True\n",
+        "patchable.py": (
+            "class Plugin:\n" "    def load(self):\n        from unrelated import value\n        return value()\n"
+        ),
+        "test_patch.py": (
+            "def test_patch(monkeypatch):\n" "    monkeypatch.setattr('patchable.Plugin.load', lambda self: None)\n"
+        ),
+    }
+    for name, source in contents.items():
+        (directory / name).write_text(source)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    snapshot = _capture_dependency_snapshot(tmp_path)
+    graph = _prepared_graph(snapshot)
+    forward = {}
+    for producer, consumers in graph.reverse.items():
+        for consumer in consumers:
+            forward.setdefault(consumer, set()).add(producer)
+    path = "tests/test_probe.py"
+    inputs = {f"tests/{name}" for name in ("test_probe.py", "stable.py", "opaque.py", "unrelated.py")}
+    assert not impact._functional_fixture_independence(snapshot, path, inputs)
+    assert impact._functional_fixture_independence(snapshot, path, inputs, allow_shared_state=True)
+    result, projections = impact._local_effective_package_inputs(
+        graph,
+        path,
+        [f"{path}::test_a"],
+        inputs,
+        dict(snapshot.sources),
+        forward,
+        {},
+        preserve_raw_test=True,
+    )
+    assert path in result and path not in projections
+    assert "tests/opaque.py" in result and "tests/opaque.py" in graph.uncertain
+    assert "tests/opaque.py" not in projections
+    assert "tests/unrelated.py" not in result
+    assert projections["tests/stable.py"]["symbols"] == ["chosen"]
+    patch_path = "tests/test_patch.py"
+    patch_inputs = {patch_path, "tests/patchable.py", "tests/unrelated.py"}
+    narrowed, surfaces = impact._local_effective_package_inputs(
+        graph,
+        patch_path,
+        [f"{patch_path}::test_patch"],
+        patch_inputs,
+        dict(snapshot.sources),
+        forward,
+        {},
+    )
+    assert narrowed == {patch_path, "tests/patchable.py"}
+    assert surfaces["tests/patchable.py"]["symbols"] == []
+    # A second executable occurrence in the selected source must retain
+    # the real receiver rather than inheriting the patch-only surface.
+    direct = contents["test_patch.py"].replace(
+        "    monkeypatch.setattr", "    from patchable import Plugin\n    assert Plugin\n    monkeypatch.setattr"
+    )
+    direct_sources = {**dict(snapshot.sources), patch_path: direct}
+    _, direct_surfaces = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], patch_inputs, direct_sources, forward, {}
+    )
+    assert direct_surfaces.get("tests/patchable.py", {}).get("symbols") != []

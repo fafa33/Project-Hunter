@@ -30,10 +30,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-import hunter_ci_impact as impact
 import hunter_connector_write_ingress as ingress
-import hunter_governance_review_v2 as governance
-import hunter_pr_preflight as preflight
 import hunter_pre_ready_review as review
 import hunter_validation_receipt as receipts
 import hunter_writer_provenance as provenance
@@ -166,6 +163,8 @@ def _run_push_safety_lane() -> int:
     are reported together in seconds instead of behind sequential restarts.
     The full repository test suite is deliberately not among them.
     """
+    import hunter_pr_preflight as preflight
+
     # The Mac push hook has shown nondeterministic Black multiprocessing results
     # on an unchanged file. Preserve the full repository check and trusted
     # quality contract; serialize only this local pre-push Black invocation.
@@ -182,7 +181,9 @@ def _run_push_safety_lane() -> int:
 
 def _test_subprocess_environment() -> dict[str, str]:
     """Keep git-push hook repository bindings out of nested test repositories."""
-    return impact.repository_independent_environment()
+    from hunter_ci_impact import repository_independent_environment
+
+    return repository_independent_environment()
 
 
 def _run_preventive_obligations(head_sha: str, *, include_local_stage_contracts: bool = True) -> int:
@@ -193,10 +194,10 @@ def _run_preventive_obligations(head_sha: str, *, include_local_stage_contracts:
     obligations were not actually executed successfully. Hosted exact-HEAD
     verification remains independently authoritative.
     """
+    from hunter_ci_impact import enforce_preventive_obligations
+
     base = provenance.resolve_governed_base(head_sha)
-    return impact.enforce_preventive_obligations(
-        base, head_sha, include_local_stage_contracts=include_local_stage_contracts
-    )
+    return enforce_preventive_obligations(base, head_sha, include_local_stage_contracts=include_local_stage_contracts)
 
 
 def _lane_label(mode: str) -> str:
@@ -390,9 +391,11 @@ def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[
         return "", None, "the pre-ready hostile review evidence claims are not an object"
     claimed_issue = str((claims or {}).get("issue") or "").strip().lstrip("#")
 
+    from hunter_governance_review_v2 import issue_for_branch, read_issue_acceptance_criteria
+
     pushed_issues = sorted(
         {
-            governance.issue_for_branch(remote_ref)
+            issue_for_branch(remote_ref)
             for _local_ref, _local_sha, remote_ref in updates
             if remote_ref.startswith("refs/heads/")
         }
@@ -432,7 +435,7 @@ def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[
     if not repository:
         return issue, None, "the GitHub repository could not be derived from git remotes"
 
-    state, criteria, criteria_error = governance.read_issue_acceptance_criteria(repository, token, issue)
+    state, criteria, criteria_error = read_issue_acceptance_criteria(repository, token, issue)
     if state != "present":
         return issue, None, f"governing Issue #{issue} acceptance-criteria evidence is unavailable ({criteria_error})"
     return issue, criteria, ""
