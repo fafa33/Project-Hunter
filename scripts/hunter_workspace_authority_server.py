@@ -329,8 +329,11 @@ def _sign_contained_initial_checkpoint(source: Path, reference: str, suffix: str
 
 
 # Notification-only ingress on the existing private Authority process.
-# The shared parent is sticky; only the owner may create/modify this directory.
-_WAKE_PATH = Path("/Users/Shared/hunter-canonicalization-wake/notify.sock")
+# The macOS rendezvous root must be root-owned and sticky; the private child
+# grants only the already-authorized Reader named ACL access.
+_WAKE_SHARED_ROOT = Path("/Users") / "Shared"
+_WAKE_PATH = _WAKE_SHARED_ROOT / "hunter-canonicalization-wake" / "notify.sock"
+_WAKE_READER_NAME = "_hunter666_reviewer"
 _WAKE_READER_UID = 652
 _WAKE_LIMIT = 64
 WakeHint = tuple[int, int, int]
@@ -473,23 +476,42 @@ def accept_wake(connection: socket.socket, queue: CanonicalizationWakeQueue, *, 
         return False
 
 
+def _wake_reader_acl(path: Path, permissions: str) -> None:
+    """Grant only the existing isolated Reader, never all local users."""
+    if sys.platform != "darwin" or pwd.getpwnam(_WAKE_READER_NAME).pw_uid != _WAKE_READER_UID:
+        raise ValueError("approved isolated Reader identity or native ACL is unavailable")
+    expected = f"user:{_WAKE_READER_NAME} allow {permissions}"
+
+    def entries() -> list[str]:
+        listing = subprocess.run(["/bin/ls", "-lde", str(path)], check=True, capture_output=True, text=True).stdout
+        return re.findall(r"^\s*\d+:\s*(.+)$", listing, re.MULTILINE)
+
+    current = entries()
+    if current not in ([], [expected]):
+        raise ValueError("wake socket has an unexpected ACL")
+    if not current:
+        subprocess.run(["/bin/chmod", "+a", expected, str(path)], check=True)
+    if entries() != [expected]:
+        raise ValueError("wake socket Reader ACL differs from the approved principal")
+
+
 def _wake_socket(path: Path) -> socket.socket:
     parent = path.parent
-    if path == _WAKE_PATH:
-        shared = parent.parent.lstat()
+    production = path == _WAKE_PATH
+    if production:
+        shared = _WAKE_SHARED_ROOT.lstat()
         if not stat.S_ISDIR(shared.st_mode) or shared.st_uid != 0 or not shared.st_mode & stat.S_ISVTX:
             raise ValueError("wake socket shared parent is not protected")
-    parent.mkdir(mode=0o711, exist_ok=True)
+    parent.mkdir(mode=0o700, exist_ok=True)
     info = parent.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
         raise ValueError("wake socket directory is not owner controlled")
-    if sys.platform == "darwin":
-        acl = subprocess.run(["/bin/ls", "-lde", str(parent)], check=True, capture_output=True, text=True).stdout
-        if re.search(r"^\s*\d+:.*\ballow\b", acl, re.MULTILINE):
-            raise ValueError("wake socket directory has an unexpected ACL")
-    # Explicit native permissions allow traversing only to the notification
-    # socket; there is no grant or evidence in this directory.
-    os.chmod(parent, 0o711)
+    if production:
+        _wake_reader_acl(parent, "search")
+    # Owner-only POSIX access; the Reader gets only the existing named ACL.
+    os.chmod(parent, 0o700)
+    if production:
+        _wake_reader_acl(parent, "search")
     if path.exists() or path.is_symlink():
         previous = path.lstat()
         if not stat.S_ISSOCK(previous.st_mode) or previous.st_uid != os.geteuid():
@@ -498,7 +520,9 @@ def _wake_socket(path: Path) -> socket.socket:
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         listener.bind(str(path))
-        os.chmod(path, 0o666)
+        os.chmod(path, 0o600)
+        if production:
+            _wake_reader_acl(path, "read,write")
         listener.listen(8)
         return listener
     except BaseException:
@@ -511,7 +535,7 @@ def _run_wake_service(backend: WorkspaceSQLiteBackend, stop: threading.Event) ->
     # and activation approval). The identity is never chosen by the wake caller.
     from hunter_canonicalization_candidate_pr import discover_knowledge_wakes, process_knowledge_wake
 
-    if pwd.getpwnam("_hunter666_reviewer").pw_uid != _WAKE_READER_UID:
+    if pwd.getpwnam(_WAKE_READER_NAME).pw_uid != _WAKE_READER_UID:
         raise ValueError("approved isolated Reader identity changed")
     root = Path(__file__).resolve().parents[1]
     queue = CanonicalizationWakeQueue(backend)

@@ -258,6 +258,14 @@ def test_structured_owner_disposition_requires_replayable_evidence():
         "DFF-008",
         ["tests/test_hunter_knowledge_learning_workflow.py::test_collector_does_not_invent_defect_classification"],
     )
+    from hunter.automation import issue_agent_control as control
+    from hunter.evidence_intelligence import knowledge_extraction_authority as extraction
+
+    assert control.owner_test_selectors is extraction.owner_test_selectors
+    prefix = "confirmed and fixed 0123456789abcdef0123456789abcdef01234567: Required [family:DFF-008] "
+    excess = " ".join(f"[test:tests/test_a.py::test_{i}]" for i in range(65))
+    assert extraction.structured_owner_disposition(prefix + excess) is None
+    assert extraction.owner_test_selectors("[test:" + "a::" * 30_000) == ()
 
 
 def test_collector_rejects_untrusted_reviewer_and_keeps_trusted_history(monkeypatch):

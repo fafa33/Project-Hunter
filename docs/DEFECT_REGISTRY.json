@@ -1706,7 +1706,8 @@
         "tests/test_hunter_push_toolchain.py::test_push_preserves_git_hooks_and_injects_path"
       ],
       "sources": [
-        "Issue #797 / #587: same-UID ABAB worker-session measurements isolated macOS Background scheduling; pinned Black and empty-cache Mypy recovered in controlled exact-head diagnostics."
+        "Issue #797 / #587: same-UID ABAB worker-session measurements isolated macOS Background scheduling; pinned Black and empty-cache Mypy recovered in controlled exact-head diagnostics.",
+        "Issue #532 comment 8239408662, owner 01:29:16: duplicate PATH and seven actual Git/macOS hook environment inputs caused signed environment drift; in official SSH publication all 42/270 actual-hook units reused. Source correction of common Toolchain is required in first owner-authorized subsequent scope, not applied to published f5a7a79c. DPM evidence SHA ca931fc6c356c9ad1db7aa7cf66c4450525487dbae5ba7bc6eb7dde2fb2cecea. No equivalence based on guessed environment; preserve actual inputs and fail-closed."
       ]
     },
     {
@@ -4228,14 +4229,16 @@
         "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_run_ingress_selects_one_exact_existing_artifact",
         "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_unaccepted_run_index_does_not_authorize_recovery",
         "tests/test_hunter_canonicalization_receipt_transport.py::test_handoff_private_file_and_hosted_intake_rejected",
-        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event"
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_preserved_handoff_rejects_changed_live_event",
+        "tests/test_hunter_canonicalization_candidate_pr.py::test_reader_observations_are_contained_in_current_directory"
       ],
       "sources": [
         "Issue #551: production evidence across PR #730 (Python hostedtoolcache mkdir: /Users/runner: Permission denied), PR #731 (SSH host-key verification failed on the fallback runner), PR #732 (known_hosts present yet still failed -- ssh's own tilde expansion resolves the account's password-database home, confirmed directly with dscl and ssh -G, not $HOME), and PR #733 (Permission denied (publickey) once host-key verification passed -- the identical defect in ssh's default IdentityFile resolution); verified live on both self-hosted runner accounts after the fix, including the first-ever successful fallback-runner canonicalization runs (workflow runs 43147963574, 43148140320, 43148287464).",
         "Issue #794 / PR #796 run 46931617429 job 143641508580: ambient PATH selected an OAuth shim without gh pr view. Prior DFF-056 Python/cache/SSH tests and DFF-036 review coverage did not execute CLI capabilities or select their producer/consumer contracts. PO-794-CLI-CAPABILITIES binds credential-free capability provisioning, installed-provider selection and behavioral workflow/bootstrap consumers to the existing publication executor; no global shim or authentication permissions are changed.",
         "PR #862 run 51891368943: isolated reviewer has only known_hosts, valid lifecycle artifact 17890026800 was empty, SSH fetch denied before plan. See #532 comment 8092212754.",
         "Issue #532 Canonicalization continuity after 56713eeb: prior reader emitted pending states only in log; use existing artifact and Writer entry, strict digest/provenance, independent rederivation, stable workspace, crash-resume, no duplicate push/PR, no standalone queue authority.",
-        "#532 Unified Learning B1 readiness 8099219167: cached archive still depended on live artifact/run queries; require private Writer acceptance marker last, source-loss recovery and rejection of contradiction or unaccepted lookup."
+        "#532 Unified Learning B1 readiness 8099219167: cached archive still depended on live artifact/run queries; require private Writer acceptance marker last, source-loss recovery and rejection of contradiction or unaccepted lookup.",
+        "PR #863 HEAD f5a7a79c Sonar S8707: Reader observations CLI accepted arbitrary file paths. The actual canonical workflow consumes one current-directory artifact; refuse absolute/traversal, symbolic links and nonregular inputs without modifying the read-only authority."
       ],
       "title": "self-hosted-canonicalization-runner-ambient-home-resolution-and-unauthenticated-ssh-fail-open"
     },
@@ -4497,10 +4500,12 @@
         "tests/test_issue_agent_manual_pr_resolution.py::test_the_trusted_resolve_finding_job_identity_is_allowed",
         "tests/test_issue_agent_manual_pr_resolution.py::test_cmd_resolve_records_the_actual_trusted_workflow_job",
         "tests/test_issue_agent_control.py::test_a_record_from_any_other_run_is_invalid",
-        "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed"
+        "tests/test_issue_agent_remediation_mutation.py::test_a_weakened_decision_is_always_observed",
+        "tests/test_issue_agent_workflows.py::test_resolve_finding_is_event_driven_for_pr_review_lifecycle"
       ],
       "sources": [
-        "Issue #575 / PR #789 exact-head resolver investigation, 2026-11-27: `cmd_resolve` minted the writer as (`reconcile`, `resolve`, RECONCILE_WORKFLOW), but the workflow's real resolver job is `resolve-finding` and `WRITERS[RECONCILE_WORKFLOW]` allowed only job `reconcile` for role `reconcile`, so every resolution record failed real run provenance. Fixed by binding the real job id in the allowlist and recording it in the resolver; no trust, signature, repository, attempt or HEAD check was relaxed."
+        "Issue #575 / PR #789 exact-head resolver investigation, 2026-11-27: `cmd_resolve` minted the writer as (`reconcile`, `resolve`, RECONCILE_WORKFLOW), but the workflow's real resolver job is `resolve-finding` and `WRITERS[RECONCILE_WORKFLOW]` allowed only job `reconcile` for role `reconcile`, so every resolution record failed real run provenance. Fixed by binding the real job id in the allowlist and recording it in the resolver; no trust, signature, repository, attempt or HEAD check was relaxed.",
+        "PR #863 Sonar S7631 (two findings): both manual reconciliation jobs must run from exact owner repository main, not a fork or caller-selected ref; checkout explicit canonical repository/ref, no credential persistence."
       ],
       "title": "resolver-writer-job-id-not-a-trusted-workflow-job"
     },
@@ -5563,7 +5568,8 @@
         "changed_paths": [
           "src/hunter/automation/issue_agent_control.py",
           "tests/test_issue_agent_owner_tag_parser.py",
-          "tests/test_issue_agent_manual_pr_resolution.py"
+          "tests/test_issue_agent_manual_pr_resolution.py",
+          "src/hunter/evidence_intelligence/knowledge_extraction_authority.py"
         ],
         "rationale": "The collector parses owner replies before exact-head resolution; a super-linear parser on an adversarial comment can stall or exhaust the privileged resolver."
       },
@@ -5573,7 +5579,7 @@
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
-        "guard_reference": "src/hunter/automation/issue_agent_control.py::owner_test_selectors",
+        "guard_reference": "src/hunter/evidence_intelligence/knowledge_extraction_authority.py::owner_test_selectors",
         "mechanism": "`owner_test_selectors` scans forward with `str.find`, caps selector length at 512 characters and tag count at 64, ignores malformed/overlong tags, and leaves the existing uppercase exact-set comparison against the signed receipt unchanged. No unbounded regex remains on this path."
       },
       "regression_evidence": [
@@ -5581,10 +5587,12 @@
         "tests/test_issue_agent_owner_tag_parser.py::test_malformed_and_overlong_owner_test_tags_are_ignored",
         "tests/test_issue_agent_owner_tag_parser.py::test_adversarial_owner_reply_input_is_bounded_and_linear",
         "tests/test_issue_agent_owner_tag_parser.py::test_unclosed_owner_test_tag_does_not_backtrack",
-        "tests/test_issue_agent_manual_pr_resolution.py::test_unauthorized_or_mismatched_owner_replies_are_never_adopted"
+        "tests/test_issue_agent_manual_pr_resolution.py::test_unauthorized_or_mismatched_owner_replies_are_never_adopted",
+        "tests/test_hunter_knowledge_learning_workflow.py::test_structured_owner_disposition_requires_replayable_evidence"
       ],
       "sources": [
-        "SonarCloud issue AaIcXQzl9baHMF1NKqJi, 2026-11-28: DFF-060/083 guarded who may authorize but the `[test:...]` extraction still used `r\"\\[test:([^\\]]+::[^\\]]+)\\]\"`, which can backtrack super-linearly. The fix preserves the two-selector evidence contract with explicit bounds."
+        "SonarCloud issue AaIcXQzl9baHMF1NKqJi, 2026-11-28: DFF-060/083 guarded who may authorize but the `[test:...]` extraction still used `r\"\\[test:([^\\]]+::[^\\]]+)\\]\"`, which can backtrack super-linearly. The fix preserves the two-selector evidence contract with explicit bounds.",
+        "PR #863 Sonar S8786: knowledge extraction retained the old super-linear owner-selector regex after control fixed it. Move the bounded scanner to the already consumed knowledge authority; share exact accepted spans and reject excess or duplicate tags in adjudication."
       ],
       "title": "super-linear-owner-evidence-tag-parsing"
     },
@@ -5843,7 +5851,8 @@
         "tests/test_issue_agent_authorize.py::test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger",
         "tests/test_engineering_context_authority.py::test_c1_signed_plan_reaches_real_executor_and_validator",
         "tests/test_engineering_context_authority.py::test_c1_executor_refuses_cross_unit_edit_before_result",
-        "tests/test_engineering_context_authority.py::test_c1_structural_signed_readonly_operations_and_writer"
+        "tests/test_engineering_context_authority.py::test_c1_structural_signed_readonly_operations_and_writer",
+        "tests/test_workspace_authority_server_575.py::test_b4_wake_socket_owner_only_and_exact_reader_acl"
       ],
       "sources": [
         "Hosted preflight 48818312478: five full topology tests still used a bare checkpoint reference, which correctly fails the new issuer admission contract. The topology fixture now provisions a real test-owner-signed checkpoint, separate from the authorization signer, and exercises the unchanged Registry/lease boundary.",
@@ -5851,7 +5860,8 @@
         "Issue #575 Mac bootstrap checkpoint 7297063776 and focused reproduction of missing transport rendezvous, substituted workspace reuse, missing signed recovery, and unavailable provider startup.",
         "Issue #575 / PR #791: SonarCloud pythonsecurity:S8707 finding AaIvYOwqwxP_iG6QR3a7 on the local recovery entry point; containment regression added with the same owner signature, checkpoint digest and fencing contract.",
         "issuecomment-8102186700",
-        "Issue #532 C1 structural capacity local: signed V2 manifest permits repeated inherited-only evaluations with disjoint complete rule incidence and no write paths; real native executor and independent validator fixture accepts complete receipts and exact final tree, rejects inherited write, missing operation and altered chain; no provider activation or independent operational acceptance."
+        "Issue #532 C1 structural capacity local: signed V2 manifest permits repeated inherited-only evaluations with disjoint complete rule incidence and no write paths; real native executor and independent validator fixture accepts complete receipts and exact final tree, rejects inherited write, missing operation and altered chain; no provider activation or independent operational acceptance.",
+        "PR #863 Sonar S5443/S2612: notification rendezvous under protected sticky macOS root must use an owner-only child and socket plus exact already-authorized Reader named native ACL. Reject all unexpected ACLs and preserve existing peer UID, dedup and authority isolation. No live activation."
       ],
       "title": "native-workspace-admission-requires-exact-run-and-fenced-lineage"
     },
@@ -6617,7 +6627,8 @@
         "Issue #532 owner 17:31:33 Rome exact 114-path authorization. Historical data moved from unchanged signed Base historical_finding_coverage inline literal to docs/evidence/historical-findings-579-581-582.json; SHA256 7b09e3d809b8bae6ca1af0c81cd66583cfc1f0f763b6c9dd64cebc68ad9d63b1. Exact typed three-PR/eight-finding mapping equals original AST and coverage function AST unchanged. Existing trusted lifecycle alone reads digest-bound static inventory from its own source checkout, refuses missing or altered bytes, retains exact GitHub identities, Writer provenance and signed append. Focused new test PASS 6.42s, Mypy/Ruff/Black PASS. Historical references are not executable imports. No new authority, gate or compatibility alias; no proof of native reuse or whole-cycle cost until signed plan.",
         "Issue #532 exact signed plan d009d58199b5685edfa9a62171ce4f6b5e356f06fdc8450042b69bb9c139f9e6: 79 packages/271 cases solely Issue-agent state input changed, all 79 reached Onchain evidence/repository only; authenticated input proof db6239469fdf038de8d296691d5daf7f76836bb97f25a0b2cddfdc4405a8cc20. Same original source blob 7c37da014eaa15bafe183b9a4de5d5fdfdc3ae2a; exact move AST proof 3caa60163037d9a8393c6970c6fac790312f3a2110d5bb90fcfce81c177f9fef. Three signing/domain/redo/tamper cases and one actual Git relocation positive/negative fixture PASS. No reuse assumed before authenticated current plan.",
         "Owner #532 23:09:35 Rome: independent Governance status CLI/publisher and Candidate Admission decision CLI removed; current operational callers use canonical Readiness and exact mutation atoms only. Historical root causes remain; obsolete test wrappers superseded by actual current conflict/pending/receipt/mutation/rollback guards, no authority or coverage bypass.",
-        "Owner #532 00:27:05 Rome: local pre-push necessity defined by proven Registry prevention boundary, both immutable generations and exact historical selector transitions. Current 5186-case plan had 313 local contract cases, 1251 solely other stage, 3622 automatic focus; no blanket mapped/keyword workflow execution. Existing independent Hosted, Review and Merge protections remain required and no local receipt substitutes. Actual two-selector ownership/dedup, nonlocal refusal and unknown-boundary regression in existing unified workflow test."
+        "Owner #532 00:27:05 Rome: local pre-push necessity defined by proven Registry prevention boundary, both immutable generations and exact historical selector transitions. Current 5186-case plan had 313 local contract cases, 1251 solely other stage, 3622 automatic focus; no blanket mapped/keyword workflow execution. Existing independent Hosted, Review and Merge protections remain required and no local receipt substitutes. Actual two-selector ownership/dedup, nonlocal refusal and unknown-boundary regression in existing unified workflow test.",
+        "PR #863 Sonar S5850/S3516: explicit regex alternation grouping preserves exact protected image receipt semantics; empty facade request short circuit returns an actual empty mapping and populated path still proves real requested exports."
       ]
     },
     {
@@ -6792,7 +6803,8 @@
         "Owner #532 8192644183 and 18:20:33 CET: local native source exercise log SHA256 2d32e6d9a8fc3153aa8688b0df578f2cd3565ecb057b06e62272c84844345f8a, Base 2cd3c98572cdd599cd04e79e58846d2fd5b3888b, HEAD 32fefea490c5241baaf07f2ff07bea2bf6f1a11c, all four exercised source transitions, no PR and no operational or activation claim. Signed checkpoint 34120ddb7737ee95460ae2a3fc2bac9066b71881487675138d3e03e656ffed49 retains exact HEAD governance and readiness cases; not a new independent live authority. The exact source-only patch 4cadf3246541ca6fd9d4a16db0f9339dad918ece9f7940977dd85b9831209903 is preserved and rejected for delivery because the producer path still implied staged installation and could only establish source operations, not four operational capabilities. Native main-rule readback 955aa9869f449fd04a492c1404a28589d7968dce4e4e1ab4f7f1b4c9e3cf672f establishes existing independent code admission, not authority activation.",
         "Owner 19:58 and 20:03:57 CET, architecture retirement. Live disabled publisher inventory d63dd887e3d81ba7fcec481a1b066c9d101231350171ebb25120ab2170d0ae2f; live native rule evidence 955aa9869f449fd04a492c1404a28589d7968dce4e4e1ab4f7f1b4c9e3cf672f. Sole active Trusted Upgrade covers all PRs; exact Base receipt v2 and strict independent existing v1 association; retired generic workflow-success evidence cannot establish operational independence. Local fixtures are not live operational proof.",
         "Issue #532 owner 2026-12-30 04:43:37: local removal of independent Candidate Admission workflow and the retired Governance Reconcile recovery CLI; exact proof-bound Draft eligibility and existing Finalizer remain in the canonical path, historical collector provenance retained, no new authority or hosted activation. Current code-only focused evidence is not final readiness or Merge authorization.",
-        "Issue #532 owner 12:14 Rome approved exact #496 consumer correction: current protected native outcome and job replace retired generic branch success while latest unsuccessful/cancelled run, foreign Base and concurrent head refuse admission, and actual known-regression failing/corrected Pytest controls admission. Existing protected authority unchanged; fixture tests are not operational fourfold proof."
+        "Issue #532 owner 12:14 Rome approved exact #496 consumer correction: current protected native outcome and job replace retired generic branch success while latest unsuccessful/cancelled run, foreign Base and concurrent head refuse admission, and actual known-regression failing/corrected Pytest controls admission. Existing protected authority unchanged; fixture tests are not operational fourfold proof.",
+        "PR #863 Trusted run 52872721228 job 163681885348: protected Base 2cd3c985 still has three mutually contradictory literal assertions against approved Auto-ready and obsolete Pre-PR Preflight. Candidate gate structure passed, old protected Defect Prevention Guard rejected before full test bodies. Owner comment 8192644183 requires a prior authorized protected bootstrap, not candidate self-certification. Existing acceptance registry empty and no four-operation producer established; do not claim operational acceptance or alter candidate to comply with retired behavior."
       ]
     },
     {

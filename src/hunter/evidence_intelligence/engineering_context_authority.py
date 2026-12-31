@@ -612,7 +612,7 @@ def _facade_source_requests(
         path.removeprefix("src/").removesuffix("/__init__.py").replace("/", "."): path for path in facades
     }
     if not direct and not requests and not any(module in source for module in facade_modules):
-        return requests
+        return {}
     tree = ast.parse(source)
     observed: set[str] = set()
     literal_paths = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}

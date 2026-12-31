@@ -20,6 +20,26 @@ from canonicalization_test_support import (
 )
 
 
+def test_reader_observations_are_contained_in_current_directory(tmp_path, monkeypatch) -> None:
+    from hunter_canonicalization_candidate_pr import _read_reader_observations
+
+    monkeypatch.chdir(tmp_path)
+    artifact = tmp_path / "hunter-finding-lifecycle.json"
+    artifact.write_bytes(b"[]")
+    assert _read_reader_observations(Path(artifact.name)) == b"[]"
+    for foreign in (artifact, Path("../outside.json"), Path("nested/outside.json")):
+        with pytest.raises(ValueError, match="working directory"):
+            _read_reader_observations(foreign)
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(artifact)
+    with pytest.raises(OSError):
+        _read_reader_observations(Path(alias.name))
+    directory = tmp_path / "folder"
+    directory.mkdir()
+    with pytest.raises(ValueError, match="regular file"):
+        _read_reader_observations(Path(directory.name))
+
+
 @pytest.fixture
 def origin_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return _seed_origin(

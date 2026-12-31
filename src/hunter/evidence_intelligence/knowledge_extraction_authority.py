@@ -141,7 +141,42 @@ _OWNER_FIELDS = frozenset(
     }
 )
 _FAMILY_TAG = re.compile(r"\[family:(DFF-[0-9]{3})\]", re.I)
-_TEST_TAG = re.compile(r"\[test:([^\]]+::[^\]]+)\]", re.I)
+# Shared bounded selector parser: one source for collection, replay and owner
+# control. These limits are evidence contracts, not tuning knobs.
+OWNER_TEST_PREFIX = "[test:"
+MAX_OWNER_TEST_SELECTOR_CHARS = 512
+MAX_OWNER_TEST_TAGS = 64
+
+
+def _owner_test_tags(body: str) -> list[tuple[int, int, str]]:
+    """Scan once; preserve exact accepted selector bytes and removal spans."""
+    tags: list[tuple[int, int, str]] = []
+    position = 0
+    while len(tags) <= MAX_OWNER_TEST_TAGS:
+        bracket = body.find("[", position)
+        if bracket < 0:
+            break
+        if body[bracket : bracket + len(OWNER_TEST_PREFIX)].lower() != OWNER_TEST_PREFIX:
+            position = bracket + 1
+            continue
+        content_start = bracket + len(OWNER_TEST_PREFIX)
+        close = body.find("]", content_start)
+        if close < 0:
+            break
+        position = close + 1
+        if close - content_start > MAX_OWNER_TEST_SELECTOR_CHARS:
+            continue
+        content = body[content_start:close]
+        separator = content.rfind("::")
+        if separator <= 0 or separator + 2 >= len(content):
+            continue
+        tags.append((bracket, position, content))
+    return tags
+
+
+def owner_test_selectors(body: str) -> tuple[str, ...]:
+    """Bounded, case-preserving exact selectors in encounter order."""
+    return tuple(value for _, _, value in _owner_test_tags(body)[:MAX_OWNER_TEST_TAGS])
 
 
 def structured_owner_disposition(body: str) -> tuple[str, str, str, str | None, list[str]] | None:
@@ -152,9 +187,18 @@ def structured_owner_disposition(body: str) -> tuple[str, str, str, str | None, 
     if classification is None:
         return None
     family_match = _FAMILY_TAG.search(substance)
-    tests = _TEST_TAG.findall(substance)
+    tags = _owner_test_tags(substance)
+    if len(tags) > MAX_OWNER_TEST_TAGS:
+        return None
+    tests = [value for _, _, value in tags]
     family = family_match.group(1).upper() if family_match else None
-    clean = " ".join(_FAMILY_TAG.sub(" ", _TEST_TAG.sub(" ", substance)).split())
+    parts: list[str] = []
+    cursor = 0
+    for start, end, _ in tags:
+        parts.append(substance[cursor:start])
+        cursor = end
+    parts.append(substance[cursor:])
+    clean = " ".join(_FAMILY_TAG.sub(" ", " ".join(parts)).split())
     return classification, clean, fix_reference, family, tests
 
 
@@ -206,7 +250,8 @@ def validate_owner_adjudication(
     if raw["reply_sha256"] != body_digest:
         raise KnowledgeExtractionError("owner reply digest mismatch")
     # Reject conflicting/duplicate tags instead of letting the first tag win.
-    if len(_FAMILY_TAG.findall(body)) != 1 or len(_TEST_TAG.findall(body)) != len(set(_TEST_TAG.findall(body))):
+    tags = [value for _, _, value in _owner_test_tags(body)]
+    if len(_FAMILY_TAG.findall(body)) != 1 or len(tags) > MAX_OWNER_TEST_TAGS or len(tags) != len(set(tags)):
         raise KnowledgeExtractionError("owner reply has ambiguous family or regression tags")
     parsed = structured_owner_disposition(body)
     if parsed != (

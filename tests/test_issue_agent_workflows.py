@@ -608,6 +608,18 @@ def test_resolve_finding_is_event_driven_for_pr_review_lifecycle() -> None:
     assert "schedule" not in triggers and triggers["workflow_run"]["workflows"] == ["Hunter / Issue Agent Knowledge"]
     assert "github.event.workflow_run.run_attempt == 1" in job["if"]
     assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding --native-event" in str(job["steps"])
+    for name in ("reconcile", "remediate"):
+        control_job = document["jobs"][name]
+        assert "github.repository == 'fafa33/Project-Hunter'" in control_job["if"]
+        assert "github.ref == 'refs/heads/main'" in control_job["if"]
+        checkout = next(
+            step for step in control_job["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")
+        )
+        assert checkout["with"] == {
+            "repository": "fafa33/Project-Hunter",
+            "ref": "refs/heads/main",
+            "persist-credentials": False,
+        }
 
 
 def test_resolve_finding_publishes_scoped_reconcile_identity_without_dispatch() -> None:

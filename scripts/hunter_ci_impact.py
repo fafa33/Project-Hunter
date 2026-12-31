@@ -1508,7 +1508,7 @@ def _environment_deferred_focus(
                 # Require the exact paired receipt, rather than a digest
                 # mentioned anywhere in prose or a mutable installer version.
                 sections = re.findall(
-                    rb"^### Local image build receipt \([0-9]{4}-[0-9]{2}-[0-9]{2}\)\r?\n(.*?)(?=^#{1,3} |\Z)",
+                    rb"^### Local image build receipt \([0-9]{4}-[0-9]{2}-[0-9]{2}\)\r?\n(.*?)(?=(?:^#{1,3} |\Z))",
                     contract,
                     re.MULTILINE | re.DOTALL,
                 )

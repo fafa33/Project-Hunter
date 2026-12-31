@@ -1231,6 +1231,21 @@ def process_knowledge_wake(
         return str(pending)
 
 
+def _read_reader_observations(path: Path) -> bytes:
+    """Read only one regular local Reader artifact, never an arbitrary path."""
+    if path.parts != (path.name,) or path.name in ("", ".", ".."):
+        raise ValueError("observations must name a file in the Reader working directory")
+    local = Path.cwd() / path.name
+    descriptor = os.open(local, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("observations must be a regular file")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            return stream.read()
+    finally:
+        os.close(descriptor)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pr", type=int)
@@ -1302,9 +1317,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("reader requires source PR, exact head/base and observations")
 
     try:
-        raw_bytes = args.observations.read_bytes()
+        raw_bytes = _read_reader_observations(args.observations)
         raw = json.loads(raw_bytes.decode("utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, ValueError) as exc:
         print(f"{_PREFIX} FAIL: observations input is unreadable: {exc}")
         return 2
     if not isinstance(raw, list):

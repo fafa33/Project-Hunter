@@ -363,6 +363,39 @@ def test_initial_signing_rejects_untrusted_paths_before_read(tmp_path, monkeypat
         server._sign_initial_checkpoint(payload, "a" * 64)
 
 
+def test_b4_wake_socket_owner_only_and_exact_reader_acl():
+    import os
+    import pwd
+    import stat
+    import subprocess
+    import sys
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="hunter-wake-", dir="/tmp") as directory:
+        path = Path(directory) / "wake" / "notify.sock"
+        with server._wake_socket(path):
+            assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+            # The real macOS Reader is already provisioned on the owner machine;
+            # verify exact named ACL without modifying the live wake directory.
+            if sys.platform == "darwin":
+                try:
+                    reader = pwd.getpwnam(server._WAKE_READER_NAME)
+                except KeyError:
+                    return
+                assert reader.pw_uid == server._WAKE_READER_UID
+                server._wake_reader_acl(path.parent, "search")
+                server._wake_reader_acl(path, "read,write")
+                server._wake_reader_acl(path.parent, "search")
+                for target, allowed in ((path.parent, "search"), (path, "read,write")):
+                    listing = subprocess.check_output(["/bin/ls", "-lde", str(target)], text=True)
+                    assert f"user:{server._WAKE_READER_NAME} allow {allowed}" in listing
+                    assert stat.S_IMODE(os.stat(target).st_mode) & 0o077 == 0
+                subprocess.run(["/bin/chmod", "+a", "group:staff allow read", str(path)], check=True)
+                with pytest.raises(ValueError, match="unexpected ACL"):
+                    server._wake_reader_acl(path, "read,write")
+
+
 def test_b4_wake_durable_dedup_and_restart(tmp_path):
     backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
     queue = server.CanonicalizationWakeQueue(backend)
