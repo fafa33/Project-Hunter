@@ -252,6 +252,45 @@ SQLite transaction, never as an active grant. A fresh lease token is mandatory. 
 independent owner signature, exclusive handoff, replay rejection and input
 containment are unchanged. This recovery does not approve Push, Merge or
 authority deployment.
+### Protected code-only Bootstrap: durable mission authority and exclusive sessions
+
+The owner can sign the scoped, revocable mission mandate once. It is not a
+short Writer lease and cannot itself substitute for an exact task checkpoint.
+The already signed recovery grant and its raw authenticated checkpoint are
+verified against the pinned owner key; the mandate binds the exact repository,
+mission, principal, capabilities and reserved owner actions. The independently
+accepted, owner-installed `project-delegation.json` in the existing private
+authority root holds that proof. A normal recovery signature is not delegation.
+Removing the active proof revokes continued delegated admission and renewal.
+
+The existing authority retains a single sealed row and atomically archives each
+predecessor while incrementing the fence and rotating its session token. The
+mission principal remains the stable authorization identity, not a particular
+agent, model, provider or process. A replaced Writer session may return with a
+fresh token and fence; no previous session may write or renew after handoff.
+The existing verifier must affirm actual Git lineage, exact checkpoint/scope,
+and workspace quiescence. An active/uncertain checkout or wider scope fails
+closed. The previous token is stored in the shared protected authority root,
+not in an individual agent's memory; a replacement does not require the prior
+agent to be running. For a live cooperative handoff this same token and idle
+workspace prove a safe transfer. For an expired session the protected shared
+checkpoint and token allow recovery without a new owner signature.
+
+The existing `--recover` operation accepts the prior token file, preceding
+checkpoint and unchanged scope evidence in the same private input root.
+Actual Git changes must be covered by the signed scope, and every authoritative
+checkpoint retains its own digest. The owner mandate is sealed separately in
+the grant row. The original signed owner recovery path stays available for
+owner-only changes of scope or emergency recovery; no new authority or service
+is established. Owner Merge, expansion of authority and revocation remain
+reserved. This Bootstrap resolves the circular dependence for the anchored
+mission. Native initial-issuance and handoff consumers must use the same
+independently authorized checkpoint contract before claiming general task
+delegation; the standing proof is not a dispatch checkpoint.
+
+Acceptance of protected code and activation are separate. No live authority
+change, new grant, Push or Merge is authorized by this source change.
+
 Both recovery inputs must be canonical regular files inside the trusted
 authority database directory, or inside an explicit host-provisioned
 `HUNTER_WORKSPACE_RECOVERY_ROOT`. Parent traversal, absolute escapes, symlinked

@@ -95,3 +95,190 @@ def test_signed_recovery_is_fenced_and_replay_safe(tmp_path: Path) -> None:
         backend.recover_exclusive(
             grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _, previous: None
         )
+
+
+def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path) -> None:
+    import base64
+    import json
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from hunter.automation.workspace_authority import vars_grant
+    from hunter.automation.workspace_sqlite_backend import (
+        _PROJECT_CAPABILITIES,
+        _PROJECT_DELEGATION_DOMAIN,
+        _PROJECT_RESERVED,
+        recovery_payload,
+        verify_project_delegation,
+    )
+
+    now = datetime.now(UTC)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    root = tmp_path / "authority"
+    root.mkdir(mode=0o700)
+    owner = Ed25519PrivateKey.generate()
+    anchor = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=532,
+        task_scope_digest="a" * 64,
+        workspace=str(workspace.resolve()),
+        branch="issue-532-proof",
+        base_sha="b" * 40,
+        head_sha="c" * 40,
+        checkpoint="d" * 64,
+        lease_owner="verified-project-principal",
+        lease_token_digest=hashlib.sha256(b"previous").hexdigest(),
+        lease_expiry=(now - timedelta(seconds=1)).isoformat(),
+        fencing=1,
+        next_action="recover",
+    )
+    body = {
+        "repository": anchor.repository,
+        "issue": anchor.issue,
+        "base_sha": anchor.base_sha,
+        "head_sha": anchor.head_sha,
+        "task_scope_sha256": anchor.task_scope_digest,
+        "writer_principal": anchor.lease_owner,
+        "durable_delegation": {
+            "domain": _PROJECT_DELEGATION_DOMAIN,
+            "repository": anchor.repository,
+            "principal": anchor.lease_owner,
+            "capabilities": sorted(_PROJECT_CAPABILITIES),
+            "reserved_actions": sorted(_PROJECT_RESERVED),
+        },
+    }
+    raw = json.dumps(body, sort_keys=True).encode()
+    anchor = replace(anchor, checkpoint=hashlib.sha256(raw).hexdigest())
+    proof = json.dumps(
+        {
+            "grant": vars_grant(anchor),
+            "signature": base64.b64encode(owner.sign(recovery_payload(anchor))).decode(),
+            "checkpoint": base64.b64encode(raw).decode(),
+        },
+        sort_keys=True,
+    ).encode()
+    mandate = verify_project_delegation(proof, owner.public_key())
+    assert mandate.anchor == anchor
+    backend = WorkspaceSQLiteBackend(root / "registry.sqlite", authority_key=b"k" * 32, owner_key=owner.public_key())
+    backend.issue_exclusive(anchor)
+    active = root / "project-delegation.json"
+    active.write_bytes(proof)
+    active.chmod(0o600)
+    successor = replace(
+        anchor,
+        head_sha="e" * 40,
+        checkpoint="f" * 64,
+        fencing=2,
+        lease_token_digest=hashlib.sha256(b"new").hexdigest(),
+        lease_expiry=(now + timedelta(minutes=5)).isoformat(),
+    )
+
+    def verify(candidate, prior):
+        assert candidate == successor and prior == anchor
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            successor,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="wrong",
+        )
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            replace(successor, task_scope_digest="3" * 64),
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="previous",
+        )
+    backend.recover_exclusive(
+        successor,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=verify,
+        previous_lease_token="previous",
+    )
+    assert backend.read_grant(532) == successor
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            successor,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="previous",
+        )
+    # Writer B holds fence 2. A's old session is fenced even though
+    # the stable project principal is still authorized for future work.
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=anchor.lease_owner, lease_token="previous", now=now)
+    returned = replace(
+        successor,
+        head_sha="1" * 40,
+        checkpoint="2" * 64,
+        fencing=3,
+        lease_token_digest=hashlib.sha256(b"returning-A").hexdigest(),
+    )
+
+    # A cannot take over while B is still using the workspace.
+    def busy(candidate, previous):
+        assert candidate == returned and previous == successor
+        raise WorkspaceAuthorityMismatch("workspace writer still active")
+
+    with pytest.raises(WorkspaceAuthorityMismatch, match="still active"):
+        backend.recover_exclusive(
+            returned,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=busy,
+            previous_lease_token="new",
+        )
+    assert backend.read_grant(532) == successor
+
+    def idle(candidate, previous):
+        assert candidate == returned and previous == successor
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            replace(returned, lease_owner="unapproved-principal"),
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=idle,
+            previous_lease_token="new",
+        )
+    backend.recover_exclusive(
+        returned,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=idle,
+        previous_lease_token="new",
+    )
+    assert backend.read_grant(532) == returned
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="new", now=now)
+    # A revived session renews automatically through the existing API; it
+    # never obtains a new owner signature. Historical sealed rows survive.
+    backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="returning-A", now=now)
+    assert backend.read_grant(532).fencing == 3
+    with backend._connect() as conn:
+        assert conn.execute("SELECT fence FROM workspace_grant_history WHERE issue=532 ORDER BY fence").fetchall() == [
+            (1,),
+            (2,),
+        ]
+    # The durable mandate can never masquerade as a task checkpoint.
+    with pytest.raises(WorkspaceAuthorityMismatch, match="not an execution checkpoint"):
+        backend.issue_exclusive(
+            replace(
+                returned,
+                issue=533,
+                workspace=str(tmp_path / "other"),
+                checkpoint="project-delegation:" + mandate.digest,
+                fencing=1,
+            )
+        )
+    active.unlink()
+    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
+        backend.read_grant(532)
+    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
+        backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="returning-A", now=now)

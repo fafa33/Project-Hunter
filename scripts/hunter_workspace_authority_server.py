@@ -206,6 +206,57 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: 
         raise WorkspaceAuthorityMismatch("workspace recovery HEAD moved")
 
 
+def _verify_delegated_scope(
+    grant: WorkspaceGrant, previous: WorkspaceGrant | None, old_checkpoint: Path, scope_path: Path, checkpoint: Path
+) -> None:
+    """An existing delegated task may advance only its already authorized local edit scope."""
+    from hunter.task_scope import TaskScopeContract, path_matches_scope_entry
+
+    if previous is None:
+        raise WorkspaceAuthorityMismatch("delegated recovery requires a previous grant")
+    scope_bytes = scope_path.read_bytes()
+    old_bytes = old_checkpoint.read_bytes()
+    if (
+        hashlib.sha256(scope_bytes).hexdigest() != previous.task_scope_digest
+        or hashlib.sha256(old_bytes).hexdigest() != previous.checkpoint
+    ):
+        raise WorkspaceAuthorityMismatch("delegated recovery prior scope evidence")
+    previous_record = json.loads(old_bytes, object_pairs_hook=_checkpoint_fields)
+    current_record = json.loads(checkpoint.read_bytes(), object_pairs_hook=_checkpoint_fields)
+    scope = TaskScopeContract.from_dict(json.loads(scope_bytes, object_pairs_hook=_checkpoint_fields))
+    before = previous_record.get("new_edit_paths")
+    after = current_record.get("new_edit_paths")
+    if (
+        scope.incompleteness()
+        or scope.base_sha != grant.base_sha
+        or not isinstance(before, list)
+        or not isinstance(after, list)
+        or not all(isinstance(p, str) and p for p in before + after)
+        or not set(after) <= set(before)
+        or any(
+            not any(path_matches_scope_entry(p, a) for a in scope.allowed_paths)
+            or any(path_matches_scope_entry(p, a) for a in scope.prohibited_paths)
+            for p in after
+        )
+    ):
+        raise WorkspaceAuthorityMismatch("delegated recovery edit scope differs")
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+
+    def git_bytes(*args: str) -> bytes:
+        return subprocess.check_output(("/usr/bin/git", "-C", grant.workspace, *args), env=env, timeout=30)
+
+    paths = set()
+    for args in (
+        ("diff", "--no-renames", "--name-only", "-z", previous.head_sha, grant.head_sha),
+        ("diff", "--no-renames", "--name-only", "-z", "HEAD"),
+        ("ls-files", "--others", "--exclude-standard", "-z"),
+    ):
+        paths.update(os.fsdecode(value) for value in git_bytes(*args).split(b"\0") if value)
+    if not paths <= set(after):
+        raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+
+
 def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) -> None:
     try:
         roots = _recovery_roots(backend.path)
@@ -214,17 +265,47 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
         if document_path.stat().st_size > 8192 or checkpoint_path.stat().st_size > 1048576:
             raise ValueError("oversized recovery input")
         envelope = json.loads(document_path.read_bytes())
-        if set(envelope) != {"grant", "signature"}:
+        if not isinstance(envelope, dict):
             raise ValueError("recovery envelope fields")
         grant = WorkspaceGrant(**envelope["grant"])
-        signature = base64.b64decode(envelope["signature"], validate=True)
         owner_key = load_workspace_owner_verifying_key(_OWNER_KEY_FINGERPRINT)
-        backend.recover_exclusive(
-            grant,
-            signature=signature,
-            owner_key=owner_key,
-            verify_workspace=lambda candidate, previous: _verify_manual_workspace(candidate, checkpoint_path, previous),
-        )
+        if set(envelope) == {"grant", "signature"}:
+            backend.recover_exclusive(
+                grant,
+                signature=base64.b64decode(envelope["signature"], validate=True),
+                owner_key=owner_key,
+                verify_workspace=lambda candidate, previous: _verify_manual_workspace(
+                    candidate, checkpoint_path, previous
+                ),
+            )
+        elif set(envelope) == {"grant", "previous_lease_token_file", "previous_checkpoint_file", "scope_file"}:
+            token = _recovery_input_path(envelope["previous_lease_token_file"], "previous lease token", roots)
+            previous_checkpoint = _recovery_input_path(
+                envelope["previous_checkpoint_file"], "previous checkpoint", roots
+            )
+            scope = _recovery_input_path(envelope["scope_file"], "scope", roots)
+            token_stat = token.stat()
+            if (
+                token_stat.st_uid != os.getuid()
+                or token_stat.st_mode & 0o077
+                or token_stat.st_size > 8192
+                or any(p.stat().st_size > 1048576 for p in (scope, previous_checkpoint))
+            ):
+                raise ValueError("delegated recovery evidence containment")
+
+            def verify(candidate: WorkspaceGrant, previous: WorkspaceGrant | None) -> None:
+                _verify_manual_workspace(candidate, checkpoint_path, previous)
+                _verify_delegated_scope(candidate, previous, previous_checkpoint, scope, checkpoint_path)
+
+            backend.recover_exclusive(
+                grant,
+                signature=None,
+                owner_key=owner_key,
+                previous_lease_token=token.read_text(),
+                verify_workspace=verify,
+            )
+        else:
+            raise ValueError("recovery envelope fields")
     except WorkspaceAuthorityMismatch:
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError):
@@ -402,7 +483,7 @@ def main() -> None:
         key = bytes.fromhex(key_hex)
     except ValueError:
         raise WorkspaceAuthorityMismatch("invalid authority key") from None
-    backend = WorkspaceSQLiteBackend(Path(path), authority_key=key)
+    backend = WorkspaceSQLiteBackend(Path(path), authority_key=key, owner_key=load_workspace_owner_verifying_key())
     if args.recover and args.checkpoint:
         _recover(backend, args.recover, args.checkpoint)
         return
