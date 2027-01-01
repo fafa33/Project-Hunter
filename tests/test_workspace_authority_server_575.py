@@ -520,3 +520,79 @@ def test_owner_checkpoint_transition_keeps_exclusive_lineage(tmp_path, monkeypat
     with pytest.raises(WorkspaceAuthorityMismatch, match="fencing"):
         server._recover(backend, document, checkpoint)
     assert backend.read_grant(grant.issue) == grant
+
+
+def test_delegated_recovery_scope_uses_actual_git_change_not_owner_label(tmp_path):
+    import subprocess
+    from dataclasses import replace
+
+    root = _authority_root(tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(
+            ("/usr/bin/git", "-C", str(workspace), *args), text=True, stderr=subprocess.DEVNULL
+        ).strip()
+
+    git("init", "-b", "issue-587-recovery")
+    (workspace / "allowed.py").write_text("x=1\n")
+    git("add", "allowed.py")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-m",
+        "base",
+    )
+    base = git("rev-parse", "HEAD")
+    (workspace / "allowed.py").write_text("x=2\n")
+    git("add", "allowed.py")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-m",
+        "successor",
+    )
+    head = git("rev-parse", "HEAD")
+    scope = root / "scope.json"
+    scope.write_text(
+        json.dumps(
+            {
+                "task_id": "task-587",
+                "branch_pattern": "issue-587-*",
+                "base_sha": base,
+                "allowed_paths": ["allowed.py"],
+                "prohibited_paths": [],
+            }
+        )
+    )
+    old = root / "old.json"
+    old.write_text(json.dumps({"new_edit_paths": ["allowed.py"]}))
+    cp = root / "next.json"
+    cp.write_text(json.dumps({"new_edit_paths": ["allowed.py"]}))
+    previous = replace(
+        _grant(tmp_path, hashlib.sha256(old.read_bytes()).hexdigest()),
+        workspace=str(workspace.resolve()),
+        base_sha=base,
+        head_sha=base,
+        task_scope_digest=hashlib.sha256(scope.read_bytes()).hexdigest(),
+    )
+    grant = replace(previous, head_sha=head, checkpoint=hashlib.sha256(cp.read_bytes()).hexdigest(), fencing=2)
+    server._verify_delegated_scope(grant, previous, old, scope, cp)
+    (workspace / "forbidden.py").write_text("not delegated")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
+        server._verify_delegated_scope(grant, previous, old, scope, cp)
+    (workspace / "forbidden.py").unlink()
+    cp.write_text(json.dumps({"new_edit_paths": ["allowed.py", "forbidden.py"]}))
+    with pytest.raises(WorkspaceAuthorityMismatch, match="scope differs"):
+        server._verify_delegated_scope(grant, previous, old, scope, cp)
