@@ -85,11 +85,13 @@ def test_signed_recovery_is_fenced_and_replay_safe(tmp_path: Path) -> None:
             grant,
             signature=signature,
             owner_key=Ed25519PrivateKey.generate().public_key(),
-            verify_workspace=lambda _: None,
+            verify_workspace=lambda _, previous: None,
         )
-    backend.recover_exclusive(grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None)
+    backend.recover_exclusive(
+        grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _, previous: None
+    )
     assert backend.read_grant(587) == grant
     with pytest.raises(WorkspaceAuthorityMismatch, match="fencing"):
         backend.recover_exclusive(
-            grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None
+            grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _, previous: None
         )

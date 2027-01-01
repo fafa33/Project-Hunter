@@ -135,7 +135,8 @@ def test_recovery_accepts_contained_signed_inputs_and_keeps_controls(
     document.write_text(json.dumps(_signed_document(grant, owner)), encoding="utf-8")
     verified: list[WorkspaceGrant] = []
 
-    def verify(candidate: WorkspaceGrant, staged: Path) -> None:
+    def verify(candidate: WorkspaceGrant, staged: Path, previous: WorkspaceGrant | None) -> None:
+        assert previous is None
         assert staged == checkpoint.resolve()
         assert hashlib.sha256(staged.read_bytes()).hexdigest() == candidate.checkpoint
         verified.append(candidate)
@@ -361,3 +362,161 @@ def test_initial_signing_rejects_untrusted_paths_before_read(tmp_path, monkeypat
         payload.write_bytes(b"not JSON")
     with pytest.raises(ValueError, match="trusted recovery input boundary"):
         server._sign_initial_checkpoint(payload, "a" * 64)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "wrong_predecessor",
+        "wrong_scope",
+        "foreign_signature",
+        "active_lease",
+        "wrong_fence",
+        "unrelated_remote",
+        "rollback",
+        "bad_digest",
+        "reused_token",
+        "occupied_workspace",
+    ],
+)
+def test_owner_checkpoint_transition_keeps_exclusive_lineage(tmp_path, monkeypatch, case):
+    import sqlite3
+    import subprocess
+    from dataclasses import replace
+
+    root = _authority_root(tmp_path)
+    checkpoint = root / "successor.json"
+    previous = _grant(tmp_path, "d" * 64)
+    workspace = Path(previous.workspace)
+
+    def git(*args):
+        return subprocess.check_output(
+            ("/usr/bin/git", "-C", str(workspace), *args), text=True, stderr=subprocess.DEVNULL
+        ).strip()
+
+    git("init", "-b", previous.branch)
+    git("remote", "add", "origin", "https://github.com/fafa33/Project-Hunter.git")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "base",
+    )
+    base = git("rev-parse", "HEAD")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "previous",
+    )
+    prior = git("rev-parse", "HEAD")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "candidate",
+    )
+    successor = git("rev-parse", "HEAD")
+    if case == "rollback":
+        git("reset", "--hard", base)
+        successor = base
+    now = datetime.now(UTC)
+    previous = replace(
+        previous,
+        base_sha=base,
+        head_sha=prior,
+        lease_expiry=(now + timedelta(minutes=5 if case == "active_lease" else -5)).isoformat(),
+    )
+    grant = replace(
+        previous,
+        head_sha=successor,
+        task_scope_digest="e" * 64,
+        lease_owner="successor-owner",
+        lease_token_digest=(
+            previous.lease_token_digest if case == "reused_token" else hashlib.sha256(b"new lease").hexdigest()
+        ),
+        lease_expiry=(now + timedelta(minutes=5)).isoformat(),
+        fencing=3 if case == "wrong_fence" else 2,
+    )
+    record = {
+        "repository": grant.repository,
+        "issue": grant.issue,
+        "base_sha": grant.base_sha,
+        "head_sha": grant.head_sha,
+        "task_scope_sha256": "f" * 64 if case == "wrong_scope" else grant.task_scope_digest,
+        "writer_principal": grant.lease_owner,
+        "previous": {
+            "checkpoint": "0" * 64 if case == "wrong_predecessor" else previous.checkpoint,
+            "head_sha": previous.head_sha,
+            "task_scope_sha256": previous.task_scope_digest,
+            "fencing": previous.fencing,
+        },
+    }
+    checkpoint.write_text(json.dumps(record), encoding="utf-8")
+    grant = replace(grant, checkpoint=hashlib.sha256(checkpoint.read_bytes()).hexdigest())
+    owner = Ed25519PrivateKey.generate()
+    _pin_owner_key(monkeypatch, tmp_path, _owner_public(owner))
+    document = root / "recovery.json"
+    signer = Ed25519PrivateKey.generate() if case == "foreign_signature" else owner
+    document.write_text(json.dumps(_signed_document(grant, signer)), encoding="utf-8")
+    if case == "bad_digest":
+        checkpoint.write_text("changed after signature", encoding="utf-8")
+    original_run = subprocess.run
+
+    def external_facts(args, **kwargs):
+        if args[0].endswith("/gh"):
+            if "/git/ref/heads/main" in args[-1]:
+                result = {"object": {"sha": base}}
+            elif "/git/ref/heads/" in args[-1]:
+                result = {"object": {"sha": "0" * 40 if case == "unrelated_remote" else prior}}
+            else:
+                result = {"number": grant.issue, "state": "open"}
+            return subprocess.CompletedProcess(args, 0, json.dumps(result), "")
+        if args[0] == "/usr/sbin/lsof":
+            return subprocess.CompletedProcess(
+                args, 0 if case == "occupied_workspace" else 1, "p123" if case == "occupied_workspace" else "", ""
+            )
+        return original_run(args, **kwargs)
+
+    monkeypatch.setattr(server.subprocess, "run", external_facts)
+    backend = WorkspaceSQLiteBackend(root / "authority.sqlite", authority_key=b"x" * 32)
+    backend.issue_exclusive(previous)
+    if case != "valid":
+        with pytest.raises(WorkspaceAuthorityMismatch):
+            server._recover(backend, document, checkpoint)
+        assert backend.read_grant(grant.issue) == previous
+        return
+
+    server._recover(backend, document, checkpoint)
+    assert backend.read_grant(grant.issue) == grant
+    with sqlite3.connect(backend.path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM workspace_grants").fetchone() == (1,)
+        old_body, old_seal = conn.execute(
+            "SELECT body, seal FROM workspace_grant_history WHERE issue=? AND fence=?",
+            (previous.issue, previous.fencing),
+        ).fetchone()
+        assert backend._decode(old_body, old_seal) == previous
+    with pytest.raises(WorkspaceAuthorityMismatch, match="lease ownership"):
+        backend.renew_owned_lease(issue=previous.issue, owner=previous.lease_owner, lease_token="lease", now=now)
+    with pytest.raises(WorkspaceAuthorityMismatch, match="fencing"):
+        server._recover(backend, document, checkpoint)
+    assert backend.read_grant(grant.issue) == grant

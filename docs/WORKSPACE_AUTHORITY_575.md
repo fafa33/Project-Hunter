@@ -239,6 +239,19 @@ remote and local lineage, checkpoint digest and exclusive handoff before
 committing the next fence through the existing SQLite transaction. The
 private HTTP writer token is insufficient to invoke recovery. Existing active
 leases, conflicting workspace identities and replayed fences are refused.
+For a successor checkpoint on an existing Issue, the same owner signature
+covers the new checkpoint digest and next fence. Repository, workspace, branch
+and Base stay fixed. A changed HEAD, checkpoint or TaskScope must be bound in
+the checkpoint to the authenticated previous HEAD, checkpoint digest, TaskScope
+digest and fence (the `previous` object), together with the successor
+repository, Issue, Base, HEAD, `task_scope_sha256` and `writer_principal`.
+The actual local HEAD must contain both the prior authenticated HEAD and the
+independently observed remote branch HEAD; publication is not a prerequisite
+for this local recovery. The old sealed grant is archived within the same
+SQLite transaction, never as an active grant. A fresh lease token is mandatory. Existing lease expiry,
+independent owner signature, exclusive handoff, replay rejection and input
+containment are unchanged. This recovery does not approve Push, Merge or
+authority deployment.
 Both recovery inputs must be canonical regular files inside the trusted
 authority database directory, or inside an explicit host-provisioned
 `HUNTER_WORKSPACE_RECOVERY_ROOT`. Parent traversal, absolute escapes, symlinked

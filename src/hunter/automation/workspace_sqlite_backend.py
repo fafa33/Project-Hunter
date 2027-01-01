@@ -94,7 +94,7 @@ class WorkspaceSQLiteBackend:
         *,
         signature: bytes,
         owner_key: Ed25519PublicKey,
-        verify_workspace: Callable[[WorkspaceGrant], None],
+        verify_workspace: Callable[[WorkspaceGrant, WorkspaceGrant | None], None],
     ) -> None:
         """Rebind a verified manual workspace using the same serialized authority store.
 
@@ -125,6 +125,7 @@ class WorkspaceSQLiteBackend:
             if not now < expiry <= now + timedelta(minutes=30):
                 raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
             row = conn.execute("SELECT body, seal FROM workspace_grants WHERE issue=?", (grant.issue,)).fetchone()
+            previous = None
             if row is None:
                 if grant.fencing != 1:
                     raise WorkspaceAuthorityMismatch("workspace recovery fencing")
@@ -134,25 +135,21 @@ class WorkspaceSQLiteBackend:
                     raise WorkspaceAuthorityMismatch("workspace recovery fencing")
                 if datetime.fromisoformat(previous.lease_expiry) > now:
                     raise WorkspaceAuthorityMismatch("existing workspace lease remains active")
+                if hmac.compare_digest(previous.lease_token_digest, grant.lease_token_digest):
+                    raise WorkspaceAuthorityMismatch("workspace recovery requires a fresh lease token")
                 if (
                     previous.repository,
                     previous.workspace,
                     previous.branch,
                     previous.base_sha,
-                    previous.head_sha,
-                    previous.checkpoint,
-                    previous.task_scope_digest,
                 ) != (
                     grant.repository,
                     grant.workspace,
                     grant.branch,
                     grant.base_sha,
-                    grant.head_sha,
-                    grant.checkpoint,
-                    grant.task_scope_digest,
                 ):
                     raise WorkspaceAuthorityMismatch("workspace recovery lineage differs")
-            verify_workspace(grant)
+            verify_workspace(grant, previous)
             if datetime.now(UTC) >= expiry:
                 raise WorkspaceAuthorityMismatch("workspace recovery lease expiry")
             try:
@@ -162,6 +159,17 @@ class WorkspaceSQLiteBackend:
                         (grant.issue, grant.workspace, body, self._seal(body)),
                     )
                 else:
+                    assert previous is not None
+                    # Historical sealed rows are not grants and are never consulted for admission.
+                    conn.execute(
+                        "CREATE TABLE IF NOT EXISTS workspace_grant_history "
+                        "(issue INTEGER NOT NULL, fence INTEGER NOT NULL, body TEXT NOT NULL, "
+                        "seal TEXT NOT NULL, PRIMARY KEY(issue,fence))"
+                    )
+                    conn.execute(
+                        "INSERT INTO workspace_grant_history(issue,fence,body,seal) VALUES(?,?,?,?)",
+                        (grant.issue, previous.fencing, *row),
+                    )
                     conn.execute(
                         "UPDATE workspace_grants SET body=?,seal=? WHERE issue=?",
                         (body, self._seal(body), grant.issue),
