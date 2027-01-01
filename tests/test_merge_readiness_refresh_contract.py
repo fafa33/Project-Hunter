@@ -116,34 +116,30 @@ def test_no_hunter_workflow_accepts_a_dispatch_payload_or_selects_a_ref():
 
 
 def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_recovery():
-    """A missed GitHub cron cannot be the only path to a fresh receipt on a new head."""
+    """Suspended code-only Bootstrap may execute the existing producer for exactly one owner target."""
     knowledge = load("hunter-issue-agent-knowledge.yml")
     on = triggers(knowledge)
-    assert "pull_request_target" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
-    assert "completed" in on["workflow_run"]["types"]
-    assert "workflow_dispatch" in on
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
+    assert set(on) == {"workflow_dispatch"}
+    assert set(on["workflow_dispatch"]["inputs"]) == {"pr", "replay_pr737", "expected_head", "expected_base"}
     job = knowledge["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "github.actor == github.event.repository.owner.login" in job["if"]
     checkout = next(step for step in job["steps"] if step.get("name") == "Checkout trusted main")
     assert checkout["with"]["ref"] == "${{ github.sha }}"
     assert checkout["with"]["persist-credentials"] is False
-    assert "pull_request" not in str(checkout["with"]["ref"])
 
 
 def test_knowledge_binds_target_producer_to_base_but_ingests_associated_candidate():
     job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
     condition = job["if"]
-    assert "github.event.workflow_run.pull_requests[1] == null" in condition
-    assert "github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id" in condition
-    assert "github.event.workflow_run.pull_requests[0].base.ref == 'main'" in condition
-    assert "github.event.workflow_run.event == 'pull_request_target'" in condition
-    assert "github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha" in condition
+    assert "inputs.pr == '863'" in condition
+    assert "inputs.expected_base == github.sha" in condition
+    assert "github.run_attempt == '1'" in condition
     step = next(step for step in job["steps"] if step.get("id") == "ingest")
-    assert step["env"]["EVENT_HEAD"] == "${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}"
-    assert '--expected-head "$EVENT_HEAD"' in step["run"]
+    assert step["env"]["EXPECTED_HEAD"] == "${{ inputs.expected_head }}"
+    assert step["env"]["EXPECTED_BASE"] == "${{ inputs.expected_base }}"
+    assert '--pr "$BACKFILL_PR" --expected-head "$EXPECTED_HEAD" --expected-base "$EXPECTED_BASE"' in step["run"]
 
 
 def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
@@ -153,7 +149,7 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     producer_events = triggers(producer)
     consumer_events = triggers(consumer)
     assert "pull_request_target" not in producer_events
-    assert "Hunter Governance Review" in producer_events["workflow_run"]["workflows"]
+    assert set(producer_events) == {"workflow_dispatch"}
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
     admission = consumer["jobs"]["controller"]["if"]
@@ -168,22 +164,16 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
 
 
 def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
-    """Issue #588 recurrence: fresh owner disposition must not wait ten minutes.
-
-    GitHub schedules are best-effort; this is a bounded recovery cadence, not
-    proof of immediate wakeup or authority to bypass the signed ledger.
-    """
+    """During the one-shot Bootstrap, no scheduled or general producer may start."""
     workflow = load("hunter-issue-agent-knowledge.yml")
-    on = triggers(workflow)
-    assert on["schedule"] == [{"cron": "*/5 * * * *"}]
-    assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Governance Review"}
+    assert set(triggers(workflow)) == {"workflow_dispatch"}
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert job["permissions"]["contents"] == "write"
     assert job["permissions"]["checks"] == "write"
     assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "github.event_name == 'workflow_dispatch'" in job["if"]
 
 
 def test_direct_sweeps_and_reconcile_recovery_are_bounded_and_offset():

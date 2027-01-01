@@ -785,3 +785,48 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
         ]
     else:
         assert not calls.exists()
+
+
+@pytest.mark.parametrize(
+    ("pr", "head", "base", "event", "expected"),
+    [
+        ("863", "a" * 40, "b" * 40, "workflow_dispatch", True),
+        ("863", "a" * 39, "b" * 40, "workflow_dispatch", False),
+        ("863", "a" * 40, "", "workflow_dispatch", False),
+        ("863", "a" * 40, "b" * 40, "schedule", False),
+        ("824", "a" * 40, "b" * 40, "workflow_dispatch", False),
+        ("836", "a" * 40, "b" * 40, "workflow_dispatch", False),
+    ],
+)
+def test_bootstrap_exact_receipt_dispatch_never_falls_back_to_inventory(tmp_path, pr, head, base, event, expected):
+    import os
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    content = yaml.safe_load(Path(".github/workflows/hunter-issue-agent-knowledge.yml").read_text())
+    script = next(step["run"] for step in content["jobs"]["knowledge-ingest"]["steps"] if step.get("id") == "ingest")
+    executable = tmp_path / "python"
+    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
+    executable.chmod(0o755)
+    calls = tmp_path / "calls"
+    env = {
+        **os.environ,
+        "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        "CALLS": str(calls),
+        "BACKFILL_PR": pr,
+        "EXPECTED_HEAD": head,
+        "EXPECTED_BASE": base,
+        "GITHUB_EVENT_NAME": event,
+        "GITHUB_SHA": "b" * 40,
+        "REPLAY_PR737": "false",
+    }
+    result = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True)
+    assert (result.returncode == 0) is expected
+    if expected:
+        assert calls.read_text().splitlines() == [
+            f"scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr 863 --expected-head {head} --expected-base {base}"
+        ]
+    else:
+        assert not calls.exists()

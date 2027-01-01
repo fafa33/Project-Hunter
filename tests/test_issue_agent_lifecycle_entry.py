@@ -284,6 +284,101 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
         assert bool(writes) is (expected == "affected_pr_numbers=561")
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "foreign",
+        "bad-base",
+        "before-append",
+        "after-append",
+        "verdict-failed",
+        "transport-failed",
+        "no-target",
+    ],
+)
+def test_bootstrap_exact_receipt_target_fails_closed_without_other_prs(tmp_path, monkeypatch, case):
+    import copy
+    from types import SimpleNamespace
+
+    import hunter_collect_learning_observations as collector
+    import hunter_collect_sonar_observations as sonar_collector
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    repo = {"id": 1292945327, "full_name": "fafa33/Project-Hunter"}
+    head, base = "a" * 40, "b" * 40
+    original = {
+        "number": 863,
+        "state": "open",
+        "head": {"sha": head, "repo": repo},
+        "base": {"sha": base, "ref": "main", "repo": repo},
+    }
+    paths, appends, publications = [], [], []
+
+    def get(path):
+        assert path == "/repos/fafa33/Project-Hunter/pulls/863", path
+        paths.append(path)
+        pull = copy.deepcopy(original)
+        if case == "foreign":
+            pull["head"]["repo"]["id"] = 2
+        if case == "bad-base" or (case == "before-append" and len(paths) == 2):
+            pull["base"]["sha"] = "c" * 40
+        if case == "after-append" and len(paths) == 3:
+            pull["head"]["sha"] = "d" * 40
+        return control.Read("ok", pull)
+
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "github-output"))
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_args: SimpleNamespace(recorded_by=lambda: {}))
+    monkeypatch.setattr(lifecycle, "_github", lambda *_args: SimpleNamespace(get=get))
+    monkeypatch.setattr(lifecycle, "_secret", lambda *_args: "fixture")
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_args: None)
+    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
+    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
+    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
+    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
+    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
+    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: (appends.append(True) or "a" * 40, None, 0))
+    monkeypatch.setattr(
+        knowledge,
+        "receipt_verdict",
+        lambda *_args, **_kwargs: (
+            ("failure", "missing receipt") if case == "verdict-failed" else ("success", "verified")
+        ),
+    )
+    monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
+
+    def publish(*_args, **_kwargs):
+        publications.append(True)
+        if case == "transport-failed":
+            raise RuntimeError("unavailable check transport")
+        return True
+
+    monkeypatch.setattr(lifecycle, "_publish_knowledge_receipt_check", publish)
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=repo["id"], trust=None)
+    argv = ["knowledge-ingest", "--expected-head", head, "--expected-base", base]
+    if case != "no-target":
+        argv += ["--pr", "863"]
+    args = lifecycle._parser().parse_args(argv)
+    if case == "valid":
+        assert lifecycle.cmd_knowledge_ingest(cfg, args) == 0
+        assert len(paths) == 3 and appends == [True] and publications == [True]
+    else:
+        with pytest.raises(lifecycle.LifecycleRefused):
+            lifecycle.cmd_knowledge_ingest(cfg, args)
+        assert publications == ([True] if case in {"verdict-failed", "transport-failed"} else [])
+        assert appends == ([True] if case in {"after-append", "verdict-failed", "transport-failed"} else [])
+        if case == "no-target":
+            assert not paths
+
+
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64
 COMMANDS = {
     "check-executor-retirement": ["--hosted-primary"],

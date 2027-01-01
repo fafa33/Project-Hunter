@@ -1,39 +1,26 @@
 name: Hunter / Issue Agent Knowledge
 
-# ADR 0039 L1/L3.1: the fast path of the review -> knowledge -> prevention loop. Review events run the
-# existing read-only "Hunter Knowledge Learning" workflow on the PR's merge ref, where the main-only control
-# environment correctly refuses secrets. This workflow therefore runs on trusted main when that workflow
-# completes (and on a schedule, and by owner dispatch with no payload relay), reads the authenticated
-# reviewer threads for open PRs, and appends each new finding exactly once -- with its deterministic family
-# mapping when one exists -- to the anchored knowledge ledger that DPM overlays before any later task.
-# ADR 0039 L11 (Issue #527): it also publishes the "Hunter Knowledge Receipt" commit status, a
-# transport of the fast-path receipt verdict already derived from that signed ledger append --
-# never an independent proof authority. This workflow itself is still not a required check (not
-# something a PR's own checks wait on completing); Hunter Merge Readiness is the only consumer of
-# the status it publishes, and only once that status exists for the exact head under evaluation.
-# Inert until S6 (MISSING_CONFIGURATION).
-
+# Protected code-only Bootstrap for #532 / PR #863. The existing signing
+# role and producer are unchanged, but only the owner-authenticated one-shot
+# exact target may run while legacy lifecycle authority remains suspended.
+# No automatic trigger, general inventory or other PR can reach the Writer.
 on:
-  # Never write the signed ledger from pull_request_target: GitHub reports its
-  # head_branch/head_sha as the candidate PR, which fails main-only run provenance.
-  # The existing trusted workflow_run, schedule and owner dispatch are the write lane.
-  workflow_run:
-    workflows:
-      - Hunter Governance Review
-    types:
-      - completed
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       pr:
-        description: >-
-          Optional merged PR for bounded historical finding backfill (579, 581 or 582), or the
-          owner-approved #577 positive-outcome backfill (703, ADR 0039 L2 D3, Issue #705)
-        required: false
+        description: "Owner-authorized #863 only during protected Bootstrap"
+        required: true
         type: number
+      expected_head:
+        description: "Exact approved live PR #863 candidate SHA"
+        required: true
+        type: string
+      expected_base:
+        description: "Exact approved live PR #863 Base and protected workflow revision"
+        required: true
+        type: string
       replay_pr737:
-        description: "Issue 586 owner-authorized replay of the eight pinned PR 737 findings only; no finding proof inferred"
+        description: "Historical dispatch is unavailable during Bootstrap"
         required: false
         default: false
         type: boolean
@@ -50,20 +37,13 @@ jobs:
     name: knowledge-ingest
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_run' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.pull_requests[0].number > 0 &&
-        github.event.workflow_run.pull_requests[1] == null &&
-        github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
-        github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
-        ((github.event.workflow_run.event == 'pull_request_target' &&
-          github.event.workflow_run.pull_requests[0].base.sha == github.event.workflow_run.head_sha) ||
-         (github.event.workflow_run.event != 'pull_request_target' &&
-          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha)) &&
-        github.event.workflow_run.name == 'Hunter Governance Review' &&
-        github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml') ||
-       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      github.repository == 'fafa33/Project-Hunter' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == '1' &&
+      github.actor == github.event.repository.owner.login &&
+      github.triggering_actor == github.actor &&
+      inputs.pr == '863' && inputs.replay_pr737 == false &&
+      inputs.expected_head != '' && inputs.expected_base == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: hunter-issue-agent-control
@@ -92,13 +72,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           BACKFILL_PR: ${{ inputs.pr || '' }}
-          EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
-          EVENT_HEAD: ${{ github.event.workflow_run.pull_requests[0].head.sha || '' }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_BASE: ${{ inputs.expected_base }}
           REPLAY_PR737: ${{ inputs.replay_pr737 || false }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            [[ "$EVENT_PR" =~ ^[1-9][0-9]{0,9}$ && "$EVENT_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
-            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$EVENT_PR" --expected-head "$EVENT_HEAD"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$BACKFILL_PR" == "863" ]]; then
+            [[ "$REPLAY_PR737" == "false" && "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ &&
+               "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_BASE" == "$GITHUB_SHA" ]] || exit 1
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$BACKFILL_PR" --expected-head "$EXPECTED_HEAD" --expected-base "$EXPECTED_BASE"
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737
@@ -114,7 +95,8 @@ jobs:
               *) echo "Unsupported historical PR scope" >&2; exit 1 ;;
             esac
           else
-            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest
+            echo "No authorized exact Bootstrap target" >&2
+            exit 1
           fi
 
       # Issue #794 / DFF-063: this default-branch run has no pull_requests
