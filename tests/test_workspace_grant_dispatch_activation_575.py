@@ -40,6 +40,7 @@ def test_authorize_prepare_fails_closed_without_checkpoint(tmp_path, monkeypatch
     fake_trigger.sign_authorization = lambda *a, **k: SimpleNamespace(to_json=lambda: "{}")
     fake_trigger.load_signing_key = lambda *_a, **_k: key
     monkeypatch.setitem(__import__("sys").modules, "hunter_issue_agent_trigger", fake_trigger)
+    monkeypatch.setattr(lc.fallback_policy, "hosted_issue_primary_is_permitted", lambda: True)
     monkeypatch.setattr(lc, "_export_public_trust", lambda *_a, **_k: None)
     monkeypatch.setattr(lc, "_github", lambda *_a, **_k: object())
     monkeypatch.setattr(lc, "_require_anchors", lambda *_a, **_k: None)

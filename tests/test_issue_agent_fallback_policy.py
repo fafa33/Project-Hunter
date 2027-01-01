@@ -97,8 +97,11 @@ def test_hosted_retirement_is_checked_before_setup_sealing_and_fallback():
         (root / ".github/workflows/hunter-issue-agent-trigger.yml").read_text(),
         Loader=yaml.BaseLoader,
     )
+    # Authorizer enforces retirement in its dispatch branch before signing/sealing; scope-only needs no executor.
+    assert not any(
+        "check-executor-retirement" in step.get("run", "") for step in workflow["jobs"]["authorize"]["steps"]
+    )
     environments = {
-        "authorize": ("--hosted-primary", "Mint, verify, compile and seal (no durable write)", 1),
         "execute": ("--hosted-primary", "Install legacy model client", 1),
         "resume-bind": ("--codex-fallback", "Claim the pending resume nonce by CAS", 0),
     }

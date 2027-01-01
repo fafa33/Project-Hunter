@@ -681,6 +681,7 @@ def test_delegated_recovery_scope_uses_actual_git_change_not_owner_label(tmp_pat
     monkeypatch.setenv("GITHUB_EVENT_NAME", "issues")
     monkeypatch.setenv("GITHUB_ACTOR", cfg.owner_login)
     monkeypatch.setenv(trigger.SIGNING_KEY_ENV, key.private_bytes_raw().hex())
+    monkeypatch.setattr(lifecycle.fallback_policy, "hosted_issue_primary_is_permitted", lambda: False)
     monkeypatch.setattr(lifecycle.authorize, "prepare", lambda *a, **k: pytest.fail("scope decision dispatched"))
     assert (
         lifecycle.cmd_authorize_prepare(cfg, SimpleNamespace(event=str(event_file), document=None, out_dir=str(out)))
