@@ -4448,7 +4448,8 @@
         "issuecomment-8107684152",
         "Issue #532 comment 8124991505: legacy race injection ignored verified_knowledge and old Reader workflow expected Writer SSH. Preserve actual signed-receipt forwarding, compare-before-replace and read-only handoff contract.",
         "Issue #532 comment 8136326339: candidate 6cdc447a exact canonical pre-push reached inherited Sonar consumer fixture; SimpleNamespace omitted receipt_v2_transport_only and raised AttributeError at verified_receipt_at_head. The canonical typed Finding/KnowledgeView preserve the original five verdict assertions and reject transport-only receipt; do not infer absent authority as verified or weaken production. The existing Sonar producer-to-consumer selector remains required through PO-794 and DFF-057.",
-        "PR #863 Codex 5119139770 at 3fcc3c86: two independently signed scoped proposals from one registry snapshot failed when the second was re-extracted against the first proposal output. Verify the whole batch against the immutable signed snapshot before accumulation; preserve exact identity, replay and atomicity."
+        "PR #863 Codex 5119139770 at 3fcc3c86: two independently signed scoped proposals from one registry snapshot failed when the second was re-extracted against the first proposal output. Verify the whole batch against the immutable signed snapshot before accumulation; preserve exact identity, replay and atomicity.",
+        "PR #863 run 53211399160 at c1f1b997: forged historical replay flag on a scheduled stale-only run reached the refresh branch because the schedule guard omitted replay/target exclusion. Require false replay and empty historical input; existing exact historical-scope regression and stale-only recovery both pass."
       ],
       "title": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt"
     },

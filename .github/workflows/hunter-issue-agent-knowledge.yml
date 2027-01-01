@@ -114,6 +114,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --native-event
           elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            [[ "$REPLAY_PR737" == "false" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --refresh-stale
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
