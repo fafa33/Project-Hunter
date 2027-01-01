@@ -252,44 +252,57 @@ SQLite transaction, never as an active grant. A fresh lease token is mandatory. 
 independent owner signature, exclusive handoff, replay rejection and input
 containment are unchanged. This recovery does not approve Push, Merge or
 authority deployment.
-### Owner delegation is independent of the short Writer lease
+### Protected code-only Bootstrap: durable mission authority and exclusive sessions
 
-The existing owner signature may explicitly bind a durable project mandate in
-its authenticated checkpoint, rather than authorize routine checkpoint changes
-one at a time. The protected authority recognizes only the exact signed
-repository, stable principal, allowed local capabilities and reserved owner
-actions. An independently accepted, owner-installed `project-delegation.json`
-in the existing private authority root holds the original signed recovery grant
-plus the raw checkpoint (base64). A signature on a normal recovery record does
-not imply delegation. The record's digest is a `project-delegation:` authorization
-reference, not proof of an individual task's tree, scope or candidate result.
+The owner can sign the scoped, revocable mission mandate once. It is not a
+short Writer lease and cannot itself substitute for an exact task checkpoint.
+The already signed recovery grant and its raw authenticated checkpoint are
+verified against the pinned owner key; the mandate binds the exact repository,
+mission, principal, capabilities and reserved owner actions. The independently
+accepted, owner-installed `project-delegation.json` in the existing private
+authority root holds that proof. A normal recovery signature is not delegation.
+Removing the active proof revokes continued delegated admission and renewal.
 
-The configured trusted issuer continues to verify the existing signed Authorizer
-and durable ledger for every new task; the resulting Grant separately binds
-Issue, exact Base/HEAD, authorization identity and branch. No candidate can
-choose its own scope or claim an owner action by supplying the reference.
-The existing SQLite authority seals the reference into its grant row, refuses
-issuance or renewal if the owner-controlled mandate is missing or changed,
-and retains sealed historical rows. The short exclusive lease, fresh token,
-fencing and publication protections are unchanged. Removing the active mandate
-from the protected root revokes delegated grants on the next authenticated read
-or renewal; no new authority or service is required.
+The existing authority retains a single sealed row and atomically archives each
+predecessor while incrementing the fence and rotating its session token. The
+mission principal remains the stable authorization identity, not a particular
+agent, model, provider or process. A replaced Writer session may return with a
+fresh token and fence; no previous session may write or renew after handoff.
+The existing verifier must affirm actual Git lineage, exact checkpoint/scope,
+and workspace quiescence. An active/uncertain checkout or wider scope fails
+closed. The previous token is stored in the shared protected authority root,
+not in an individual agent's memory; a replacement does not require the prior
+agent to be running. For a live cooperative handoff this same token and idle
+workspace prove a safe transfer. For an expired session the protected shared
+checkpoint and token allow recovery without a new owner signature.
 
-For a local task whose existing checkpoint binds a canonical scope digest,
-the same recovery transaction also accepts an explicit delegated continuation
-document containing the prior lease-token file, previous checkpoint file,
-and unchanged scope file. All are contained in the trusted recovery root.
-The existing protected verifier checks the authenticated predecessor, actual
-Git ancestry, remote and local lineage, no active checkout holder, actual
-changed paths and exact non-expanding editable scope before atomically rotating
-the token and fence. An unknown prior scope, dirty/untracked outside-scope path,
-foreign principal, revoked proof, or stale token fails closed. A native dispatch
-reference alone is not evidence of its prior local editable scope and cannot
-be used to bypass that check.
+The existing `--recover` operation accepts the prior token file, preceding
+checkpoint and unchanged scope evidence in the same private input root.
+Actual Git changes must be covered by the signed scope, and every authoritative
+checkpoint retains its own digest. The owner mandate is sealed separately in
+the grant row. The original signed owner recovery path stays available for
+owner-only changes of scope or emergency recovery; no new authority or service
+is established. Owner Merge, expansion of authority and revocation remain
+reserved. This Bootstrap resolves the circular dependence for the anchored
+mission. Native initial-issuance and handoff consumers must use the same
+independently authorized checkpoint contract before claiming general task
+delegation; the standing proof is not a dispatch checkpoint.
 
-Installation/activation of the signed delegation remains an independent
-owner-authorized operation after protected code acceptance. This code change is
-not itself a deployment, a grant, a Push or Merge authorization.
+An owner-approved scope transition is not a new task or Writer. The existing
+protected Issue Authorizer signs the owner's exact label event and scope-only
+request using its existing K_AUTH, without compiling, claiming execution or
+dispatching a model. The same recovery operation independently retrieves the
+exact successful protected run artifact, verifies the existing pinned issuer
+signature and the still-current owner decision, and binds the prior fence,
+checkpoint, HEAD, stable task, branch, Base and exact successor scope/edit
+paths. Only then may the existing transaction advance the scope digest,
+checkpoint and fence while preserving the original revocable project mandate.
+A prior or foreign proof cannot widen scope; no new owner signature or grant
+authority is created. The owner performs the native approval only when actual
+scope changes, never for renewal or same-scope recovery.
+
+Acceptance of protected code and activation are separate. No live authority
+change, new grant, Push or Merge is authorized by this source change.
 
 Both recovery inputs must be canonical regular files inside the trusted
 authority database directory, or inside an explicit host-provisioned

@@ -20,6 +20,7 @@ is the machine-readable form of that ownership split.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -489,7 +490,83 @@ def enforce_credential_free_candidate_safety(lines: Iterable[str]) -> int:
     return 0
 
 
+def _local_push_completion(root: Path, head: str, updates: list[tuple[str, str, str]], *, record: bool = False) -> bool:
+    """Consume only the existing signed terminal DPM root, not a second proof authority."""
+    from hunter_ci_impact import preventive_environment
+
+    try:
+        signer = receipts.preventive_signer(root, head)
+        if signer is None:
+            return False
+        document, writer = receipts.open_preventive_checkpoint(root, signer)
+        if document is None:
+            return False
+        current = document.get("current")
+        prior_env = document.get("environment_state")
+        if not isinstance(current, dict) or not isinstance(prior_env, dict):
+            return False
+        plan = current.get("plan")
+        units = current.get("units")
+        if not isinstance(plan, dict) or not isinstance(units, dict) or not isinstance(plan.get("packages"), dict):
+            return False
+        base = provenance.resolve_governed_base(head)
+        tree = receipts.preventive_content_identity(root)
+        definition = receipts.definition_identity(root)
+        environment = receipts.preventive_environment_snapshot(preventive_environment(), root, prior_env)["identity"]
+        workspace = hashlib.sha256(
+            (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
+        ).hexdigest()
+        if (
+            document.get("workspace") != workspace
+            or current.get("state") != "passed"
+            or current.get("head") != head
+            or current.get("tree") != tree
+            or document.get("base") != base
+            or prior_env.get("terminal_stable") != "yes"
+            or plan.get("head") != head
+            or plan.get("base") != base
+            or plan.get("tree") != tree
+            or plan.get("definition") != definition
+            or plan.get("environment") != environment
+            or receipts.preventive_unit_digest(plan) != current.get("plan_sha256")
+            or set(units) != set(plan["packages"])
+            or any(
+                not isinstance(row, dict) or row.get("outcome") not in {"executed", "reused"} for row in units.values()
+            )
+        ):
+            return False
+        expected = {
+            "head": head,
+            "tree": tree,
+            "base": base,
+            "definition": definition,
+            "environment": environment,
+            "plan_sha256": current["plan_sha256"],
+            "updates": [list(item) for item in sorted(updates)],
+            "mode": NORMAL_MODE,
+        }
+        if not record:
+            return current.get("local_push_completion") == expected
+        # Only the existing complete normal pre-push path calls record=True,
+        # after all mandatory local gates AND signed DPM packages passed.
+        current["local_push_completion"] = expected
+        return receipts.store_preventive_checkpoint(root, document, signer, writer, set(), set(), True)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        receipts.ValidationEvidenceUnavailable,
+        subprocess.SubprocessError,
+    ):
+        return False
+
+
 def enforce_pre_push(lines: Iterable[str]) -> int:
+    # Routing information is not a test/runtime input or proof. It can only
+    # require the existing signed completion; it never grants an exemption.
+    transport_phase = os.environ.pop("HUNTER_PUSH_TRANSPORT_PHASE", "") == "1"
+    prevalidate = os.environ.pop("HUNTER_PUSH_PREVALIDATE", "") == "1"
     push_lines = list(lines)
     updates = _parse_updates(push_lines)
     if not updates:
@@ -529,6 +606,27 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     # This is advisory; the hosted review authority still verifies its own evidence.
     report_pre_ready_review_state(before_head, updates)
 
+    if mode == NORMAL_MODE and _local_push_completion(repo_root, before_head, updates):
+        # Live signature, ref, GitHub contract and review checks still run.
+        # The original hook remains the sole admission path.
+        _require_clean_tree()
+        if _run_git("rev-parse", "HEAD") != before_head:
+            return 2
+        _require_exact_head(updates, before_head)
+        require_current_review_request_if_present(before_head, updates)
+        print(f"[Hunter Pre-Push] PASS: authenticated local completion for exact HEAD {before_head}")
+        return 0
+    if transport_phase:
+        print(
+            "[Hunter Pre-Push] BLOCKED: no exact signed local completion; validate outside the transport",
+            file=sys.stderr,
+        )
+        return 2
+    if prevalidate and (mode != NORMAL_MODE or receipts.preventive_signer(repo_root, before_head) is None):
+        # No body has executed. The launcher retains the original full hook for
+        # modes without the existing signed reusable completion contract.
+        return 75
+
     if mode == TESTS_FIRST_RED_MODE:
         returncode = subprocess.run(
             _preflight_command(mode), check=False, env=_test_subprocess_environment()
@@ -561,6 +659,11 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
 
     report_full_repository_proof_ownership(repo_root, after_head, mode)
     require_current_review_request_if_present(after_head, updates)
+    if mode == NORMAL_MODE:
+        recorded = _local_push_completion(repo_root, after_head, updates, record=True)
+        if prevalidate and not recorded:
+            print("[Hunter Pre-Push] BLOCKED: completed validation could not seal exact local proof", file=sys.stderr)
+            return 2
     print(f"[Hunter Pre-Push] PASS: exact HEAD {after_head} passed the {_lane_label(mode)}")
     return 0
 

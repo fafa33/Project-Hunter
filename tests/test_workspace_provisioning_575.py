@@ -232,7 +232,9 @@ def test_project_delegation_reuses_one_signature_only_for_verified_principal_and
         },
         sort_keys=True,
     )
-    reference = verify_project_delegation(proof.encode(), owner.public_key()).reference
+    mandate = verify_project_delegation(proof.encode(), owner.public_key())
+    assert mandate.anchor == anchor
+    reference = "project-delegation:" + mandate.digest
     for issue in (575, 587):
         auth = "hunter-issue-agent-authorization-v1:" + hashlib.sha256(str(issue).encode()).hexdigest()
         base = "e" * 40
@@ -246,11 +248,11 @@ def test_project_delegation_reuses_one_signature_only_for_verified_principal_and
             task_scope=scope,
             owner_key=owner.public_key(),
             now=now,
-            issuer_instance=anchor.lease_owner,
         )
-        verify_initial_checkpoint(proof, **args)
+        # The verified standing mandate is not a task's concrete checkpoint.
+        # Native issue/branch/scope binding requires independent evidence.
         with pytest.raises(WorkspaceAuthorityMismatch):
-            verify_initial_checkpoint(proof, **{**args, "issuer_instance": "foreign"})
+            verify_initial_checkpoint(proof, **args)
         with pytest.raises(WorkspaceAuthorityMismatch):
             verify_initial_checkpoint(proof, **{**args, "repository": "other/repository"})
         with pytest.raises(WorkspaceAuthorityMismatch):

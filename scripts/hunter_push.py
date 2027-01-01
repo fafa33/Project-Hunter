@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import venv
 from pathlib import Path
 
@@ -80,8 +81,64 @@ def main(argv: list[str]) -> int:
             print(f"Hunter local validation refused: {exc}", file=sys.stderr)
             return 70
     else:
-        command = ["git", "push", *argv]
+        # Keep the actual long hook execution outside the lifetime of the
+        # publishing socket. Git still invokes its original bound pre-push
+        # hook on the real transport; only its independently signed terminal
+        # proof may eliminate repeated validation there.
+        if len(argv) != 2 or not (argv[1] == "HEAD" or argv[1].startswith("HEAD:")):
+            # Keep the existing canonical hook for non-splittable Git modes.
+            return run_git(["git", "push", *argv], root, env)
+        try:
+            remote, update = publication_update(argv, root, env)
+            with tempfile.TemporaryDirectory(prefix="hunter-push-update-") as directory:
+                updates = Path(directory) / "update"
+                updates.write_text(update, encoding="utf-8")
+                command = local_hook_command([remote, str(updates)], root, env)
+                validated = run_git(command, root, {**env, "HUNTER_PUSH_PREVALIDATE": "1"})
+            if validated == 75:
+                # The hook refused to split before running any validation body.
+                # Preserve the existing independently repairable full-hook path.
+                return run_git(["git", "push", *argv], root, env)
+            if validated:
+                return validated
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"Hunter publication refused: {exc}", file=sys.stderr)
+            return 70
+        transport_env = {**env, "HUNTER_PUSH_TRANSPORT_PHASE": "1"}
+        return run_git(["git", "push", *argv], root, transport_env)
     return run_git(command, root, env)
+
+
+def publication_update(argv: list[str], root: Path, env: dict[str, str]) -> tuple[str, str]:
+    """Obtain the exact single branch advertisement using a short read-only connection."""
+    if len(argv) != 2 or not (argv[1] == "HEAD" or argv[1].startswith("HEAD:")):
+        raise ValueError("use an exact single non-force update: <remote> HEAD:refs/heads/<branch>")
+    remote = argv[0]
+    if remote.startswith("-") or not remote:
+        raise ValueError("invalid push remote")
+
+    def read(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=root, env=env, text=True, timeout=30).strip()
+
+    target = read("symbolic-ref", "HEAD") if argv[1] == "HEAD" else argv[1].split(":", 1)[1]
+    if not target.startswith("refs/"):
+        target = "refs/heads/" + target
+    if not target.startswith("refs/heads/"):
+        raise ValueError("only a branch publication is permitted")
+    read("check-ref-format", target)
+    head = read("rev-parse", "HEAD")
+    rows = read("ls-remote", "--refs", remote, target).splitlines()
+    if len(rows) > 1:
+        raise ValueError("ambiguous remote branch")
+    remote_head = "0" * 40
+    if rows:
+        fields = rows[0].split()
+        if len(fields) != 2 or fields[1] != target:
+            raise ValueError("remote branch identity differs")
+        remote_head = fields[0]
+    if not all(re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (head, remote_head)):
+        raise ValueError("unavailable exact branch identity")
+    return remote, f"HEAD {head} {target} {remote_head}\n"
 
 
 def local_hook_command(argv: list[str], root: Path, env: dict[str, str]) -> list[str]:
@@ -106,9 +163,23 @@ def local_hook_command(argv: list[str], root: Path, env: dict[str, str]) -> list
         text=True,
         check=False,
     )
-    if result.returncode or not result.stdout.strip():
-        raise ValueError("remote push URL unavailable")
-    return ["git", "hook", "run", f"--to-stdin={updates}", "pre-push", "--", remote, result.stdout.strip()]
+    url = result.stdout.strip()
+    if result.returncode or not url:
+        # An explicit canonical Github URL is already a supported Git push
+        # destination. Bind it to the same configured repository.
+        def slug(value: str) -> str | None:
+            match = re.fullmatch(
+                r"(?:https://github\.com/|git@github\.com:)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\.git", value
+            )
+            return match.group(1) if match else None
+
+        origin = subprocess.check_output(
+            ["git", "remote", "get-url", "--push", "origin"], cwd=root, env=env, text=True, timeout=10
+        ).strip()
+        if slug(remote) is None or slug(remote) != slug(origin):
+            raise ValueError("remote push URL unavailable or differs from canonical origin")
+        url = remote
+    return ["git", "hook", "run", f"--to-stdin={updates}", "pre-push", "--", remote, url]
 
 
 def run_git(command: list[str], root: Path, env: dict[str, str]) -> int:

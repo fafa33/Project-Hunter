@@ -159,6 +159,7 @@ def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path
         sort_keys=True,
     ).encode()
     mandate = verify_project_delegation(proof, owner.public_key())
+    assert mandate.anchor == anchor
     backend = WorkspaceSQLiteBackend(root / "registry.sqlite", authority_key=b"k" * 32, owner_key=owner.public_key())
     backend.issue_exclusive(anchor)
     active = root / "project-delegation.json"
@@ -208,25 +209,130 @@ def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path
             verify_workspace=verify,
             previous_lease_token="previous",
         )
-    newdir = tmp_path / "other"
-    newdir.mkdir()
-    other = replace(
+    # Writer B holds fence 2. A's old session is fenced even though
+    # the stable project principal is still authorized for future work.
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=anchor.lease_owner, lease_token="previous", now=now)
+    returned = replace(
         successor,
-        issue=533,
-        workspace=str(newdir),
-        branch="issue-533-proof",
-        head_sha=anchor.base_sha,
-        task_scope_digest="4" * 64,
-        checkpoint=mandate.reference,
-        fencing=1,
-        next_action="dispatch",
+        head_sha="1" * 40,
+        checkpoint="2" * 64,
+        fencing=3,
+        lease_token_digest=hashlib.sha256(b"returning-A").hexdigest(),
     )
-    backend.issue_exclusive(other)
-    assert backend.read_grant(533) == other
+
+    # A cannot take over while B is still using the workspace.
+    def busy(candidate, previous):
+        assert candidate == returned and previous == successor
+        raise WorkspaceAuthorityMismatch("workspace writer still active")
+
+    with pytest.raises(WorkspaceAuthorityMismatch, match="still active"):
+        backend.recover_exclusive(
+            returned,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=busy,
+            previous_lease_token="new",
+        )
+    assert backend.read_grant(532) == successor
+
+    def idle(candidate, previous):
+        assert candidate == returned and previous == successor
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            replace(returned, lease_owner="unapproved-principal"),
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=idle,
+            previous_lease_token="new",
+        )
+    backend.recover_exclusive(
+        returned,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=idle,
+        previous_lease_token="new",
+    )
+    assert backend.read_grant(532) == returned
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="new", now=now)
+    # A revived session renews automatically through the existing API; it
+    # never obtains a new owner signature. Historical sealed rows survive.
+    backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="returning-A", now=now)
+    returned = backend.read_grant(532)
+    assert returned.fencing == 3
+    with backend._connect() as conn:
+        assert conn.execute("SELECT fence FROM workspace_grant_history WHERE issue=532 ORDER BY fence").fetchall() == [
+            (1,),
+            (2,),
+        ]
+    # The durable mandate can never masquerade as a task checkpoint.
+    with pytest.raises(WorkspaceAuthorityMismatch, match="not an execution checkpoint"):
+        backend.issue_exclusive(
+            replace(
+                returned,
+                issue=533,
+                workspace=str(tmp_path / "other"),
+                checkpoint="project-delegation:" + mandate.digest,
+                fencing=1,
+            )
+        )
+    # The same sealed lineage may advance scope only through the protected
+    # verifier; no repeated owner signature, no new active row or authority.
+    expanded = replace(
+        returned,
+        task_scope_digest="3" * 64,
+        checkpoint="4" * 64,
+        fencing=4,
+        lease_token_digest=hashlib.sha256(b"expanded").hexdigest(),
+    )
+
+    def verify_expanded(candidate, prior):
+        assert candidate == expanded and prior == returned
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            expanded,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify_expanded,
+            previous_lease_token="returning-A",
+        )
+
+    def refuse_scope(candidate, prior):
+        verify_expanded(candidate, prior)
+        raise WorkspaceAuthorityMismatch("unverified scope")
+
+    with pytest.raises(WorkspaceAuthorityMismatch, match="unverified scope"):
+        backend.recover_exclusive(
+            expanded,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify_expanded,
+            previous_lease_token="returning-A",
+            verify_scope_transition=refuse_scope,
+        )
+    assert backend.read_grant(532) == returned
+    backend.recover_exclusive(
+        expanded,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=verify_expanded,
+        previous_lease_token="returning-A",
+        verify_scope_transition=verify_expanded,
+    )
+    assert backend.read_grant(532) == expanded
+    with backend._connect() as conn:
+        assert conn.execute("SELECT fence FROM workspace_grant_history WHERE issue=532 ORDER BY fence").fetchall() == [
+            (1,),
+            (2,),
+            (3,),
+        ]
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=expanded.lease_owner, lease_token="returning-A", now=now)
     active.unlink()
     with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
         backend.read_grant(532)
     with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
-        backend.renew_owned_lease(issue=533, owner=other.lease_owner, lease_token="new", now=now)
-    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
-        backend.issue_exclusive(replace(other, issue=534, workspace=str(tmp_path / "third")))
+        backend.renew_owned_lease(issue=532, owner=expanded.lease_owner, lease_token="expanded", now=now)

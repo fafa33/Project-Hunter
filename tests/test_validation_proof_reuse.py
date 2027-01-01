@@ -1787,6 +1787,38 @@ def test_532_local_definition_compatibility_requires_unchanged_execution_and_exa
     git("commit", "-m", "actual invocation changed")
     assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
 
+    # An opaque-partition refinement may evolve structurally without revoking
+    # identical body execution. It is not a trusted helper-name exemption.
+    before = (
+        "from __future__ import annotations\n"
+        "def _refine_opaque_functional_partitions(): return (1,)\n"
+        "def _local_preventive_manifests(): return _refine_opaque_functional_partitions()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(before)
+    git("add", ".")
+    git("commit", "-m", "signed opaque refinement definition")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    after = before.replace("return (1,)", "return (1, 2)")
+    path.write_text(after)
+    git("add", ".")
+    git("commit", "-m", "changed only independent plan partition")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(
+        after.replace(
+            "def _execute_selector_batch(): return 1",
+            "def _execute_selector_batch(): return _refine_opaque_functional_partitions()",
+        )
+    )
+    git("add", ".")
+    git("commit", "-m", "execution consumes changed partition helper")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return (1, 2)", "globals()['executor'] = None; return (1, 2)"))
+    git("add", ".")
+    git("commit", "-m", "partition helper mutates native execution")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
 
 def test_532_local_signed_package_survives_proven_selection_definition_migration(tmp_path, monkeypatch):
     import hunter_ci_impact as impact

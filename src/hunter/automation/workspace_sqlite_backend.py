@@ -32,7 +32,6 @@ def recovery_payload(grant: WorkspaceGrant) -> bytes:
     ).encode("ascii")
 
 
-PROJECT_DELEGATION_REFERENCE_PREFIX = "project-delegation:"
 _PROJECT_DELEGATION_DOMAIN = "hunter-owner-project-delegation-intent-v1"
 _PROJECT_CAPABILITIES = frozenset(
     {
@@ -59,10 +58,6 @@ class ProjectDelegation:
 
     anchor: WorkspaceGrant
     digest: str
-
-    @property
-    def reference(self) -> str:
-        return PROJECT_DELEGATION_REFERENCE_PREFIX + self.digest
 
 
 def _unique_json_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -172,6 +167,8 @@ class WorkspaceSQLiteBackend:
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
             return None
+        except OSError as exc:
+            raise WorkspaceAuthorityMismatch("project delegation unavailable") from exc
         try:
             with os.fdopen(fd, "rb") as stream:
                 info = os.fstat(stream.fileno())
@@ -218,11 +215,12 @@ class WorkspaceSQLiteBackend:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            marker = None
-            if grant.checkpoint.startswith(PROJECT_DELEGATION_REFERENCE_PREFIX):
-                marker = grant.checkpoint.removeprefix(PROJECT_DELEGATION_REFERENCE_PREFIX)
-                self._require_active_delegation(marker, grant)
-            body = self._encode(grant, marker)
+            # A standing mandate is not a native dispatch checkpoint. The
+            # existing independently authorized initial grant remains exact;
+            # delegated recovery seals its separate mandate marker below.
+            if grant.checkpoint.startswith("project-delegation:"):
+                raise WorkspaceAuthorityMismatch("delegation is not an execution checkpoint")
+            body = self._encode(grant)
             try:
                 conn.execute(
                     "INSERT INTO workspace_grants(issue,workspace,body,seal) VALUES(?,?,?,?)",
@@ -245,6 +243,7 @@ class WorkspaceSQLiteBackend:
         owner_key: Ed25519PublicKey,
         verify_workspace: Callable[[WorkspaceGrant, WorkspaceGrant | None], None],
         previous_lease_token: str | None = None,
+        verify_scope_transition: Callable[[WorkspaceGrant, WorkspaceGrant], None] | None = None,
     ) -> None:
         """Rebind a verified manual workspace using the same serialized authority store.
 
@@ -295,9 +294,10 @@ class WorkspaceSQLiteBackend:
                             previous.lease_token_digest, hashlib.sha256(previous_lease_token.encode()).hexdigest()
                         )
                         or grant.repository != proof.anchor.repository
+                        or grant.issue != proof.anchor.issue
                         or grant.lease_owner != proof.anchor.lease_owner
                         or previous.lease_owner != grant.lease_owner
-                        or previous.task_scope_digest != grant.task_scope_digest
+                        or (previous.task_scope_digest != grant.task_scope_digest and verify_scope_transition is None)
                         or (
                             previous_marker != proof.digest
                             and replace(previous, lease_expiry=proof.anchor.lease_expiry) != proof.anchor
@@ -326,6 +326,12 @@ class WorkspaceSQLiteBackend:
                     grant.base_sha,
                 ):
                     raise WorkspaceAuthorityMismatch("workspace recovery lineage differs")
+            if verify_scope_transition is not None:
+                if signature is not None or previous is None or marker is None:
+                    raise WorkspaceAuthorityMismatch("scope transition requires a live delegated lineage")
+                # The protected local entry point verifies the original K_AUTH
+                # evidence and exact predecessor/new scope, under this same lock.
+                verify_scope_transition(grant, previous)
             verify_workspace(grant, previous)
             if marker is not None:
                 self._require_active_delegation(marker, grant)

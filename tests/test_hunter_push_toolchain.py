@@ -32,10 +32,17 @@ def test_push_preserves_git_hooks_and_injects_path(tmp_path, monkeypatch):
         (bindir / tool).touch()
     with (
         patch.object(module, "hook_bound", return_value=True),
-        patch.object(module.subprocess, "call", return_value=0) as call,
+        patch.object(
+            module, "publication_update", return_value=("origin", f"HEAD {'a' * 40} refs/heads/test {'b' * 40}\n")
+        ),
+        patch.object(module, "local_hook_command", return_value=["git", "hook", "run", "pre-push"]),
+        patch.object(module.subprocess, "call", side_effect=[0, 0]) as call,
     ):
         assert module.main(["origin", "HEAD:refs/heads/test"]) == 0
+    assert call.call_count == 2
+    assert call.call_args_list[0].args[0] == ["git", "hook", "run", "pre-push"]
     args, kwargs = call.call_args
+    assert kwargs["env"]["HUNTER_PUSH_TRANSPORT_PHASE"] == "1"
     assert args[0] == ["git", "push", "origin", "HEAD:refs/heads/test"]
     assert kwargs["env"]["PATH"].startswith(str(bindir) + ":")
 
@@ -61,10 +68,18 @@ def test_macos_push_uses_app_policy_with_exact_git_command(tmp_path, monkeypatch
         (bindir / tool).touch()
     with (
         patch.object(module, "hook_bound", return_value=True) as bound,
-        patch.object(module.subprocess, "call", return_value=124) as call,
+        patch.object(
+            module, "publication_update", return_value=("origin", f"HEAD {'a' * 40} refs/heads/test {'b' * 40}\n")
+        ),
+        patch.object(module, "local_hook_command", return_value=["git", "hook", "run", "pre-push"]),
+        patch.object(module.subprocess, "call", side_effect=[0, 124]) as call,
     ):
         assert module.main(["origin", "HEAD:refs/heads/test"]) == 124
-    bound.assert_called_once_with(call.call_args.kwargs["env"])
+    assert call.call_count == 2
+    bound.assert_called_once_with(
+        {k: v for k, v in call.call_args_list[0].kwargs["env"].items() if k != "HUNTER_PUSH_PREVALIDATE"}
+    )
+    assert call.call_args_list[0].args[0][:5] == ["/usr/sbin/taskpolicy", "-a", "git", "hook", "run"]
     args, kwargs = call.call_args
     assert args[0] == ["/usr/sbin/taskpolicy", "-a", "git", "push", "origin", "HEAD:refs/heads/test"]
     assert kwargs["env"]["PATH"].startswith(str(bindir) + ":")
@@ -79,6 +94,10 @@ def test_macos_policy_launcher_failure_never_retries_direct_git(tmp_path, monkey
         (bindir / tool).touch()
     with (
         patch.object(module, "hook_bound", return_value=True),
+        patch.object(
+            module, "publication_update", return_value=("origin", f"HEAD {'a' * 40} refs/heads/test {'b' * 40}\n")
+        ),
+        patch.object(module, "local_hook_command", return_value=["git", "hook", "run", "pre-push"]),
         patch.object(module.subprocess, "call", side_effect=FileNotFoundError("taskpolicy")) as call,
     ):
         assert module.main(["origin", "HEAD"]) == 70
@@ -128,6 +147,9 @@ def test_local_validation_uses_same_git_launcher_and_real_hook(tmp_path, monkeyp
     with (
         patch.object(module, "hook_bound", return_value=True),
         patch.object(module.subprocess, "run") as run,
+        patch.object(
+            module, "publication_update", return_value=("origin", f"HEAD {'a' * 40} refs/heads/test {'b' * 40}\n")
+        ),
         patch.object(module.subprocess, "call", return_value=23) as call,
     ):
         run.return_value.returncode = 0
@@ -146,10 +168,13 @@ def test_local_validation_uses_same_git_launcher_and_real_hook(tmp_path, monkeyp
             "origin",
             "https://example.invalid/repo.git",
         ]
+        call.side_effect = [0, 23]
         assert module.main(["origin", "HEAD:refs/heads/test"]) == 23
         push_args, push_kwargs = call.call_args
         assert push_args[0][:4] == ["/usr/sbin/taskpolicy", "-a", "git", "push"]
-        assert local_kwargs["env"] == push_kwargs["env"]
+        assert local_kwargs["env"] == {
+            k: v for k, v in push_kwargs["env"].items() if k != "HUNTER_PUSH_TRANSPORT_PHASE"
+        }
         assert local_kwargs["cwd"] == push_kwargs["cwd"]
         updates.write_text("")
         call.reset_mock()
@@ -213,3 +238,24 @@ def test_native_local_hook_reuses_actual_toolchain_and_preserves_input_changes(t
     assert changed["compiler"].split(os.pathsep)[0] == "/changed-real-compiler-input"
     assert changed["compiler"].split(os.pathsep)[1:] == first["compiler"].split(os.pathsep)[1:]
     assert changed != first
+
+
+def test_non_splittable_hook_preserves_full_original_path_without_repeating_body(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    monkeypatch.setenv("HUNTER_PUSH_VENV", str(tmp_path))
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for tool in module.TOOLS:
+        (bindir / tool).touch()
+    with (
+        patch.object(module, "hook_bound", return_value=True),
+        patch.object(
+            module, "publication_update", return_value=("origin", f"HEAD {'a' * 40} refs/heads/test {'b' * 40}\n")
+        ),
+        patch.object(module, "local_hook_command", return_value=["git", "hook", "run", "pre-push"]),
+        patch.object(module.subprocess, "call", side_effect=[75, 0]) as call,
+    ):
+        assert module.main(["origin", "HEAD:refs/heads/test"]) == 0
+    assert call.call_count == 2
+    assert call.call_args_list[0].kwargs["env"]["HUNTER_PUSH_PREVALIDATE"] == "1"
+    assert "HUNTER_PUSH_TRANSPORT_PHASE" not in call.call_args_list[1].kwargs["env"]

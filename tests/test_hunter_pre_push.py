@@ -738,3 +738,97 @@ def test_stale_review_request_is_diagnosed_before_expensive_push_checks(monkeypa
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", costly_check)
     assert hunter_pre_push.enforce_pre_push(_update()) == 9
     assert checked == [True]
+
+
+def test_transport_phase_consumes_only_signed_completion_without_body_reexecution(monkeypatch, tmp_path):
+    def fake_git(*args):
+        return {
+            ("rev-parse", "--show-toplevel"): str(tmp_path),
+            ("rev-parse", "HEAD"): HEAD_A,
+            ("status", "--porcelain=v1", "--untracked-files=normal"): "",
+        }[args]
+
+    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
+    _stub_issue_412_boundaries(monkeypatch)
+    monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: pytest.fail("body reexecuted"))
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda *_a, **_k: pytest.fail("DPM reexecuted"))
+    seen = []
+    monkeypatch.setattr(
+        hunter_pre_push,
+        "_run_hgcc_contract_check",
+        lambda repo: seen.append(repo) or SimpleNamespace(returncode=0, stderr=""),
+    )
+    monkeypatch.setenv("HUNTER_PUSH_TRANSPORT_PHASE", "1")
+    monkeypatch.setattr(hunter_pre_push, "_local_push_completion", lambda *_a, **_k: False)
+    assert hunter_pre_push.enforce_pre_push(_update()) == 2
+    assert seen == ["fafa33/Project-Hunter"]
+    assert os.environ.get("HUNTER_PUSH_TRANSPORT_PHASE") is None
+    monkeypatch.setenv("HUNTER_PUSH_TRANSPORT_PHASE", "1")
+    monkeypatch.setattr(hunter_pre_push, "_local_push_completion", lambda *_a, **_k: True)
+    assert hunter_pre_push.enforce_pre_push(_update()) == 0
+    assert seen == ["fafa33/Project-Hunter", "fafa33/Project-Hunter"]
+
+
+def test_exact_transport_completion_authenticates_existing_signed_root(monkeypatch, tmp_path):
+    import hashlib
+    import subprocess
+
+    root = tmp_path.resolve()
+    key = root / "fixture-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = root / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = validation_receipt.PreventiveSigner(key, signers, "test@example.invalid")
+    base = "b" * 40
+    head = HEAD_A
+    tree = "tree:" + "c" * 40
+    definition = "d" * 64
+    environment = "e" * 64
+    monkeypatch.setattr(validation_receipt, "preventive_signer", lambda *_a: signer)
+    monkeypatch.setattr(validation_receipt, "preventive_content_identity", lambda *_a: tree)
+    monkeypatch.setattr(validation_receipt, "definition_identity", lambda *_a: definition)
+    monkeypatch.setattr(validation_receipt, "_run_preventive_git", lambda *_a: ".git")
+    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda *_a: base)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": environment})
+    env_state = {"identity": environment, "terminal_stable": "yes"}
+    plan = {
+        "head": head,
+        "base": base,
+        "tree": tree,
+        "definition": definition,
+        "environment": environment,
+        "packages": {"one": {"package_id": "unit"}},
+    }
+    document = {
+        "schema": validation_receipt.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "base": base,
+        "workspace": hashlib.sha256((str(root) + "\0.git").encode()).hexdigest(),
+        "units": {},
+        "environment_state": env_state,
+        "current": {
+            "head": head,
+            "tree": tree,
+            "state": "passed",
+            "units": {"one": {"outcome": "executed"}},
+            "plan": plan,
+            "plan_sha256": validation_receipt.preventive_unit_digest(plan),
+        },
+    }
+    assert validation_receipt.store_preventive_checkpoint(root, document, signer)
+    updates = hunter_pre_push._parse_updates(_update(head))
+    assert not hunter_pre_push._local_push_completion(root, head, updates)
+    assert hunter_pre_push._local_push_completion(root, head, updates, record=True)
+    assert hunter_pre_push._local_push_completion(root, head, updates)
+    assert not hunter_pre_push._local_push_completion(
+        root, head, hunter_pre_push._parse_updates(_update(head, remote_ref="refs/heads/other"))
+    )
+    assert not hunter_pre_push._local_push_completion(root, HEAD_B, updates)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": "f" * 64})
+    assert not hunter_pre_push._local_push_completion(root, head, updates)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": environment})
+    checkpoint = validation_receipt.preventive_checkpoint_path(root)
+    checkpoint.write_bytes(b"forged")
+    assert not hunter_pre_push._local_push_completion(root, head, updates)

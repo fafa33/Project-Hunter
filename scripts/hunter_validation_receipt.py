@@ -309,6 +309,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
         "_coverage_observation",
         "_local_pre_push_obligations",
         "_push_stage_focus",
+        "changed_python_symbols",
     }
     native_execution = {
         "_execute_selectors",
@@ -663,35 +664,10 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         if node.args.args[-1].arg == "independent":
                             node.args.args.pop()
                             node.args.defaults.pop()
-            # The exact new helper only proposes subdivisions of already
-            # collected, independently qualified local planned contracts;
-            # full scope/coverage and actual execution stay in the existing
-            # native plan. Future helper changes require a fresh proof.
-            for node in tree.body:
-                if isinstance(node, ast.FunctionDef) and node.name == "_refine_opaque_functional_partitions":
-                    if fingerprint(node) not in {
-                        "6b2741134c7727bb7b8d76f84713dc5eea99ba49c40c8d3523f0b0d2dd10850b",
-                        "ec44e24567c41f37bc646039a6e34912e106bc80aaed7fa130c841eccc021e72",
-                    }:
-                        raise ValueError("unproven opaque contract refinement")
-            for node in tree.body:
-                if isinstance(node, ast.FunctionDef) and node.name == "_push_stage_focus":
-                    if fingerprint(node) != "2c0ec39d3063f8dc7502f158472520f304a59ec162944e3739bfc8969e517f9f":
-                        raise ValueError("unproven local stage inventory collector")
-                if isinstance(node, ast.FunctionDef) and node.name == "_local_pre_push_obligations":
-                    if fingerprint(node) != "599749efd9dae197b5bfcc8a2162daa0e8b3b5e4c223d404fc51322a873b6e96":
-                        raise ValueError("unproven local boundary ownership selection")
-            # Exact #532 source-relocation witness only: planning/provenance
-            # metadata and its verified helper do not execute or attest a
-            # prior package. Other changes still fail the strict comparison.
-            for node in tree.body:
-                if isinstance(node, ast.FunctionDef) and node.name == "_local_record_signing_relocation":
-                    if fingerprint(node) not in {
-                        "22c5d9a7615be4ba3408f51677b41ff8bf6c51f3bf3747dfb086bd4b12e8582b",
-                        "aa72b1f40e26e30d390e3cce6acfe932a91a029f96e98e20286756e4612bf817",
-                        "66e0380487f7fc254518286403b585f322d9b0c7e9eec2bf47146ac7ffd8ecc4",
-                    }:
-                        raise ValueError("unproven signing relocation helper")
+            # Planning helper revisions are classified below by the single
+            # reachability/effects contract. Helpers shared with execution
+            # remain in the exact AST comparison; no name or fingerprint
+            # confers a separate planning-only admission.
             tree.body = [
                 node
                 for node in tree.body
@@ -726,14 +702,6 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                         "73286b917308d0b73b332fed62a2d439352179a149dcc557fb162b874a0ba3df",
                     }:
                         raise ValueError("unproven retired observation profile migration")
-                    node.body = [ast.Pass()]
-            for node in tree.body:
-                if isinstance(node, ast.FunctionDef) and node.name == "changed_python_symbols":
-                    if fingerprint(node) not in {
-                        "1c0e1654e13ec043f24b747e95c7474f4f39c8b3e02a0d8e9a0b63532cf0cc01",
-                        "e28567954db8e5538cba1171c6c1185bd66c9081305acf37573e5e2832fbfec9",
-                    }:
-                        raise ValueError("unproven changed-test declaration selection")
                     node.body = [ast.Pass()]
             # Keep the existing execution/continuation normalization, then
             # derive the planning surface from the actual local call graph.
