@@ -2059,6 +2059,36 @@ def cmd_authorize_prepare(configuration: control.Configuration, arguments: argpa
             .to_json()
             .encode("utf-8")
         )
+    # The existing Authorizer signs an authenticated owner scope decision
+    # without creating a dispatch, ledger execution, model run or Writer.
+    # An exact old-branch scope cannot be used as a new execution target.
+    from hunter.automation.workspace_provisioning import (
+        _SCOPE_TRANSITION_PREFIX,
+        verify_scope_transition_authorization,
+    )
+
+    if _SCOPE_TRANSITION_PREFIX in authorization.issue_body:
+        if (
+            arguments.event is None
+            or os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or os.environ.get("GITHUB_EVENT_NAME") != "issues"
+            or os.environ.get("GITHUB_ACTOR") != configuration.owner_login
+        ):
+            raise LifecycleRefused("NOT_ELIGIBLE", "scope transition needs the owner's protected label event")
+        approval, _ = verify_scope_transition_authorization(
+            document,
+            repository=configuration.repository,
+            owner_login=configuration.owner_login,
+            verifying_key=configuration.authorization_verifying_key,
+        )
+        if approval["control_sha"] != os.environ.get("GITHUB_SHA"):
+            raise LifecycleRefused("NOT_ELIGIBLE", "scope transition control SHA differs")
+        out = Path(arguments.out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "scope-authorization.json").write_bytes(document)
+        _output(scope_transition="true")
+        print("Owner scope transition authenticated; no execution or grant issued")
+        return 0
     _export_public_trust(configuration)
     github = _github(configuration)
     _require_anchors(configuration, github, authorization.issue_number)

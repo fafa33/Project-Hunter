@@ -9,7 +9,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -17,7 +19,13 @@ from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from hunter.automation.issue_agent_execution import IssueAgentExecutionTarget
+from hunter.automation.issue_agent_execution import (
+    IssueAgentAuthorizationVerifier,
+    IssueAgentExecutionTarget,
+    SignedIssueAgentAuthorization,
+    issue_agent_execution_branch,
+    verify_signed_authorization,
+)
 from hunter.automation.issue_agent_workspace import workspace_path
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceGrant, WorkspaceRegistry
 from hunter.automation.workspace_authority_client import WorkspaceAuthorityClient
@@ -137,6 +145,124 @@ def verify_initial_checkpoint(
         _validate_initial_checkpoint_window(envelope, now)
     except (InvalidSignature, ValueError, TypeError, KeyError, OverflowError):
         raise WorkspaceAuthorityMismatch("initial checkpoint provenance invalid") from None
+
+
+_SCOPE_TRANSITION_PREFIX = "<!-- hunter-workspace-scope-transition-v1"
+_SCOPE_TRANSITION_FIELDS = frozenset(
+    {
+        "version",
+        "repository",
+        "issue",
+        "branch",
+        "base_sha",
+        "head_sha",
+        "control_sha",
+        "previous_checkpoint",
+        "previous_scope_sha256",
+        "previous_fence",
+        "scope_task_id",
+        "successor_scope_sha256",
+        "edit_paths",
+    }
+)
+
+
+def parse_scope_transition(signed: SignedIssueAgentAuthorization) -> dict[str, object] | None:
+    """The existing owner-authenticated Authorizer can attest a continuation, never a dispatch."""
+    auth = signed.authorization
+    body = auth.issue_body
+    if _SCOPE_TRANSITION_PREFIX not in body:
+        return None
+    prefix = _SCOPE_TRANSITION_PREFIX + "\n"
+    if body.count(_SCOPE_TRANSITION_PREFIX) != 1 or body.count(prefix) != 1:
+        raise WorkspaceAuthorityMismatch("ambiguous owner scope transition")
+    start = body.index(prefix) + len(prefix)
+    end = body.find("\n-->", start)
+    if end < 0:
+        raise WorkspaceAuthorityMismatch("unclosed owner scope transition")
+    try:
+        record = json.loads(body[start:end], object_pairs_hook=_checkpoint_fields)
+        if not isinstance(record, dict) or set(record) != _SCOPE_TRANSITION_FIELDS:
+            raise ValueError("scope transition fields")
+        if type(record["version"]) is not int or record["version"] != 1:
+            raise ValueError("scope transition version")
+        if type(record["issue"]) is not int or record["issue"] != auth.issue_number:
+            raise ValueError("scope transition issue")
+        if record["repository"] != auth.repository:
+            raise ValueError("scope transition repository")
+        for field in ("base_sha", "head_sha", "control_sha"):
+            if not isinstance(record[field], str) or re.fullmatch(r"[a-f0-9]{40}", record[field]) is None:
+                raise ValueError("scope transition revision")
+        for field in ("previous_checkpoint", "previous_scope_sha256", "successor_scope_sha256"):
+            if not isinstance(record[field], str) or re.fullmatch(r"[a-f0-9]{64}", record[field]) is None:
+                raise ValueError("scope transition digest")
+        if type(record["previous_fence"]) is not int or record["previous_fence"] <= 0:
+            raise ValueError("scope transition fence")
+        scope = signed.implementation_scope
+        branch = record["branch"]
+        if (
+            scope.incompleteness()
+            or not isinstance(branch, str)
+            or re.fullmatch(r"issue-[1-9][0-9]*-[A-Za-z0-9._/-]+", branch) is None
+            or not branch.startswith(f"issue-{auth.issue_number}-")
+            or scope.branch_pattern != branch
+            or scope.base_sha != record["base_sha"]
+            or scope.base_ref != "main"
+            or issue_agent_execution_branch(auth) == branch
+            or not isinstance(record["scope_task_id"], str)
+            or not record["scope_task_id"]
+        ):
+            raise ValueError("scope transition must preserve the existing branch, not mint a dispatch")
+        paths = record["edit_paths"]
+        if (
+            not isinstance(paths, list)
+            or not paths
+            or len(paths) != len(set(paths))
+            or any(
+                not isinstance(path, str)
+                or not path
+                or path.startswith("/")
+                or any(part in ("", ".", "..") for part in path.split("/"))
+                or any(char in path for char in "*?[]\\\x00\n\r")
+                for path in paths
+            )
+        ):
+            raise ValueError("scope transition requires exact edit paths")
+        from hunter.task_scope import path_matches_scope_entry
+
+        if any(
+            not any(path_matches_scope_entry(path, entry) for entry in scope.allowed_paths)
+            or any(path_matches_scope_entry(path, entry) for entry in scope.prohibited_paths)
+            for path in paths
+        ):
+            raise ValueError("scope transition edit outside authorized scope")
+        payload = asdict(scope)
+        payload["task_id"] = record["scope_task_id"]
+        if hashlib.sha256(_canonical_checkpoint_json(payload)).hexdigest() != record["successor_scope_sha256"]:
+            raise ValueError("scope transition signed scope digest")
+        return record
+    except (ValueError, KeyError, TypeError) as error:
+        raise WorkspaceAuthorityMismatch("owner scope transition claims") from error
+
+
+def verify_scope_transition_authorization(
+    document: bytes, *, repository: str, owner_login: str, verifying_key: str
+) -> tuple[dict[str, object], str]:
+    """Reuse the pinned K_AUTH signature over the exact owner Issue event and scope."""
+    try:
+        signed = SignedIssueAgentAuthorization.from_json(document)
+        verify_signed_authorization(
+            signed,
+            issuer_verifier=IssueAgentAuthorizationVerifier(bytes.fromhex(verifying_key)),
+            repository=repository,
+            owner_login=owner_login,
+        )
+        transition = parse_scope_transition(signed)
+        if transition is None:
+            raise ValueError("not a scope transition")
+        return transition, signed.authorization.issue_body
+    except Exception as error:
+        raise WorkspaceAuthorityMismatch("scope transition lacks independent Authorizer proof") from error
 
 
 def provision_verified_dispatch(
