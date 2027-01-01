@@ -2756,9 +2756,14 @@
     {
       "applicability": {
         "changed_paths": [
-          "src/hunter/evidence_intelligence/"
+          "src/hunter/evidence_intelligence/",
+          "src/hunter/automation/issue_agent_execution.py",
+          "src/hunter/automation/issue_agent_authorize.py",
+          "tests/test_engineering_task_ingress.py",
+          "tests/test_engineering_context_authority.py",
+          "tests/test_issue_agent_execution.py"
         ],
-        "rationale": "The governed engineering-task ingress and the pre-model compile path it gates are the only places a non-dispatchable compiled build could receive an automation envelope. Raw caller-input size alone is never proof of a dispatchable render, so any future engineering ingress surface must pass through the same compiled-outcome gate."
+        "rationale": "The governed engineering-task ingress and pre-model compile path own dispatchability; the exact Authorizer and execution consumers and their regression files are the existing authored obligation surface. Raw caller-input size alone is never proof of a dispatchable render. Any engineering ingress surface must pass through the same compiled-outcome gate."
       },
       "changed_paths": [],
       "id": "DFF-018",

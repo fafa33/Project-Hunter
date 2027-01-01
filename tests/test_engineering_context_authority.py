@@ -1102,7 +1102,6 @@ def test_production_issuer_resolver_ack_does_not_recapture_snapshot(
 
 
 def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
-    import shutil
     import subprocess
 
     root = tmp_path / "first"
@@ -1114,7 +1113,12 @@ def test_snapshot_rejects_retargeted_registry_root(tmp_path: Path) -> None:
     subprocess.run(["git", "add", "."], cwd=root, check=True)
     _commit_snapshot(root)
     second = tmp_path / "second"
-    shutil.copytree(root, second)
+    # Clone committed content through Git rather than copying the live object
+    # store, whose automatic maintenance lock may disappear mid-copy.
+    subprocess.run(["git", "clone", "--no-local", "-q", str(root), str(second)], check=True)
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root) == subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=second
+    )
     link = tmp_path / "active"
     link.symlink_to(root, target_is_directory=True)
     authority = EngineeringContextAuthority(registry_path=link / "docs/DEFECT_REGISTRY.json")

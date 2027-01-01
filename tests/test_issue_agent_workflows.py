@@ -610,6 +610,7 @@ def test_resolve_finding_is_event_driven_for_pr_review_lifecycle() -> None:
     assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding --native-event" in str(job["steps"])
     for name in ("reconcile", "remediate"):
         control_job = document["jobs"][name]
+        assert "github.event_name == 'workflow_dispatch'" in control_job["if"]
         assert "github.repository == 'fafa33/Project-Hunter'" in control_job["if"]
         assert "github.ref == 'refs/heads/main'" in control_job["if"]
         checkout = next(
@@ -617,7 +618,7 @@ def test_resolve_finding_is_event_driven_for_pr_review_lifecycle() -> None:
         )
         assert checkout["with"] == {
             "repository": "fafa33/Project-Hunter",
-            "ref": "refs/heads/main",
+            "ref": "${{ github.sha }}",
             "persist-credentials": False,
         }
 
