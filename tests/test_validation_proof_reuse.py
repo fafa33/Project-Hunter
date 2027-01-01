@@ -1694,6 +1694,97 @@ def test_532_local_package_unknown_is_scoped_to_its_consumers(tmp_path):
     assert "tests/test_independent.py" not in affected
 
 
+def test_532_native_definition_separates_full_proof_consumers(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    receipt = repo / "scripts/hunter_validation_receipt.py"
+    reuse_file = repo / "scripts/hunter_validation_reuse.py"
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    monkeypatch.setattr(
+        receipts,
+        "DEFINITION_PATHS",
+        (
+            "scripts/hunter_validation_receipt.py",
+            "scripts/hunter_validation_reuse.py",
+        ),
+    )
+    old_receipt = (
+        "from __future__ import annotations\nimport re\n"
+        "def live_contract_identity(root): return 'old'\n"
+        "def current_identity(root): return live_contract_identity(root)\n"
+        "def record(root): return current_identity(root)\n"
+        "def preventive_signer(root, head):\n"
+        "    def record(): return 'native'\n"
+        "    return record()\n"
+    )
+    old_reuse = (
+        "REVIEW_METADATA_PATHS = frozenset({'.hunter/pre-ready-hostile-review.json'})\n"
+        "def compute_tested_tree_digest(root, head_sha): return head_sha in REVIEW_METADATA_PATHS\n"
+        "def verify_equivalence(root, head_sha): return compute_tested_tree_digest(root, head_sha)\n"
+        "class LocalPreventiveRun:\n    def remember(self): return True\n"
+    )
+    receipt.write_text(old_receipt)
+    reuse_file.write_text(old_reuse)
+    git("add", ".")
+    git("commit", "-m", "signed-definition source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    updated_receipt = old_receipt.replace(
+        "def live_contract_identity(root): return 'old'",
+        "_REMOTE_OWNER_REPO = re.compile('^repo$')\n"
+        "def repository_from_remotes(root=None): return _REMOTE_OWNER_REPO.match(root)\n"
+        "def live_contract_identity(root): return repository_from_remotes(root)",
+    )
+    updated_reuse = old_reuse.replace(
+        "REVIEW_METADATA_PATHS = frozenset({'.hunter/pre-ready-hostile-review.json'})\n", ""
+    ).replace("head_sha in REVIEW_METADATA_PATHS", "head_sha == '.hunter/pre-ready-hostile-review.json'")
+    receipt.write_text(updated_receipt)
+    reuse_file.write_text(updated_reuse)
+    git("add", ".")
+    git("commit", "-m", "full receipt contract only")
+    head = git("rev-parse", "HEAD")
+    assert receipts.definition_identity(repo) != definition
+    assert receipts.local_preventive_definition_compatible(repo, source, head, definition)
+    assert not receipts.local_preventive_definition_compatible(repo, source, head, "0" * 64)
+
+    receipt.write_text(updated_receipt.replace("return 'native'", "return current_identity(root)"))
+    git("add", ".")
+    git("commit", "-m", "native consumer indirectly reaches full receipt")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt.replace("return 'native'", "return live_contract_identity(root)"))
+    git("add", ".")
+    git("commit", "-m", "native consumer reaches full receipt")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(
+        updated_receipt.replace(
+            "return repository_from_remotes(root)", "globals()['native'] = None; return repository_from_remotes(root)"
+        )
+    )
+    git("add", ".")
+    git("commit", "-m", "opaque global state mutation")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt.replace("re.compile('^repo$')", "load_mutable_state()"))
+    git("add", ".")
+    git("commit", "-m", "unproven initialization")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt)
+    reuse_file.write_text(updated_reuse.replace("return True", "return compute_tested_tree_digest('', '')"))
+    git("add", ".")
+    git("commit", "-m", "native consumer reaches tested tree")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+
 def test_532_local_definition_compatibility_requires_unchanged_execution_and_exact_source(tmp_path, monkeypatch):
     """Selection-only changes can preserve local execution evidence, never hosted proof."""
     repo = tmp_path / "repo"

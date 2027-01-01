@@ -453,6 +453,144 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
             for node in tree.body
         )
 
+        def separate_full_proof(entry: str, callers: set[str]) -> None:
+            """Retain the native contract; derive only the independent full-proof surface."""
+            declarations: dict[str, ast.stmt] = {}
+            for statement in tree.body:
+                name = None
+                if isinstance(statement, ast.FunctionDef):
+                    name = statement.name
+                elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+                    name = statement.target.id
+                elif (
+                    isinstance(statement, ast.Assign)
+                    and len(statement.targets) == 1
+                    and isinstance(statement.targets[0], ast.Name)
+                ):
+                    name = statement.targets[0].id
+                if name is not None:
+                    if name in declarations:
+                        raise ValueError("ambiguous full-proof declaration")
+                    declarations[name] = statement
+            if not isinstance(declarations.get(entry), ast.FunctionDef):
+                return
+
+            def references(node: ast.AST) -> set[str]:
+                # Resolve lexical scope: an inner helper named "record" is
+                # not a call to the module-level full-lane recorder.
+                import symtable
+
+                table = symtable.symtable(ast.unparse(node), path, "exec")
+                pending = [table]
+                names: set[str] = set()
+                while pending:
+                    scope = pending.pop()
+                    names.update(
+                        symbol.get_name()
+                        for symbol in scope.get_symbols()
+                        if symbol.is_global() and symbol.is_referenced()
+                    )
+                    pending.extend(scope.get_children())
+                return names & declarations.keys()
+
+            edges = {name: references(node) for name, node in declarations.items()}
+
+            def closure(roots: set[str]) -> set[str]:
+                seen = set(roots)
+                pending = list(roots)
+                while pending:
+                    for child in edges[pending.pop()] - seen:
+                        seen.add(child)
+                        pending.append(child)
+                return seen
+
+            reachable = closure({entry})
+            native_roots = {name for name in declarations if "preventive" in name.lower()}
+            for statement in tree.body:
+                if isinstance(statement, ast.ClassDef) and statement.name in {"LocalPreventiveRun", "PreventiveSigner"}:
+                    native_roots.update(references(statement))
+            if entry in closure(native_roots):
+                raise ValueError("native execution reaches the full-proof contract")
+            protected: set[str] = set()
+            for statement in tree.body:
+                name = next((name for name, node in declarations.items() if node is statement), None)
+                if name in reachable:
+                    continue
+                consumed = references(statement) & reachable
+                if entry in consumed and name not in callers:
+                    raise ValueError("native execution consumes the full-proof contract")
+                protected.update(consumed - {entry})
+            independent = reachable - closure(protected)
+            if entry not in independent:
+                raise ValueError("full-proof contract is shared with native execution")
+
+            # Removing a declaration from the local projection must not hide
+            # import-time effects, dynamic global access or shared mutation.
+            for name in independent:
+                node = declarations[name]
+                if isinstance(node, ast.FunctionDef):
+                    if node.decorator_list:
+                        raise ValueError("full-proof decorator is executable")
+                    for default in (*node.args.defaults, *node.args.kw_defaults):
+                        if default is not None:
+                            ast.literal_eval(default)
+                    if not postponed and (
+                        node.returns is not None
+                        or any(arg.annotation is not None for arg in ast.walk(node.args) if isinstance(arg, ast.arg))
+                    ):
+                        raise ValueError("full-proof annotation is executable")
+                    for item in ast.walk(node):
+                        if isinstance(item, (ast.Global, ast.Nonlocal)):
+                            raise ValueError("full-proof function mutates shared state")
+                        if (
+                            isinstance(item, ast.Call)
+                            and isinstance(item.func, ast.Name)
+                            and item.func.id
+                            in {
+                                "globals",
+                                "locals",
+                                "eval",
+                                "exec",
+                                "setattr",
+                                "delattr",
+                            }
+                        ):
+                            raise ValueError("full-proof function accesses opaque state")
+                        if isinstance(item, (ast.Attribute, ast.Subscript)) and isinstance(
+                            item.ctx, (ast.Store, ast.Del)
+                        ):
+                            owner = item.value
+                            while isinstance(owner, (ast.Attribute, ast.Subscript)):
+                                owner = owner.value
+                            if isinstance(owner, ast.Name) and owner.id in declarations:
+                                raise ValueError("full-proof function mutates a shared declaration")
+                elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                    value = node.value
+                    if (
+                        isinstance(value, ast.Call)
+                        and len(value.args) == 1
+                        and not value.keywords
+                        and (ast.unparse(value.func) in {"re.compile", "frozenset"})
+                    ):
+                        literal = ast.literal_eval(value.args[0])
+                        if ast.unparse(value.func) == "re.compile" and not isinstance(literal, str):
+                            raise ValueError("unproven regular expression declaration")
+                        if ast.unparse(value.func) == "frozenset" and not isinstance(literal, (set, tuple)):
+                            raise ValueError("unproven immutable full-proof declaration")
+                    else:
+                        ast.literal_eval(value)
+                    if isinstance(node, ast.AnnAssign) and not postponed:
+                        raise ValueError("full-proof constant annotation is executable")
+                else:
+                    raise ValueError("unproven full-proof declaration")
+            # Keep the actual public contract signature and every shared
+            # declaration; full proof still uses exact unprojected bytes.
+            boundary = declarations[entry]
+            assert isinstance(boundary, ast.FunctionDef)
+            boundary.body = [ast.Pass()]
+            removed = {id(declarations[name]) for name in independent - {entry}}
+            tree.body = [node for node in tree.body if id(node) not in removed]
+
         def normalize(body: list[ast.stmt], allowed: set[str], introduced: set[str]) -> list[ast.stmt]:
             result = []
             seen = set()
@@ -908,6 +1046,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 filtered.append(node)
             tree.body = filtered
         elif path == "scripts/hunter_validation_receipt.py":
+            separate_full_proof("live_contract_identity", {"current_identity"})
             # Exact environment migration: identical old OS/byte evidence
             # remains usable, metadata drift rehashes bytes and now also needs
             # a signed stable-terminal semantic witness. No broader local
@@ -1015,6 +1154,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                 },
             )
         elif path == "scripts/hunter_validation_reuse.py":
+            separate_full_proof("compute_tested_tree_digest", {"find_previous_proven_head", "verify_equivalence"})
             # Exactly reviewed session/dirty-record and Base-lineage revisions.
             # Immutable unit fields, signatures, independently verified source
             # plans and ancestry remain strict; arbitrary revisions refuse.
