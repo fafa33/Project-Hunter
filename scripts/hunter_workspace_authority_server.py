@@ -19,6 +19,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -97,6 +98,22 @@ def _recovery_input_path(raw: object, option: str, roots: tuple[Path, ...]) -> P
     raise ValueError(f"{option} is outside the trusted recovery input boundary")
 
 
+def _recovery_git_environment() -> dict[str, str]:
+    """Use the actual commit graph, never Writer-controlled ancestry overlays."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env.update(
+        GIT_TERMINAL_PROMPT="0",
+        GIT_OPTIONAL_LOCKS="0",
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_GRAFT_FILE=os.devnull,
+        GIT_SHALLOW_FILE=os.devnull,
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="core.commitGraph",
+        GIT_CONFIG_VALUE_0="false",
+    )
+    return env
+
+
 def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: WorkspaceGrant | None = None) -> None:
     workspace = Path(grant.workspace)
     if grant.repository != _REPOSITORY or checkpoint.resolve() != checkpoint:
@@ -133,10 +150,7 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: 
             or type(record["previous"]["fencing"]) is not int
         ):
             raise WorkspaceAuthorityMismatch("workspace recovery checkpoint transition")
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env = _recovery_git_environment()
 
     def git(*args: str) -> str:
         result = subprocess.run(
@@ -206,6 +220,151 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: 
         raise WorkspaceAuthorityMismatch("workspace recovery exclusive handoff unverified")
     if git("rev-parse", "HEAD") != grant.head_sha:
         raise WorkspaceAuthorityMismatch("workspace recovery HEAD moved")
+
+
+def _authenticated_main(repository: str) -> str:
+    """Read the exact signed main already deployed as the protected authority."""
+    checkout = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        ("/usr/local/Cellar/gh/2.104.0/bin/gh", "api", f"repos/{repository}/commits/main"),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+        env={k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}},
+    )
+    facts = json.loads(result.stdout)
+    main = facts.get("sha")
+    if (
+        not isinstance(main, str)
+        or re.fullmatch(r"[a-f0-9]{40}", main) is None
+        or facts.get("commit", {}).get("verification", {}).get("verified") is not True
+        or main
+        != subprocess.check_output(
+            ("/usr/bin/git", "-C", str(checkout), "rev-parse", "HEAD"), text=True, timeout=10
+        ).strip()
+    ):
+        raise WorkspaceAuthorityMismatch("workspace recovery protected main not authenticated")
+    return main
+
+
+def _clean_upstream_merge(
+    git_bytes: Callable[..., bytes], base: str, writer: str, upstream: str, merged: str, path: str
+) -> bool:
+    """Recompute a clean textual merge without trusting candidate merge drivers."""
+
+    def entry(revision: str) -> tuple[bytes, bytes] | None:
+        raw = git_bytes("--literal-pathspecs", "ls-tree", "-z", revision, "--", path)
+        records = [item for item in raw.split(b"\0") if item]
+        if len(records) != 1:
+            return None
+        metadata, name = records[0].split(b"\t", 1)
+        mode, kind, oid = metadata.split()
+        if os.fsdecode(name) != path or kind != b"blob" or mode not in {b"100644", b"100755"}:
+            return None
+        return mode, oid
+
+    original, local, remote, result = (entry(revision) for revision in (base, writer, upstream, merged))
+    if original is None or local is None or remote is None or result is None:
+        return False
+    old_mode, local_mode, remote_mode, result_mode = original[0], local[0], remote[0], result[0]
+    if local_mode != old_mode and remote_mode != old_mode and local_mode != remote_mode:
+        return False
+    expected_mode = remote_mode if local_mode == old_mode else local_mode
+    if result_mode != expected_mode:
+        return False
+    with tempfile.TemporaryDirectory() as directory:
+        files = [Path(directory) / name for name in ("local", "base", "main")]
+        for destination, source in zip(files, (local, original, remote), strict=True):
+            destination.write_bytes(git_bytes("cat-file", "blob", source[1].decode("ascii")))
+        outcome = subprocess.run(
+            ("/usr/bin/git", "merge-file", "-p", "--", *(str(file) for file in files)),
+            capture_output=True,
+            check=False,
+            timeout=30,
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        )
+    return outcome.returncode == 0 and outcome.stdout == git_bytes("cat-file", "blob", result[1].decode("ascii"))
+
+
+def _verify_delegated_git_delta(
+    git_bytes: Callable[..., bytes],
+    previous_head: str,
+    head: str,
+    approved: set[str],
+    authenticated_main: Callable[[], str],
+) -> None:
+    """Separate exact accepted-main integration from every Writer-authored change."""
+
+    def paths(*args: str) -> set[str]:
+        return {os.fsdecode(value) for value in git_bytes(*args).split(b"\0") if value}
+
+    def changed(before: str, after: str) -> set[str]:
+        return paths("diff", "--no-renames", "--name-only", "-z", before, after)
+
+    # Working-tree and untracked changes are always attributed to the Writer.
+    if (
+        paths("diff", "--no-renames", "--name-only", "-z", "HEAD")
+        | paths("ls-files", "--others", "--exclude-standard", "-z")
+    ) - approved:
+        raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+
+    # Read each new first-parent commit, not merely the terminal net diff:
+    # a transient unauthorized edit cannot disappear behind a later merge.
+    cursor = previous_head
+    main: str | None = None
+    for line in (
+        git_bytes("rev-list", "--first-parent", "--reverse", "--parents", f"{previous_head}..{head}")
+        .decode("ascii")
+        .splitlines()
+    ):
+        commit, *parents = line.split()
+        if not parents or parents[0] != cursor:
+            raise WorkspaceAuthorityMismatch("delegated recovery writer lineage differs")
+        outside = changed(cursor, commit) - approved
+        if outside:
+            if len(parents) != 2:
+                raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+            if main is None:
+                main = authenticated_main()
+            upstream = parents[1]
+            if upstream != main:
+                # A formerly accepted main remains trusted if it lies on the
+                # authenticated current main's exact first-parent lineage,
+                # not merely on a merged side branch.
+                ancestor = upstream
+                for item in (
+                    git_bytes("rev-list", "--first-parent", "--reverse", "--parents", f"{upstream}..{main}")
+                    .decode("ascii")
+                    .splitlines()
+                ):
+                    revision, *lineage = item.split()
+                    if not lineage or lineage[0] != ancestor:
+                        raise WorkspaceAuthorityMismatch("delegated recovery unverified Base transition")
+                    ancestor = revision
+                if ancestor != main:
+                    raise WorkspaceAuthorityMismatch("delegated recovery unverified Base transition")
+            bases = git_bytes("merge-base", "--all", cursor, upstream).decode("ascii").splitlines()
+            if len(bases) != 1:
+                raise WorkspaceAuthorityMismatch("delegated recovery ambiguous Base transition")
+            base = bases[0]
+            # An upstream change may also cleanly merge with already
+            # authenticated Writer history. Recompute that exact three-way
+            # result; a new local edit or conflict resolution outside scope
+            # remains forbidden even if main touched the path.
+            upstream_changes = changed(base, upstream)
+            writer_history = changed(base, cursor)
+            differs_from_upstream = changed(upstream, commit)
+            for path in outside:
+                if path not in upstream_changes:
+                    raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+                if path not in writer_history and path not in differs_from_upstream:
+                    continue
+                if not _clean_upstream_merge(git_bytes, base, cursor, upstream, commit, path):
+                    raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+        cursor = commit
+    if cursor != head:
+        raise WorkspaceAuthorityMismatch("delegated recovery writer lineage differs")
 
 
 def _verify_delegated_scope(
@@ -359,21 +518,18 @@ def _verify_delegated_scope(
         )
     ):
         raise WorkspaceAuthorityMismatch("delegated recovery edit scope differs")
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    env = _recovery_git_environment()
 
     def git_bytes(*args: str) -> bytes:
         return subprocess.check_output(("/usr/bin/git", "-C", grant.workspace, *args), env=env, timeout=30)
 
-    paths = set()
-    for args in (
-        ("diff", "--no-renames", "--name-only", "-z", previous.head_sha, grant.head_sha),
-        ("diff", "--no-renames", "--name-only", "-z", "HEAD"),
-        ("ls-files", "--others", "--exclude-standard", "-z"),
-    ):
-        paths.update(os.fsdecode(value) for value in git_bytes(*args).split(b"\0") if value)
-    if not paths <= set(after):
-        raise WorkspaceAuthorityMismatch("delegated recovery changed path outside approved scope")
+    _verify_delegated_git_delta(
+        git_bytes,
+        previous.head_sha,
+        grant.head_sha,
+        set(after),
+        lambda: _authenticated_main(grant.repository),
+    )
 
 
 def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) -> None:

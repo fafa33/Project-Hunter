@@ -747,3 +747,199 @@ def test_delegated_recovery_scope_uses_actual_git_change_not_owner_label(tmp_pat
     (workspace / "forbidden.py").write_text("still forbidden")
     with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
         server._verify_delegated_scope(successor, previous, old, scope, cp, **kwargs)
+
+
+def test_authenticated_base_transition_does_not_expand_writer_scope(tmp_path):
+    import subprocess
+
+    def git_bytes(*args):
+        return subprocess.check_output(
+            (
+                "git",
+                "-C",
+                str(tmp_path),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ),
+            stderr=subprocess.DEVNULL,
+        )
+
+    def git(*args):
+        return git_bytes(*args).decode().strip()
+
+    git("init", "-b", "main")
+    (tmp_path / "allowed.py").write_text("x=1\n")
+    (tmp_path / "shared.py").write_text("top\n" + "middle\n" * 8 + "bottom\n")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("switch", "-c", "writer")
+    (tmp_path / "allowed.py").write_text("x=2\n")
+    # This historic Writer edit is already authenticated in the prior checkpoint.
+    (tmp_path / "shared.py").write_text("prior writer\n" + "middle\n" * 8 + "bottom\n")
+    git("add", ".")
+    git("commit", "-m", "writer checkpoint")
+    previous = git("rev-parse", "HEAD")
+    git("switch", "main")
+    (tmp_path / "upstream.py").write_text("accepted content")
+    (tmp_path / "upstream-test.py").write_text("accepted test")
+    (tmp_path / "shared.py").write_text("top\n" + "middle\n" * 8 + "accepted main\n")
+    git("add", ".")
+    git("commit", "-m", "accepted main")
+    accepted = git("rev-parse", "HEAD")
+    git("switch", "writer")
+    git("merge", "--no-ff", "-m", "integrate accepted main", accepted)
+    merged = git("rev-parse", "HEAD")
+
+    def verify(head, proof=accepted):
+        server._verify_delegated_git_delta(git_bytes, previous, head, {"allowed.py"}, lambda: proof)
+
+    verify(merged)
+    assert (tmp_path / "shared.py").read_text() == "prior writer\n" + "middle\n" * 8 + "accepted main\n"
+    with pytest.raises(WorkspaceAuthorityMismatch, match="unverified Base transition"):
+        verify(merged, previous)
+    git("switch", "main")
+    (tmp_path / "later.py").write_text("later accepted main")
+    git("add", "later.py")
+    git("commit", "-m", "later accepted main")
+    later = git("rev-parse", "HEAD")
+    git("switch", "writer")
+    verify(merged, later)
+    (tmp_path / "allowed.py").write_text("x=3\n")
+    verify(merged)
+    (tmp_path / "upstream.py").write_text("unauthorized dirty change")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
+        verify(merged)
+    git("restore", "allowed.py", "upstream.py")
+    (tmp_path / "upstream.py").write_text("unauthorized merge result")
+    git("add", "upstream.py")
+    git("commit", "--amend", "--no-edit")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
+        verify(git("rev-parse", "HEAD"))
+    git("reset", "--hard", merged)
+    (tmp_path / "shared.py").write_text("modified clean merge")
+    git("add", "shared.py")
+    git("commit", "--amend", "--no-edit")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
+        verify(git("rev-parse", "HEAD"))
+    git("reset", "--hard", merged)
+    (tmp_path / "upstream.py").write_text("transient unauthorized change")
+    git("add", "upstream.py")
+    git("commit", "-m", "unauthorized")
+    (tmp_path / "upstream.py").write_text("accepted content")
+    git("add", "upstream.py")
+    git("commit", "-m", "restore")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="outside approved scope"):
+        verify(git("rev-parse", "HEAD"))
+
+
+def test_delegated_recovery_uses_commit_ancestry_not_workspace_metadata(tmp_path, monkeypatch):
+    import subprocess
+    from dataclasses import replace
+
+    root = _authority_root(tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(
+            (
+                "/usr/bin/git",
+                "-C",
+                str(workspace),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ),
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+
+    git("init", "-b", "main")
+    (workspace / "allowed.py").write_text("base")
+    git("add", ".")
+    git("commit", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    git("switch", "-c", "other")
+    (workspace / "unauthorized.py").write_text("not owner approved")
+    git("add", ".")
+    git("commit", "-m", "untrusted")
+    unrelated = git("rev-parse", "HEAD")
+    git("switch", "main")
+    (workspace / "upstream.py").write_text("accepted")
+    git("add", ".")
+    git("commit", "-m", "accepted main")
+    accepted = git("rev-parse", "HEAD")
+    git("switch", "-c", "issue-587-recovery", base)
+    (workspace / "allowed.py").write_text("writer")
+    git("add", ".")
+    git("commit", "-m", "writer checkpoint")
+    prior = git("rev-parse", "HEAD")
+    git("merge", "--no-ff", "-m", "untrusted merge", unrelated)
+    unauthorized = git("rev-parse", "HEAD")
+    scope = root / "scope.json"
+    scope.write_text(
+        json.dumps(
+            {
+                "task_id": "task-587",
+                "branch_pattern": "issue-587-*",
+                "base_sha": base,
+                "allowed_paths": ["allowed.py"],
+                "prohibited_paths": [],
+            }
+        )
+    )
+    cp = root / "checkpoint.json"
+    cp.write_text(json.dumps({"new_edit_paths": ["allowed.py"]}))
+    digest = hashlib.sha256(cp.read_bytes()).hexdigest()
+    previous = replace(
+        _grant(tmp_path, digest),
+        base_sha=base,
+        head_sha=prior,
+        task_scope_digest=hashlib.sha256(scope.read_bytes()).hexdigest(),
+    )
+    monkeypatch.setattr(server, "_authenticated_main", lambda repository: accepted)
+
+    def verify(head):
+        grant = replace(previous, head_sha=head, fencing=2)
+        server._verify_delegated_scope(grant, previous, cp, scope, cp)
+
+    with pytest.raises(WorkspaceAuthorityMismatch, match="unverified Base transition"):
+        verify(unauthorized)
+    graft = workspace / ".git" / "info" / "grafts"
+    graft.write_text(f"{accepted} {unrelated}\n")
+    with pytest.raises(WorkspaceAuthorityMismatch, match="unverified Base transition"):
+        verify(unauthorized)
+
+    # The same immutable main remains valid even when mutable graph metadata
+    # claims a different parent; do not make safe recovery require owner action.
+    git("reset", "--hard", prior)
+    graft.unlink()
+    git("merge", "--no-ff", "-m", "accepted merge", accepted)
+    merged = git("rev-parse", "HEAD")
+    graft.write_text(f"{accepted} {unrelated}\n")
+    verify(merged)
+
+
+@pytest.mark.parametrize("verified,match", [(True, True), (False, True), (True, False)])
+def test_base_transition_requires_the_signed_deployed_main(monkeypatch, verified, match):
+    import subprocess
+    from types import SimpleNamespace
+
+    main = "a" * 40
+    facts = {"sha": main, "commit": {"verification": {"verified": verified}}}
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=json.dumps(facts)))
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: main if match else "b" * 40)
+    if verified and match:
+        assert server._authenticated_main("fafa33/Project-Hunter") == main
+    else:
+        with pytest.raises(WorkspaceAuthorityMismatch, match="protected main not authenticated"):
+            server._authenticated_main("fafa33/Project-Hunter")
