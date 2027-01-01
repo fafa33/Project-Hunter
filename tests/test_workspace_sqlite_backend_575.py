@@ -260,7 +260,8 @@ def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path
     # A revived session renews automatically through the existing API; it
     # never obtains a new owner signature. Historical sealed rows survive.
     backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="returning-A", now=now)
-    assert backend.read_grant(532).fencing == 3
+    returned = backend.read_grant(532)
+    assert returned.fencing == 3
     with backend._connect() as conn:
         assert conn.execute("SELECT fence FROM workspace_grant_history WHERE issue=532 ORDER BY fence").fetchall() == [
             (1,),
@@ -277,8 +278,61 @@ def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path
                 fencing=1,
             )
         )
+    # The same sealed lineage may advance scope only through the protected
+    # verifier; no repeated owner signature, no new active row or authority.
+    expanded = replace(
+        returned,
+        task_scope_digest="3" * 64,
+        checkpoint="4" * 64,
+        fencing=4,
+        lease_token_digest=hashlib.sha256(b"expanded").hexdigest(),
+    )
+
+    def verify_expanded(candidate, prior):
+        assert candidate == expanded and prior == returned
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            expanded,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify_expanded,
+            previous_lease_token="returning-A",
+        )
+
+    def refuse_scope(candidate, prior):
+        verify_expanded(candidate, prior)
+        raise WorkspaceAuthorityMismatch("unverified scope")
+
+    with pytest.raises(WorkspaceAuthorityMismatch, match="unverified scope"):
+        backend.recover_exclusive(
+            expanded,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify_expanded,
+            previous_lease_token="returning-A",
+            verify_scope_transition=refuse_scope,
+        )
+    assert backend.read_grant(532) == returned
+    backend.recover_exclusive(
+        expanded,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=verify_expanded,
+        previous_lease_token="returning-A",
+        verify_scope_transition=verify_expanded,
+    )
+    assert backend.read_grant(532) == expanded
+    with backend._connect() as conn:
+        assert conn.execute("SELECT fence FROM workspace_grant_history WHERE issue=532 ORDER BY fence").fetchall() == [
+            (1,),
+            (2,),
+            (3,),
+        ]
+    with pytest.raises(WorkspaceAuthorityMismatch, match="ownership"):
+        backend.renew_owned_lease(issue=532, owner=expanded.lease_owner, lease_token="returning-A", now=now)
     active.unlink()
     with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
         backend.read_grant(532)
     with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
-        backend.renew_owned_lease(issue=532, owner=returned.lease_owner, lease_token="returning-A", now=now)
+        backend.renew_owned_lease(issue=532, owner=expanded.lease_owner, lease_token="expanded", now=now)

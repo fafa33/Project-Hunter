@@ -243,6 +243,7 @@ class WorkspaceSQLiteBackend:
         owner_key: Ed25519PublicKey,
         verify_workspace: Callable[[WorkspaceGrant, WorkspaceGrant | None], None],
         previous_lease_token: str | None = None,
+        verify_scope_transition: Callable[[WorkspaceGrant, WorkspaceGrant], None] | None = None,
     ) -> None:
         """Rebind a verified manual workspace using the same serialized authority store.
 
@@ -296,7 +297,7 @@ class WorkspaceSQLiteBackend:
                         or grant.issue != proof.anchor.issue
                         or grant.lease_owner != proof.anchor.lease_owner
                         or previous.lease_owner != grant.lease_owner
-                        or previous.task_scope_digest != grant.task_scope_digest
+                        or (previous.task_scope_digest != grant.task_scope_digest and verify_scope_transition is None)
                         or (
                             previous_marker != proof.digest
                             and replace(previous, lease_expiry=proof.anchor.lease_expiry) != proof.anchor
@@ -325,6 +326,12 @@ class WorkspaceSQLiteBackend:
                     grant.base_sha,
                 ):
                     raise WorkspaceAuthorityMismatch("workspace recovery lineage differs")
+            if verify_scope_transition is not None:
+                if signature is not None or previous is None or marker is None:
+                    raise WorkspaceAuthorityMismatch("scope transition requires a live delegated lineage")
+                # The protected local entry point verifies the original K_AUTH
+                # evidence and exact predecessor/new scope, under this same lock.
+                verify_scope_transition(grant, previous)
             verify_workspace(grant, previous)
             if marker is not None:
                 self._require_active_delegation(marker, grant)

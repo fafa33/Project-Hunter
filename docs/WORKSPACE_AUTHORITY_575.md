@@ -288,6 +288,19 @@ mission. Native initial-issuance and handoff consumers must use the same
 independently authorized checkpoint contract before claiming general task
 delegation; the standing proof is not a dispatch checkpoint.
 
+An owner-approved scope transition is not a new task or Writer. The existing
+protected Issue Authorizer signs the owner's exact label event and scope-only
+request using its existing K_AUTH, without compiling, claiming execution or
+dispatching a model. The same recovery operation independently retrieves the
+exact successful protected run artifact, verifies the existing pinned issuer
+signature and the still-current owner decision, and binds the prior fence,
+checkpoint, HEAD, stable task, branch, Base and exact successor scope/edit
+paths. Only then may the existing transaction advance the scope digest,
+checkpoint and fence while preserving the original revocable project mandate.
+A prior or foreign proof cannot widen scope; no new owner signature or grant
+authority is created. The owner performs the native approval only when actual
+scope changes, never for renewal or same-scope recovery.
+
 Acceptance of protected code and activation are separate. No live authority
 change, new grant, Push or Merge is authorized by this source change.
 

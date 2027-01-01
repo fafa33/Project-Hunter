@@ -18,6 +18,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,6 +37,7 @@ from hunter.automation.workspace_provisioning import (
     _initial_checkpoint_payload,
     _validate_initial_checkpoint_window,
     load_workspace_owner_verifying_key,
+    verify_scope_transition_authorization,
 )
 from hunter.automation.workspace_sqlite_backend import WorkspaceSQLiteBackend
 
@@ -207,9 +209,17 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: 
 
 
 def _verify_delegated_scope(
-    grant: WorkspaceGrant, previous: WorkspaceGrant | None, old_checkpoint: Path, scope_path: Path, checkpoint: Path
+    grant: WorkspaceGrant,
+    previous: WorkspaceGrant | None,
+    old_checkpoint: Path,
+    scope_path: Path,
+    checkpoint: Path,
+    *,
+    successor_scope: Path | None = None,
+    authorization_document: Path | None = None,
+    authorization_run_id: int | None = None,
 ) -> None:
-    """An existing delegated task may advance only its already authorized local edit scope."""
+    """Retain the prior scope unless the same Authorizer independently approved its exact successor."""
     from hunter.task_scope import TaskScopeContract, path_matches_scope_entry
 
     if previous is None:
@@ -223,16 +233,125 @@ def _verify_delegated_scope(
         raise WorkspaceAuthorityMismatch("delegated recovery prior scope evidence")
     previous_record = json.loads(old_bytes, object_pairs_hook=_checkpoint_fields)
     current_record = json.loads(checkpoint.read_bytes(), object_pairs_hook=_checkpoint_fields)
-    scope = TaskScopeContract.from_dict(json.loads(scope_bytes, object_pairs_hook=_checkpoint_fields))
+    prior_scope = TaskScopeContract.from_dict(json.loads(scope_bytes, object_pairs_hook=_checkpoint_fields))
     before = previous_record.get("new_edit_paths")
     after = current_record.get("new_edit_paths")
     if (
-        scope.incompleteness()
-        or scope.base_sha != grant.base_sha
-        or not isinstance(before, list)
+        not isinstance(before, list)
         or not isinstance(after, list)
         or not all(isinstance(p, str) and p for p in before + after)
-        or not set(after) <= set(before)
+    ):
+        raise WorkspaceAuthorityMismatch("delegated recovery edit scope differs")
+    scope = prior_scope
+    if len({successor_scope is None, authorization_document is None, authorization_run_id is None}) != 1:
+        raise WorkspaceAuthorityMismatch("scope transition evidence incomplete")
+    if successor_scope is not None and authorization_document is not None:
+        from hunter.automation.issue_agent_control import load_configuration
+        from hunter.automation.workspace_grant_transport import verify_github_run
+
+        protected_checkout = Path(__file__).resolve().parents[1]
+        configuration = load_configuration(protected_checkout)
+        document = authorization_document.read_bytes()
+        approval, signed_body = verify_scope_transition_authorization(
+            document,
+            repository=configuration.repository,
+            owner_login=configuration.owner_login,
+            verifying_key=configuration.authorization_verifying_key,
+        )
+        expected = {
+            "version": 1,
+            "repository": grant.repository,
+            "issue": grant.issue,
+            "branch": grant.branch,
+            "base_sha": grant.base_sha,
+            "head_sha": grant.head_sha,
+            "control_sha": subprocess.check_output(
+                ("/usr/bin/git", "-C", str(protected_checkout), "rev-parse", "HEAD"), text=True, timeout=10
+            ).strip(),
+            "previous_checkpoint": previous.checkpoint,
+            "previous_scope_sha256": previous.task_scope_digest,
+            "previous_fence": previous.fencing,
+            "scope_task_id": prior_scope.task_id,
+            "successor_scope_sha256": grant.task_scope_digest,
+            "edit_paths": after,
+        }
+        new_bytes = successor_scope.read_bytes()
+        if approval != expected or hashlib.sha256(new_bytes).hexdigest() != grant.task_scope_digest:
+            raise WorkspaceAuthorityMismatch("scope transition predecessor or scope differs")
+        scope = TaskScopeContract.from_dict(json.loads(new_bytes, object_pairs_hook=_checkpoint_fields))
+        if scope.task_id != prior_scope.task_id or scope.branch_pattern != grant.branch:
+            raise WorkspaceAuthorityMismatch("scope transition changed task or branch")
+        # A signature by itself is insufficient: retrieve the exact public
+        # envelope from the independently accepted protected Authorizer run.
+        gh = "/usr/local/Cellar/gh/2.104.0/bin/gh"
+        env = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+        token = subprocess.check_output((gh, "auth", "token"), env=env, text=True, timeout=10).strip()
+        assert authorization_run_id is not None
+        run = verify_github_run(
+            repository=grant.repository,
+            run_id=authorization_run_id,
+            token=token,
+            head_sha=str(expected["control_sha"]),
+            allowed_statuses=("completed",),
+        )
+        if (
+            run.get("event") != "issues"
+            or run.get("conclusion") != "success"
+            or run.get("actor", {}).get("login") != configuration.owner_login
+            or run.get("triggering_actor", {}).get("login") != configuration.owner_login
+        ):
+            raise WorkspaceAuthorityMismatch("scope transition protected Authorizer run differs")
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(
+                (
+                    gh,
+                    "run",
+                    "download",
+                    str(authorization_run_id),
+                    "--repo",
+                    grant.repository,
+                    "--name",
+                    "hunter-workspace-scope-authorization",
+                    "--dir",
+                    directory,
+                ),
+                env=env,
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+            artifact = Path(directory) / "scope-authorization.json"
+            if (
+                artifact.is_symlink()
+                or not artifact.is_file()
+                or artifact.stat().st_size > 262144
+                or artifact.read_bytes() != document
+            ):
+                raise WorkspaceAuthorityMismatch("scope transition Authorizer artifact differs")
+        # A later owner edit/withdrawal invalidates an unconsumed receipt.
+        # GitHub is read through the existing pinned local client, not candidate code.
+        live = subprocess.run(
+            ("/usr/local/Cellar/gh/2.104.0/bin/gh", "api", f"repos/{grant.repository}/issues/{grant.issue}"),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+            env={k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}},
+        )
+        facts = json.loads(live.stdout)
+        if (
+            facts.get("body") != signed_body
+            or facts.get("state") != "open"
+            or facts.get("number") != grant.issue
+            or "pull_request" in facts
+            or not any(label.get("name") == "hunter-agent-execute" for label in facts.get("labels", []))
+        ):
+            raise WorkspaceAuthorityMismatch("owner scope transition withdrawn or changed")
+    elif not set(after) <= set(before) or grant.task_scope_digest != previous.task_scope_digest:
+        raise WorkspaceAuthorityMismatch("delegated recovery edit scope differs")
+    if (
+        scope.incompleteness()
+        or scope.base_sha != grant.base_sha
         or any(
             not any(path_matches_scope_entry(p, a) for a in scope.allowed_paths)
             or any(path_matches_scope_entry(p, a) for a in scope.prohibited_paths)
@@ -278,7 +397,18 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
                     candidate, checkpoint_path, previous
                 ),
             )
-        elif set(envelope) == {"grant", "previous_lease_token_file", "previous_checkpoint_file", "scope_file"}:
+        elif set(envelope) in (
+            {"grant", "previous_lease_token_file", "previous_checkpoint_file", "scope_file"},
+            {
+                "grant",
+                "previous_lease_token_file",
+                "previous_checkpoint_file",
+                "scope_file",
+                "successor_scope_file",
+                "scope_authorization_file",
+                "scope_authorization_run_id",
+            },
+        ):
             token = _recovery_input_path(envelope["previous_lease_token_file"], "previous lease token", roots)
             previous_checkpoint = _recovery_input_path(
                 envelope["previous_checkpoint_file"], "previous checkpoint", roots
@@ -293,9 +423,35 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
             ):
                 raise ValueError("delegated recovery evidence containment")
 
+            successor_scope = authorization_document = None
+            authorization_run_id = None
+            if "scope_authorization_file" in envelope:
+                authorization_run_id = envelope["scope_authorization_run_id"]
+                if type(authorization_run_id) is not int or authorization_run_id <= 0:
+                    raise ValueError("invalid scope Authorizer run")
+                successor_scope = _recovery_input_path(envelope["successor_scope_file"], "successor scope", roots)
+                authorization_document = _recovery_input_path(
+                    envelope["scope_authorization_file"], "scope Authorizer receipt", roots
+                )
+                if successor_scope.stat().st_size > 1048576 or authorization_document.stat().st_size > 262144:
+                    raise ValueError("oversized scope transition evidence")
+
             def verify(candidate: WorkspaceGrant, previous: WorkspaceGrant | None) -> None:
                 _verify_manual_workspace(candidate, checkpoint_path, previous)
-                _verify_delegated_scope(candidate, previous, previous_checkpoint, scope, checkpoint_path)
+                if authorization_document is None:
+                    _verify_delegated_scope(candidate, previous, previous_checkpoint, scope, checkpoint_path)
+
+            def verify_transition(candidate: WorkspaceGrant, previous: WorkspaceGrant) -> None:
+                _verify_delegated_scope(
+                    candidate,
+                    previous,
+                    previous_checkpoint,
+                    scope,
+                    checkpoint_path,
+                    successor_scope=successor_scope,
+                    authorization_document=authorization_document,
+                    authorization_run_id=authorization_run_id,
+                )
 
             backend.recover_exclusive(
                 grant,
@@ -303,6 +459,7 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
                 owner_key=owner_key,
                 previous_lease_token=token.read_text(),
                 verify_workspace=verify,
+                verify_scope_transition=verify_transition if authorization_document is not None else None,
             )
         else:
             raise ValueError("recovery envelope fields")

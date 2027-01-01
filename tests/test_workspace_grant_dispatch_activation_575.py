@@ -36,7 +36,7 @@ def test_authorize_prepare_fails_closed_without_checkpoint(tmp_path, monkeypatch
 
     fake_trigger = types.ModuleType("hunter_issue_agent_trigger")
     fake_trigger.SIGNING_KEY_ENV = "HUNTER_ISSUE_AGENT_AUTHORIZATION_SIGNING_KEY"
-    fake_trigger.authorize_event = lambda *a, **k: SimpleNamespace(issue_number=575)
+    fake_trigger.authorize_event = lambda *a, **k: SimpleNamespace(issue_number=575, issue_body="")
     fake_trigger.sign_authorization = lambda *a, **k: SimpleNamespace(to_json=lambda: "{}")
     fake_trigger.load_signing_key = lambda *_a, **_k: key
     monkeypatch.setitem(__import__("sys").modules, "hunter_issue_agent_trigger", fake_trigger)
@@ -53,3 +53,21 @@ def test_authorize_prepare_fails_closed_without_checkpoint(tmp_path, monkeypatch
     with pytest.raises(lc.LifecycleRefused) as exc:
         lc.cmd_authorize_prepare(config, args2)
     assert "HUNTER_WORKSPACE_CHECKPOINT" in str(exc.value)
+
+
+def test_scope_only_authorize_never_enables_execution_or_publication():
+    import yaml
+
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/hunter-issue-agent-trigger.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    authorize = jobs["authorize"]
+    assert authorize["outputs"]["scope_transition"] == "${{ steps.prepare.outputs.scope_transition }}"
+    for job in ("execute", "bind", "validate", "record-validation", "publish", "finalize"):
+        assert "needs.authorize.outputs.scope_transition != 'true'" in jobs[job]["if"]
+    by_name = {step["name"]: step for step in authorize["steps"]}
+    assert (
+        by_name["Upload owner-authorized scope continuation"]["if"]
+        == "steps.prepare.outputs.scope_transition == 'true'"
+    )
+    for step in ("Upload the sealed handoff", "Claim on the anchored ledger (AUTHORIZED)"):
+        assert by_name[step]["if"] == "steps.prepare.outputs.scope_transition != 'true'"
