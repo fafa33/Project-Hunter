@@ -96,6 +96,7 @@ class _Harness:
         self.anchored: list[int] = []
         self.tmp = tmp_path
         monkeypatch.setenv(trigger.SIGNING_KEY_ENV, ISSUER_KEY_HEX)
+        monkeypatch.setattr(lifecycle.fallback_policy, "hosted_issue_primary_is_permitted", lambda: True)
         monkeypatch.setenv("HUNTER_WORKSPACE_CHECKPOINT", "test-checkpoint-575")
         monkeypatch.setattr(lifecycle, "_run_context", lambda: (100, 1, "c" * 40))
         monkeypatch.setattr(lifecycle, "_export_public_trust", lambda _configuration: None)
@@ -160,6 +161,22 @@ def test_remediation_document_reaches_prepare_byte_for_byte_and_is_never_re_mint
     assert signed.authorization.issue_number == ISSUE
     assert harness.anchored == [ISSUE]
     _assert_outputs(out)
+
+
+@pytest.mark.parametrize("source", ["event", "document"])
+def test_retired_executor_refuses_dispatch_before_sealing_or_durable_write(
+    harness: _Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    monkeypatch.setattr(lifecycle.fallback_policy, "hosted_issue_primary_is_permitted", lambda: False)
+    path = tmp_path / "source.json"
+    path.write_bytes(json.dumps(_label_event()).encode() if source == "event" else _remediation_document())
+    monkeypatch.setattr(trigger, "sign_authorization", lambda *a, **k: pytest.fail("retired executor signed"))
+    out = tmp_path / "refused"
+    args = argparse.Namespace(event=None, document=None, out_dir=str(out))
+    setattr(args, source, str(path))
+    with pytest.raises(lifecycle.LifecycleRefused, match="EXECUTOR_RETIRED"):
+        lifecycle.cmd_authorize_prepare(harness.configuration, args)  # type: ignore[arg-type]
+    assert not out.exists() and not harness.received and not harness.anchored
 
 
 def test_exactly_one_authorization_source_is_required(harness: _Harness, tmp_path: Path) -> None:
