@@ -3013,6 +3013,13 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     new_base = git("rev-parse", "HEAD")
     git("checkout", candidate_branch)
     git("merge", "--no-ff", "--no-edit", new_base)
+    git("checkout", "protected-base")
+    leaf.write_text("def active(): return 1\ndef unused(): return 4\n")
+    git("add", "tests/leaf.py")
+    git("commit", "-m", "second independently accepted Base")
+    new_base = git("rev-parse", "HEAD")
+    git("checkout", candidate_branch)
+    git("merge", "--no-ff", "--no-edit", new_base)
     head = git("rev-parse", "HEAD")
     prepared = (_capture_dependency_snapshot(repo),)
     prepared = (prepared[0], _prepared_graph(prepared[0]))
@@ -3051,7 +3058,7 @@ def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffec
     # The same transitive leaf with an actual executed-symbol edit cannot
     # reuse. This branch is confined to the signed temporary fixture.
     git("checkout", "-b", "changed-active-symbol")
-    leaf.write_text("def active(): return 4\ndef unused(): return 3\n")
+    leaf.write_text("def active(): return 4\ndef unused(): return 4\n")
     git("add", "tests/leaf.py")
     git("commit", "-m", "signed actual transitive body change")
     altered, altered_manifests = prepare(new_base, git("rev-parse", "HEAD"))

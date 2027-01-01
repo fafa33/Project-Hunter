@@ -3700,35 +3700,61 @@ def _local_preventive_delta(
     if source == head:
         return frozenset(), False
     try:
-        # Source Git object/signature/ancestry were checked by the receipt reader.
-        if receipts._run_preventive_git(workspace, "rev-list", "--merges", f"{source}..{head}"):
-            # A signed source and the current exact governed Base are already
-            # authenticated by LocalPreventiveRun. Only a forward integration
-            # of that Base may contain merges: all other merged side histories
-            # remain unproven, not a local evidence exemption.
-            if (
-                trusted_base is None
-                or not receipts.is_object_sha(trusted_base)
-                or receipts._run_preventive_git(workspace, "merge-base", source, head) != source
-                or receipts._run_preventive_git(workspace, "merge-base", trusted_base, head) != trusted_base
-            ):
+        # Reconstruct the signed Writer's first-parent lineage from raw
+        # commit objects. Grafts, shallow markers and cached commit graphs
+        # cannot manufacture these parent records. Multiple independently
+        # accepted main transitions are ordinary history, not side merges.
+        parent_cache: dict[str, tuple[str, ...]] = {}
+
+        def parents(commit: str) -> tuple[str, ...]:
+            if commit not in parent_cache:
+                raw_commit = receipts._run_preventive_git(workspace, "cat-file", "commit", commit)
+                headers = raw_commit.split("\n\n", 1)[0].splitlines()
+                result = tuple(line.removeprefix("parent ") for line in headers if line.startswith("parent "))
+                if any(not receipts.is_object_sha(value) for value in result):
+                    raise ValueError("invalid immutable parent record")
+                parent_cache[commit] = result
+            return parent_cache[commit]
+
+        writer_lineage: set[str] = set()
+        merge_bases: set[str] = set()
+        cursor = head
+        while cursor != source:
+            if cursor in writer_lineage:
                 return frozenset(), True
-            outside = receipts._run_preventive_git(
-                workspace, "rev-list", "--merges", f"{source}..{head}", "--not", trusted_base
-            ).splitlines()
-            if len(outside) > 1:
+            writer_lineage.add(cursor)
+            lineage = parents(cursor)
+            if len(lineage) not in {1, 2}:
                 return frozenset(), True
-            if outside:
-                parents = receipts._run_preventive_git(
-                    workspace, "rev-list", "--parents", "-n", "1", outside[0]
-                ).split()
-                if (
-                    len(parents) != 3
-                    or parents[0] != outside[0]
-                    or parents[2] != trusted_base
-                    or receipts._run_preventive_git(workspace, "merge-base", source, parents[1]) != source
-                ):
-                    return frozenset(), True
+            if len(lineage) == 2:
+                merge_bases.add(lineage[1])
+            cursor = lineage[0]
+        if merge_bases:
+            if trusted_base is None or not receipts.is_object_sha(trusted_base):
+                return frozenset(), True
+            # The currently authenticated Base must actually be integrated.
+            # It may predate the signed source, but must be on the Writer's
+            # first-parent history or be an actual second parent.
+            if trusted_base not in writer_lineage | merge_bases | {source}:
+                cursor = source
+                while cursor != trusted_base:
+                    lineage = parents(cursor)
+                    if len(lineage) not in {1, 2}:
+                        return frozenset(), True
+                    if len(lineage) == 2 and lineage[1] == trusted_base:
+                        break
+                    cursor = lineage[0]
+            remaining = set(merge_bases)
+            cursor = trusted_base
+            # Every merged Base must occur on the actual first-parent main
+            # lineage. A side branch merged elsewhere in main is not enough.
+            while remaining:
+                remaining.discard(cursor)
+                if remaining:
+                    lineage = parents(cursor)
+                    if not lineage:
+                        return frozenset(), True
+                    cursor = lineage[0]
         raw = receipts._run_preventive_git(
             workspace, "diff", "--raw", "-z", "-M", "--abbrev=40", "--no-color", source, head, "--"
         )
