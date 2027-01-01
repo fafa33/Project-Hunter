@@ -98,6 +98,22 @@ def _recovery_input_path(raw: object, option: str, roots: tuple[Path, ...]) -> P
     raise ValueError(f"{option} is outside the trusted recovery input boundary")
 
 
+def _recovery_git_environment() -> dict[str, str]:
+    """Use the actual commit graph, never Writer-controlled ancestry overlays."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env.update(
+        GIT_TERMINAL_PROMPT="0",
+        GIT_OPTIONAL_LOCKS="0",
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_GRAFT_FILE=os.devnull,
+        GIT_SHALLOW_FILE=os.devnull,
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="core.commitGraph",
+        GIT_CONFIG_VALUE_0="false",
+    )
+    return env
+
+
 def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: WorkspaceGrant | None = None) -> None:
     workspace = Path(grant.workspace)
     if grant.repository != _REPOSITORY or checkpoint.resolve() != checkpoint:
@@ -134,10 +150,7 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: 
             or type(record["previous"]["fencing"]) is not int
         ):
             raise WorkspaceAuthorityMismatch("workspace recovery checkpoint transition")
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env = _recovery_git_environment()
 
     def git(*args: str) -> str:
         result = subprocess.run(
@@ -505,8 +518,7 @@ def _verify_delegated_scope(
         )
     ):
         raise WorkspaceAuthorityMismatch("delegated recovery edit scope differs")
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    env = _recovery_git_environment()
 
     def git_bytes(*args: str) -> bytes:
         return subprocess.check_output(("/usr/bin/git", "-C", grant.workspace, *args), env=env, timeout=30)
