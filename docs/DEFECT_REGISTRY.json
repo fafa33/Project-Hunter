@@ -9283,7 +9283,7 @@
       ],
       "kind": "supersession",
       "successors": {
-        "tests/test_hunter_merge_readiness_v2.py::test_532_automatic_draft_eligibility_does_not_require_its_own_result": "b93d0d1798192759643286e4fd5035fd5ce40adc0d89404b4cf708fdc11622dd",
+        "tests/test_hunter_merge_readiness_v2.py::test_532_automatic_draft_eligibility_does_not_require_its_own_result": "ad9da8dc882f3fc802e85065be710eb34ea3b642ceaca45599f5041f95cf6c78",
         "tests/test_hunter_merge_readiness_v2.py::test_532_only_exact_existing_trusted_event_wakes_readiness_without_sweep": "b8e63babdea566b7f6523805ada20069870e13dcf233b79109038d96e14b8c2d",
         "tests/test_hunter_review_orchestrator.py::test_blocked_review_request_has_distinct_waiting_exit_code": "3dd233a64aaf2a2e0cbf321ea9e3a491bce320a62fee2c9a04e8eae019ee3204"
       },
