@@ -1816,13 +1816,19 @@ def test_532_automatic_draft_eligibility_does_not_require_its_own_result(monkeyp
     head = _install_owner_evidence(monkeypatch, provenance=False)
     pr = _pr() | {"draft": True, "base": {"ref": "main", "sha": "b" * 40}}
     monkeypatch.setattr(core, "knowledge_receipt_check_state", lambda *a, **k: ("pending", "no review receipt yet"))
-    monkeypatch.setattr(core, "issue_acceptance_state", lambda *a, **k: ("pending", "not yet reviewed"))
+    monkeypatch.setattr(core, "issue_acceptance_state", lambda *a, **k: ("success", "no registered obligation"))
     # No ready status may be required to determine whether a Draft can be
     # promoted. The same canonical protected evidence remains obligatory.
     admission = core._merge_completion(501, pr, head, token="fixture", prepare_draft=True)
     assert admission.accepted and admission.state == "CODE_ADMITTED"
     assert not core._merge_completion(501, pr, head, token="fixture").accepted
     assert not core._merge_completion(501, pr | {"draft": False}, head, token="fixture").accepted
+    # Owner-registered acceptance must never be skipped by automatic promotion.
+    for state in ("pending", "failure"):
+        monkeypatch.setattr(
+            core, "issue_acceptance_state", lambda *a, state=state, **k: (state, "registered obligation")
+        )
+        assert not core._merge_completion(501, pr, head, token="fixture", prepare_draft=True).accepted
 
 
 def test_532_only_exact_existing_trusted_event_wakes_readiness_without_sweep(monkeypatch):

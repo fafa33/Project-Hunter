@@ -91,10 +91,14 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     knowledge = load("hunter-issue-agent-knowledge.yml")
     on = triggers(knowledge)
     assert "pull_request_target" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Automatic Canonicalization"}
+    assert set(on["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Automatic Canonicalization",
+        "Hunter / Trusted Preflight Upgrade",
+    }
     assert "completed" in on["workflow_run"]["types"]
     assert "workflow_dispatch" in on
-    assert "schedule" not in on
+    assert on["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     job = knowledge["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert "github.ref == 'refs/heads/main'" in job["if"]
@@ -128,6 +132,7 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert set(producer_events["workflow_run"]["workflows"]) == {
         "Hunter Knowledge Learning",
         "Hunter Automatic Canonicalization",
+        "Hunter / Trusted Preflight Upgrade",
     }
     assert producer["name"] in consumer_events["workflow_run"]["workflows"]
     assert "completed" in consumer_events["workflow_run"]["types"]
@@ -142,7 +147,7 @@ def test_knowledge_receipt_completion_wakes_same_trusted_readiness_controller():
     assert "github.event.workflow_run.event == 'schedule'" not in admission
 
 
-def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
+def test_knowledge_receipt_recovery_uses_bounded_stale_only_sweep():
     """Issue #588 recurrence: fresh owner disposition must not wait ten minutes.
 
     GitHub schedules are best-effort; this is a bounded recovery cadence, not
@@ -150,15 +155,22 @@ def test_knowledge_receipt_recovery_uses_bounded_trusted_five_minute_sweep():
     """
     workflow = load("hunter-issue-agent-knowledge.yml")
     on = triggers(workflow)
-    assert "schedule" not in on
+    assert on["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert "repository_dispatch" not in on
-    assert set(on["workflow_run"]["workflows"]) == {"Hunter Knowledge Learning", "Hunter Automatic Canonicalization"}
+    assert set(on["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Automatic Canonicalization",
+        "Hunter / Trusted Preflight Upgrade",
+    }
     assert workflow["permissions"] == {}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert job["permissions"]["contents"] == "write"
     assert job["permissions"]["checks"] == "write"
     assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "github.event_name == 'schedule'" in job["if"]
+    step = next(step for step in job["steps"] if step.get("id") == "ingest")
+    assert "knowledge-ingest --refresh-stale" in step["run"]
 
 
 def _check_run_budget(script: str, location: str) -> None:
@@ -180,3 +192,68 @@ def test_workflow_run_blocks_fit_actions_budget():
             for index, step in enumerate(job.get("steps", [])):
                 if "run" in step:
                     _check_run_budget(step["run"], f"{path.name}/{name}/steps[{index}]")
+
+
+def test_knowledge_refresh_selects_only_missing_or_stale_exact_check(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    import hunter_issue_agent_lifecycle as lifecycle
+
+    now = datetime.now(UTC)
+    head = "a" * 40
+    check = {
+        "name": "Hunter Knowledge Receipt / PR #863",
+        "external_id": f"knowledge-receipt:v1:863:{head}",
+        "head_sha": head,
+        "app": {"slug": "github-actions"},
+        "status": "completed",
+        "conclusion": "success",
+        "output": {"summary": "valid verdict"},
+        "completed_at": (now - timedelta(minutes=5)).isoformat(),
+    }
+    assert lifecycle._knowledge_receipt_refresh_required([], 863, head)
+    assert not lifecycle._knowledge_receipt_refresh_required([check], 863, head)
+    assert lifecycle._knowledge_receipt_refresh_required([check], 864, head)
+    assert lifecycle._knowledge_receipt_refresh_required([check], 863, "b" * 40)
+    check["completed_at"] = (now - timedelta(minutes=31)).isoformat()
+    assert lifecycle._knowledge_receipt_refresh_required([check], 863, head)
+
+    # Through the real scheduled entry point: a fresh exact receipt must not
+    # read reviewer threads, the signed ledger or invoke any Writer.
+    from types import SimpleNamespace
+
+    import hunter_collect_learning_observations as collector
+
+    repo = {
+        "id": 1292945327,
+        "full_name": "fafa33/Project-Hunter",
+        "default_branch": "main",
+        "owner": {"id": 34549283, "login": "fafa33"},
+    }
+    check["completed_at"] = now.isoformat()
+    pull = {"number": 863, "head": {"sha": head, "repo": repo}, "base": {"sha": "b" * 40, "ref": "main", "repo": repo}}
+    requests = []
+
+    def get(path):
+        requests.append(path)
+        payload = repo if path.endswith("Project-Hunter") else [pull]
+        return lifecycle.control.Read("ok", payload)
+
+    def checks(repository, token, method, path):
+        requests.append(path)
+        assert method == "GET"
+        return {"check_runs": [check]}
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    monkeypatch.setattr(lifecycle, "_writer", lambda *a: object())
+    monkeypatch.setattr(lifecycle, "_github", lambda *a: SimpleNamespace(get=get))
+    monkeypatch.setattr(lifecycle, "_secret", lambda *a: "fixture")
+    monkeypatch.setattr(lifecycle.control, "require_anchor", lambda *a: None)
+    monkeypatch.setattr(lifecycle, "_store", lambda *a, **k: pytest.fail("fresh receipt read the ledger"))
+    monkeypatch.setattr(collector, "_review_threads", lambda *a: pytest.fail("fresh receipt read threads"))
+    monkeypatch.setattr(collector.governance, "request_json", checks)
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=repo["id"], owner_login="fafa33")
+    args = SimpleNamespace(refresh_stale=True, replay_pr737=False, expected_head=None, pr=None)
+    assert lifecycle.cmd_knowledge_ingest(cfg, args) == 0
+    assert len(requests) == 3

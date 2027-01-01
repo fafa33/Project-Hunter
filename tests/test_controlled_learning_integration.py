@@ -217,7 +217,8 @@ def test_materialization_cli_has_no_caller_selected_registry_write_target():
     assert 'registry = Path("docs/DEFECT_REGISTRY.json")' not in script
 
 
-def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
+@pytest.mark.parametrize("count", [1, 2])
+def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path, count):
     import json
     import subprocess
 
@@ -231,11 +232,20 @@ def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
     from hunter.evidence_intelligence.incremental_knowledge_learning import build_learning_ledger
 
     raw = scoped_dff099_observation()
+    import copy
+
+    observations = [raw]
+    if count == 2:
+        second = copy.deepcopy(raw)
+        second["event_id"] = "review-comment-5057007274"
+        second["owner_adjudication"]["opening_comment_id"] = 5057007274
+        second["owner_adjudication"]["reply_comment_id"] = 5061033158
+        observations.append(second)
     registry, writer_head = _fixture_registry_commit(tmp_path)
     registry_bytes = registry.read_bytes()
-    ledger = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], [raw], registry)
+    ledger = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], observations, registry)
     pending = integrate_learning_ledger(ledger, registry_bytes)
-    assert not pending.changed and pending.pending_adjudication == 1
+    assert not pending.changed and pending.pending_adjudication == count
     remote = tmp_path / "scoped-remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     store = state.GitLedgerStore(str(remote), workdir=tmp_path / "scoped-reader")
@@ -245,12 +255,12 @@ def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
         return family == "DFF-099" and path == raw["path"]
 
     ingestion, refused = knowledge.ingestion_writes(
-        empty, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+        empty, observations, repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
     )
     assert not refused
     receipts, refused = knowledge.receipt_writes(
         empty,
-        [raw],
+        observations,
         repository_id=1,
         trusted_reviewers=REVIEWERS,
         applicability=applies,
@@ -275,15 +285,28 @@ def test_scoped_dff099_canonical_replay_requires_signed_receipt(tmp_path):
     _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
     result = integrate_learning_ledger(ledger, registry_bytes, verified_knowledge=view)
     assert result.changed and result.pending_adjudication == 0
+    assert result.integrated_proposal_ids == tuple(item["proposal"]["proposal_id"] for item in ledger["items"])
+    if count == 2:
+        import hashlib
+
+        forged = copy.deepcopy(ledger)
+        forged["items"][1]["proposal"]["registry_digest"] = "0" * 64
+        body = {key: value for key, value in forged.items() if key != "ledger_digest"}
+        forged["ledger_digest"] = hashlib.sha256(
+            json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        ).hexdigest()
+        with pytest.raises(ControlledLearningIntegrationError, match="replay"):
+            integrate_learning_ledger(forged, registry_bytes, verified_knowledge=view)
+        assert registry.read_bytes() == registry_bytes
     before, after = json.loads(registry_bytes), json.loads(result.registry_bytes)
     old_family = next(f for f in before["families"] if f["id"] == "DFF-099")
     new_family = next(f for f in after["families"] if f["id"] == "DFF-099")
     assert old_family["invariant"] == new_family["invariant"]
     assert old_family["learning_clauses"] == new_family["learning_clauses"]
-    assert len(new_family["sources"]) == len(old_family["sources"]) + 1
+    assert len(new_family["sources"]) == len(old_family["sources"]) + count
     assert raw["owner_adjudication"]["reply_sha256"] in new_family["sources"][-1]
     assert not integrate_learning_ledger(ledger, result.registry_bytes, verified_knowledge=view).changed
     # Fresh plan on already integrated protected bytes preserves idempotency even as registry digest evolves.
     registry.write_bytes(result.registry_bytes)
-    fresh = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], [raw], registry)
+    fresh = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], observations, registry)
     assert not integrate_learning_ledger(fresh, result.registry_bytes, verified_knowledge=view).changed

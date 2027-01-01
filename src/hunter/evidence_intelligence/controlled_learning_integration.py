@@ -200,19 +200,10 @@ def integrate_learning_ledger(
                         "ledger proposal does not replay against canonical registry"
                     )
             proposals.append(supplied)
-        current = initial
-        integrated = []
-        for supplied in proposals:
-            registry_file.seek(0)
-            registry_file.truncate()
-            registry_file.write(current)
-            registry_file.flush()
-            fresh = KnowledgeExtractionAuthority(registry_path).extract(supplied.finding)
-            if fresh.outcome != "existing-family":
-                raise ControlledLearningIntegrationError("proposal no longer maps to an existing canonical family")
-            result = CanonicalIntegrationAuthority().integrate(fresh, current, verified_knowledge=verified_knowledge)
-            current = result.registry_bytes
-            integrated.append(fresh.proposal_id)
+        current = CanonicalIntegrationAuthority().integrate_batch(
+            proposals, initial, verified_knowledge=verified_knowledge
+        )
+        integrated = [proposal.proposal_id for proposal in proposals]
     return ControlledLearningIntegrationResult(current, current != initial, tuple(integrated), skipped, pending)
 
 

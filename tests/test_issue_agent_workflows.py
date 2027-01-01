@@ -448,7 +448,8 @@ def test_knowledge_workflow_refuses_fork_origin_workflow_runs() -> None:
     ]
     assert "pull_request_target" not in parsed_events
     assert "github.event_name == 'workflow_run'" in condition
-    assert "github.event_name == 'schedule'" not in condition
+    assert "github.event_name == 'schedule'" in condition
+    assert parsed_events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
     assert "github.event_name == 'workflow_dispatch'" in condition
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
 
@@ -884,11 +885,12 @@ def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner(
     assert set(workflow[True]["workflow_run"]["workflows"]) == {
         "Hunter Knowledge Learning",
         "Hunter Automatic Canonicalization",
+        "Hunter / Trusted Preflight Upgrade",
     }
     assert "github.event.workflow_run.path == '.github/workflows/hunter-knowledge-learning.yml'" in expression
     assert "github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml'" in expression
     assert "github.event.workflow_run.run_attempt == 1" in expression
-    assert "github.event_name == 'schedule'" not in expression
+    assert "github.event_name == 'schedule'" in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
 
 

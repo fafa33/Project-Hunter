@@ -1322,3 +1322,63 @@ def test_automatic_canonicalization_proposal_has_read_only_graphql_auth() -> Non
     assert "hunter_canonicalization_candidate_pr.py" in proposal["run"]
     assert "--read-only" in proposal["run"]
     assert "git@github.com" not in proposal["run"]
+
+
+def test_trusted_completion_wakes_live_knowledge_only_for_exact_open_pr():
+    from types import SimpleNamespace
+
+    import hunter_issue_agent_lifecycle as lifecycle
+
+    from hunter.automation import issue_agent_control as control
+
+    repo = {
+        "id": 1292945327,
+        "full_name": "fafa33/Project-Hunter",
+        "default_branch": "main",
+        "owner": {"id": 34549283, "login": "fafa33"},
+    }
+    pr = {
+        "number": 863,
+        "state": "open",
+        "merged": False,
+        "head": {"sha": HEAD, "repo": repo, "ref": "issue-fixture"},
+        "base": {"sha": BASE, "repo": repo, "ref": "main"},
+    }
+    run = {
+        "id": 53203919900,
+        "workflow_id": 344557204,
+        "name": "Hunter / Trusted Preflight Upgrade",
+        "path": ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+        "event": "pull_request_target",
+        "head_sha": HEAD,
+        "head_branch": "issue-fixture",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "repository": repo,
+        "head_repository": repo,
+        "pull_requests": [pr],
+    }
+    job = {
+        "name": "Publish Exact-Head Trusted Upgrade Proof",
+        "run_id": run["id"],
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+    }
+    paths = {
+        "/repos/fafa33/Project-Hunter/actions/runs/53203919900/attempts/1": run,
+        "/repos/fafa33/Project-Hunter/actions/runs/53203919900/attempts/1/jobs?per_page=100": {
+            "total_count": 1,
+            "jobs": [job],
+        },
+        "/repos/fafa33/Project-Hunter/pulls/863": pr,
+    }
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=repo["id"], owner_login="fafa33")
+    gh = SimpleNamespace(get=lambda p: control.Read("ok", paths[p]))
+    event = {"workflow_run": dict(run), "repository": repo}
+    target = lifecycle.native_learning_target(cfg, gh, event, purpose="reader")
+    assert target.live_only and not target.closed and target.head == HEAD and target.base == BASE
+    job["conclusion"] = "failure"
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle.native_learning_target(cfg, gh, event, purpose="reader")

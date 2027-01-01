@@ -3621,7 +3621,9 @@
         "changed_paths": [
           ".github/workflows/hunter-governance-review.yml",
           ".github/workflows/hunter-governance-reconcile.yml",
-          "scripts/hunter_review_orchestrator.py"
+          "scripts/hunter_review_orchestrator.py",
+          "scripts/hunter_merge_readiness_v2.py",
+          "tests/test_hunter_merge_readiness_v2.py"
         ],
         "rationale": "These surfaces detect pending review state and perform the trusted actions:write handoff/dispatch."
       },
@@ -3642,7 +3644,8 @@
         "tests/test_hunter_merge_readiness_v2.py::test_ordinary_workflow_completion_without_association_uses_exact_head"
       ],
       "sources": [
-        "PR #549 exact HEAD ad9b58160d4d0c0856f838ff5c855a2b3c7a4f8a, 2026-10-01: Hunter Governance Review reported candidate admission pending because exact-head review authority was required, then completed successfully; no Codex/Copilot review or collector dispatch was created for that HEAD. The privileged reconcile workflow had no workflow_run trigger for Hunter Governance Review, so the detected pending state had no event-driven handoff to actions:write orchestration."
+        "PR #549 exact HEAD ad9b58160d4d0c0856f838ff5c855a2b3c7a4f8a, 2026-10-01: Hunter Governance Review reported candidate admission pending because exact-head review authority was required, then completed successfully; no Codex/Copilot review or collector dispatch was created for that HEAD. The privileged reconcile workflow had no workflow_run trigger for Hunter Governance Review, so the detected pending state had no event-driven handoff to actions:write orchestration.",
+        "PR #863 Codex 5119139760 at 3fcc3c86: automatic Draft promotion skipped registered Issue acceptance; the existing readiness consumer must preserve every registered pre-Ready obligation, distinct from final learning receipt."
       ],
       "title": "pending-governance-state-must-handoff-to-privileged-exact-head-review-orchestration"
     },
@@ -3919,7 +3922,9 @@
         "tests/test_codeql_bridge_resilience.py::test_native_finishes_while_bridge_job_is_still_running",
         "tests/test_hunter_merge_readiness_v2.py::test_532_protected_automatic_ready_uses_existing_mutation_and_never_greenlights_merge",
         "tests/test_hunter_merge_readiness_v2.py::test_owner_merge_guard_accepts_only_clean_identical_merge_ready_head",
-        "tests/test_hunter_merge_readiness_v2.py::test_review_wakeup_with_missing_pr_identity_fails_closed_without_sweep"
+        "tests/test_hunter_merge_readiness_v2.py::test_review_wakeup_with_missing_pr_identity_fails_closed_without_sweep",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_trusted_completion_wakes_live_knowledge_only_for_exact_open_pr",
+        "tests/test_merge_readiness_refresh_contract.py::test_knowledge_refresh_selects_only_missing_or_stale_exact_check"
       ],
       "sources": [
         "Issue #844 / PR #848: pre-push must distinguish a stale inherited review request from a real in-flight review before expensive validation. When independent review is requested, the Writer prepares and validates the bound request before publication; an advisory never mints a review verdict or removes mandatory checks.",
@@ -3932,7 +3937,8 @@
         "Issue #794 pre-publication capability trace: GET code-scanning/default-setup requires Administration read, unavailable to GITHUB_TOKEN. The workflow-token path instead verifies GitHub-generated dynamic/github-code-scanning/codeql run identity and its complete exact-head/current-attempt Analyze job list using existing Actions read; terminal native CodeQL success remains mandatory before processed SARIF category closure can pass. Observer explicitly provisions checks/actions read; readiness and recovery provision security-events read. No administrator token, new write authority or candidate-controlled configuration authorizes proof.",
         "Issue #794 real hosted Pre-PR at4da12684: old HMA adapter omitted new CodeQL observation and a whole-workflow text assertion rejected an unrelated recovery --head argument. HMA smoke now consumes canonical StaticReadinessObservation and verifies success/pending/failure; the pushed-head test executes the real trusted shell with argv capture and distinguishes head-free orchestrator admission from independently rebound CodeQL expected-head recovery. Both consumers and their fixture dependencies are mandatory selectors/paths.",
         "PR #795 exact HEAD 027cb30c: CodeQL history pagination, stale head error and bridge-only failure findings; bounded pagination and current evidence selection, four RED regressions then 389 passing tests.",
-        "PR #788 run 47263352486 job 144807963819: d9bbd81b replaced bounded waiting with one observation, causing immediate exit 75 before native analysis completion. Native run 47263346694 succeeded and trusted recovery run 47263722092 restored the same-head bridge. Local remediation adds eight bounded observations at 20-second intervals, retains fail-closed exhaustion and immediate real failure; two RED regressions then 67 passing tests. Hosted validation pending."
+        "PR #788 run 47263352486 job 144807963819: d9bbd81b replaced bounded waiting with one observation, causing immediate exit 75 before native analysis completion. Native run 47263346694 succeeded and trusted recovery run 47263722092 restored the same-head bridge. Local remediation adds eight bounded observations at 20-second intervals, retains fail-closed exhaustion and immediate real failure; two RED regressions then 67 passing tests. Hosted validation pending.",
+        "PR #863 Codex 5119139767 at 3fcc3c86: removal of initial Knowledge wake and stale-only recovery stranded ordinary PRs. Existing proof completion wakes signed producer; only missing/stale exact receipts recover, no separate authority."
       ],
       "title": "lifecycle-event-wiring-asymmetry"
     },
@@ -4421,7 +4427,9 @@
         "tests/test_issue_agent_lifecycle_entry.py::test_a2_native_event_refuses_external_or_symlink_input",
         "tests/test_hunter_defect_prevention_preflight.py::test_532_native_learning_handoff_does_not_import_writer_authority",
         "tests/test_controlled_learning_integration.py::test_materialize_detects_concurrent_registry_change_before_replace",
-        "tests/test_hunter_knowledge_learning_workflow.py::test_automatic_canonicalization_uses_existing_local_git_push_without_token_write_authority"
+        "tests/test_hunter_knowledge_learning_workflow.py::test_automatic_canonicalization_uses_existing_local_git_push_without_token_write_authority",
+        "tests/test_hunter_canonicalization_receipt_transport.py::test_trusted_completion_wakes_live_knowledge_only_for_exact_open_pr",
+        "tests/test_merge_readiness_refresh_contract.py::test_knowledge_refresh_selects_only_missing_or_stale_exact_check"
       ],
       "sources": [
         "Issue #844 release review: exact-head Sonar disappeared from a later successful response. Persist material identity in the existing signed Knowledge ledger; refuse an incomplete, missing, stale or unrelated observation and reuse only exact-head signed regression evidence. A count-only prior failure is not migration evidence.",
@@ -4439,7 +4447,8 @@
         "issuecomment-8107296425",
         "issuecomment-8107684152",
         "Issue #532 comment 8124991505: legacy race injection ignored verified_knowledge and old Reader workflow expected Writer SSH. Preserve actual signed-receipt forwarding, compare-before-replace and read-only handoff contract.",
-        "Issue #532 comment 8136326339: candidate 6cdc447a exact canonical pre-push reached inherited Sonar consumer fixture; SimpleNamespace omitted receipt_v2_transport_only and raised AttributeError at verified_receipt_at_head. The canonical typed Finding/KnowledgeView preserve the original five verdict assertions and reject transport-only receipt; do not infer absent authority as verified or weaken production. The existing Sonar producer-to-consumer selector remains required through PO-794 and DFF-057."
+        "Issue #532 comment 8136326339: candidate 6cdc447a exact canonical pre-push reached inherited Sonar consumer fixture; SimpleNamespace omitted receipt_v2_transport_only and raised AttributeError at verified_receipt_at_head. The canonical typed Finding/KnowledgeView preserve the original five verdict assertions and reject transport-only receipt; do not infer absent authority as verified or weaken production. The existing Sonar producer-to-consumer selector remains required through PO-794 and DFF-057.",
+        "PR #863 Codex 5119139770 at 3fcc3c86: two independently signed scoped proposals from one registry snapshot failed when the second was re-extracted against the first proposal output. Verify the whole batch against the immutable signed snapshot before accumulation; preserve exact identity, replay and atomicity."
       ],
       "title": "confirmed-and-corrected-finding-reaches-merge-without-a-knowledge-receipt"
     },

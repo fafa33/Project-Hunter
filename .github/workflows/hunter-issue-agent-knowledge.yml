@@ -17,13 +17,16 @@ run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.n
 on:
   # Never write the signed ledger from pull_request_target: GitHub reports its
   # head_branch/head_sha as the candidate PR, which fails main-only run provenance.
-  # Existing trusted workflow_run and bounded historical dispatch are the write lane.
+  # Trusted completions and stale-only recovery use the same signed writer.
   workflow_run:
     workflows:
       - Hunter Knowledge Learning
       - Hunter Automatic Canonicalization
+      - Hunter / Trusted Preflight Upgrade
     types:
       - completed
+  schedule:
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
     inputs:
       pr:
@@ -63,11 +66,19 @@ jobs:
           github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
           github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
           github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.name == 'Hunter / Trusted Preflight Upgrade' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml' &&
+          github.event.workflow_run.event == 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha) ||
          (github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
           github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
           (github.event.workflow_run.event == 'pull_request' ||
            github.event.workflow_run.event == 'workflow_dispatch')))) ||
-       github.event_name == 'workflow_dispatch')
+       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     outputs:
       canonicalization_wake: ${{ steps.ingest.outputs.canonicalization_wake }}
     runs-on: ubuntu-latest
@@ -102,6 +113,8 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --native-event
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --refresh-stale
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737

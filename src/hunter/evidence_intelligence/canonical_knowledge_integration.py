@@ -116,6 +116,30 @@ class CanonicalIntegrationAuthority:
         *,
         verified_knowledge: knowledge.KnowledgeView | None = None,
     ) -> CanonicalIntegrationResult:
+        self._verify(proposal, registry_bytes, verified_knowledge)
+        return self._apply(proposal, registry_bytes)
+
+    def integrate_batch(
+        self,
+        proposals: list[KnowledgeExtractionProposal],
+        registry_bytes: bytes,
+        *,
+        verified_knowledge: knowledge.KnowledgeView | None = None,
+    ) -> bytes:
+        """Verify all proposals against one immutable snapshot before accumulating evidence."""
+        for proposal in proposals:
+            self._verify(proposal, registry_bytes, verified_knowledge)
+        current = registry_bytes
+        for proposal in proposals:
+            current = self._apply(proposal, current).registry_bytes
+        return current
+
+    def _verify(
+        self,
+        proposal: KnowledgeExtractionProposal,
+        registry_bytes: bytes,
+        verified_knowledge: knowledge.KnowledgeView | None,
+    ) -> None:
         self._validate_proposal_contract(proposal)
         if (
             proposal.scoped_clause is not None
@@ -130,6 +154,11 @@ class CanonicalIntegrationAuthority:
         replay = self._replay(proposal, registry_bytes)
         if replay != proposal:
             raise CanonicalIntegrationError("proposal replay does not match supplied evidence")
+        for item in proposal.finding.regression_evidence:
+            self._validate_regression_target(item)
+
+    def _apply(self, proposal: KnowledgeExtractionProposal, registry_bytes: bytes) -> CanonicalIntegrationResult:
+        assert proposal.canonical_family_id is not None  # verified before entering the accumulator
         try:
             document = json.loads(registry_bytes)
         except json.JSONDecodeError as exc:
@@ -148,8 +177,6 @@ class CanonicalIntegrationAuthority:
         if not isinstance(sources, list) or not isinstance(evidence, list):
             raise CanonicalIntegrationError("canonical family learning fields are malformed")
         self._reject_event_identity_conflict(proposal, sources)
-        for item in proposal.finding.regression_evidence:
-            self._validate_regression_target(item)
         source = self._source_record(proposal)
         if source not in sources:
             sources.append(source)

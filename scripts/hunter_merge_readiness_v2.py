@@ -1009,15 +1009,11 @@ def evaluate(observation: ReadinessObservation, *, prepare_draft: bool = False) 
     # Registered-Issue acceptance (owner-registered Issues only; unregistered changes are unaffected). The evaluation
     # lives in the governance path; this is only its consumed result. A missing, stale, ambiguous or unresolved
     # result never yields a positive decision, and a production-only exception is never reported as completion.
-    acceptance_detail = ""
-    if not prepare_draft:
-        # Issue completion and activation evidence belong to final readiness,
-        # not eligibility to start an independent review of the proposed code.
-        acceptance_state, acceptance_detail = observation.issue_acceptance
-        if acceptance_state == "pending":
-            return Decision("pending", "Waiting for Issue acceptance evidence: " + acceptance_detail)
-        if acceptance_state != "success":
-            return Decision("failure", "Issue acceptance prerequisite not met: " + acceptance_detail)
+    acceptance_state, acceptance_detail = observation.issue_acceptance
+    if acceptance_state == "pending":
+        return Decision("pending", "Waiting for Issue acceptance evidence: " + acceptance_detail)
+    if acceptance_state != "success":
+        return Decision("failure", "Issue acceptance prerequisite not met: " + acceptance_detail)
 
     codeql_state = observation.codeql_evidence
     if codeql_state is not None and codeql_state[0] == "failure":
