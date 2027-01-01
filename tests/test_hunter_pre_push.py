@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import hunter_pr_preflight
 import hunter_pre_push
+import hunter_validation_receipt as validation_receipt
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +31,7 @@ def _stub_issue_412_boundaries(monkeypatch) -> None:
     for, instead of turning every one of them into an end-to-end git fixture.
     """
 
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: SimpleNamespace(returncode=0, stderr="")
     )
@@ -282,29 +283,29 @@ def test_repository_derivation_prefers_canonical_upstream_over_the_fork(monkeypa
     that is the upstream remote, never the fork that happens to be ``origin``.
     """
 
-    def fake_git(*args: str) -> str:
+    def fake_git(root, *args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
             return "git@github.com:fafa33/Project-Hunter-Fork.git"
         if args == ("config", "--get", "remote.upstream.url"):
             return "https://github.com/fafa33/Project-Hunter.git"
         raise AssertionError(args)
 
-    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(validation_receipt, "_run_git", fake_git)
 
-    assert hunter_pre_push._repository_from_remotes() == "fafa33/Project-Hunter"
+    assert validation_receipt.repository_from_remotes() == "fafa33/Project-Hunter"
 
 
 def test_repository_derivation_falls_back_to_origin_in_a_direct_clone(monkeypatch) -> None:
     """No fork: origin names the canonical repository and is the only remote."""
 
-    def fake_git(*args: str) -> str:
+    def fake_git(root, *args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
             return "https://github.com/fafa33/Project-Hunter.git"
         raise RuntimeError("remote.upstream does not exist")
 
-    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(validation_receipt, "_run_git", fake_git)
 
-    assert hunter_pre_push._repository_from_remotes() == "fafa33/Project-Hunter"
+    assert validation_receipt.repository_from_remotes() == "fafa33/Project-Hunter"
 
 
 def test_pre_push_safety_lane_runs_aggregate_execution_and_reports_multiple_failures(monkeypatch, tmp_path) -> None:

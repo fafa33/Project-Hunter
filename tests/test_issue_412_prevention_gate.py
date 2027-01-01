@@ -31,6 +31,7 @@ import hunter_defect_prevention_preflight as prevention
 import hunter_governance_review_v2 as core
 import hunter_pre_push
 import hunter_pre_ready_review as review
+import hunter_validation_receipt as validation_receipt
 import hunter_writer_provenance as provenance
 import pytest
 import yaml
@@ -2910,7 +2911,7 @@ def test_pre_push_refuses_an_unbound_writer_before_any_network_push(monkeypatch,
     """The whole point of Issue #412: the refusal happens locally, not after a push."""
     pushed: list[object] = []
     monkeypatch.setattr(hunter_pre_push, "_run_git", _pre_push_git(tmp_path, HEAD))
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -2938,7 +2939,7 @@ def test_pre_push_refuses_an_unbound_writer_before_any_network_push(monkeypatch,
 def test_pre_push_admits_a_bound_multi_commit_range(monkeypatch, tmp_path: Path) -> None:
     """The paired positive: a bound range reaches the canonical preflight."""
     monkeypatch.setattr(hunter_pre_push, "_run_git", _pre_push_git(tmp_path, HEAD))
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -3778,7 +3779,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
     pre-push must read it there too -- never from the fork the push drafts on.
     """
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": "442"}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
 
     def fake_git(*args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
@@ -3788,7 +3789,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -3820,8 +3821,8 @@ def test_governing_issue_binding_follows_the_pushed_remote_branch_not_the_local_
     against that binding, not the local checkout a contributor happens to hold.
     """
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": ""}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     captured: dict[str, str] = {}
 
     def _criteria(_repository: str, _token: str, issue: str) -> tuple[str, tuple[str, ...], str]:
@@ -3882,8 +3883,8 @@ def test_mixed_issue_push_result_is_independent_of_pushed_ref_ordering(monkeypat
 def test_single_issue_multi_ref_push_stays_valid(monkeypatch) -> None:
     """All refs binding the same Issue resolve to that single governing Issue."""
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": ""}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     captured: dict[str, str] = {}
 
     def _criteria(_repository: str, _token: str, issue: str) -> tuple[str, tuple[str, ...], str]:
@@ -3956,7 +3957,7 @@ def test_malformed_review_evidence_does_not_block_an_ordinary_draft_push(monkeyp
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )

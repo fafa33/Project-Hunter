@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -39,9 +38,6 @@ ZERO_SHA = "0" * 40
 NORMAL_MODE = "normal"
 TESTS_FIRST_RED_MODE = "tests-first-red"
 MODE_MARKER = Path(".hunter-preflight-mode")
-
-#: An owner/repo pair named by a GitHub https or ssh remote URL.
-_REMOTE_OWNER_REPO = re.compile(r"github\.com[:/](?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?(?:/)?\Z")
 
 
 def _run_git(*args: str) -> str:
@@ -322,42 +318,6 @@ def _validate_receipt_freshness(head_sha: str) -> None:
         )
 
 
-def _repository_from_remotes() -> str | None:
-    """The canonical/base repository this clone belongs to, or ``None``.
-
-    Hosted Candidate Admission reads the governing Issue from the base repository
-    of the pull request. In a fork workflow that is the ``upstream`` remote, never
-    the contributor's ``origin`` fork, so ``upstream`` is preferred when present;
-    ``origin`` remains the canonical repository in a direct clone, where no fork
-    exists. Preferring ``origin`` blindly was the PR #443 divergence: it read a
-    fork's Issue mirror (or nothing) and reported readiness the hosted gate never
-    granted.
-    """
-    for remote in ("upstream", "origin"):
-        try:
-            url = _run_git("config", "--get", f"remote.{remote}.url")
-        except RuntimeError:
-            continue
-        match = _REMOTE_OWNER_REPO.search(url)
-        if match is not None:
-            return match.group("repo")
-    return None
-
-
-def _github_access_token() -> str | None:
-    """A GitHub API token: the explicit environment or the ``gh`` CLI's own."""
-    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
-    if token:
-        return token
-    try:
-        completed = subprocess.run(("gh", "auth", "token"), check=False, capture_output=True, text=True)
-    except OSError:
-        return None
-    if completed.returncode != 0:
-        return None
-    return completed.stdout.strip() or None
-
-
 def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[str, tuple[str, ...] | None, str]:
     """The governing Issue's normalized acceptance criteria, from trusted evidence.
 
@@ -428,10 +388,10 @@ def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[
     if not issue:
         return "", None, ""
 
-    token = _github_access_token()
+    token = receipts.github_access_token()
     if not token:
         return issue, None, "no GitHub token is available to read the governing Issue's acceptance criteria"
-    repository = _repository_from_remotes()
+    repository = receipts.repository_from_remotes()
     if not repository:
         return issue, None, "the GitHub repository could not be derived from git remotes"
 
@@ -556,7 +516,7 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     _validate_receipt_freshness(before_head)
     # HGCC-1: shared read-only GitHub contract observation for every agent using
     # the repository-owned push boundary. No independent status publisher.
-    repository = _repository_from_remotes()
+    repository = receipts.repository_from_remotes()
     if not repository:
         raise RuntimeError("HGCC-1 cannot determine GitHub repository")
     contract_check = _run_hgcc_contract_check(repository)

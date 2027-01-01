@@ -327,3 +327,16 @@ def test_532_retired_governance_handoff_is_not_current_authority() -> None:
     event = _event(name=RETIRED_WORKFLOW, path=RETIRED_PATH)
     assert handoff.handoff_source(event, repository=REPOSITORY) is None
     assert handoff.select_handoff_pull_requests(event, _artifacts(archive), archive, repository=REPOSITORY) == ()
+
+
+def test_review_artifact_identifier_has_one_shared_origin():
+    import hunter_pre_ready_review as review
+    import hunter_readiness_handoff as handoff
+
+    assert review.REVIEW_RELATIVE_PATH == ".hunter/pre-ready-hostile-review.json"
+    assert review.REVIEW_RELATIVE_PATH == handoff.REVIEW_RELATIVE_PATH
+    # Canonicalization reader also consumes this identifier; retain the
+    # existing shared origin instead of re-exporting a compatibility alias.
+    import hunter_canonicalization_reader as reader
+
+    assert reader.REVIEW_RELATIVE_PATH == handoff.REVIEW_RELATIVE_PATH

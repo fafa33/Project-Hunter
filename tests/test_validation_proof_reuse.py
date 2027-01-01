@@ -788,14 +788,13 @@ def test_live_contract_identity_changes_invalidate_receipt_reuse(
 
     current_rulesets = [ruleset_v1]
 
-    def fake_pages(repo, tok, path):
-        return [{"id": 1, "enforcement": "active", "target": "branch"}]
+    def fake_request(*, url, method, headers, data, token, what):
+        assert method == "GET" and token == "token"
+        if "/rulesets?" in url:
+            return [{"id": 1, "enforcement": "active", "target": "branch"}]
+        return {**current_rulesets[0][0], "bypass_actors": []}
 
-    def fake_request(repo, tok, method, path):
-        return current_rulesets[0][0]
-
-    monkeypatch.setattr("hunter_reviewer_collector._pages", fake_pages)
-    monkeypatch.setattr("hunter_governance_review_v2.request_json", fake_request)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", fake_request)
 
     identity_v1 = receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token")
 
@@ -813,7 +812,7 @@ def test_missing_live_contract_observation_fails_closed_when_required(
     def failing_pages(*args, **kwargs):
         raise RuntimeError("GitHub API unavailable")
 
-    monkeypatch.setattr("hunter_reviewer_collector._pages", failing_pages)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", failing_pages)
 
     with pytest.raises(receipts.ValidationEvidenceUnavailable, match="unavailable or unverifiable"):
         receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token", require_live=True)
@@ -827,7 +826,7 @@ def test_configured_live_ruleset_outage_fails_closed_without_explicit_require_li
     def unavailable(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("GitHub rulesets unavailable")
 
-    monkeypatch.setattr("hunter_reviewer_collector._pages", unavailable)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", unavailable)
     with pytest.raises(receipts.ValidationEvidenceUnavailable, match="unavailable or unverifiable"):
         receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token")
 
@@ -3265,15 +3264,21 @@ def _assert_raw_collection_and_opaque_inputs_are_independent(tmp_path):
     assert impact._functional_fixture_independence(
         reporting_sources, patch_path, fixture_inputs, allow_shared_state=True
     )
+    source_cache = {}
     narrowed_reporting, reporting_surfaces = impact._local_effective_package_inputs(
-        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, {}
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, source_cache
     )
+    cache_size = len(source_cache)
+    assert impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, source_cache
+    ) == (narrowed_reporting, reporting_surfaces)
+    assert len(source_cache) == cache_size
     assert reporting_surfaces.get("tests/patchable.py", {}).get("symbols") == []
     assert "tests/unrelated.py" not in narrowed_reporting
     unknown = {**reporting_sources, fixture: reporting + "def inspect_fixture(request): return request.module\n"}
     assert not impact._functional_fixture_independence(unknown, patch_path, fixture_inputs, allow_shared_state=True)
     refused, refused_projections = impact._local_effective_package_inputs(
-        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, unknown, forward, {}
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, unknown, forward, source_cache
     )
     assert refused == fixture_inputs and not refused_projections
     # A second executable occurrence in the selected source must retain

@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import hunter_connector_write_ingress as ingress
-from hunter_readiness_handoff import REVIEW_RELATIVE_PATH as REVIEW_RELATIVE_PATH
+from hunter_readiness_handoff import REVIEW_RELATIVE_PATH
 from hunter_workflow_state import path_matches_scope_entry, preventive_selector_requirements
 
 ROOT = Path(__file__).resolve().parents[1]

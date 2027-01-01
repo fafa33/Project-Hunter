@@ -85,11 +85,148 @@ def test_signed_recovery_is_fenced_and_replay_safe(tmp_path: Path) -> None:
             grant,
             signature=signature,
             owner_key=Ed25519PrivateKey.generate().public_key(),
-            verify_workspace=lambda _: None,
+            verify_workspace=lambda _, previous: None,
         )
-    backend.recover_exclusive(grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None)
+    backend.recover_exclusive(
+        grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _, previous: None
+    )
     assert backend.read_grant(587) == grant
     with pytest.raises(WorkspaceAuthorityMismatch, match="fencing"):
         backend.recover_exclusive(
-            grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _: None
+            grant, signature=signature, owner_key=owner.public_key(), verify_workspace=lambda _, previous: None
         )
+
+
+def test_project_delegation_single_signature_fenced_and_revocable(tmp_path: Path) -> None:
+    import base64
+    import json
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from hunter.automation.workspace_authority import vars_grant
+    from hunter.automation.workspace_sqlite_backend import (
+        _PROJECT_CAPABILITIES,
+        _PROJECT_DELEGATION_DOMAIN,
+        _PROJECT_RESERVED,
+        recovery_payload,
+        verify_project_delegation,
+    )
+
+    now = datetime.now(UTC)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    root = tmp_path / "authority"
+    root.mkdir(mode=0o700)
+    owner = Ed25519PrivateKey.generate()
+    anchor = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=532,
+        task_scope_digest="a" * 64,
+        workspace=str(workspace.resolve()),
+        branch="issue-532-proof",
+        base_sha="b" * 40,
+        head_sha="c" * 40,
+        checkpoint="d" * 64,
+        lease_owner="verified-project-principal",
+        lease_token_digest=hashlib.sha256(b"previous").hexdigest(),
+        lease_expiry=(now - timedelta(seconds=1)).isoformat(),
+        fencing=1,
+        next_action="recover",
+    )
+    body = {
+        "repository": anchor.repository,
+        "issue": anchor.issue,
+        "base_sha": anchor.base_sha,
+        "head_sha": anchor.head_sha,
+        "task_scope_sha256": anchor.task_scope_digest,
+        "writer_principal": anchor.lease_owner,
+        "durable_delegation": {
+            "domain": _PROJECT_DELEGATION_DOMAIN,
+            "repository": anchor.repository,
+            "principal": anchor.lease_owner,
+            "capabilities": sorted(_PROJECT_CAPABILITIES),
+            "reserved_actions": sorted(_PROJECT_RESERVED),
+        },
+    }
+    raw = json.dumps(body, sort_keys=True).encode()
+    anchor = replace(anchor, checkpoint=hashlib.sha256(raw).hexdigest())
+    proof = json.dumps(
+        {
+            "grant": vars_grant(anchor),
+            "signature": base64.b64encode(owner.sign(recovery_payload(anchor))).decode(),
+            "checkpoint": base64.b64encode(raw).decode(),
+        },
+        sort_keys=True,
+    ).encode()
+    mandate = verify_project_delegation(proof, owner.public_key())
+    backend = WorkspaceSQLiteBackend(root / "registry.sqlite", authority_key=b"k" * 32, owner_key=owner.public_key())
+    backend.issue_exclusive(anchor)
+    active = root / "project-delegation.json"
+    active.write_bytes(proof)
+    active.chmod(0o600)
+    successor = replace(
+        anchor,
+        head_sha="e" * 40,
+        checkpoint="f" * 64,
+        fencing=2,
+        lease_token_digest=hashlib.sha256(b"new").hexdigest(),
+        lease_expiry=(now + timedelta(minutes=5)).isoformat(),
+    )
+
+    def verify(candidate, prior):
+        assert candidate == successor and prior == anchor
+
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            successor,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="wrong",
+        )
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            replace(successor, task_scope_digest="3" * 64),
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="previous",
+        )
+    backend.recover_exclusive(
+        successor,
+        signature=None,
+        owner_key=owner.public_key(),
+        verify_workspace=verify,
+        previous_lease_token="previous",
+    )
+    assert backend.read_grant(532) == successor
+    with pytest.raises(WorkspaceAuthorityMismatch):
+        backend.recover_exclusive(
+            successor,
+            signature=None,
+            owner_key=owner.public_key(),
+            verify_workspace=verify,
+            previous_lease_token="previous",
+        )
+    newdir = tmp_path / "other"
+    newdir.mkdir()
+    other = replace(
+        successor,
+        issue=533,
+        workspace=str(newdir),
+        branch="issue-533-proof",
+        head_sha=anchor.base_sha,
+        task_scope_digest="4" * 64,
+        checkpoint=mandate.reference,
+        fencing=1,
+        next_action="dispatch",
+    )
+    backend.issue_exclusive(other)
+    assert backend.read_grant(533) == other
+    active.unlink()
+    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
+        backend.read_grant(532)
+    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
+        backend.renew_owned_lease(issue=533, owner=other.lease_owner, lease_token="new", now=now)
+    with pytest.raises(WorkspaceAuthorityMismatch, match="revoked"):
+        backend.issue_exclusive(replace(other, issue=534, workspace=str(tmp_path / "third")))

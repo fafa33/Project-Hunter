@@ -44,6 +44,7 @@ from hunter.automation.workspace_provisioning import (
     provision_verified_dispatch,
     verify_initial_checkpoint,
 )
+from hunter.automation.workspace_sqlite_backend import PROJECT_DELEGATION_REFERENCE_PREFIX
 
 
 def _decode_dispatch_comments(comments: list[dict[str, object]], *, verification_key) -> list:
@@ -123,6 +124,7 @@ def _verify_initial_checkpoint(
     task_scope: dict[str, object],
     owner_key: Ed25519PublicKey,
     now: datetime,
+    issuer_instance: str | None = None,
 ) -> None:
     verify_initial_checkpoint(
         proof,
@@ -134,6 +136,7 @@ def _verify_initial_checkpoint(
         task_scope=task_scope,
         owner_key=owner_key,
         now=now,
+        issuer_instance=issuer_instance,
     )
 
 
@@ -173,7 +176,12 @@ def process_dispatch(
     # Canonical ledger evidence is mandatory before any privileged grant issuance.
     task_scope = _verify_canonical_ledger(request=request, configuration=configuration, token=token)
     _verify_initial_checkpoint(
-        proof, request=request, task_scope=task_scope, owner_key=_owner_checkpoint_key(), now=now or datetime.now(UTC)
+        proof,
+        request=request,
+        task_scope=task_scope,
+        owner_key=_owner_checkpoint_key(),
+        now=now or datetime.now(UTC),
+        issuer_instance=worker_owner,
     )
     claim = CorrelationClaim(
         repository=request.repository,
@@ -302,7 +310,12 @@ def _native_worker_environment(root: Path) -> dict[str, str]:
         }
         for name in ("HUNTER_WORKSPACE_READER_TOKEN", "HUNTER_WORKSPACE_WRITER_TOKEN"):
             environment[name] = authority[name]
-        environment["HUNTER_WORKSPACE_CHECKPOINT_PROOF"] = _native_file(issuer / "workspace-checkpoint.json")
+        proof_path = (
+            root / "workspace-authority" / "project-delegation.json"
+            if environment["HUNTER_WORKSPACE_CHECKPOINT"].startswith(PROJECT_DELEGATION_REFERENCE_PREFIX)
+            else issuer / "workspace-checkpoint.json"
+        )
+        environment["HUNTER_WORKSPACE_CHECKPOINT_PROOF"] = _native_file(proof_path)
         environment["HUNTER_WORKSPACE_GRANT_SIGNING_KEY"] = _native_file(issuer / "workspace-grant-ed25519.key").strip()
         if not all(isinstance(value, str) and value for value in environment.values()):
             raise ValueError("configuration fields")

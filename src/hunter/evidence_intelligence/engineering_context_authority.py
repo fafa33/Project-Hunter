@@ -684,6 +684,66 @@ def _identifier_binding_only(
     return _identifier_binding_aliases(scope, name, parents, declaration, _identifier_environment(root)) is not None
 
 
+def _fixed_disjoint_reader(
+    receiver: ast.AST | None,
+    tree: ast.Module,
+    path: str,
+    parents: Mapping[ast.AST, ast.AST],
+    environment: tuple[bool, frozenset[str], frozenset[int], bool],
+) -> bool:
+    """Prove a different fixed file identity, not merely a different variable name."""
+
+    def scope_of(node: ast.AST) -> ast.AST:
+        while node in parents:
+            node = parents[node]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
+                return node
+        return tree
+
+    seen: set[str] = set()
+    scope = scope_of(receiver) if receiver is not None else tree
+
+    def resolve(node: ast.AST | None) -> tuple[str, ...] | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return (node.value,)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Path" and environment[0]:
+            return resolve(node.args[0]) if len(node.args) == 1 and not node.keywords else None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            # Only a proven native Path base can give a fixed file identity.
+            # An arbitrary receiver can overload division and is not proof.
+            if _location_initializer(node.left, path_constructor=environment[0], locations=set(environment[1])) is None:
+                return None
+            return resolve(node.right)
+        if isinstance(node, ast.Name) and node.id not in seen:
+            seen.add(node.id)
+            stores = [
+                n
+                for n in ast.walk(scope)
+                if isinstance(n, ast.Name) and n.id == node.id and isinstance(n.ctx, (ast.Store, ast.Del))
+            ]
+            if len(stores) != 1:
+                return None
+            declaration = parents.get(stores[0])
+            if isinstance(declaration, (ast.Assign, ast.AnnAssign)):
+                return resolve(declaration.value)
+            if isinstance(declaration, ast.For) and isinstance(declaration.iter, (ast.Tuple, ast.List)):
+                values = tuple(
+                    n.value for n in declaration.iter.elts if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                )
+                if len(values) == len(declaration.iter.elts):
+                    return values
+        return None
+
+    values = resolve(receiver)
+    return bool(values) and all(
+        value
+        and not Path(value).is_absolute()
+        and ".." not in Path(value).parts
+        and Path(value).name != Path(path).name
+        for value in (values or ())
+    )
+
+
 def _identifier_path_bindings(
     tree: ast.Module,
     path: str,
@@ -724,7 +784,8 @@ def _identifier_path_bindings(
         if isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name) and receiver.func.id == "Path":
             receiver = receiver.args[0] if len(receiver.args) == 1 and not receiver.keywords else None
         if not isinstance(receiver, ast.Constant) or not isinstance(receiver.value, str):
-            return None
+            if not _fixed_disjoint_reader(receiver, tree, path, parents, environment):
+                return None
     exported: set[str] = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Constant) or not isinstance(node.value, str):

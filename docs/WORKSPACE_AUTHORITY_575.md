@@ -239,6 +239,58 @@ remote and local lineage, checkpoint digest and exclusive handoff before
 committing the next fence through the existing SQLite transaction. The
 private HTTP writer token is insufficient to invoke recovery. Existing active
 leases, conflicting workspace identities and replayed fences are refused.
+For a successor checkpoint on an existing Issue, the same owner signature
+covers the new checkpoint digest and next fence. Repository, workspace, branch
+and Base stay fixed. A changed HEAD, checkpoint or TaskScope must be bound in
+the checkpoint to the authenticated previous HEAD, checkpoint digest, TaskScope
+digest and fence (the `previous` object), together with the successor
+repository, Issue, Base, HEAD, `task_scope_sha256` and `writer_principal`.
+The actual local HEAD must contain both the prior authenticated HEAD and the
+independently observed remote branch HEAD; publication is not a prerequisite
+for this local recovery. The old sealed grant is archived within the same
+SQLite transaction, never as an active grant. A fresh lease token is mandatory. Existing lease expiry,
+independent owner signature, exclusive handoff, replay rejection and input
+containment are unchanged. This recovery does not approve Push, Merge or
+authority deployment.
+### Owner delegation is independent of the short Writer lease
+
+The existing owner signature may explicitly bind a durable project mandate in
+its authenticated checkpoint, rather than authorize routine checkpoint changes
+one at a time. The protected authority recognizes only the exact signed
+repository, stable principal, allowed local capabilities and reserved owner
+actions. An independently accepted, owner-installed `project-delegation.json`
+in the existing private authority root holds the original signed recovery grant
+plus the raw checkpoint (base64). A signature on a normal recovery record does
+not imply delegation. The record's digest is a `project-delegation:` authorization
+reference, not proof of an individual task's tree, scope or candidate result.
+
+The configured trusted issuer continues to verify the existing signed Authorizer
+and durable ledger for every new task; the resulting Grant separately binds
+Issue, exact Base/HEAD, authorization identity and branch. No candidate can
+choose its own scope or claim an owner action by supplying the reference.
+The existing SQLite authority seals the reference into its grant row, refuses
+issuance or renewal if the owner-controlled mandate is missing or changed,
+and retains sealed historical rows. The short exclusive lease, fresh token,
+fencing and publication protections are unchanged. Removing the active mandate
+from the protected root revokes delegated grants on the next authenticated read
+or renewal; no new authority or service is required.
+
+For a local task whose existing checkpoint binds a canonical scope digest,
+the same recovery transaction also accepts an explicit delegated continuation
+document containing the prior lease-token file, previous checkpoint file,
+and unchanged scope file. All are contained in the trusted recovery root.
+The existing protected verifier checks the authenticated predecessor, actual
+Git ancestry, remote and local lineage, no active checkout holder, actual
+changed paths and exact non-expanding editable scope before atomically rotating
+the token and fence. An unknown prior scope, dirty/untracked outside-scope path,
+foreign principal, revoked proof, or stale token fails closed. A native dispatch
+reference alone is not evidence of its prior local editable scope and cannot
+be used to bypass that check.
+
+Installation/activation of the signed delegation remains an independent
+owner-authorized operation after protected code acceptance. This code change is
+not itself a deployment, a grant, a Push or Merge authorization.
+
 Both recovery inputs must be canonical regular files inside the trusted
 authority database directory, or inside an explicit host-provisioned
 `HUNTER_WORKSPACE_RECOVERY_ROOT`. Parent traversal, absolute escapes, symlinked

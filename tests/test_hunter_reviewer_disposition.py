@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import hunter_defect_prevention_preflight as prevention
 import hunter_merge_readiness_v2 as readiness
 import hunter_pre_push
+import hunter_validation_receipt as validation_receipt
 
 
 def test_unresolved_validated_finding_cannot_be_resolved_by_thread_resolution_alone(tmp_path, monkeypatch) -> None:
@@ -424,7 +425,7 @@ def test_deterministic_preflight_failure_cannot_cross_normal_push_boundary(tmp_p
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )

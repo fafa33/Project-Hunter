@@ -919,7 +919,7 @@ def local_preventive_definition_compatible(root: Path, source: str, head: str, s
                     isinstance(node, ast.ImportFrom)
                     and node.module == "hunter_readiness_handoff"
                     and [(alias.name, alias.asname) for alias in node.names]
-                    == [("REVIEW_RELATIVE_PATH", "REVIEW_RELATIVE_PATH")]
+                    in ([("REVIEW_RELATIVE_PATH", "REVIEW_RELATIVE_PATH")], [("REVIEW_RELATIVE_PATH", None)])
                 ):
                     owner = ast.parse(git_bytes("cat-file", "blob", f"{revision}:scripts/hunter_readiness_handoff.py"))
                     assignments = [
@@ -1182,6 +1182,46 @@ def normalize_ruleset(ruleset_detail: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+#: An owner/repo pair named by a GitHub https or ssh remote URL.
+_REMOTE_OWNER_REPO = re.compile(r"github\.com[:/](?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?(?:/)?\Z")
+
+
+def repository_from_remotes(root: Path | None = None) -> str | None:
+    """The canonical/base repository this clone belongs to, or ``None``.
+
+    Hosted Candidate Admission reads the governing Issue from the base repository
+    of the pull request. In a fork workflow that is the ``upstream`` remote, never
+    the contributor's ``origin`` fork, so ``upstream`` is preferred when present;
+    ``origin`` remains the canonical repository in a direct clone, where no fork
+    exists. Preferring ``origin`` blindly was the PR #443 divergence: it read a
+    fork's Issue mirror (or nothing) and reported readiness the hosted gate never
+    granted.
+    """
+    for remote in ("upstream", "origin"):
+        try:
+            url = _run_git(root or Path.cwd(), "config", "--get", f"remote.{remote}.url")
+        except RuntimeError:
+            continue
+        match = _REMOTE_OWNER_REPO.search(url)
+        if match is not None:
+            return match.group("repo")
+    return None
+
+
+def github_access_token() -> str | None:
+    """A GitHub API token: the explicit environment or the ``gh`` CLI's own."""
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if token:
+        return token
+    try:
+        completed = subprocess.run(("gh", "auth", "token"), check=False, capture_output=True, text=True)
+    except OSError:
+        return None
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.strip() or None
+
+
 def live_contract_identity(
     root: Path,
     repository: str | None = None,
@@ -1191,12 +1231,9 @@ def live_contract_identity(
 ) -> str:
     """Compute the deterministic HGCC-1 contract identity combining local policies and live GitHub Rulesets.
 
-    Reuses existing hunter_reviewer_collector and hunter_governance_review_v2 readers.
+    Uses the existing read-only HGCC observer and governed REST transport.
     Fails closed if live contract observation is required/configured but unavailable or unverifiable.
     """
-    import hunter_governance_review_v2 as governance
-    import hunter_pre_push
-
     parts: list[str] = [RECEIPT_SCHEMA, "hgcc1-contract"]
 
     for relative in ("docs/CODE_WRITE_POLICY.json", "docs/VALIDATION_STAGE_CONTRACT.json"):
@@ -1207,30 +1244,30 @@ def live_contract_identity(
         except OSError as exc:
             raise ValidationEvidenceUnavailable(f"contract file unreadable: {relative} ({exc})") from exc
 
-    repo = repository or hunter_pre_push._repository_from_remotes()
-    tok = token or hunter_pre_push._github_access_token()
+    repo = repository or repository_from_remotes(root)
+    tok = token or github_access_token()
 
     if repo and tok:
         try:
-            import hunter_reviewer_collector as collector
+            from hunter_github_contract import observe_contract
+            from hunter_github_transport import request_rest_json
 
-            ruleset_summaries = collector._pages(repo, tok, "rulesets")
-            active_rulesets: list[dict[str, Any]] = []
+            def authenticated_get(path: str) -> Any:
+                return request_rest_json(
+                    url=f"https://api.github.com/{path}",
+                    method="GET",
+                    headers={},
+                    data=None,
+                    token=tok,
+                    what="GET repository API request",
+                )
 
-            for summary in ruleset_summaries:
-                if not isinstance(summary, Mapping):
-                    continue
-                if summary.get("enforcement") != "active" or summary.get("target") not in ("branch", "pull_request"):
-                    continue
-                ruleset_id = summary.get("id")
-                if not isinstance(ruleset_id, int):
-                    continue
-
-                detail = governance.request_json(repo, tok, "GET", f"rulesets/{ruleset_id}")
-                if not isinstance(detail, Mapping):
-                    raise ValidationEvidenceUnavailable(f"ruleset {ruleset_id} detail is missing or malformed")
-                active_rulesets.append(normalize_ruleset(detail))
-
+            contract = observe_contract(repo, get=authenticated_get, require_current_details=True)
+            active_rulesets = [
+                normalize_ruleset({**detail, "enforcement": "active"})
+                for detail in contract["rulesets"]
+                if detail.get("target") in ("branch", "pull_request")
+            ]
             active_rulesets.sort(key=lambda r: int(r.get("id") or 0))
             ruleset_bytes = json.dumps(active_rulesets, sort_keys=True, separators=(",", ":")).encode("utf-8")
             parts.append(f"live_rulesets:{repo}:{hashlib.sha256(ruleset_bytes).hexdigest()}")

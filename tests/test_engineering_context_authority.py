@@ -2474,3 +2474,26 @@ def test_c1_structural_signed_readonly_operations_and_writer(repos, monkeypatch,
     wrapper["unit_receipts"].pop(0)
     with pytest.raises(roles.RoleRefused, match="complete exact unit delivery"):
         roles._adaptive_result(state.canonical_json(wrapper), bound)
+
+
+def test_fixed_disjoint_reader_does_not_make_identifier_a_content_dependency():
+    import ast
+
+    from hunter.evidence_intelligence.engineering_context_authority import _identifier_path_bindings
+
+    path = ".hunter/pre-ready-hostile-review.json"
+    known = """
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+META = ".hunter/pre-ready-hostile-review.json"
+def classify(path):
+    return path == META
+def read():
+    other = ROOT / "docs/distinct.json"
+    return other.read_bytes()
+"""
+    assert _identifier_path_bindings(ast.parse(known), path) == frozenset({"META"})
+    unknown = known.replace('ROOT / "docs/distinct.json"', "path_from_caller()")
+    assert _identifier_path_bindings(ast.parse(unknown), path) is None
+    actual = known.replace('ROOT / "docs/distinct.json"', "ROOT / META")
+    assert _identifier_path_bindings(ast.parse(actual), path) is None

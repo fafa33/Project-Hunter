@@ -21,6 +21,7 @@ from hunter.automation.issue_agent_execution import IssueAgentExecutionTarget
 from hunter.automation.issue_agent_workspace import workspace_path
 from hunter.automation.workspace_authority import WorkspaceAuthorityMismatch, WorkspaceGrant, WorkspaceRegistry
 from hunter.automation.workspace_authority_client import WorkspaceAuthorityClient
+from hunter.automation.workspace_sqlite_backend import PROJECT_DELEGATION_REFERENCE_PREFIX, verify_project_delegation
 
 _AUTHORITY_KEYS = (
     "HUNTER_WORKSPACE_REGISTRY_PATH",
@@ -104,8 +105,31 @@ def verify_initial_checkpoint(
     task_scope: dict[str, object],
     owner_key: Ed25519PublicKey,
     now: datetime,
+    issuer_instance: str | None = None,
 ) -> None:
     """Bind the owner-approved clean base to this signed dispatch and anchored task scope."""
+    if checkpoint.startswith(PROJECT_DELEGATION_REFERENCE_PREFIX):
+        # The fixed owner mandate authenticates the principal, not the task.
+        # Both issuance callers independently validate the signed authorization
+        # and durable ledger before reaching this function.
+        from hunter.task_scope import TaskScopeContract
+
+        delegation = verify_project_delegation(proof.encode("utf-8"), owner_key)
+        scope = TaskScopeContract.from_dict(task_scope)
+        if (
+            delegation.reference != checkpoint
+            or delegation.anchor.repository != repository
+            or not issuer_instance
+            or delegation.anchor.lease_owner != issuer_instance
+            or issue <= 0
+            or scope.incompleteness()
+            or scope.task_id != authorization_id
+            or scope.base_sha != base_sha
+            or len(base_sha) != 40
+            or any(c not in "0123456789abcdef" for c in base_sha)
+        ):
+            raise WorkspaceAuthorityMismatch("project delegation dispatch scope or principal")
+        return
     try:
         if not proof or len(proof) > 8192:
             raise ValueError("missing or oversized proof")
@@ -161,6 +185,8 @@ def provision_verified_dispatch(
     if not all(values):
         raise WorkspaceAuthorityMismatch("trusted issuer workspace configuration required")
     checkpoint, lease_token = values[-2:]
+    if checkpoint.startswith(PROJECT_DELEGATION_REFERENCE_PREFIX) and not api_mode:
+        raise WorkspaceAuthorityMismatch("project delegation requires the existing canonical SQLite authority")
     instant = now or datetime.now(UTC)
     if instant.tzinfo is None:
         raise WorkspaceAuthorityMismatch("issuer clock must be timezone-aware")
@@ -177,6 +203,7 @@ def provision_verified_dispatch(
         task_scope=task_scope,
         owner_key=load_workspace_owner_verifying_key(),
         now=instant,
+        issuer_instance=issuer_instance,
     )
     if api_mode:
         registry = WorkspaceAuthorityClient(trusted_environment, writer=True)

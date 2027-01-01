@@ -3449,6 +3449,32 @@ def test_532_functional_package_fixture_isolation_is_explicit(tmp_path):
         assert (
             impact._functional_fixture_independence(snap, file, {file, conftest}, allow_shared_state=True) is expected
         )
+    source_cache = {}
+    other = "tests/test_other.py"
+    support = "tests/support.py"
+    sources = {
+        file: "def test_a(): assert True\n",
+        other: "def test_a(): assert True\n",
+        support: "from test_contract import value\n",
+        conftest: reporting,
+    }
+    assert not impact._functional_fixture_independence(
+        sources, file, {file, support}, allow_shared_state=True, analysis_cache=source_cache
+    )
+    assert impact._functional_fixture_independence(
+        sources, other, {other, support}, allow_shared_state=True, analysis_cache=source_cache
+    )
+    # Identical source facts are shared, receiver qualification is not.
+    assert len(source_cache) == 3
+    assert impact._functional_fixture_independence(
+        sources, other, {other, support}, allow_shared_state=True, analysis_cache=source_cache
+    )
+    assert len(source_cache) == 3
+    changed = {**sources, conftest: reporting + "def fixture(request): return request.module\n"}
+    assert not impact._functional_fixture_independence(
+        changed, other, {other, support}, allow_shared_state=True, analysis_cache=source_cache
+    )
+    assert len(source_cache) == 4
     (tmp_path / conftest).write_text(
         "import pytest\n@pytest.fixture(scope='module', autouse=True)\ndef shared(): yield\n"
     )

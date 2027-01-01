@@ -625,16 +625,6 @@ EQUIVALENCE_IDENTITIES: tuple[str, ...] = (
     "provenance",
 )
 
-#: Paths whose content is lifecycle metadata, not validated application code or
-#: definitions. A metadata-only HEAD change alters these files but not the
-#: tested inputs, so the tested subtree digest excludes them. Excluding them is
-#: what lets a metadata-only candidate be proven equivalent to its source proof.
-REVIEW_METADATA_PATHS: frozenset[str] = frozenset(
-    {
-        ".hunter/pre-ready-hostile-review.json",
-    }
-)
-
 
 @dataclass(frozen=True)
 class ShadowIdentity:
@@ -1212,7 +1202,7 @@ def compute_tested_tree_digest(root: Path, head_sha: str) -> tuple[str | None, s
             if "\t" not in record:
                 return None, "tested tree digest unavailable (malformed ls-tree record)"
             meta, path = record.split("\t", 1)
-            if path in REVIEW_METADATA_PATHS:
+            if path == ".hunter/pre-ready-hostile-review.json":
                 continue
             entries.append((path.encode("utf-8"), meta.encode("utf-8")))
         if not entries:
