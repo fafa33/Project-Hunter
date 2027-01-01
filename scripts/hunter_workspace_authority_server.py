@@ -95,15 +95,46 @@ def _recovery_input_path(raw: object, option: str, roots: tuple[Path, ...]) -> P
     raise ValueError(f"{option} is outside the trusted recovery input boundary")
 
 
-def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path) -> None:
+def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path, previous: WorkspaceGrant | None = None) -> None:
     workspace = Path(grant.workspace)
     if grant.repository != _REPOSITORY or checkpoint.resolve() != checkpoint:
         raise WorkspaceAuthorityMismatch("workspace recovery repository or checkpoint path")
-    if hashlib.sha256(checkpoint.read_bytes()).hexdigest() != grant.checkpoint:
+    raw_checkpoint = checkpoint.read_bytes()
+    if hashlib.sha256(raw_checkpoint).hexdigest() != grant.checkpoint:
         raise WorkspaceAuthorityMismatch("workspace recovery checkpoint digest")
+    if previous is not None and (grant.head_sha, grant.checkpoint, grant.task_scope_digest) != (
+        previous.head_sha,
+        previous.checkpoint,
+        previous.task_scope_digest,
+    ):
+        # The owner signature covers the new checkpoint digest. Bind its exact
+        # successor claims and predecessor to the authenticated row, under the lock.
+        record = json.loads(raw_checkpoint, object_pairs_hook=_checkpoint_fields)
+        expected = {
+            "repository": grant.repository,
+            "issue": grant.issue,
+            "base_sha": grant.base_sha,
+            "head_sha": grant.head_sha,
+            "task_scope_sha256": grant.task_scope_digest,
+            "writer_principal": grant.lease_owner,
+            "previous": {
+                "head_sha": previous.head_sha,
+                "checkpoint": previous.checkpoint,
+                "task_scope_sha256": previous.task_scope_digest,
+                "fencing": previous.fencing,
+            },
+        }
+        if (
+            not isinstance(record, dict)
+            or any(record.get(key) != value for key, value in expected.items())
+            or type(record["issue"]) is not int
+            or type(record["previous"]["fencing"]) is not int
+        ):
+            raise WorkspaceAuthorityMismatch("workspace recovery checkpoint transition")
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
 
     def git(*args: str) -> str:
         result = subprocess.run(
@@ -141,8 +172,19 @@ def _verify_manual_workspace(grant: WorkspaceGrant, checkpoint: Path) -> None:
     prefix = f"repos/{grant.repository}"
     main = github(f"{prefix}/git/ref/heads/main")["object"]["sha"]
     branch = github(f"{prefix}/git/ref/heads/{grant.branch}")["object"]["sha"]
-    if branch != grant.head_sha or not isinstance(main, str):
+    if (
+        not isinstance(main, str)
+        or not isinstance(branch, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", main)
+        or not re.fullmatch(r"[0-9a-f]{40}", branch)
+        or (previous is None and branch != grant.head_sha)
+    ):
         raise WorkspaceAuthorityMismatch("workspace recovery exact remote lineage")
+    if previous is not None:
+        # A local successor need not already be published; it must contain both
+        # the previous authenticated HEAD and the independently read remote ref.
+        git("merge-base", "--is-ancestor", previous.head_sha, grant.head_sha)
+        git("merge-base", "--is-ancestor", branch, grant.head_sha)
     git("merge-base", "--is-ancestor", grant.base_sha, main)
     git("merge-base", "--is-ancestor", grant.base_sha, grant.head_sha)
     facts = github(f"{prefix}/issues/{grant.issue}")
@@ -181,7 +223,7 @@ def _recover(backend: WorkspaceSQLiteBackend, document: Path, checkpoint: Path) 
             grant,
             signature=signature,
             owner_key=owner_key,
-            verify_workspace=lambda candidate: _verify_manual_workspace(candidate, checkpoint_path),
+            verify_workspace=lambda candidate, previous: _verify_manual_workspace(candidate, checkpoint_path, previous),
         )
     except WorkspaceAuthorityMismatch:
         raise

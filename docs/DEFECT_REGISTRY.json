@@ -5538,7 +5538,7 @@
       },
       "changed_paths": [],
       "id": "DFF-090",
-      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. The initial owner signer confines checkpoint reads and signed output to the existing trusted recovery boundary, including across interactive consent. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
+      "invariant": "The hosted executor must wait for one verified exact-run Mac grant before model execution, the Mac worker may reuse only the canonical workspace, and signed manual recovery must advance the fence atomically without replacing an active lease. A valid owner-signed successor checkpoint can advance HEAD and scope within the fixed workspace lineage, without publication or self-authorization; bind the authenticated predecessor, rotate the lease token, require Git ancestry and archive the previous sealed row in the same transaction. The initial owner signer confines checkpoint reads and signed output to the existing trusted recovery boundary, including across interactive consent. Both fresh grant paths verify an owner-signed, unexpired checkpoint for that exact Issue, base and authorized scope before touching the grant registry.",
       "lifecycle": "regression-tested",
       "prevention": {
         "boundary": "hosted-gate",
@@ -5554,6 +5554,7 @@
         "tests/test_workspace_grant_transport_575.py::test_executor_waits_for_mac_publication_without_retrying_forgery",
         "tests/test_workspace_grant_pull_worker_575.py::test_worker_rejects_reuse_of_grant_for_another_workspace",
         "tests/test_workspace_sqlite_backend_575.py::test_signed_recovery_is_fenced_and_replay_safe",
+        "tests/test_workspace_authority_server_575.py::test_owner_checkpoint_transition_keeps_exclusive_lineage",
         "tests/test_agent_fallback_runtime.py::test_explicit_native_pool_omits_unavailable_adapters",
         "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_parent_traversal",
         "tests/test_workspace_authority_server_575.py::test_recovery_input_rejects_absolute_path_outside_trusted_root",
