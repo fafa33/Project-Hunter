@@ -3625,7 +3625,10 @@ def test_532_lazy_package_exports_preserve_actual_component_dependency_contract(
     # The owner-approved canonical ADR amendment removes only the unused call.
     assert plugin_discovery in effective(plugin_manager)
     assert plugin_discovery in effective("src/hunter/pipeline.py")
-    assert plugin_discovery in effective("src/hunter/automation/execution.py")
+    # The injected executor is independent; only the default composition
+    # in the scheduler consumes the real dynamic pipeline.
+    assert plugin_discovery not in effective("src/hunter/automation/execution.py")
+    assert plugin_discovery in effective(scheduler)
     assert plugin_discovery not in effective("src/hunter/market_validation/runner.py")
     import os
     import subprocess

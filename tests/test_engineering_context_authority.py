@@ -1266,20 +1266,50 @@ def test_registered_scope_capacity_from_live_registry(monkeypatch: pytest.Monkey
         12_000, floor(mandatory)
     )
 
-    # The model-neutral route packs real bounded units rather than demanding
-    # that the complete live parent scope fit the default single-prompt budget.
-    machine = _capacity_machine(monkeypatch, tmp_path, authority)
+    # The production route derives its physical budget from verified runtime
+    # capacity; growing live knowledge is not required to fit the legacy
+    # compatibility profile. This is a synthetic capacity witness, not a
+    # claim about any available production model.
+    from test_smart_prompt_machine_phase_a_integration import NOW
+
+    capacity = _fixture_runtime_capacity(NOW)
+    machine = _capacity_machine(monkeypatch, tmp_path, authority, runtime_capacity=capacity)
+    required_text = "Retain every mandatory Trusted prevention rule and exact owner scope."
+    contract = {
+        "source_sha256": "1" * 64,
+        "contract_sha256": "2" * 64,
+        "objective": required_text,
+        "required_text": required_text,
+        "sections": [
+            {
+                "start": 0,
+                "end": len(required_text.encode()),
+                "sha256": hashlib.sha256(required_text.encode()).hexdigest(),
+                "paths": [],
+            }
+        ],
+    }
+    task = json.dumps(
+        {
+            "issue_body": required_text,
+            "execution_contract": {k: v for k, v in contract.items() if k != "required_text"},
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     request = PromptTaskRequest(
         document_id="document-1",
         execution_owner_id=scope.task_id,
         task_key=ENGINEERING_IMPLEMENT_TASK_KEY,
-        task_text="Retain every mandatory Trusted prevention rule and exact owner scope.",
+        task_text=task,
     )
-    delivery = machine.compile_adaptive(request, implementation_scope=scope)
+    delivery = machine.compile_adaptive(request, implementation_scope=scope, execution_contract=contract)
     validate_adaptive_manifest(delivery.manifest, scope)
-    assert "runtime_capacity" not in delivery.manifest
+    assert delivery.manifest["runtime_capacity"] == capacity.document()
     assert mandatory <= delivery.manifest["required_rules"].keys()
     budget = delivery.manifest["available_input_bytes"]
+    assert budget == capacity.maximum_prompt_bytes
     received: dict[str, set[str]] = {path: set() for path in trusted_paths}
     measured = []
     verifier = PromptAutomationVerifier.from_environment()
@@ -1292,8 +1322,9 @@ def test_registered_scope_capacity_from_live_registry(monkeypatch: pytest.Monkey
         assert unit.envelope.envelope_id == record["envelope_id"]
         assert unit.envelope.build_record_id == record["build_record_id"]
         objective = json.loads(artifact.content.split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
-        assert objective["untrusted_user_task"] == request.task_text
+        assert json.loads(objective["untrusted_user_task"])["execution_contract"]["objective"] == required_text
         context = objective["governed_prevention_context"]
+        assert context["owner_required_source"] == required_text
         assert adaptive_digest(context) == record["context_sha256"]
         assert context["scope_base_sha"] == scope.base_sha
         assert context["evaluation_paths"] == record["paths"]

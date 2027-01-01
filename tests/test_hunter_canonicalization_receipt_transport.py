@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import canonicalization_test_support as support
@@ -29,7 +30,6 @@ from test_hunter_canonicalization_candidate_pr import origin_repo as origin_repo
 def test_reader_import_does_not_initialize_writer_workspace():
     """The read-only entry never loads the actual Writer workspace backend."""
     import os
-    import sys
 
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
@@ -1133,8 +1133,6 @@ def test_candidate_review_request_binds_real_issue_and_never_reuses_603(tmp_path
 
 
 def test_pr_creation_does_not_inherit_read_only_workflow_token(monkeypatch) -> None:
-    import subprocess
-
     monkeypatch.setenv("GH_TOKEN", "read-only-workflow-token")
     monkeypatch.setenv("GITHUB_TOKEN", "read-only-workflow-token")
     monkeypatch.setenv("GH_HOST", "github.com")
