@@ -103,7 +103,7 @@ def test_knowledge_receipt_producer_has_direct_trusted_pr_wakeup_and_bounded_rec
     job = knowledge["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert "github.ref == 'refs/heads/main'" in job["if"]
-    assert "github.actor == github.event.repository.owner.login" in job["if"]
+    assert "github.actor_id == github.repository_owner_id" in job["if"]
     checkout = next(step for step in job["steps"] if step.get("name") == "Checkout trusted main")
     assert checkout["with"]["ref"] == "${{ github.sha }}"
     assert checkout["with"]["persist-credentials"] is False

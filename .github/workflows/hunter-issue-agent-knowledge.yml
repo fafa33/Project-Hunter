@@ -88,8 +88,10 @@ jobs:
            github.event.workflow_run.event == 'workflow_dispatch')))) ||
        (github.event_name == 'schedule' && !inputs.pr && !inputs.expected_head && !inputs.expected_base && !inputs.replay_pr737) ||
        (github.event_name == 'workflow_dispatch' &&
-        github.actor == github.event.repository.owner.login &&
-        github.triggering_actor == github.actor &&
+        github.repository_owner_id != '' &&
+        github.actor_id == github.repository_owner_id &&
+        github.event.sender.id == github.repository_owner_id &&
+        github.event.repository.owner.id == github.repository_owner_id &&
         ((inputs.pr == '863' && inputs.replay_pr737 == false &&
           inputs.expected_head != '' && inputs.expected_base == github.sha) ||
          (!inputs.expected_head && !inputs.expected_base &&

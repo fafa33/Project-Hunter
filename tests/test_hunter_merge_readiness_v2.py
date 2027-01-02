@@ -2016,7 +2016,10 @@ def test_532_owner_guard_refuses_candidate_code_as_its_own_controller(monkeypatc
         (True, "pending", "pending"),
         (True, "failure", "failure"),
         (False, "pending", "pending"),
+        (False, "pending", "success"),
+        (False, "pending", "failure"),
         (False, "failure", "pending"),
+        (False, "failure", "failure"),
     ],
 )
 def test_532_only_exact_code_admission_can_change_ready_state(monkeypatch, draft, verdict, admission_state):
@@ -2045,10 +2048,13 @@ def test_532_only_exact_code_admission_can_change_ready_state(monkeypatch, draft
         lambda *_a, **_kw: core.CompletionVerdict(False, "COMPLETION_REJECTED", "protected evidence", verdict),
     )
     monkeypatch.setattr(mutation, "promote_verified_candidate", lambda *_: pytest.fail("unproved Ready mutation"))
-    monkeypatch.setattr(
-        mutation, "demote_unadmitted_candidate", lambda *_: pytest.fail("pending admission must not redraft")
-    )
+    demotions = []
+    monkeypatch.setattr(mutation, "demote_unadmitted_candidate", lambda *args: demotions.append(args) or False)
     publications = []
     monkeypatch.setattr(core, "publish", lambda sha, decision, **kw: publications.append((sha, decision.state)))
     assert core.main() == 0
-    assert publications == [(head, verdict)]
+    expected_demotion = not draft and admission_state == "failure"
+    assert demotions == (
+        [(core.REPO, core.TOKEN, 501, observed._pr, "scoped-token", "protected evidence")] if expected_demotion else []
+    )
+    assert publications == [(head, "failure" if expected_demotion else verdict)]

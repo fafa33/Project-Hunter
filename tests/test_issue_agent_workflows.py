@@ -474,14 +474,20 @@ def test_knowledge_bootstrap_manual_gate_is_exact_and_owner_authenticated() -> N
         "run_attempt": 1,
         "actor": "fafa33",
         "triggering_actor": "fafa33",
+        "actor_id": "34549283",
+        "repository_owner_id": "34549283",
         "sha": base,
-        "event": {"repository": {"owner": {"login": "fafa33"}}},
+        "event": {"repository": {"owner": {"id": 34549283, "login": "fafa33"}}, "sender": {"id": 34549283}},
     }
     inputs = {"pr": 863, "expected_head": "a" * 40, "expected_base": base, "replay_pr737": False}
     assert evaluate(condition, {"github": gh, "inputs": inputs})
     for key, value in (
-        ("actor", "other"),
-        ("triggering_actor", "other"),
+        ("actor_id", "999"),
+        ("repository_owner_id", "999"),
+        ("actor_id", ""),
+        ("repository_owner_id", ""),
+        ("event", {"repository": {"owner": {"id": 34549283}}, "sender": {"id": 999}}),
+        ("event", {"repository": {"owner": {"id": 999}}, "sender": {"id": 34549283}}),
         ("run_attempt", 2),
         ("event_name", "schedule"),
         ("event_name", "workflow_run"),
@@ -489,6 +495,9 @@ def test_knowledge_bootstrap_manual_gate_is_exact_and_owner_authenticated() -> N
         ("repository", "foreign/Project-Hunter"),
     ):
         assert not evaluate(condition, {"github": gh | {key: value}, "inputs": inputs})
+    assert not evaluate(
+        condition, {"github": gh | {"actor_id": "", "repository_owner_id": "", "event": {}}, "inputs": inputs}
+    )
     for key, value in (
         ("pr", 824),
         ("pr", 836),
@@ -943,8 +952,9 @@ def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner(
     assert "github.event_name == 'schedule'" in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
     assert "github.repository == 'fafa33/Project-Hunter'" in expression
-    assert "github.actor == github.event.repository.owner.login" in expression
-    assert "github.triggering_actor == github.actor" in expression
+    assert "github.actor_id == github.repository_owner_id" in expression
+    assert "github.event.sender.id == github.repository_owner_id" in expression
+    assert "github.event.repository.owner.id == github.repository_owner_id" in expression
     assert "github.run_attempt == '1'" in expression
     assert "inputs.expected_base == github.sha" in expression
     assert expression.count("!inputs.expected_head && !inputs.expected_base") >= 2

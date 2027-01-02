@@ -259,3 +259,27 @@ def test_non_splittable_hook_preserves_full_original_path_without_repeating_body
     assert call.call_count == 2
     assert call.call_args_list[0].kwargs["env"]["HUNTER_PUSH_PREVALIDATE"] == "1"
     assert "HUNTER_PUSH_TRANSPORT_PHASE" not in call.call_args_list[1].kwargs["env"]
+
+
+def test_already_published_head_skips_synthetic_validation_and_uses_real_git(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    monkeypatch.setenv("HUNTER_PUSH_VENV", str(tmp_path))
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for tool in module.TOOLS:
+        (bindir / tool).touch()
+    head = "a" * 40
+    ref = "refs/heads/test"
+    with patch.object(module.subprocess, "check_output", side_effect=["", head, f"{head}\t{ref}\n"]):
+        assert module.publication_update(["origin", f"HEAD:{ref}"], tmp_path, {}) == ("origin", "")
+    with (
+        patch.object(module, "hook_bound", return_value=True),
+        patch.object(module, "publication_update", return_value=("origin", "")),
+        patch.object(module, "local_hook_command") as synthetic,
+        patch.object(module, "run_git", return_value=2) as real,
+    ):
+        assert module.main(["origin", f"HEAD:{ref}"]) == 2  # actual hook can refuse if remote moves
+    synthetic.assert_not_called()
+    real.assert_called_once()
+    assert real.call_args.args[0] == ["git", "push", "origin", f"HEAD:{ref}"]
+    assert "HUNTER_PUSH_PREVALIDATE" not in real.call_args.args[2]

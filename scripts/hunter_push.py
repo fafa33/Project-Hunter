@@ -90,6 +90,10 @@ def main(argv: list[str]) -> int:
             return run_git(["git", "push", *argv], root, env)
         try:
             remote, update = publication_update(argv, root, env)
+            if not update:
+                # The advertised destination is already exact HEAD. Let real Git
+                # invoke its bound hook if that fact changes before transport.
+                return run_git(["git", "push", *argv], root, env)
             with tempfile.TemporaryDirectory(prefix="hunter-push-update-") as directory:
                 updates = Path(directory) / "update"
                 updates.write_text(update, encoding="utf-8")
@@ -138,7 +142,7 @@ def publication_update(argv: list[str], root: Path, env: dict[str, str]) -> tupl
         remote_head = fields[0]
     if not all(re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (head, remote_head)):
         raise ValueError("unavailable exact branch identity")
-    return remote, f"HEAD {head} {target} {remote_head}\n"
+    return remote, "" if remote_head == head else f"HEAD {head} {target} {remote_head}\n"
 
 
 def local_hook_command(argv: list[str], root: Path, env: dict[str, str]) -> list[str]:
