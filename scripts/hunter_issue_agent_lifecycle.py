@@ -642,6 +642,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 verdict_state,
                 verdict_detail,
                 obligation_fingerprint=obligation_fingerprint,
+                require_verified_transport=expected_base is not None,
             )
         except Exception as exc:
             if expected_base is not None:
@@ -746,6 +747,7 @@ def _publish_knowledge_receipt_check(
     description: str,
     *,
     obligation_fingerprint: str | None = None,
+    require_verified_transport: bool = False,
 ) -> bool:
     """Bounded-idempotent transport: unchanged verdicts refresh before consumer expiry.
 
@@ -816,6 +818,8 @@ def _publish_knowledge_receipt_check(
         ):
             # A legacy count-only failure has no signed identity set to match.
             # Neither a different failure nor a new finding can replace it safely.
+            if require_verified_transport:
+                raise LifecycleRefused("MISSING_EVIDENCE", "canonical Knowledge Receipt retains a material failure")
             return False
         try:
             completed = datetime.fromisoformat(str(previous.get("completed_at") or "").replace("Z", "+00:00"))
@@ -833,10 +837,24 @@ def _publish_knowledge_receipt_check(
             and 0 <= age < 30 * 60
         ):
             return False
-        collector.governance.request_json(repository, token, "PATCH", f"check-runs/{previous['id']}", body)
+        result = collector.governance.request_json(repository, token, "PATCH", f"check-runs/{previous['id']}", body)
     else:
-        collector.governance.request_json(repository, token, "POST", "check-runs", body)
+        result = collector.governance.request_json(repository, token, "POST", "check-runs", body)
 
+    if require_verified_transport:
+        # The exact one-shot lane cannot rely on a later scheduled retry. The
+        # authenticated GitHub response must identify the same completed check.
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("id"), int)
+            or result["id"] <= 0
+            or (matches and result["id"] != matches[0].get("id"))
+            or any(result.get(key) != body[key] for key in ("name", "head_sha", "external_id", "status", "conclusion"))
+            or (result.get("app") or {}).get("slug") != "github-actions"
+            or (result.get("output") or {}).get("summary") != description
+            or not result.get("completed_at")
+        ):
+            raise LifecycleRefused("MISSING_EVIDENCE", "exact receipt check write response was not verified")
     return True
 
 
@@ -2987,6 +3005,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"issue-agent lifecycle refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     except control.FactsUnavailable as error:
+        if arguments.command == "knowledge-ingest" and arguments.expected_base is not None:
+            print(f"issue-agent exact receipt Bootstrap refused: {error}", file=sys.stderr)
+            return EXIT_REFUSED
         print(f"issue-agent lifecycle no-op: {error}", file=sys.stderr)
         return (
             EXIT_NOOP
