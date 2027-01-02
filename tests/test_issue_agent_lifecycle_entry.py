@@ -203,6 +203,26 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
     assert second_head == first_head and len(repeated.findings) == 8
 
 
+def _stub_knowledge_ingest_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hunter_collect_learning_observations as collector
+    import hunter_collect_sonar_observations as sonar_collector
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
+    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
+    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
+    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
+    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
+    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+
+
 @pytest.mark.parametrize(
     ("argv", "state", "published", "expected"),
     [
@@ -220,9 +240,6 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
 ) -> None:
     """Issue #794 / DFF-063: the producer output is exactly the readiness-relevant identities."""
     from types import SimpleNamespace
-
-    import hunter_collect_learning_observations as collector
-    import hunter_collect_sonar_observations as sonar_collector
 
     from hunter.automation import issue_agent_control as control
     from hunter.automation import issue_agent_knowledge as knowledge
@@ -252,17 +269,7 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
     monkeypatch.setattr(lifecycle, "_github", lambda _cfg: SimpleNamespace(get=get))
     monkeypatch.setattr(lifecycle, "_secret", lambda _name: "unit-test-token")
     monkeypatch.setattr(lifecycle, "_ed25519", lambda _name: None)
-    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
-    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
-    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
-    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
-    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
-    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
-    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+    _stub_knowledge_ingest_inputs(monkeypatch)
     monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: ("a" * 40, None, 0))
     monkeypatch.setattr(knowledge, "receipt_verdict", lambda *_args, **_kwargs: ("success", "verified"))
     monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
@@ -301,9 +308,6 @@ def test_bootstrap_exact_receipt_target_fails_closed_without_other_prs(tmp_path,
     import copy
     from types import SimpleNamespace
 
-    import hunter_collect_learning_observations as collector
-    import hunter_collect_sonar_observations as sonar_collector
-
     from hunter.automation import issue_agent_control as control
     from hunter.automation import issue_agent_knowledge as knowledge
 
@@ -334,17 +338,7 @@ def test_bootstrap_exact_receipt_target_fails_closed_without_other_prs(tmp_path,
     monkeypatch.setattr(lifecycle, "_github", lambda *_args: SimpleNamespace(get=get))
     monkeypatch.setattr(lifecycle, "_secret", lambda *_args: "fixture")
     monkeypatch.setattr(lifecycle, "_ed25519", lambda *_args: None)
-    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
-    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
-    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
-    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
-    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
-    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
-    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+    _stub_knowledge_ingest_inputs(monkeypatch)
     monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: (appends.append(True) or "a" * 40, None, 0))
     monkeypatch.setattr(
         knowledge,
