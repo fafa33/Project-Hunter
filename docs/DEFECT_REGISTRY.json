@@ -9466,7 +9466,7 @@
       ],
       "kind": "supersession",
       "successors": {
-        "tests/test_hunter_merge_readiness_v2.py::test_532_only_exact_code_admission_can_change_ready_state": "0ca52848afe01d4619e177a87e5686e1a7372e64ba0cd6e3b70c44b348a27170"
+        "tests/test_hunter_merge_readiness_v2.py::test_532_only_exact_code_admission_can_change_ready_state": "6806267e4e495c539693c8304577f85841bdc6f26c4383e7a4a42c38128dd9fe"
       },
       "reason": "Owner #532 23:09:35 Rome: independent Governance publisher / Candidate Admission controller retired; current canonical Readiness tests preserve equivalent native conflict, pending, admission and receipt refusal without obsolete wrapper."
     },
