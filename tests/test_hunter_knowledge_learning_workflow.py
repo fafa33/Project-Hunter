@@ -796,16 +796,7 @@ def test_knowledge_producer_publishes_the_authenticated_readiness_handoff():
     assert publish["with"]["if-no-files-found"] == "error"
 
 
-@pytest.mark.parametrize(
-    ("replay", "pr", "event", "permitted"),
-    [
-        ("true", "", "workflow_dispatch", True),
-        ("true", "579", "workflow_dispatch", False),
-        ("true", "", "schedule", False),
-        ("false", "737", "workflow_dispatch", False),
-    ],
-)
-def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, pr, event, permitted):
+def _run_knowledge_dispatch_shell(tmp_path, replay, pr, event, head="", base="", exit_code=0):
     import os
     import subprocess
 
@@ -816,7 +807,7 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
     script = next(step["run"] for step in steps if "BACKFILL_PR" in step.get("env", {}))
     # Execute the actual dispatch shell, replacing only the external Python process.
     executable = tmp_path / "python"
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
+    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\nexit "$EXIT_CODE"\n')
     executable.chmod(0o755)
     calls = tmp_path / "calls"
     result = subprocess.run(
@@ -825,12 +816,30 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
             **os.environ,
             "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
             "CALLS": str(calls),
+            "EXIT_CODE": str(exit_code),
             "BACKFILL_PR": pr,
             "REPLAY_PR737": replay,
             "GITHUB_EVENT_NAME": event,
+            "EXPECTED_HEAD": head,
+            "EXPECTED_BASE": base,
+            "GITHUB_SHA": "b" * 40,
         },
         capture_output=True,
     )
+    return result, calls
+
+
+@pytest.mark.parametrize(
+    ("replay", "pr", "event", "permitted"),
+    [
+        ("true", "", "workflow_dispatch", True),
+        ("true", "579", "workflow_dispatch", False),
+        ("true", "", "schedule", False),
+        ("false", "737", "workflow_dispatch", False),
+    ],
+)
+def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, pr, event, permitted):
+    result, calls = _run_knowledge_dispatch_shell(tmp_path, replay, pr, event)
     assert (result.returncode == 0) is permitted
     if permitted:
         assert calls.read_text().splitlines() == [
@@ -1137,3 +1146,33 @@ def test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head(stor
             owner_login="fafa33",
         )
     assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
+
+
+@pytest.mark.parametrize(
+    ("pr", "head", "base", "event", "expected"),
+    [
+        ("863", "a" * 40, "b" * 40, "workflow_dispatch", True),
+        ("863", "a" * 39, "b" * 40, "workflow_dispatch", False),
+        ("863", "a" * 40, "", "workflow_dispatch", False),
+        ("863", "a" * 40, "b" * 40, "schedule", False),
+        ("824", "a" * 40, "b" * 40, "workflow_dispatch", False),
+        ("836", "a" * 40, "b" * 40, "workflow_dispatch", False),
+    ],
+)
+def test_bootstrap_exact_receipt_dispatch_never_falls_back_to_inventory(tmp_path, pr, head, base, event, expected):
+    result, calls = _run_knowledge_dispatch_shell(tmp_path, "false", pr, event, head, base)
+    assert (result.returncode == 0) is expected
+    if expected:
+        assert calls.read_text().splitlines() == [
+            f"scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr 863 --expected-head {head} --expected-base {base}"
+        ]
+    else:
+        assert not calls.exists()
+
+
+def test_bootstrap_exact_receipt_dispatch_propagates_refusal(tmp_path):
+    result, calls = _run_knowledge_dispatch_shell(
+        tmp_path, "false", "863", "workflow_dispatch", "a" * 40, "b" * 40, exit_code=2
+    )
+    assert result.returncode == 2
+    assert len(calls.read_text().splitlines()) == 1

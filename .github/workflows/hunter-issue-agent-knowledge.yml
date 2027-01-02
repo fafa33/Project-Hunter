@@ -12,7 +12,9 @@ run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.n
 # never an independent proof authority. This workflow itself is still not a required check (not
 # something a PR's own checks wait on completing); Hunter Merge Readiness is the only consumer of
 # the status it publishes, and only once that status exists for the exact head under evaluation.
-# Inert until S6 (MISSING_CONFIGURATION).
+# Inert until S6 (MISSING_CONFIGURATION). Repository workflow remains disabled
+# until separate operational authorization. The owner-only exact #863 dispatch
+# preserves the one-shot Bootstrap contract; no manual input can select a ref.
 
 on:
   # Never write the signed ledger from pull_request_target: GitHub reports its
@@ -30,13 +32,19 @@ on:
   workflow_dispatch:
     inputs:
       pr:
-        description: >-
-          Optional merged PR for bounded historical finding backfill (579, 581 or 582), or the
-          owner-approved #577 positive-outcome backfill (703, ADR 0039 L2 D3, Issue #705)
+        description: "Exact #863 Bootstrap or separately bounded historical scope"
         required: false
         type: number
+      expected_head:
+        description: "Exact live PR #863 candidate SHA for owner Bootstrap"
+        required: false
+        type: string
+      expected_base:
+        description: "Exact live PR #863 Base and protected workflow revision"
+        required: false
+        type: string
       replay_pr737:
-        description: "Issue 586 owner-authorized replay of the eight pinned PR 737 findings only; no finding proof inferred"
+        description: "Issue 586 owner-authorized replay of eight pinned PR 737 findings only"
         required: false
         default: false
         type: boolean
@@ -52,8 +60,8 @@ jobs:
   knowledge-ingest:
     name: knowledge-ingest
     if: >-
-      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-      ((github.event_name == 'workflow_run' &&
+      github.ref == 'refs/heads/main' && github.repository == 'fafa33/Project-Hunter' && github.run_attempt == '1' &&
+      ((github.event_name == 'workflow_run' && !inputs.pr && !inputs.expected_head && !inputs.expected_base && !inputs.replay_pr737 &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.status == 'completed' &&
         github.event.workflow_run.conclusion == 'success' &&
@@ -78,7 +86,16 @@ jobs:
           github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
           (github.event.workflow_run.event == 'pull_request' ||
            github.event.workflow_run.event == 'workflow_dispatch')))) ||
-       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+       (github.event_name == 'schedule' && !inputs.pr && !inputs.expected_head && !inputs.expected_base && !inputs.replay_pr737) ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.actor == github.event.repository.owner.login &&
+        github.triggering_actor == github.actor &&
+        ((inputs.pr == '863' && inputs.replay_pr737 == false &&
+          inputs.expected_head != '' && inputs.expected_base == github.sha) ||
+         (!inputs.expected_head && !inputs.expected_base &&
+          ((inputs.replay_pr737 == true && !inputs.pr) ||
+           (inputs.replay_pr737 == false &&
+            (inputs.pr == '579' || inputs.pr == '581' || inputs.pr == '582' || inputs.pr == '703')))))))
     outputs:
       canonicalization_wake: ${{ steps.ingest.outputs.canonicalization_wake }}
     runs-on: ubuntu-latest
@@ -109,9 +126,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           BACKFILL_PR: ${{ inputs.pr || '' }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_BASE: ${{ inputs.expected_base }}
           REPLAY_PR737: ${{ inputs.replay_pr737 || false }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$BACKFILL_PR" == "863" ]]; then
+            [[ "$REPLAY_PR737" == "false" && "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ &&
+               "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_BASE" == "$GITHUB_SHA" ]] || exit 1
+            exec python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$BACKFILL_PR" --expected-head "$EXPECTED_HEAD" --expected-base "$EXPECTED_BASE"
+          fi
+          [[ -z "${EXPECTED_HEAD:-}" && -z "${EXPECTED_BASE:-}" ]] || exit 1
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$REPLAY_PR737" == "false" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --native-event
           elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
             [[ "$REPLAY_PR737" == "false" && -z "$BACKFILL_PR" ]] || exit 1
@@ -119,7 +145,7 @@ jobs:
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737
-          elif [[ -n "$BACKFILL_PR" ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$BACKFILL_PR" ]]; then
             [[ "$BACKFILL_PR" =~ ^[1-9][0-9]*$ ]] || exit 1
             case "$BACKFILL_PR" in
               579|581|582)

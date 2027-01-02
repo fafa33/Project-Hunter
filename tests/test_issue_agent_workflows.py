@@ -454,6 +454,51 @@ def test_knowledge_workflow_refuses_fork_origin_workflow_runs() -> None:
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
 
 
+def test_knowledge_bootstrap_manual_gate_is_exact_and_owner_authenticated() -> None:
+    workflow = load("hunter-issue-agent-knowledge.yml")
+    condition = str(workflow["jobs"]["knowledge-ingest"]["if"])
+    parsed = yaml.load((WORKFLOWS / "hunter-issue-agent-knowledge.yml").read_text(), Loader=yaml.BaseLoader)["on"]
+    assert set(parsed) == {"workflow_dispatch", "workflow_run", "schedule"}
+    assert set(parsed["workflow_dispatch"]["inputs"]) == {"pr", "replay_pr737", "expected_head", "expected_base"}
+    # The existing lightweight evaluator has no array-index or numeric-order grammar.
+    # Isolate the actual manual disjunct and common outer predicates; the automatic
+    # disjuncts are covered by their own event and shell contracts.
+    prefix = condition.split("((github.event_name == 'workflow_run'", 1)[0]
+    manual = condition.rsplit("(github.event_name == 'workflow_dispatch' &&", 1)[1]
+    condition = prefix + "(github.event_name == 'workflow_dispatch' &&" + manual.removesuffix(")")
+    base = "b" * 40
+    gh = {
+        "ref": "refs/heads/main",
+        "repository": "fafa33/Project-Hunter",
+        "event_name": "workflow_dispatch",
+        "run_attempt": 1,
+        "actor": "fafa33",
+        "triggering_actor": "fafa33",
+        "sha": base,
+        "event": {"repository": {"owner": {"login": "fafa33"}}},
+    }
+    inputs = {"pr": 863, "expected_head": "a" * 40, "expected_base": base, "replay_pr737": False}
+    assert evaluate(condition, {"github": gh, "inputs": inputs})
+    for key, value in (
+        ("actor", "other"),
+        ("triggering_actor", "other"),
+        ("run_attempt", 2),
+        ("event_name", "schedule"),
+        ("event_name", "workflow_run"),
+        ("ref", "refs/heads/foreign"),
+        ("repository", "foreign/Project-Hunter"),
+    ):
+        assert not evaluate(condition, {"github": gh | {key: value}, "inputs": inputs})
+    for key, value in (
+        ("pr", 824),
+        ("pr", 836),
+        ("expected_head", ""),
+        ("expected_base", "c" * 40),
+        ("replay_pr737", True),
+    ):
+        assert not evaluate(condition, {"github": gh, "inputs": inputs | {key: value}})
+
+
 def test_content_processing_jobs_run_exactly_control_sha() -> None:
     jobs = load(LIFECYCLE)["jobs"]
     for job_id in CONTENT_JOBS:
@@ -876,7 +921,12 @@ def test_the_hgcc_credential_reaches_only_the_publish_step_and_never_the_push_or
 
 def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner():
     workflow = load("hunter-issue-agent-knowledge.yml")
-    expression = workflow["jobs"]["knowledge-ingest"]["if"]
+    assert workflow["permissions"] == {}
+    assert set(workflow["jobs"]) == {"knowledge-ingest", "canonicalization-wake"}
+    job = workflow["jobs"]["knowledge-ingest"]
+    assert job["environment"] == "hunter-issue-agent-control"
+    assert job["permissions"] == {"contents": "write", "actions": "read", "checks": "write", "pull-requests": "read"}
+    expression = job["if"]
     assert "github.event.workflow_run.conclusion == 'success'" in expression
     assert "github.event.workflow_run.pull_requests[0].number > 0" in expression
     assert "github.event.workflow_run.pull_requests[1] == null" in expression
@@ -892,6 +942,14 @@ def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner(
     assert "github.event.workflow_run.run_attempt == 1" in expression
     assert "github.event_name == 'schedule'" in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
+    assert "github.repository == 'fafa33/Project-Hunter'" in expression
+    assert "github.actor == github.event.repository.owner.login" in expression
+    assert "github.triggering_actor == github.actor" in expression
+    assert "github.run_attempt == '1'" in expression
+    assert "inputs.expected_base == github.sha" in expression
+    assert expression.count("!inputs.expected_head && !inputs.expected_base") >= 2
+    checkout = next(step for step in job["steps"] if step.get("name") == "Checkout trusted main")
+    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
 
 
 def test_knowledge_install_uses_locked_wheels_and_offline_project_build():

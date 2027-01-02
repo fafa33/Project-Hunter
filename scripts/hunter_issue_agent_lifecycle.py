@@ -1019,6 +1019,16 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
     control.require_anchor(github, configuration, knowledge.KNOWLEDGE_LEDGER_REF)
     replay_pr737 = arguments.replay_pr737
     expected_head = arguments.expected_head
+    expected_base = getattr(arguments, "expected_base", None)
+    if expected_base is not None and (
+        replay_pr737
+        or arguments.pr != 863
+        or expected_head is None
+        or re.fullmatch(r"[0-9a-f]{40}", expected_base) is None
+        or getattr(arguments, "native_event", False)
+        or getattr(arguments, "refresh_stale", False)
+    ):
+        raise LifecycleRefused("INVALID_SCOPE", "exact receipt Bootstrap requires PR #863, HEAD and Base")
     native = None
     refresh = getattr(arguments, "refresh_stale", False)
     refresh_owner_id = None
@@ -1113,6 +1123,37 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
     provenance = control.run_provenance(github, configuration)
     store = _store(configuration, authenticated=True)
     affected: list[int] = []
+
+    def verify_exact_target(pull: Mapping[str, Any], number: int) -> None:
+        if expected_base is None:
+            return
+        h, b = pull.get("head"), pull.get("base")
+        hr = h.get("repo") if isinstance(h, Mapping) else None
+        br = b.get("repo") if isinstance(b, Mapping) else None
+        if (
+            pull.get("number") != number
+            or pull.get("state") != "open"
+            or not isinstance(h, Mapping)
+            or h.get("sha") != expected_head
+            or not isinstance(b, Mapping)
+            or b.get("ref") != "main"
+            or b.get("sha") != expected_base
+            or not isinstance(hr, Mapping)
+            or hr.get("id") != configuration.repository_id
+            or hr.get("full_name") != configuration.repository
+            or not isinstance(br, Mapping)
+            or br.get("id") != configuration.repository_id
+            or br.get("full_name") != configuration.repository
+        ):
+            raise LifecycleRefused("INVALID_SCOPE", "exact open same-repository PR HEAD/Base changed or is unavailable")
+
+    def reobserve_exact_target(number: int) -> None:
+        if expected_base is not None:
+            live = control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{number}"))
+            if not isinstance(live, Mapping):
+                raise LifecycleRefused("INVALID_SCOPE", "exact PR unavailable")
+            verify_exact_target(live, number)
+
     for number in numbers:
         pull = (
             native.pull
@@ -1121,6 +1162,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         )
         if not isinstance(pull, Mapping):
             raise control.FactsUnavailable("pull request metadata is not observable")
+        verify_exact_target(pull, number)
         if native is None and expected_head is not None:
             base_info = pull.get("base")
             head_info = pull.get("head")
@@ -1230,6 +1272,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 policy_registry=registry,
                 scoped_registry=registry if native is not None or refresh else None,
             )
+            reobserve_exact_target(number)
             _, view, written = knowledge.append(
                 store,
                 writes,
@@ -1252,6 +1295,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             raise control.FactsUnavailable("the knowledge ledger moved; the next run re-ingests") from None
         except state.LedgerCorruptError as error:
             raise control.Frozen("STATE_CORRUPT", str(error)) from None
+        reobserve_exact_target(number)
         print(f"PR #{number} at {head[:12]}: {written} knowledge record(s), {len(refusals)} refused observation(s)")
         for refusal in refusals:
             print(f"  refused {refusal}")
@@ -1307,8 +1351,11 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 verdict_state,
                 verdict_detail,
                 obligation_fingerprint=obligation_fingerprint,
+                require_verified_transport=expected_base is not None,
             )
         except Exception as exc:
+            if expected_base is not None:
+                raise LifecycleRefused("MISSING_EVIDENCE", "exact receipt check transport was not verified") from exc
             print(f"PR #{number}: Knowledge Receipt status publish failed (non-fatal): {type(exc).__name__}: {exc}")
         else:
             # Only an open PR awaits a readiness verdict. Bounded historical
@@ -1316,6 +1363,8 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             # wake merge readiness for a head that can no longer merge.
             if native is None and published and pull.get("state") == "open":
                 affected.append(number)
+        if expected_base is not None and verdict_state != "success":
+            raise LifecycleRefused("MISSING_EVIDENCE", "exact receipt verdict did not succeed")
     # Issue #794 / DFF-063: a default-branch producer completion has no
     # ``pull_requests`` association, so merge readiness cannot discover these
     # identities from the event. Publish only the PRs whose Knowledge Receipt
@@ -1460,6 +1509,7 @@ def _publish_knowledge_receipt_check(
     description: str,
     *,
     obligation_fingerprint: str | None = None,
+    require_verified_transport: bool = False,
 ) -> bool:
     """Bounded-idempotent transport: unchanged verdicts refresh before consumer expiry.
 
@@ -1508,6 +1558,8 @@ def _publish_knowledge_receipt_check(
         ):
             # A legacy count-only failure has no signed identity set to match.
             # Neither a different failure nor a new finding can replace it safely.
+            if require_verified_transport:
+                raise LifecycleRefused("MISSING_EVIDENCE", "canonical Knowledge Receipt retains a material failure")
             return False
         try:
             completed = datetime.fromisoformat(str(previous.get("completed_at") or "").replace("Z", "+00:00"))
@@ -1525,10 +1577,24 @@ def _publish_knowledge_receipt_check(
             and 0 <= age < 30 * 60
         ):
             return False
-        collector.governance.request_json(repository, token, "PATCH", f"check-runs/{previous['id']}", body)
+        result = collector.governance.request_json(repository, token, "PATCH", f"check-runs/{previous['id']}", body)
     else:
-        collector.governance.request_json(repository, token, "POST", "check-runs", body)
+        result = collector.governance.request_json(repository, token, "POST", "check-runs", body)
 
+    if require_verified_transport:
+        # The exact one-shot lane cannot rely on a later scheduled retry. The
+        # authenticated GitHub response must identify the same completed check.
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("id"), int)
+            or result["id"] <= 0
+            or (matches and result["id"] != matches[0].get("id"))
+            or any(result.get(key) != body[key] for key in ("name", "head_sha", "external_id", "status", "conclusion"))
+            or (result.get("app") or {}).get("slug") != "github-actions"
+            or (result.get("output") or {}).get("summary") != description
+            or not result.get("completed_at")
+        ):
+            raise LifecycleRefused("MISSING_EVIDENCE", "exact receipt check write response was not verified")
     return True
 
 
@@ -3769,6 +3835,7 @@ def _parser() -> argparse.ArgumentParser:
     ingest = add("knowledge-ingest", cmd_knowledge_ingest)
     ingest.add_argument("--expected-head", help="Exact PR HEAD of the trusted workflow completion")
     ingest.add_argument("--native-event", action="store_true", help="Use the authenticated existing Reader completion")
+    ingest.add_argument("--expected-base", help="Exact approved Base for the single-PR protected Bootstrap")
     ingest_scope = ingest.add_mutually_exclusive_group()
     ingest_scope.add_argument("--pr", type=int)
     ingest_scope.add_argument("--replay-pr737", action="store_true")
@@ -3810,6 +3877,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"issue-agent lifecycle refused: {error}", file=sys.stderr)
         return EXIT_REFUSED
     except control.FactsUnavailable as error:
+        if arguments.command == "knowledge-ingest" and arguments.expected_base is not None:
+            print(f"issue-agent exact receipt Bootstrap refused: {error}", file=sys.stderr)
+            return EXIT_REFUSED
         if getattr(arguments, "native_event", False):
             print(f"native learning evidence pending: {error}", file=sys.stderr)
             return EXIT_REFUSED

@@ -203,6 +203,26 @@ def test_pr737_replay_uses_existing_signed_ledger_and_never_invents_receipts(tmp
     assert second_head == first_head and len(repeated.findings) == 8
 
 
+def _stub_knowledge_ingest_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hunter_collect_learning_observations as collector
+    import hunter_collect_sonar_observations as sonar_collector
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
+    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
+    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
+    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
+    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
+    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
+    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
+    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+
+
 @pytest.mark.parametrize(
     ("argv", "state", "published", "expected"),
     [
@@ -220,9 +240,6 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
 ) -> None:
     """Issue #794 / DFF-063: the producer output is exactly the readiness-relevant identities."""
     from types import SimpleNamespace
-
-    import hunter_collect_learning_observations as collector
-    import hunter_collect_sonar_observations as sonar_collector
 
     from hunter.automation import issue_agent_control as control
     from hunter.automation import issue_agent_knowledge as knowledge
@@ -252,17 +269,7 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
     monkeypatch.setattr(lifecycle, "_github", lambda _cfg: SimpleNamespace(get=get))
     monkeypatch.setattr(lifecycle, "_secret", lambda _name: "unit-test-token")
     monkeypatch.setattr(lifecycle, "_ed25519", lambda _name: None)
-    monkeypatch.setattr(lifecycle, "_store", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(control, "require_anchor", lambda *_args: None)
-    monkeypatch.setattr(control, "run_provenance", lambda *_args: lambda *_a: True)
-    monkeypatch.setattr(collector, "_trusted_reviewer_logins", lambda: frozenset())
-    monkeypatch.setattr(collector, "_review_threads", lambda *_args: {})
-    monkeypatch.setattr(collector, "collect", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(sonar_collector, "collect", lambda *_args: [])
-    monkeypatch.setattr(knowledge, "read", lambda *_args, **_kwargs: ("a" * 40, None))
-    monkeypatch.setattr(knowledge, "ingestion_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "receipt_writes", lambda *_args, **_kwargs: ([], []))
-    monkeypatch.setattr(knowledge, "proven_receipts_for_head", lambda *_args, **_kwargs: [])
+    _stub_knowledge_ingest_inputs(monkeypatch)
     monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: ("a" * 40, None, 0))
     monkeypatch.setattr(knowledge, "receipt_verdict", lambda *_args, **_kwargs: ("success", "verified"))
     monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
@@ -282,6 +289,174 @@ def test_knowledge_ingest_reports_only_open_prs_whose_receipt_was_transported(
     if "--expected-head" in argv:
         assert paths == ["/repos/fafa33/Project-Hunter/pulls/561"]
         assert bool(writes) is (expected == "affected_pr_numbers=561")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "foreign",
+        "bad-base",
+        "before-append",
+        "after-append",
+        "verdict-failed",
+        "transport-failed",
+        "no-target",
+        "unknown-initial",
+        "unknown-before",
+        "unknown-after",
+        "legacy-failure",
+        "retained-success",
+        "write-confirmed",
+        "write-unconfirmed",
+        "write-wrong-head",
+        "patch-confirmed",
+        "patch-wrong-id",
+    ],
+)
+def test_bootstrap_exact_receipt_target_fails_closed_without_other_prs(tmp_path, monkeypatch, case):
+    import copy
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    import hunter_collect_learning_observations as collector
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_knowledge as knowledge
+
+    repo = {"id": 1292945327, "full_name": "fafa33/Project-Hunter"}
+    head, base = "a" * 40, "b" * 40
+    original = {
+        "number": 863,
+        "state": "open",
+        "head": {"sha": head, "repo": repo},
+        "base": {"sha": base, "ref": "main", "repo": repo},
+    }
+    paths, appends, publications = [], [], []
+
+    def get(path):
+        assert path == "/repos/fafa33/Project-Hunter/pulls/863", path
+        paths.append(path)
+        unavailable = {"unknown-initial": 1, "unknown-before": 2, "unknown-after": 3}
+        if unavailable.get(case) == len(paths):
+            return control.Read("unknown", diagnostic="fixture unavailable")
+        pull = copy.deepcopy(original)
+        if case == "foreign":
+            pull["head"]["repo"]["id"] = 2
+        if case == "bad-base" or (case == "before-append" and len(paths) == 2):
+            pull["base"]["sha"] = "c" * 40
+        if case == "after-append" and len(paths) == 3:
+            pull["head"]["sha"] = "d" * 40
+        return control.Read("ok", pull)
+
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "github-output"))
+    monkeypatch.setattr(lifecycle, "_writer", lambda *_args: SimpleNamespace(recorded_by=lambda: {}))
+    monkeypatch.setattr(lifecycle, "_github", lambda *_args: SimpleNamespace(get=get))
+    monkeypatch.setattr(lifecycle, "_secret", lambda *_args: "fixture")
+    monkeypatch.setattr(lifecycle, "_ed25519", lambda *_args: None)
+    _stub_knowledge_ingest_inputs(monkeypatch)
+    monkeypatch.setattr(knowledge, "append", lambda *_args, **_kwargs: (appends.append(True) or "a" * 40, None, 0))
+    monkeypatch.setattr(
+        knowledge,
+        "receipt_verdict",
+        lambda *_args, **_kwargs: (
+            ("failure", "missing receipt") if case == "verdict-failed" else ("success", "verified")
+        ),
+    )
+    monkeypatch.setattr(knowledge, "review_thread_fingerprint", lambda *_args: "f" * 64)
+
+    def publish(*_args, **_kwargs):
+        publications.append(True)
+        if case == "transport-failed":
+            raise RuntimeError("unavailable check transport")
+        return True
+
+    real_transport = case in {"legacy-failure", "retained-success"} or case.startswith(("write-", "patch-"))
+    existing_check = case in {"legacy-failure", "retained-success"} or case.startswith("patch-")
+    request_methods = []
+    check = {
+        "id": 42,
+        "name": "Hunter Knowledge Receipt / PR #863",
+        "external_id": f"knowledge-receipt:v1:863:{head}",
+        "head_sha": head,
+        "app": {"slug": "github-actions"},
+        "status": "completed",
+        "conclusion": "failure" if case == "legacy-failure" else "success",
+        "completed_at": datetime.now(UTC).isoformat(),
+        "output": {
+            "summary": (
+                "Sonar material findings unresolved: 1"
+                if case == "legacy-failure"
+                else "verified [rt:" + "f" * 64 + "]"
+            )
+        },
+    }
+
+    if case.startswith("patch-"):
+        check["output"]["summary"] = "stale snapshot"
+
+    def request_json(_repo, _token, method, _path, body=None):
+        request_methods.append(method)
+        if method == "GET":
+            return {"check_runs": [check] if existing_check else []}
+        assert method == ("PATCH" if case.startswith("patch-") else "POST")
+        if case == "write-unconfirmed":
+            return {}
+        result = {**body, "id": 42, "app": {"slug": "github-actions"}}
+        if case == "write-wrong-head":
+            result["head_sha"] = "z" * 40
+        if case == "patch-wrong-id":
+            result["id"] = 43
+        return result
+
+    if real_transport:
+        monkeypatch.setattr(collector.governance, "request_json", request_json)
+    else:
+        monkeypatch.setattr(lifecycle, "_publish_knowledge_receipt_check", publish)
+    cfg = SimpleNamespace(repository=repo["full_name"], repository_id=repo["id"], trust=None)
+    argv = ["knowledge-ingest", "--expected-head", head, "--expected-base", base]
+    if case != "no-target":
+        argv += ["--pr", "863"]
+    monkeypatch.setattr(control, "trusted_execution_checkout", lambda *_args: ROOT)
+    monkeypatch.setattr(control, "load_configuration", lambda *_args: cfg)
+    expected_success = case in {"valid", "retained-success", "write-confirmed", "patch-confirmed"}
+    assert lifecycle.main(argv) == (0 if expected_success else lifecycle.EXIT_REFUSED)
+    assert appends == (
+        [True]
+        if case
+        in {
+            "valid",
+            "after-append",
+            "verdict-failed",
+            "transport-failed",
+            "unknown-after",
+            "legacy-failure",
+            "retained-success",
+            "write-confirmed",
+            "write-unconfirmed",
+            "write-wrong-head",
+            "patch-confirmed",
+            "patch-wrong-id",
+        }
+        else []
+    )
+    if real_transport:
+        assert request_methods == (
+            ["GET"]
+            if case in {"legacy-failure", "retained-success"}
+            else ["GET", "PATCH" if case.startswith("patch-") else "POST"]
+        )
+    else:
+        assert publications == ([True] if case in {"valid", "verdict-failed", "transport-failed"} else [])
+    if case == "no-target":
+        assert not paths
+    if expected_success:
+        assert len(paths) == 3
+    output = tmp_path / "github-output"
+    if expected_success and case != "retained-success":
+        assert "affected_pr_numbers=863" in output.read_text()
+    else:
+        assert not output.exists() or "affected_pr_numbers=863" not in output.read_text()
 
 
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64
